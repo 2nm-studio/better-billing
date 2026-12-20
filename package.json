@@ -48,6 +48,7 @@
     "@electric-sql/pglite-socket": "0.3.4",
     "@fission-ai/openspec": "2.4.1",
     "@types/node": "26.6.12",
+    "backlog.md": "2.0.0",
     "e2e": "0.26.1",
     "turbo": "2.11.17",
     "typescript": "6.0.3"
