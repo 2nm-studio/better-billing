@@ -23,6 +23,30 @@
       "dependsOn": ["^build"],
       "outputs": ["e2e-report/**", "test-results/**"],
       "cache": false
+    },
+    "//#biome:check": {
+      "cache": true,
+      "outputs": []
+    },
+    "//#biome:format": {
+      "cache": false,
+      "outputs": []
+    },
+    "//#e2e:run": {
+      "cache": false,
+      "outputs": [".e2e/**"]
+    },
+    "//#e2e:list-tests": {
+      "cache": false,
+      "outputs": []
+    },
+    "//#commitlint:run": {
+      "cache": false,
+      "outputs": []
+    },
+    "//#db:server": {
+      "cache": false,
+      "persistent": true
     }
   }
 }
