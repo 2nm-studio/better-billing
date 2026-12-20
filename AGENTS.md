@@ -20,7 +20,7 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 
 ## Commandes
 
-- Node : version épinglée dans `.nvmrc` (26.15.1). Le shell doit charger la version de mise avant `pnpm`.
+- Node : version majeure 26, déclarée dans `.nvmrc` et `package.json`.
 - Gestionnaire de paquets : pnpm 12.30.1 uniquement. Les commandes npm ou npx de la documentation sont remplacées par leur équivalent pnpm.
 - Installation : `pnpm install --frozen-lockfile`.
 - Build, lint, typecheck, test : `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (via Turborepo).
