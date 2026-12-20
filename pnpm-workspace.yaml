@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Registre de développement : pnpr local (routeur), déclaré comme registre pnpr
+# pour que le lockfile n'enregistre pas les URL de tarball locales.
+# La CI remplace ce registre par le registre public (voir .github/workflows).
+registries:
+  http://127.0.0.1:7677/npm/:
+    scopes: ["@"]
+    serverType: pnpr
+
+# Scripts de build autorisés explicitement (pnpm 12 bloque les autres par défaut).
+allowBuilds: {}

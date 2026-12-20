@@ -1,0 +1,32 @@
+# Dépendances et sorties de build
+node_modules/
+dist/
+build/
+.output/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Environnements et secrets
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+
+# Stockage local PGlite (serveur de développement) et journaux
+.pglite/
+*.log
+
+# Rapports de tests
+allure-results/
+allure-report/
+test-results/
+playwright-report/
+e2e-report/
+
+# Outils
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
