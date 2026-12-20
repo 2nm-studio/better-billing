@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Install, lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    env:
+      # La CI n'utilise jamais le registre local pnpr (127.0.0.1) : registre npm public forcé.
+      npm_config_registry: https://registry.npmjs.org/
+      PNPM_HOME: ${{ runner.temp }}/pnpm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Force public registry in workspace config
+        run: |
+          node -e "
+            const fs = require('fs');
+            const f = 'pnpm-workspace.yaml';
+            let s = fs.readFileSync(f, 'utf8');
+            s = s.replace(/http:\/\/127\.0\.0\.1:7677\/npm\//g, 'https://registry.npmjs.org/');
+            s = s.replace(/\n\s*serverType: pnpr/g, '');
+            fs.writeFileSync(f, s);
+          "
+          echo '--- check: no local registry left'
+          if grep -R "127.0.0.1" pnpm-workspace.yaml .npmrc; then echo "local registry still configured"; exit 1; fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Upload Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results
+          path: packages/better-billing/allure-results
+          if-no-files-found: ignore
+
+      - name: Build
+        run: pnpm build
+
+      - name: Pack smoke test
+        run: |
+          cd packages/better-billing
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          tarball=$(ls "$RUNNER_TEMP"/2nm-studio-better-billing-*.tgz)
+          tar -tzf "$tarball" | tee "$RUNNER_TEMP/pack-list.txt"
+          grep -q 'package/dist/index.js' "$RUNNER_TEMP/pack-list.txt"
+          grep -q 'package/package.json' "$RUNNER_TEMP/pack-list.txt"
+          if grep -q 'package/tests/' "$RUNNER_TEMP/pack-list.txt"; then echo "tests leaked into the package"; exit 1; fi
+
+  commits:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check commit messages
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          bad=0
+          for sha in $(git rev-list "origin/${{ github.base_ref }}..HEAD"); do
+            subject=$(git log -1 --format=%s "$sha")
+            if ! echo "$subject" | grep -Eq "$pattern"; then
+              echo "Not Conventional Commits: $sha $subject"
+              bad=1
+            fi
+          done
+          exit $bad
