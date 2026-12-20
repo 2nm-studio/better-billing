@@ -35,7 +35,9 @@
     "e2e:run": "e2e run --tag browser:fast",
     "e2e:list-tests": "e2e list",
     "commitlint:run": "commitlint",
-    "db:server": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=6433 --max-connections=10"
+    "db:server": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=6433 --max-connections=10",
+    "backlog:ui": "turbo run backlog:web",
+    "backlog:web": "backlog browser"
   },
   "license": "MIT",
   "devDependencies": {

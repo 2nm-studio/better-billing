@@ -47,6 +47,10 @@
     "//#db:server": {
       "cache": false,
       "persistent": true
+    },
+    "//#backlog:web": {
+      "cache": false,
+      "persistent": true
     }
   }
 }
