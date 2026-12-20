@@ -1,6 +1,5 @@
-# Sélection du schéma : spec-driven (natif, version épinglée).
-# Passer à spec-driven-backlog une fois le schéma forké (ticket de l'étape 13).
-schema: spec-driven
+# Schéma local dérivé de spec-driven (OpenSpec 2.4.1).
+schema: spec-driven-backlog
 skillsScope: project
 
 context: |
@@ -13,3 +12,5 @@ rules:
     - Référencer les IDs des tickets Backlog.md concernés.
   tasks:
     - Référencer les tickets existants ; ne pas créer de backlog parallèle.
+    - Préparer les tests avant l'implémentation lorsque le TDD s'applique.
+    - Réconcilier la checklist technique avec les preuves ; Backlog.md reste la source des statuts.
