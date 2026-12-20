@@ -7,7 +7,7 @@ import { nitro } from 'nitro/vite';
 
 export default defineConfig({
   server: {
-    port: 3100,
+    port: 6040,
   },
   plugins: [
     fumadocsMdx(),

@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3101 --strictPort --host 127.0.0.1",
+    "dev": "vite --port 6050 --strictPort --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --port 3101 --strictPort --host 127.0.0.1",
+    "preview": "vite preview --port 6050 --strictPort --host 127.0.0.1",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

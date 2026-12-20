@@ -25,7 +25,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-    "db:dev": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=5433 --max-connections=10",
+    "db:dev": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=6433 --max-connections=10",
     "format": "biome format --write .",
     "check": "biome check ."
   },
