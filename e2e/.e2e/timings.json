@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "timings-1",
+  "files": {
+    "moli-fast::tests/docs-smoke.e2e.ts": 708,
+    "moli-layout::tests/docs-smoke.e2e.ts": 997
+  }
+}
