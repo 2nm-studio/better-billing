@@ -25,12 +25,15 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
+    "db:dev": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=5433 --max-connections=10",
     "format": "biome format --write .",
     "check": "biome check ."
   },
   "license": "MIT",
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
     "@types/node": "26.6.12",
     "turbo": "2.11.17",
     "typescript": "6.0.3"
