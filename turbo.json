@@ -4,7 +4,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/tests/**"],
-      "outputs": ["dist/**", ".output/**", "build/**"]
+      "outputs": ["dist/**", ".output/**", "build/**", ".vercel/output/**"]
     },
     "lint": {
       "dependsOn": ["^build"],
