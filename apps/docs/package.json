@@ -1,0 +1,37 @@
+{
+  "name": "docs",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "vite preview",
+    "preview": "vite preview",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-router": "1.170.46",
+    "@tanstack/react-start": "1.170.0",
+    "cn": "0.5.2",
+    "fumadocs-core": "17.0.2",
+    "fumadocs-mdx": "16.1.5",
+    "fumadocs-ui": "17.0.2",
+    "mermaid": "13.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "takumi-js": "2.23.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/mdx": "2.0.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "nitro": "3.0.261103-rc",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.1"
+  }
+}

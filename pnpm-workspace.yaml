@@ -16,3 +16,7 @@ allowBuilds: {}
 permissions:
   "@tanstack/oracles":
     skills: true
+  "@tanstack/react-router":
+    skills: true
+  "@tanstack/react-start":
+    skills: true
