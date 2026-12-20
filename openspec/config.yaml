@@ -1,0 +1,15 @@
+# Sélection du schéma : spec-driven (natif, version épinglée).
+# Passer à spec-driven-backlog une fois le schéma forké (ticket de l'étape 13).
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Backlog.md est la source de vérité des tickets et des statuts.
+  Adapter le niveau de spécification et les validations au ticket.
+  TDD pour les changements comportementaux.
+
+rules:
+  proposal:
+    - Référencer les IDs des tickets Backlog.md concernés.
+  tasks:
+    - Référencer les tickets existants ; ne pas créer de backlog parallèle.
