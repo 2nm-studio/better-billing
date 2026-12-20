@@ -12,3 +12,7 @@ registries:
 
 # Scripts de build autorisés explicitement (pnpm 12 bloque les autres par défaut).
 allowBuilds: {}
+
+permissions:
+  "@tanstack/oracles":
+    skills: true
