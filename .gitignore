@@ -30,3 +30,6 @@ e2e-report/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# E2E reports (Malea RH Suite pattern)
+.e2e/

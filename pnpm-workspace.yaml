@@ -1,7 +1,6 @@
 packages:
   - "apps/*"
   - "packages/*"
-  - "e2e"
 
 # Registre de développement : pnpr local (routeur), déclaré comme registre pnpr
 # pour que le lockfile n'enregistre pas les URL de tarball locales.
@@ -13,4 +12,3 @@ registries:
 
 # Scripts de build autorisés explicitement (pnpm 12 bloque les autres par défaut).
 allowBuilds: {}
-
