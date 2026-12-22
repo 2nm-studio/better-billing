@@ -21,7 +21,7 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "lint": "turbo run lint",
+    "lint": "turbo run biome:check",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run e2e:run",
@@ -30,7 +30,7 @@
     "format": "turbo run biome:format",
     "check": "turbo run biome:check",
     "commitlint": "turbo run commitlint:run --",
-    "biome:check": "biome check .",
+    "biome:check": "ultracite check",
     "biome:format": "biome format --write .",
     "e2e:run": "e2e run --tag browser:fast",
     "e2e:list-tests": "e2e list",
@@ -38,7 +38,9 @@
     "db:server": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=6433 --max-connections=10",
     "backlog:ui": "turbo run backlog:web",
     "backlog:web": "backlog browser",
-    "dev": "turbo run dev db:server backlog:web"
+    "dev": "turbo run dev db:server backlog:web",
+    "fix": "ultracite fix",
+    "lint:doctor": "ultracite doctor"
   },
   "license": "MIT",
   "devDependencies": {
@@ -54,6 +56,7 @@
     "backlog.md": "2.0.0",
     "e2e": "0.26.1",
     "turbo": "2.11.17",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "ultracite": "8.4.0"
   }
 }
