@@ -4,10 +4,10 @@ title: EV-02.3 — Consumers
 status: Verification
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T07:40:47Z'
+updated_date: '2026-12-23T07:44:10Z'
 field_updated_at:
   status: '2026-12-23T07:40:47.886Z'
-  content: '2026-12-23T07:40:47.886Z'
+  content: '2026-12-23T07:44:10.697Z'
 labels:
   - phase-0
 dependencies:
@@ -47,4 +47,6 @@ La livraison des faits est dans le cœur : les plugins et l'hôte en dépendent 
 
 <!-- SECTION:NOTES:BEGIN -->
 Codé le 23/12 (src/events/process.ts), tests tests/processing.test.ts avec Drizzle et Prisma sur PostgreSQL, parcours dans le playground. L'ordre se déclare par le sujet (plus de réglage ordered). AC 1 ouvert : l'application écoute en écrivant son propre plugin, createBilling n'a pas de 'on'.
+
+Attentes entre essais (demande du 23/12) : 10 s, 1, 5, 10, 15, 20, 30, 45 min, puis toutes les 30 min ; réglables par advanced.events.retryDelays (secondes, la dernière se répète).
 <!-- SECTION:NOTES:END -->

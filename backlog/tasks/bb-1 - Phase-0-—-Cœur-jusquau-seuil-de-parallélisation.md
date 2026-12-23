@@ -4,9 +4,9 @@ title: Phase 0 — Cœur jusqu'au seuil de parallélisation
 status: Backlog
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T02:00:49Z'
+updated_date: '2026-12-23T07:48:54Z'
 field_updated_at:
-  content: '2026-12-23T02:00:49.731Z'
+  content: '2026-12-23T07:48:54.240Z'
 labels:
   - phase-0
 dependencies: []
@@ -27,7 +27,7 @@ Aucun plugin métier ne peut avancer en parallèle tant que le cœur, événemen
 <!-- AC:BEGIN -->
 - [ ] #1 Deux plugins témoins dont un dépend de l'autre ; une dépendance absente empêche le démarrage
 - [ ] #2 Une command appelée par le SDK serveur ; en HTTP, refusée sans le droit, et un client ne lit pas la donnée d'un autre
-- [ ] #3 Données et événement écrits ensemble ; un échec annule les deux ; la même clé ne s'exécute qu'une fois
+- [ ] #3 Données et événement écrits ensemble ; un échec annule les deux
 - [ ] #4 Le consumer reçoit après commit et reprend après un échec
 - [ ] #5 Les migrations Drizzle sortent des schémas des plugins ; tests sur PGlite, concurrence comprise
 - [ ] #6 Un plugin ajoute un champ à la table d'un autre sans lire le reste ; un conflit de nom bloque le démarrage
@@ -38,3 +38,9 @@ Aucun plugin métier ne peut avancer en parallèle tant que le cœur, événemen
 - [ ] #11 Mahmoud valide le seuil
 - [ ] #12 La conformité du cœur passe avec Drizzle et avec Prisma
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+23/12, accord de Mahmoud : pas d'exécution unique dans le cœur. Ce qui ne doit exister qu'une fois est une règle métier du plugin, avec les valeurs uniques, la transaction et le tour.
+<!-- SECTION:NOTES:END -->

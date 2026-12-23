@@ -4,6 +4,9 @@ title: CO-04.1 — Appelant au montage
 status: Backlog
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
+updated_date: '2026-12-23T08:07:10Z'
+field_updated_at:
+  content: '2026-12-23T08:07:10.763Z'
 labels:
   - phase-0
 dependencies:
@@ -15,6 +18,8 @@ ordinal: 7000
 workflow_history:
   - at: '2026-12-23T01:44:06Z'
     status: Backlog
+  - at: '2026-12-23T08:07:10Z'
+    checked: {ac: [2]}
 ---
 
 ## Description
@@ -26,6 +31,14 @@ L'hôte reste seul maître de qui appelle. Capacité CO-04.1 du PBS ; phase 0 du
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 L'hôte identifie l'appelant une fois par requête, au montage
-- [ ] #2 Les appels du SDK serveur sont de confiance ; aucun contexte à transmettre
+- [x] #2 Les appels du SDK serveur sont de confiance ; aucun contexte à transmettre
 - [ ] #3 Conforme à l'étude d'autorisation
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Page d'autorisation proposée le 23/12 : identify arrive avec la page HTTP ; le cœur offre d'abord billing.$as(caller).
+
+23/12 : billing.* est l'appel de confiance, sans contexte à passer. Reste identify, avec HTTP.
+<!-- SECTION:NOTES:END -->
