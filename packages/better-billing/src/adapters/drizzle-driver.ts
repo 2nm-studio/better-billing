@@ -23,9 +23,8 @@ import {
   sql,
 } from 'drizzle-orm'
 import { DatabaseError } from '../database/errors.js'
-import type { StoredRow, Values } from '../database/port.js'
-import type { Value } from '../database/table.js'
-import type { Clause, Driver } from './store.js'
+import type { StoredRow } from '../database/port.js'
+import type { Clause, Driver, Native } from './store.js'
 import { literal, oneByOne } from './store.js'
 
 /** Ce que ce pilote demande à Drizzle, commun à ses trois dialectes. */
@@ -97,7 +96,7 @@ const comparisonOf = (
 ): SQL => {
   // Sans `lower`, la colonne convertit elle-même les valeurs qu'on lui compare.
   const subject: SQLWrapper = insensitive ? sql`lower(${column})` : column
-  const operand = (item: Value | readonly Value[]) => (insensitive ? sql`lower(${item})` : item)
+  const operand = (item: unknown) => (insensitive ? sql`lower(${item})` : item)
   if (operator === 'eq') {
     return value === null ? isNull(column) : eq(subject, operand(value))
   }
@@ -105,7 +104,7 @@ const comparisonOf = (
     return value === null ? isNotNull(column) : ne(subject, operand(value))
   }
   if (operator === 'in' || operator === 'not_in') {
-    const items = (typeof value === 'object' && value !== null ? value : []).map(operand)
+    const items = (Array.isArray(value) ? value : []).map(operand)
     return operator === 'in' ? inArray(subject, items) : notInArray(subject, items)
   }
   if (operator === 'contains' || operator === 'ends_with' || operator === 'starts_with') {
@@ -160,7 +159,7 @@ export const drizzleDriver = (
     return changed.length
   }
 
-  const create = async (model: string, values: Values): Promise<StoredRow> => {
+  const create = async (model: string, values: Native): Promise<StoredRow> => {
     const table = tableOf(model)
     const insert = db.insert(table).values({ ...values })
     if (provider === 'mysql') {
@@ -187,7 +186,7 @@ export const drizzleDriver = (
 
   const createMany = async (
     model: string,
-    values: readonly Values[],
+    values: readonly Native[],
   ): Promise<readonly StoredRow[]> => {
     const table = tableOf(model)
     const insert = () => db.insert(table).values(values.map((row) => ({ ...row })))
@@ -277,6 +276,11 @@ export const drizzleDriver = (
         .offset(offset)
     },
     makesUuid: provider === 'pg',
+    // Une colonne écrite par l'application peut attendre un `number`.
+    native: (model, name, _type, value) =>
+      typeof value === 'bigint' && columnOf(tableOf(model), name).dataType === 'number'
+        ? Number(value)
+        : value,
     orm: 'drizzle',
     transaction: async (run) =>
       await db.transaction(async (tx) => await run(drizzleDriver(tx, provider, schema))),

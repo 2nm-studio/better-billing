@@ -1,6 +1,20 @@
-export type Value = boolean | number | string | null
+import type { Ref } from '../access.js'
+import type { InferOutput, StandardSchema } from '../schema.js'
 
-export type FieldType = 'boolean' | 'enum' | 'id' | 'integer' | 'string'
+/** Ce que le code d'un plugin écrit et relit ; un objet : une référence ou du JSON. */
+export type Value = boolean | number | object | string | null
+
+export type FieldType =
+  | 'bigint'
+  | 'boolean'
+  | 'date'
+  | 'enum'
+  | 'id'
+  | 'integer'
+  | 'json'
+  | 'ref'
+  | 'string'
+  | 'timestamp'
 
 /** Ce que devient la ligne quand celle qu'elle vise est supprimée. */
 export type OnDelete = 'cascade' | 'no action' | 'restrict' | 'set default' | 'set null'
@@ -43,13 +57,16 @@ export interface Field<
   Stored extends Value = Value,
   Required extends boolean = boolean,
   Options extends FieldOptions = FieldOptions,
+  Kind extends FieldType = FieldType,
 > {
-  readonly optional: () => Field<Stored, false, Options>
+  readonly optional: () => Field<Stored, false, Options, Kind>
   readonly options?: Options | undefined
   readonly required: Required
+  /** Ce qui vérifie un champ `json` à l'écriture. */
+  readonly schema?: StandardSchema<unknown, unknown> | undefined
   /** Type seulement : ce que la colonne contient. */
   readonly stored?: Stored
-  readonly type: FieldType
+  readonly type: Kind
   /** Les valeurs acceptées d'un `enum`. */
   readonly values?: readonly string[] | undefined
 }
@@ -85,45 +102,94 @@ export type Declared<Name extends string = string, F extends Fields = Fields> =
 
 type NoOptions = Record<never, never>
 
-const make = <Stored extends Value, Required extends boolean, Options extends FieldOptions>(
-  type: FieldType,
+const make = <
+  Stored extends Value,
+  Required extends boolean,
+  Options extends FieldOptions,
+  Kind extends FieldType,
+>(
+  type: Kind,
   required: Required,
   options: Options | undefined,
-  values?: readonly string[],
-): Field<Stored, Required, Options> => ({
-  optional: () => make<Stored, false, Options>(type, false, options, values),
+  extra: Pick<Field, 'schema' | 'values'> = {},
+): Field<Stored, Required, Options, Kind> => ({
+  optional: () => make<Stored, false, Options, Kind>(type, false, options, extra),
   options,
   required,
   type,
-  values,
+  ...extra,
 })
 
+/** Une référence ne porte pas de clé étrangère : elle désigne des tables différentes. */
+type RefOptions = Omit<FieldOptions<Ref>, 'references'>
+
+/** Un document ne se trie pas, ne s'indexe pas et ne se vise pas. */
+type DocumentOptions<Stored extends Value> = Omit<
+  FieldOptions<Stored>,
+  'index' | 'references' | 'unique'
+>
+
 export const field = {
+  /** Un entier au-delà de 2 milliards, exact jusqu'à 9 007 199 254 740 991. */
+  bigint: <const Options extends FieldOptions<number> = NoOptions>(options?: Options) =>
+    make<number, true, Options, 'bigint'>('bigint', true, options),
   boolean: <const Options extends FieldOptions<boolean> = NoOptions>(options?: Options) =>
-    make<boolean, true, Options>('boolean', true, options),
+    make<boolean, true, Options, 'boolean'>('boolean', true, options),
+  /** Un jour, `AAAA-MM-JJ`. */
+  date: <const Options extends FieldOptions<string> = NoOptions>(options?: Options) =>
+    make<string, true, Options, 'date'>('date', true, options),
   enum: <
     const Values extends readonly string[],
     const Options extends FieldOptions<Values[number]> = NoOptions,
   >(
     values: Values,
     options?: Options,
-  ) => make<Values[number], true, Options>('enum', true, options, values),
-  id: () => make<string, true, NoOptions>('id', true, undefined),
+  ) => make<Values[number], true, Options, 'enum'>('enum', true, options, { values }),
+  id: () => make<string, true, NoOptions, 'id'>('id', true, undefined),
   integer: <const Options extends FieldOptions<number> = NoOptions>(options?: Options) =>
-    make<number, true, Options>('integer', true, options),
+    make<number, true, Options, 'integer'>('integer', true, options),
+  /** Un objet ou un tableau, vérifié par son schéma à l'écriture. */
+  json: <
+    Schema extends StandardSchema<unknown, object>,
+    // Sans `const` : un défaut `[]` en lecture seule ne serait plus reconnu.
+    Options extends DocumentOptions<InferOutput<Schema>> = NoOptions,
+  >(
+    schema: Schema,
+    options?: Options,
+  ) => make<InferOutput<Schema>, true, Options, 'json'>('json', true, options, { schema }),
+  /** La désignation d'un objet : son `type` et son `id`. */
+  ref: <const Options extends RefOptions = NoOptions>(options?: Options) =>
+    make<Ref, true, Options, 'ref'>('ref', true, options),
   string: <const Options extends FieldOptions<string> = NoOptions>(options?: Options) =>
-    make<string, true, Options>('string', true, options),
+    make<string, true, Options, 'string'>('string', true, options),
+  /** Un instant ISO 8601, relu en UTC. */
+  timestamp: <const Options extends FieldOptions<string> = NoOptions>(options?: Options) =>
+    make<string, true, Options, 'timestamp'>('timestamp', true, options),
 }
 
 /** Les types acceptés par `additionalFields`. */
-export type AdditionalType = 'boolean' | 'number' | 'string' | readonly string[]
+export type AdditionalType =
+  | 'bigint'
+  | 'boolean'
+  | 'date'
+  | 'json'
+  | 'number'
+  | 'ref'
+  | 'string'
+  | 'timestamp'
+  | readonly string[]
 
-/** Un champ que l'application ajoute à une table de la bibliothèque. */
-export interface AdditionalField extends FieldOptions<Exclude<Value, null>> {
+interface AdditionalOptions extends FieldOptions<Exclude<Value, null>> {
   /** @default true */
   readonly required?: boolean | undefined
-  readonly type: AdditionalType
 }
+
+/** Un champ que l'application ajoute à une table de la bibliothèque. */
+export type AdditionalField = AdditionalOptions &
+  (
+    | { readonly schema: StandardSchema<unknown, object>; readonly type: 'json' }
+    | { readonly schema?: undefined; readonly type: Exclude<AdditionalType, 'json'> }
+  )
 
 export type StoredBy<X> = X extends Field<infer Stored> ? Stored : never
 
@@ -178,19 +244,33 @@ interface Text {
   readonly starts_with?: string
 }
 
-/** Les comparaisons qu'un champ accepte, selon ce qu'il contient. */
-type Comparisons<Read, T = NonNullable<Read>> = [T] extends [boolean]
-  ? Equality<Read>
-  : Equality<Read> &
-      Membership<T> &
-      Ordering<T> &
-      // Un texte libre, pas une valeur d'`enum` ni un nombre.
-      (string extends T ? Text : unknown)
+type KindOf<X> = X extends Field<Value, boolean, FieldOptions, infer Kind> ? Kind : never
 
-/** Une valeur, pour l'égalité, ou des comparaisons. */
+/** Les comparaisons qu'un champ accepte, selon ce qu'il contient. */
+type Comparisons<Kind, Read, T = NonNullable<Read>> = [Kind] extends ['json']
+  ? Equality<null>
+  : [Kind] extends ['ref']
+    ? Equality<Read> & Membership<T>
+    : [T] extends [boolean]
+      ? Equality<Read>
+      : Equality<Read> &
+          Membership<T> &
+          Ordering<T> &
+          // Un texte libre : ni une valeur d'`enum`, ni un nombre, ni une date.
+          ([Kind] extends ['date' | 'timestamp'] ? unknown : string extends T ? Text : unknown)
+
+/** Une valeur, pour l'égalité, ou des comparaisons. Un document : vide ou rempli. */
 export type Conditions<F> = {
-  readonly [Name in keyof F]?: Row<F>[Name] | Comparisons<Row<F>[Name]>
+  readonly [Name in keyof F]?:
+    | ([KindOf<F[Name]>] extends ['json'] ? null : Row<F>[Name])
+    | Comparisons<KindOf<F[Name]>, Row<F>[Name]>
 }
+
+/** Les champs qu'une liste peut ordonner. */
+export type Sortable<F> = {
+  [Name in keyof F]: KindOf<F[Name]> extends 'json' | 'ref' ? never : Name
+}[keyof F] &
+  string
 
 /** Toutes les conditions, et au moins une de celles de `OR`. */
 export type Where<F> = Conditions<F> & { readonly OR?: readonly Conditions<F>[] }

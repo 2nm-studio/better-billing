@@ -4,6 +4,8 @@
  * lire des lignes, sous les noms de l'ORM.
  */
 
+import type { Ref } from '../access.js'
+import { isRef } from '../access.js'
 import { DatabaseError } from '../database/errors.js'
 import { isValue } from '../database/filter.js'
 import type { DatabaseSettings, GenerateId } from '../database/options.js'
@@ -19,7 +21,8 @@ import type {
   TableDescription,
   Values,
 } from '../database/port.js'
-import type { Value } from '../database/table.js'
+import type { FieldType, Value } from '../database/table.js'
+import { ormNamesOf, refNames, writtenValue } from '../database/values.js'
 
 /** Une comparaison sur une colonne, ou un choix entre plusieurs groupes. */
 export type Clause =
@@ -27,7 +30,8 @@ export type Clause =
       readonly column: string
       readonly insensitive: boolean
       readonly operator: Operator
-      readonly value: Value | readonly Value[]
+      /** Sous la forme que l'ORM reçoit. */
+      readonly value: unknown
     }
   | { readonly any: readonly (readonly Clause[])[] }
 
@@ -50,12 +54,15 @@ export interface DriverTable {
   readonly model: string
 }
 
+/** Une ligne sous les noms et dans les formes de l'ORM. */
+export type Native = Readonly<Record<string, unknown>>
+
 export interface Driver {
   readonly context: (tables: Readonly<Record<string, DriverTable>>) => object
   readonly count: (model: string, where: readonly Clause[]) => Promise<number>
-  readonly create: (model: string, values: Values) => Promise<StoredRow>
+  readonly create: (model: string, values: Native) => Promise<StoredRow>
   /** Une ligne au moins ; l'ordre rendu est libre. */
-  readonly createMany: (model: string, rows: readonly Values[]) => Promise<readonly StoredRow[]>
+  readonly createMany: (model: string, rows: readonly Native[]) => Promise<readonly StoredRow[]>
   readonly deleteMany: (model: string, where: readonly Clause[]) => Promise<number>
   readonly find: (model: string, where: readonly Clause[]) => Promise<StoredRow | null>
   /** Ajoute `by` à une seule ligne et la rend, ou `null` sans ligne. */
@@ -72,15 +79,17 @@ export interface Driver {
   ) => Promise<readonly StoredRow[]>
   /** La base crée elle-même les identifiants `uuid`. */
   readonly makesUuid: boolean
+  /** La valeur d'une colonne telle que cet ORM la reçoit. */
+  readonly native: (model: string, column: string, type: FieldType, value: unknown) => unknown
   readonly orm: string
   readonly transaction: <Result>(run: (tx: Driver) => Promise<Result>) => Promise<Result>
-  readonly updateMany: (model: string, where: readonly Clause[], set: Values) => Promise<number>
+  readonly updateMany: (model: string, where: readonly Clause[], set: Native) => Promise<number>
 }
 
 type Field = TableDescription['fields'][string]
 
 /** `%` et `_` cherchés comme des caractères dans un motif `like`. */
-export const literal = (text: Value): string => String(text).replaceAll(/[\\%_]/gu, '\\$&')
+export const literal = (text: unknown): string => String(text).replaceAll(/[\\%_]/gu, '\\$&')
 
 /** Au-delà, une seule instruction dépasserait ce qu'une base accepte. */
 const BATCH = 500
@@ -102,7 +111,7 @@ const batchesOf = <Item>(items: readonly Item[]): (readonly Item[])[] =>
   )
 
 /** Les lignes dans l'ordre demandé : une base ne le garantit pas. */
-const inOrder = (asked: readonly Values[], rows: readonly StoredRow[]): readonly StoredRow[] => {
+const inOrder = (asked: readonly Native[], rows: readonly StoredRow[]): readonly StoredRow[] => {
   // Sans identifiant à l'envoi, seule la base sait l'ordre.
   if (asked.some(({ id }) => id === undefined)) {
     return rows
@@ -156,16 +165,86 @@ const newId = (
 const pointsAtId = (name: string, field: Field | undefined): boolean =>
   name === 'id' || field?.references?.field === 'id'
 
-/** Les traductions d'une table : noms et identifiants, à l'aller et au retour. */
-const translationOf = ({ fields, name: model }: TableDescription, serial: boolean) => {
+const unreadable = (where: string, expected: string): DatabaseError =>
+  new DatabaseError('ROW_UNREADABLE', `${where} does not hold ${expected}`)
+
+/** La valeur telle que le code la relit, depuis ce que l'ORM a rendu. */
+const decoded = (where: string, type: FieldType | undefined, value: unknown): unknown => {
+  if (value === null || value === undefined) {
+    return value
+  }
+  if (type === 'timestamp') {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+      throw unreadable(where, 'an instant')
+    }
+    return value.toISOString()
+  }
+  if (type === 'date') {
+    const day = value instanceof Date ? value.toISOString() : value
+    if (typeof day !== 'string') {
+      throw unreadable(where, 'a day')
+    }
+    return day.slice(0, 'AAAA-MM-JJ'.length)
+  }
+  if (type === 'bigint') {
+    // Au-delà, le nombre rendu serait un autre que celui de la base.
+    const number = Number(value)
+    if (!Number.isSafeInteger(number)) {
+      throw unreadable(where, 'an integer a JavaScript number keeps exactly')
+    }
+    return number
+  }
+  return value
+}
+
+/** La valeur dans la forme commune aux ORM, avant que le pilote ne l'ajuste. */
+const encoded = (type: FieldType, value: unknown): unknown => {
+  if (type === 'timestamp' && typeof value === 'string') {
+    return new Date(value)
+  }
+  return type === 'bigint' && typeof value === 'number' ? BigInt(value) : value
+}
+
+const on = (column: string, operator: Operator, value: unknown): Clause => ({
+  column,
+  insensitive: false,
+  operator,
+  value,
+})
+
+/** Une référence se compare sur ses deux colonnes à la fois. */
+const refClauses = (column: string, operator: Operator, value: unknown): readonly Clause[] => {
+  const { id, type } = refNames(column)
+  const both = (compare: Operator, ref: Ref | undefined): readonly Clause[] => [
+    on(type, compare, ref?.type ?? null),
+    on(id, compare, ref?.id ?? null),
+  ]
+  const differs = (ref: Ref): Clause => ({ any: both('ne', ref).map((clause) => [clause]) })
+  if (operator === 'eq' || operator === 'ne') {
+    const ref = isRef(value) ? value : undefined
+    return operator === 'ne' && ref ? [differs(ref)] : both(operator, ref)
+  }
+  const refs = Array.isArray(value) ? value.filter(isRef) : []
+  if (refs.length === 0) {
+    return [on(type, operator, [])]
+  }
+  return operator === 'in' ? [{ any: refs.map((ref) => both('eq', ref)) }] : refs.map(differs)
+}
+
+/** Les traductions d'une table : noms, formes et identifiants, à l'aller et au retour. */
+const translationOf = (
+  { fields, modelName: model, name: table }: TableDescription,
+  serial: boolean,
+  driver: Driver,
+) => {
   const fieldOf = (name: string): Field | undefined => {
     if (name !== 'id' && !Object.hasOwn(fields, name)) {
-      throw new DatabaseError('FIELD_UNDECLARED', `${model}.${name}`)
+      throw new DatabaseError('FIELD_UNDECLARED', `${table}.${name}`)
     }
     return fields[name]
   }
   const columnOf = (name: string): string => fieldOf(name)?.column ?? name
-  const inward = (name: string, value: Value): Value => {
+  const inward = (name: string, value: unknown): unknown => {
     if (!(serial && value !== null && pointsAtId(name, fieldOf(name)))) {
       return value
     }
@@ -173,46 +252,86 @@ const translationOf = ({ fields, name: model }: TableDescription, serial: boolea
     const number = Number(value)
     return Number.isSafeInteger(number) ? number : 0
   }
-  const columns = (values: Values): Values =>
+  const native = (name: string, value: unknown): unknown => {
+    const type = fieldOf(name)?.type ?? 'id'
+    return driver.native(model, columnOf(name), type, encoded(type, inward(name, value)))
+  }
+  /** Un champ du plugin, dans la ou les colonnes de l'ORM. */
+  const written = ([name, value]: [string, Value]): [string, unknown][] => {
+    if (fieldOf(name)?.type !== 'ref') {
+      return [[columnOf(name), native(name, value)]]
+    }
+    const { id, type } = refNames(columnOf(name))
+    const ref = isRef(value) ? value : undefined
+    return [
+      [type, ref?.type ?? null],
+      [id, ref?.id ?? null],
+    ]
+  }
+  const columns = (values: Values): Native =>
+    Object.fromEntries(Object.entries(values).flatMap(written))
+  /** Chaque valeur vérifiée : rien ne s'écrit si l'une d'elles est refusée. */
+  const checked = async (values: Values): Promise<Values> =>
     Object.fromEntries(
-      Object.entries(values).map(([name, value]) => [columnOf(name), inward(name, value)]),
+      await Promise.all(
+        Object.entries(values).map(async ([name, value]) => {
+          const field = fieldOf(name)
+          const kept = field ? await writtenValue(`${table}.${name}`, field, value) : value
+          return [name, kept] as const
+        }),
+      ),
     )
+  const read = (row: StoredRow, name: string): unknown => {
+    const field = fields[name]
+    const column = field?.column ?? name
+    if (field?.type === 'ref') {
+      const names = refNames(column)
+      const type = row[names.type]
+      const id = row[names.id]
+      if ((type ?? null) === null && (id ?? null) === null) {
+        return null
+      }
+      if (typeof type !== 'string' || typeof id !== 'string') {
+        throw unreadable(`${table}.${name}`, 'a whole reference')
+      }
+      return { id, type }
+    }
+    const value = decoded(`${table}.${name}`, field?.type, row[column])
+    const isId = pointsAtId(name, field) && value !== undefined && value !== null
+    return isId ? String(value) : value
+  }
   const outward = (row: StoredRow): StoredRow =>
-    Object.fromEntries(
-      ['id', ...Object.keys(fields)].map((name) => {
-        const value = row[columnOf(name)]
-        const isId = pointsAtId(name, fields[name]) && value !== undefined && value !== null
-        return [name, isId ? String(value) : value]
-      }),
-    )
+    Object.fromEntries(['id', ...Object.keys(fields)].map((name) => [name, read(row, name)]))
   /** Les champs déclarés d'une ligne neuve, les valeurs par défaut posées. */
-  const fresh = (values: Values): Values =>
+  const filled = (values: Values): Values =>
     Object.fromEntries(
-      Object.entries(fields).flatMap(([name, { column, defaultValue, required }]) => {
+      Object.entries(fields).flatMap(([name, { defaultValue, required }]) => {
         const given = values[name]
         const absent = given === undefined || (required && given === null)
         const fallback = typeof defaultValue === 'function' ? defaultValue() : defaultValue
         const value = absent && fallback !== undefined ? fallback : given
-        return value === undefined ? [] : [[column, inward(name, value)]]
+        return value === undefined ? [] : [[name, value]]
       }),
     )
-  const changed = (set: Values): Values => {
-    const { id: _kept, ...rest } = set
-    return columns(rest)
-  }
   const comparisons = (name: string, given: Value | Comparison): readonly Clause[] => {
-    const column = columnOf(name)
-    if (isValue(given)) {
-      return [{ column, insensitive: false, operator: 'eq', value: inward(name, given) }]
+    const isReference = fieldOf(name)?.type === 'ref'
+    const compare = (operator: Operator, insensitive: boolean, value: unknown) => {
+      if (isReference) {
+        return refClauses(columnOf(name), operator, value)
+      }
+      const operand = Array.isArray(value)
+        ? value.map((item: unknown) => native(name, item))
+        : native(name, value)
+      return [{ column: columnOf(name), insensitive, operator, value: operand }]
     }
-    const { mode, ...operators } = given
-    return Object.entries(operators).map(([operator, value]) => ({
-      column,
-      insensitive: mode === 'insensitive',
+    if (isValue(given) || isRef(given)) {
+      return compare('eq', false, given)
+    }
+    const { mode, ...operators } = given as Comparison
+    return Object.entries(operators).flatMap(([operator, value]) =>
       // Vérifiés avant le port : il ne reste que des opérateurs.
-      operator: operator as Operator,
-      value: isValue(value) ? inward(name, value) : value.map((item) => inward(name, item)),
-    }))
+      compare(operator as Operator, mode === 'insensitive', value),
+    )
   }
   const clauses = ({ OR, ...where }: Filter): readonly Clause[] => [
     ...Object.entries(where).flatMap(([name, given]) =>
@@ -233,7 +352,16 @@ const translationOf = ({ fields, name: model }: TableDescription, serial: boolea
     }
     return sort.field === 'id' ? [asked] : [asked, byId]
   }
-  return { changed, clauses, columnOf, columns, fresh, orderOf, outward }
+  /** Les colonnes que reçoit le code d'un repository, sous les noms du plugin. */
+  const aliases = (names: readonly string[]): Record<string, string> =>
+    Object.fromEntries(
+      names.flatMap((name) => {
+        const type = fieldOf(name)?.type ?? 'id'
+        const orm = ormNamesOf(type, columnOf(name))
+        return ormNamesOf(type, name).map((alias, index) => [alias, String(orm[index])])
+      }),
+    )
+  return { aliases, checked, clauses, columnOf, columns, filled, orderOf, outward }
 }
 
 /** Le port, réalisé sur un pilote. */
@@ -243,26 +371,27 @@ export const storeOf = (
   root: Driver,
 ): Store => {
   const byName = new Map(tables.map((table) => [table.name, table]))
-  const open = (name: string) => {
+  const open = (name: string, driver: Driver) => {
     const table = byName.get(name)
     if (!table) {
       throw new DatabaseError('TABLE_UNDECLARED', name)
     }
-    return { ...translationOf(table, generateId === 'serial'), model: table.modelName }
+    const translation = translationOf(table, generateId === 'serial', driver)
+    return { ...translation, model: table.modelName }
   }
 
   const reader = (driver: Driver): StoreReader => ({
     count: async (name, where) => {
-      const { clauses, model } = open(name)
+      const { clauses, model } = open(name, driver)
       return await driver.count(model, clauses(where))
     },
     find: async (name, where) => {
-      const { clauses, model, outward } = open(name)
+      const { clauses, model, outward } = open(name, driver)
       const row = await driver.find(model, clauses(where))
       return row && outward(row)
     },
     list: async (name, where, limit, page = {}) => {
-      const { clauses, model, orderOf, outward } = open(name)
+      const { clauses, model, orderOf, outward } = open(name, driver)
       const slice = { limit, offset: page.offset ?? 0, order: orderOf(page) }
       const rows = await driver.list(model, clauses(where), slice)
       return rows.map(outward)
@@ -271,29 +400,32 @@ export const storeOf = (
       driver.context(
         Object.fromEntries(
           Object.entries(wanted).map(([alias, { fields, table }]) => {
-            const { columnOf, model } = open(table)
-            const columns = Object.fromEntries(fields.map((name) => [name, columnOf(name)]))
-            return [alias, { columns, model }]
+            const { aliases, model } = open(table, driver)
+            return [alias, { columns: aliases(fields), model }]
           }),
         ),
       ),
   })
 
   /** La ligne à écrire : un identifiant fourni est ignoré, un appelant ne le choisit pas. */
-  const newRow = (name: string, values: Values, driver: Driver): Values => {
+  const newRow = async (name: string, values: Values, driver: Driver): Promise<Native> => {
     const id = newId(generateId, name, driver)
-    return { ...(id === undefined ? {} : { id }), ...open(name).fresh(values) }
+    const { checked, columns, filled } = open(name, driver)
+    return { ...(id === undefined ? {} : { id }), ...columns(await checked(filled(values))) }
   }
 
   const writer = (driver: Driver): StoreWriter => ({
     ...reader(driver),
     create: async (name, values) => {
-      const { model, outward } = open(name)
-      return outward(await driver.create(model, newRow(name, values, driver)))
+      const { model, outward } = open(name, driver)
+      return outward(await driver.create(model, await newRow(name, values, driver)))
     },
     createMany: async (name, rows) => {
-      const { model, outward } = open(name)
-      const asked = rows.map((values) => newRow(name, values, driver))
+      const { model, outward } = open(name, driver)
+      // Toutes les lignes sont vérifiées avant la première écriture.
+      const asked = await Promise.all(
+        rows.map(async (values) => await newRow(name, values, driver)),
+      )
       const created = await oneByOne(
         batchesOf(asked),
         async (batch) => await driver.createMany(model, batch),
@@ -301,18 +433,18 @@ export const storeOf = (
       return inOrder(asked, created.flat()).map(outward)
     },
     deleteMany: async (name, where) => {
-      const { clauses, model } = open(name)
+      const { clauses, model } = open(name, driver)
       return await driver.deleteMany(model, clauses(where))
     },
     increment: async (name, where, field, by) => {
-      const { clauses, columnOf, model } = open(name)
-      const column = columnOf(field)
-      const row = await driver.increment(model, clauses(where), column, by)
-      return row ? Number(row[column]) : null
+      const { clauses, columnOf, model, outward } = open(name, driver)
+      const row = await driver.increment(model, clauses(where), columnOf(field), by)
+      return row ? Number(outward(row)[field]) : null
     },
     updateMany: async (name, where, set) => {
-      const { changed, clauses, model } = open(name)
-      return await driver.updateMany(model, clauses(where), changed(set))
+      const { checked, clauses, columns, model } = open(name, driver)
+      const { id: _kept, ...rest } = set
+      return await driver.updateMany(model, clauses(where), columns(await checked(rest)))
     },
   })
 

@@ -11,12 +11,12 @@ import type {
 import type { PgColumn, PgDatabase, PgQueryResultHKT, PgTable } from 'drizzle-orm/pg-core'
 import type { BillingOptions, GenerateId } from '../database/options.js'
 import type { DatabaseAdapter, SchemaColumn, SchemaTable } from '../database/port.js'
-import type { FieldType } from '../database/table.js'
+import type { Field, FieldOptions, FieldType, Value } from '../database/table.js'
 import { CompositionError } from '../errors.js'
 import type { DrizzleContext, RepositoryPiece, RepositoryTables } from '../repository.js'
 import type { Provider } from './drizzle-driver.js'
 import { drizzleDriver, isDatabase } from './drizzle-driver.js'
-import type { OrmColumns } from './engine.js'
+import type { Misfit, OrmColumns } from './engine.js'
 import { checkSchema, tablesToWrite } from './engine.js'
 import { storeOf } from './store.js'
 
@@ -31,35 +31,27 @@ interface Dialect {
   /** Le type qu'un lien vers sa propre table, ou vers une table suivante, doit annoncer. */
   readonly anyColumn: string
   /** Les types qui changent quand la colonne porte une contrainte. */
-  readonly constrained?: Dialect['types']
+  readonly constrained?: Partial<Dialect['types']>
   /** Les types qui changent quand la colonne a une valeur par défaut. */
-  readonly defaulted?: Dialect['types']
+  readonly defaulted?: Partial<Dialect['types']>
   readonly id: { readonly serial: Spec; readonly text: Spec; readonly uuid?: Spec }
   readonly module: string
   readonly table: string
-  readonly types: Readonly<Record<Exclude<FieldType, 'id'>, Spec>>
+  readonly types: Readonly<Record<Exclude<FieldType, 'id' | 'ref'>, Spec>>
 }
 
 const TEXT: Spec = { builder: 'text' }
 const PRIMARY = '.primaryKey()'
+const INTEGER_64: Spec = { builder: 'bigint', config: "{ mode: 'bigint' }" }
+const DAY: Spec = { builder: 'date', config: "{ mode: 'string' }" }
+/** MySQL ne contraint pas une colonne `text`, ni ne lui donne de valeur par défaut. */
+const KEYED_TEXT: Spec = { builder: 'varchar', config: '{ length: 255 }' }
 
 const DIALECTS: Readonly<Record<Provider, Dialect>> = {
   mysql: {
     anyColumn: 'AnyMySqlColumn',
-    // MySQL ne contraint pas une colonne `text`.
-    constrained: {
-      boolean: { builder: 'boolean' },
-      enum: { builder: 'varchar', config: '{ length: 255 }' },
-      integer: { builder: 'int' },
-      string: { builder: 'varchar', config: '{ length: 255 }' },
-    },
-    // MySQL refuse une valeur par défaut sur une colonne `text`.
-    defaulted: {
-      boolean: { builder: 'boolean' },
-      enum: { builder: 'varchar', config: '{ length: 255 }' },
-      integer: { builder: 'int' },
-      string: { builder: 'varchar', config: '{ length: 255 }' },
-    },
+    constrained: { enum: KEYED_TEXT, string: KEYED_TEXT },
+    defaulted: { enum: KEYED_TEXT, string: KEYED_TEXT },
     id: {
       serial: { builder: 'int', chain: `.autoincrement()${PRIMARY}` },
       text: { builder: 'varchar', chain: PRIMARY, config: '{ length: 36 }' },
@@ -67,10 +59,15 @@ const DIALECTS: Readonly<Record<Provider, Dialect>> = {
     module: 'drizzle-orm/mysql-core',
     table: 'mysqlTable',
     types: {
+      bigint: INTEGER_64,
       boolean: { builder: 'boolean' },
+      date: DAY,
       enum: TEXT,
       integer: { builder: 'int' },
+      json: { builder: 'json' },
       string: TEXT,
+      // `timestamp` s'arrête en 2038 ; sans précision, MySQL arrondit à la seconde.
+      timestamp: { builder: 'datetime', config: '{ fsp: 3 }' },
     },
   },
   pg: {
@@ -83,10 +80,15 @@ const DIALECTS: Readonly<Record<Provider, Dialect>> = {
     module: 'drizzle-orm/pg-core',
     table: 'pgTable',
     types: {
+      bigint: INTEGER_64,
       boolean: { builder: 'boolean' },
+      date: DAY,
       enum: TEXT,
       integer: { builder: 'integer' },
+      json: { builder: 'jsonb' },
       string: TEXT,
+      // Sans fuseau, et rempli en UTC : les deux ORM y lisent le même instant.
+      timestamp: { builder: 'timestamp', config: '{ precision: 3 }' },
     },
   },
   sqlite: {
@@ -102,10 +104,14 @@ const DIALECTS: Readonly<Record<Provider, Dialect>> = {
     module: 'drizzle-orm/sqlite-core',
     table: 'sqliteTable',
     types: {
+      bigint: { builder: 'integer' },
       boolean: { builder: 'integer', config: "{ mode: 'boolean' }" },
+      date: TEXT,
       enum: TEXT,
       integer: { builder: 'integer' },
+      json: { builder: 'text', config: "{ mode: 'json' }" },
       string: TEXT,
+      timestamp: { builder: 'integer', config: "{ mode: 'timestamp_ms' }" },
     },
   },
 }
@@ -141,6 +147,22 @@ const literal = (value: boolean | number | string): string =>
     ? `'${JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'")}'`
     : String(value)
 
+/** La valeur par défaut, telle que la colonne de ce type l'attend. */
+const defaultCode = (
+  type: FieldType,
+  value: boolean | number | string,
+  provider: Provider,
+): string => {
+  // Un `5n` ne passe pas dans les instantanés de drizzle-kit.
+  if (type === 'bigint' && provider !== 'sqlite') {
+    return `sql\`${value}\``
+  }
+  if (type === 'timestamp') {
+    return `new Date(${literal(new Date(String(value)).toISOString())})`
+  }
+  return literal(value)
+}
+
 const HEADER = '// Généré par Better Billing : une nouvelle génération réécrit ce fichier.\n'
 
 /**
@@ -155,14 +177,15 @@ export const drizzleSchema = (
   if (tables.length === 0) {
     return HEADER
   }
-  return schemaFile(tables, DIALECTS[provider], options.advanced?.database?.generateId)
+  return schemaFile(tables, provider, options.advanced?.database?.generateId)
 }
 
 const schemaFile = (
   tables: readonly SchemaTable[],
-  dialect: Dialect,
+  provider: Provider,
   generateId: GenerateId | undefined,
 ): string => {
+  const dialect = DIALECTS[provider]
   const id = idOf(dialect, generateId)
   const builders = new Set([dialect.table])
   const types = new Set<string>()
@@ -198,10 +221,15 @@ const schemaFile = (
     }
     let kinds = isConstrained(column, table) ? dialect.constrained : undefined
     kinds ??= defaultValue === undefined ? undefined : dialect.defaulted
-    const spec = references?.toId ? idLink(dialect, generateId) : (kinds ?? dialect.types)[type]
+    const spec = references?.toId
+      ? idLink(dialect, generateId)
+      : (kinds?.[type] ?? dialect.types[type])
     builders.add(spec.builder)
     const notNull = required ? '.notNull()' : ''
-    const fallback = defaultValue === undefined ? '' : `.default(${literal(defaultValue)})`
+    const fallback =
+      defaultValue === undefined
+        ? ''
+        : `.default(${defaultCode(type, defaultValue as boolean | number | string, provider)})`
     const constraints = referenceOf(column, table, position, column.columnName)
     return { ...spec, chain: `${notNull}${fallback}${constraints}` }
   }
@@ -223,16 +251,25 @@ const schemaFile = (
   })
   const listed = (names: ReadonlySet<string>) =>
     [...names].sort((a, b) => a.localeCompare(b)).join(', ')
-  const sql = id.chain?.includes('sql`') ? "import { sql } from 'drizzle-orm'\n" : ''
+  const sql = [id.chain ?? '', ...blocks].some((code) => code.includes('sql`'))
+    ? "import { sql } from 'drizzle-orm'\n"
+    : ''
   const typed =
     types.size === 0 ? '' : `import type { ${listed(types)} } from '${dialect.module}'\n`
   return `${HEADER}${sql}${typed}import { ${listed(builders)} } from '${dialect.module}'\n${blocks.join('')}`
 }
 
+/** Une référence a deux colonnes : `…Type` et `…Id`. */
+type ColumnNames<F> = {
+  [Name in keyof F & string]: F[Name] extends Field<Value, boolean, FieldOptions, 'ref'>
+    ? `${Name}Id` | `${Name}Type`
+    : Name
+}[keyof F & string]
+
 export interface DrizzleContextOf<Tables extends RepositoryTables, Db, Table, Column> {
   readonly columns: {
     readonly [Alias in keyof Tables]: {
-      readonly [Name in keyof Tables[Alias]['fields']]: Column
+      readonly [Name in ColumnNames<Tables[Alias]['fields']>]: Column
     }
   }
   readonly db: Db
@@ -262,6 +299,8 @@ export type DrizzleRepositoryContext<R extends Pick<RepositoryPiece, 'tables'>> 
 
 type Schema = Readonly<Record<string, DrizzleTable>>
 
+const MILLISECONDS = /^datetime\([3-6]\)/u
+
 const columnsIn = (schema: Schema, model: string): OrmColumns | undefined => {
   const declared = Object.hasOwn(schema, model) ? schema[model] : undefined
   if (!declared) {
@@ -278,12 +317,37 @@ const columnsIn = (schema: Schema, model: string): OrmColumns | undefined => {
   )
 }
 
+/** Les colonnes qui rendraient une autre valeur que celle écrite. */
+const misfitIn =
+  (schema: Schema, provider: Provider): Misfit =>
+  (model, name, type) => {
+    const declared = schema[model]
+    const column = declared && getTableColumns(declared)[name]
+    if (!column) {
+      return
+    }
+    if (type === 'date' && column.dataType !== 'string') {
+      return "a day needs a string column, `mode: 'string'`"
+    }
+    if (type !== 'timestamp') {
+      return
+    }
+    if (column.dataType !== 'date') {
+      return 'an instant needs a column that gives a `Date`'
+    }
+    // Le type `timestamp` de MySQL s'arrête en 2038.
+    if (provider === 'mysql' && !MILLISECONDS.test(column.getSQLType())) {
+      return 'an instant needs `datetime` with `fsp: 3`'
+    }
+  }
+
 export const drizzleAdapter = (
   db: object,
   { provider, schema }: { readonly provider: Provider; readonly schema: Schema },
 ): DatabaseAdapter => ({
   connect: (tables, settings) => {
-    checkSchema(tables, (model) => columnsIn(schema, model), settings)
+    const columns = (model: string) => columnsIn(schema, model)
+    checkSchema(tables, columns, settings, misfitIn(schema, provider))
     if (!isDatabase(db)) {
       throw new CompositionError('SCHEMA_MISMATCH', 'the object given is not a Drizzle database')
     }

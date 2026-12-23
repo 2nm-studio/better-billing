@@ -15,6 +15,7 @@ export default defineConfig({
       'tests/http.test.ts',
       'tests/port.test.ts',
       'tests/lists.test.ts',
+      'tests/types.test.ts',
       'tests/publish.test.ts',
       'tests/repository.test.ts',
       'tests/processing.test.ts',

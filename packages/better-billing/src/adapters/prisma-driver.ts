@@ -1,7 +1,8 @@
 /** Écrit et lit avec le client Prisma. */
+import { DbNull } from '@prisma/client/runtime/client'
 import { DatabaseError } from '../database/errors.js'
-import type { StoredRow, Values } from '../database/port.js'
-import type { Clause, Driver } from './store.js'
+import type { StoredRow } from '../database/port.js'
+import type { Clause, Driver, Native } from './store.js'
 import { literal, oneByOne } from './store.js'
 
 interface Filter {
@@ -10,10 +11,10 @@ interface Filter {
 
 interface Model {
   readonly count: (query: Filter) => Promise<number>
-  readonly create: (query: { readonly data: Values }) => Promise<StoredRow>
+  readonly create: (query: { readonly data: Native }) => Promise<StoredRow>
   /** Absent de MySQL. */
   readonly createManyAndReturn: (query: {
-    readonly data: readonly Values[]
+    readonly data: readonly Native[]
   }) => Promise<StoredRow[]>
   readonly deleteMany: (query: Filter) => Promise<{ readonly count: number }>
   readonly findFirst: (query: Filter) => Promise<StoredRow | null>
@@ -142,6 +143,16 @@ export const prismaDriver = (
         where: filterOf(where),
       }),
     makesUuid: provider === 'postgresql',
+    native: (_model, _column, type, value) => {
+      // Sans cela, Prisma écrirait le texte JSON `null`, et non une colonne vide.
+      if (type === 'json' && value === null) {
+        return DbNull
+      }
+      // Prisma refuse un jour sans son heure.
+      return type === 'date' && typeof value === 'string'
+        ? new Date(`${value}T00:00:00.000Z`)
+        : value
+    },
     orm: 'prisma',
     transaction: async (run) =>
       await root.$transaction(async (tx) => await run(prismaDriver(tx, root, provider))),

@@ -8,7 +8,17 @@ import { repositoryCalls } from '../repository.js'
 import { DatabaseError } from './errors.js'
 import { filterOf, requiredFilterOf } from './filter.js'
 import type { Page, Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
-import type { Change, Declared, Fields, NewRow, Row, Table, Value, Where } from './table.js'
+import type {
+  Change,
+  Declared,
+  Fields,
+  NewRow,
+  Row,
+  Sortable,
+  Table,
+  Value,
+  Where,
+} from './table.js'
 
 export interface DbReader {
   readonly count: <F extends Fields>(
@@ -70,7 +80,8 @@ export interface ListQuery<F> {
   readonly limit: number
   /** Les lignes sautées avant la première rendue. */
   readonly offset?: number
-  readonly sortBy?: { readonly direction: 'asc' | 'desc'; readonly field: keyof F & string }
+  /** Ni un document ni une référence : ils ne s'ordonnent pas. */
+  readonly sortBy?: { readonly direction: 'asc' | 'desc'; readonly field: Sortable<F> }
   readonly where?: Where<F>
 }
 
@@ -84,6 +95,10 @@ const checkPage = (table: Declared, { limit, offset = 0, sortBy }: ListQuery<Fie
   }
   if (sortBy && !Object.hasOwn(table.fields, sortBy.field)) {
     throw new DatabaseError('FIELD_UNDECLARED', `${table.name}.${sortBy.field}`)
+  }
+  const type = sortBy && table.fields[sortBy.field]?.type
+  if (type === 'json' || type === 'ref') {
+    throw new DatabaseError('OPERATOR_INVALID', `${table.name} sorted by a ${type}`)
   }
   if (sortBy && !['asc', 'desc'].includes(sortBy.direction)) {
     throw new DatabaseError('OPERATOR_INVALID', `${table.name} sorted ${sortBy.direction}`)

@@ -2,6 +2,8 @@
 import { planSchema } from '../database/generate.js'
 import type { BillingOptions, DatabaseSettings } from '../database/options.js'
 import type { SchemaTable, TableDescription } from '../database/port.js'
+import type { FieldType } from '../database/table.js'
+import { ormNamesOf } from '../database/values.js'
 import { CompositionError } from '../errors.js'
 
 /** Les tables à générer. */
@@ -16,33 +18,44 @@ export const tablesToWrite = (
  */
 export type OrmColumns = ReadonlyMap<string, boolean>
 
+type Written = ReadonlyMap<string, FieldType>
+
 /** Plusieurs tables logiques peuvent vivre dans le même modèle. */
 const writtenByModel = (tables: readonly TableDescription[]) => {
-  const models = new Map<string, Set<string>>()
+  const models = new Map<string, Map<string, FieldType>>()
   for (const { disableMigration, fields, modelName } of tables) {
     if (disableMigration) {
       continue
     }
-    const columns = models.get(modelName) ?? new Set(['id'])
-    for (const { column } of Object.values(fields)) {
-      columns.add(column)
+    const columns = models.get(modelName) ?? new Map<string, FieldType>([['id', 'id']])
+    for (const { column, type } of Object.values(fields)) {
+      for (const name of ormNamesOf(type, column)) {
+        columns.set(name, type === 'ref' ? 'string' : type)
+      }
     }
     models.set(modelName, columns)
   }
   return models
 }
 
-const differences = (model: string, written: ReadonlySet<string>, declared?: OrmColumns) => {
+/** Pourquoi une colonne déclarée ne garderait pas un champ de ce type. */
+export type Misfit = (model: string, column: string, type: FieldType) => string | undefined
+
+const differences = (model: string, written: Written, misfit: Misfit, declared?: OrmColumns) => {
   if (!declared) {
     return [`no table ${model}`]
   }
-  const missing = [...written]
-    .filter((column) => !declared.has(column))
-    .map((column) => `${model} has no ${column}`)
+  const columns = [...written].flatMap(([column, type]) => {
+    if (!declared.has(column)) {
+      return [`${model} has no ${column}`]
+    }
+    const reason = misfit(model, column, type)
+    return reason ? [`${model}.${column}: ${reason}`] : []
+  })
   const unwritten = [...declared]
     .filter(([column, required]) => required && !written.has(column))
     .map(([column]) => `${model}.${column} is required and never written`)
-  return [...missing, ...unwritten]
+  return [...columns, ...unwritten]
 }
 
 /** Refuse un schéma d'ORM qui ne peut pas porter les tables, en disant tout. */
@@ -50,12 +63,13 @@ export const checkSchema = (
   tables: readonly TableDescription[],
   columnsOf: (model: string) => OrmColumns | undefined,
   { validateSchema = true }: DatabaseSettings,
+  misfit: Misfit,
 ): void => {
   if (!validateSchema) {
     return
   }
   const findings = [...writtenByModel(tables)].flatMap(([model, written]) =>
-    differences(model, written, columnsOf(model)),
+    differences(model, written, misfit, columnsOf(model)),
   )
   if (findings.length > 0) {
     throw new CompositionError('SCHEMA_MISMATCH', findings.join('; '))

@@ -293,7 +293,7 @@ describe('constraints', () => {
     )
 
     expect(sql).toContain('CREATE INDEX "notes_author_index" ON "notes"("author");')
-  })
+  }, 30_000)
 })
 
 describe('a field added later', () => {

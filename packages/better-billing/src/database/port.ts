@@ -2,6 +2,7 @@
  * Le port : ce que le cœur demande à une base. Il appartient au cœur ; chaque
  * adaptateur le réalise.
  */
+import type { StandardSchema } from '../schema.js'
 import type { DatabaseSettings } from './options.js'
 import type { FieldType, OnDelete, Value } from './table.js'
 
@@ -35,6 +36,8 @@ export interface TableDescription {
         /** La table et le champ visés, par leurs noms logiques. */
         readonly references?: Required<LogicalReference> | undefined
         readonly required: boolean
+        /** Celui d'un champ `json`. */
+        readonly schema?: StandardSchema<unknown, unknown> | undefined
         readonly type: FieldType
         readonly unique?: boolean | undefined
       }
@@ -69,7 +72,8 @@ export interface SchemaColumn {
       }
     | undefined
   readonly required: boolean
-  readonly type: FieldType
+  /** Une référence s'écrit en deux colonnes `string`. */
+  readonly type: Exclude<FieldType, 'ref'>
   /** Le nom de la contrainte d'unicité de la colonne. */
   readonly unique?: string | undefined
 }

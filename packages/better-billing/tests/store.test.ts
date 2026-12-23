@@ -1,8 +1,8 @@
 /** La traduction entre le port et un pilote, sans base : ce que chaque ORM reçoit. */
 import { describe, expect, it } from 'vitest'
-import type { Clause, Driver } from '../src/adapters/store.js'
+import type { Clause, Driver, Native } from '../src/adapters/store.js'
 import { storeOf } from '../src/adapters/store.js'
-import type { TableDescription, Values } from '../src/database/port.js'
+import type { TableDescription } from '../src/database/port.js'
 
 const lines: TableDescription = {
   added: {},
@@ -22,7 +22,7 @@ const lines: TableDescription = {
 
 /** Note ce que le pilote reçoit, et répond comme une base numérotant ses lignes. */
 const recording = () => {
-  const seen: [string, string, Values | readonly Clause[]][] = []
+  const seen: [string, string, Native | readonly Clause[]][] = []
   const driver: Driver = {
     context: (tables) => tables,
     count: (model, where) => {
@@ -43,6 +43,7 @@ const recording = () => {
     increment: () => Promise.resolve(null),
     list: () => Promise.resolve([]),
     makesUuid: false,
+    native: (_model, _column, _type, value) => value,
     orm: 'test',
     transaction: async (run) => await run(driver),
     updateMany: (model, _where, set) => {

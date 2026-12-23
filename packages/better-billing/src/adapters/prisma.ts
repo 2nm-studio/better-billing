@@ -1,10 +1,10 @@
 /** Réalise le port avec Prisma, et complète le schéma. */
-import { produceSchema } from '@mrleebo/prisma-ast'
+import { getSchema, produceSchema } from '@mrleebo/prisma-ast'
 import type { BillingOptions, GenerateId } from '../database/options.js'
 import type { DatabaseAdapter, SchemaColumn } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
 import { CompositionError } from '../errors.js'
-import type { OrmColumns } from './engine.js'
+import type { Misfit, OrmColumns } from './engine.js'
 import { checkSchema, tablesToWrite } from './engine.js'
 import type { Builder, Target } from './prisma-constraints.js'
 import { addIndexes, addRelations } from './prisma-constraints.js'
@@ -14,12 +14,27 @@ import { storeOf } from './store.js'
 type Provider = 'mysql' | 'postgresql' | 'sqlite'
 
 const TYPES = {
+  bigint: 'BigInt',
   boolean: 'Boolean',
+  date: 'DateTime',
   enum: 'String',
   id: 'String',
   integer: 'Int',
+  json: 'Json',
   string: 'String',
-} as const satisfies Record<FieldType, string>
+  timestamp: 'DateTime',
+} as const satisfies Record<Exclude<FieldType, 'ref'>, string>
+
+/** Prisma n'accepte pour un `DateTime` qu'un instant complet. */
+const defaultOf = ({ defaultValue, type }: SchemaColumn): string => {
+  if (type === 'date') {
+    return JSON.stringify(`${String(defaultValue)}T00:00:00Z`)
+  }
+  if (type === 'timestamp') {
+    return JSON.stringify(new Date(String(defaultValue)).toISOString())
+  }
+  return JSON.stringify(defaultValue)
+}
 
 /** Un schéma neuf ; l'application y complète `generator` et `datasource`. */
 const emptySchema = (provider: Provider): string =>
@@ -47,15 +62,18 @@ const idAttributes = (generateId: GenerateId | undefined, provider: Provider): s
 }
 
 const attributesOf = (
-  { columnName, defaultValue, fieldName, references, type, unique }: SchemaColumn,
+  column: SchemaColumn,
   generateId: GenerateId | undefined,
   provider: Provider,
 ): string[] => {
+  const { columnName, defaultValue, fieldName, references, type, unique } = column
   const uuid = references?.toId && generateId === 'uuid' && provider === 'postgresql'
   const plain = [
-    ...(defaultValue === undefined ? [] : [`default(${JSON.stringify(defaultValue)})`]),
+    ...(defaultValue === undefined ? [] : [`default(${defaultOf(column)})`]),
     ...(unique ? [`unique(map: "${unique}")`] : []),
     ...(uuid ? ['db.Uuid'] : []),
+    // SQLite n'a pas de type pour un jour seul.
+    ...(type === 'date' && provider !== 'sqlite' ? ['db.Date'] : []),
   ]
   const attributes = type === 'id' ? idAttributes(generateId, provider) : plain
   return fieldName === columnName ? attributes : [...attributes, `map("${columnName}")`]
@@ -164,12 +182,49 @@ const modelsOf = (client: unknown): ReadonlyMap<string, OrmColumns> => {
   )
 }
 
+/** Les champs `@db.Timestamptz`, lus dans le schéma que le client porte. */
+const zonedFields = (client: unknown): ReadonlySet<string> => {
+  const source = property(property(client, '_engineConfig'), 'inlineSchema')
+  if (typeof source !== 'string') {
+    return new Set()
+  }
+  return new Set(
+    getSchema(source).list.flatMap((block) =>
+      block.type === 'model'
+        ? block.properties.flatMap((field) =>
+            field.type === 'field' &&
+            field.attributes?.some(
+              (attribute) => attribute.group === 'db' && attribute.name === 'Timestamptz',
+            )
+              ? [`${clientName(block.name)}.${field.name}`]
+              : [],
+          )
+        : [],
+    ),
+  )
+}
+
+/** Avec `timestamptz`, Prisma décale l'instant selon le fuseau de la connexion. */
+const misfitIn = (client: unknown): Misfit => {
+  let zoned: ReadonlySet<string> | undefined
+  return (model, column, type) => {
+    if (type !== 'timestamp') {
+      return
+    }
+    zoned ??= zonedFields(client)
+    if (zoned.has(`${clientName(model)}.${column}`)) {
+      return 'an instant cannot be `@db.Timestamptz` with Prisma'
+    }
+  }
+}
+
 export const prismaAdapter = (
   client: object,
   { provider }: { readonly provider: Provider },
 ): DatabaseAdapter => ({
   connect: (tables, settings) => {
-    checkSchema(tables, (model) => modelsOf(client).get(clientName(model)), settings)
+    const columns = (model: string) => modelsOf(client).get(clientName(model))
+    checkSchema(tables, columns, settings, misfitIn(client))
     if (!isClient(client)) {
       throw new CompositionError('SCHEMA_MISMATCH', 'the object given is not a Prisma client')
     }

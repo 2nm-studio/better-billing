@@ -9,6 +9,7 @@ import { describeTables } from './describe.js'
 import { indexName } from './index-name.js'
 import type { SchemaColumn, SchemaTable, TableDescription } from './port.js'
 import type { SchemaOptions, Table } from './table.js'
+import { ormNamesOf } from './values.js'
 
 const WORD_END = /(?<end>[a-z0-9])(?<start>[A-Z])/gu
 const ACRONYM_END = /(?<end>[A-Z]+)(?<start>[A-Z][a-z])/gu
@@ -58,27 +59,35 @@ const columnsOf = (
   cased: Cased,
 ): readonly SchemaColumn[] => {
   const taken = new Set<string>()
+  const tableName = cased(description.modelName)
   // Les champs du plugin dans leur ordre, puis les champs ajoutés.
-  return [...Object.keys(table.fields), ...Object.keys(description.added)].map((name) => {
-    const described = description.fields[name]
-    const value = described?.defaultValue
-    const fieldName = described?.column ?? name
-    const columnName = checked(cased(fieldName))
-    if (taken.has(columnName)) {
-      throw new CompositionError('COLUMN_DUPLICATE', `${table.name}.${columnName}`)
-    }
-    taken.add(columnName)
-    const tableName = cased(description.modelName)
+  return [...Object.keys(table.fields), ...Object.keys(description.added)].flatMap((name) => {
     // `id` n'est pas dans la description : la bibliothèque le remplit, sans renommage.
-    return {
-      columnName,
-      defaultValue: typeof value === 'function' || value === null ? undefined : value,
-      fieldName: checked(fieldName),
-      references: described && linkOf(described, tables),
-      required: described?.required ?? true,
-      type: described?.type ?? 'id',
-      unique: described?.unique ? indexName(tableName, [columnName], true) : undefined,
-    }
+    const described = description.fields[name]
+    const type = described?.type ?? 'id'
+    const value = described?.defaultValue
+    // Ceux d'un document et d'une référence sont posés par la bibliothèque seule.
+    const written = type === 'json' || type === 'ref' || typeof value === 'function'
+    return ormNamesOf(type, described?.column ?? name).map((fieldName): SchemaColumn => {
+      const columnName = checked(cased(fieldName))
+      if (taken.has(columnName)) {
+        throw new CompositionError('COLUMN_DUPLICATE', `${table.name}.${columnName}`)
+      }
+      taken.add(columnName)
+      return {
+        columnName,
+        defaultValue: written || value === null ? undefined : value,
+        fieldName: checked(fieldName),
+        references: described && linkOf(described, tables),
+        required: described?.required ?? true,
+        // Les deux colonnes d'une référence sont des textes.
+        type: type === 'ref' ? 'string' : type,
+        unique:
+          described?.unique && type !== 'ref'
+            ? indexName(tableName, [columnName], true)
+            : undefined,
+      }
+    })
   })
 }
 
@@ -89,13 +98,20 @@ const indexesOf = (
   tableName: string,
   names: Set<string>,
 ): SchemaTable['indexes'] => {
+  // L'unicité d'une référence porte sur ses deux colonnes : c'est un index.
   const single = Object.entries(fields)
-    .filter(([, { index, unique }]) => index && !unique)
-    .map(([name]) => ({ fields: [name], name: undefined, unique: false }))
+    .filter(([, { index, type, unique }]) => (type === 'ref' ? index || unique : index && !unique))
+    .map(([name, { type, unique }]) => ({
+      fields: [name],
+      name: undefined,
+      unique: type === 'ref' && Boolean(unique),
+    }))
   return [...single, ...indexes].map((index) => {
-    const listed = index.fields.map((field) => {
-      const wanted = fields[field]?.column ?? field
-      return columns.find((column) => column.fieldName === wanted)
+    const listed = index.fields.flatMap((field) => {
+      const described = fields[field]
+      return ormNamesOf(described?.type ?? 'id', described?.column ?? field).map((wanted) =>
+        columns.find((column) => column.fieldName === wanted),
+      )
     })
     const columnNames = listed.map((column) => column?.columnName ?? '')
     const name = index.name ?? indexName(tableName, columnNames, index.unique)

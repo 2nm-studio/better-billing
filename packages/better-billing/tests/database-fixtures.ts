@@ -21,6 +21,7 @@ import { amount, text as string } from './fixtures.js'
 import { openMysql } from './mysql-fixtures.js'
 import { PrismaClient } from './prisma/generated/client.js'
 import * as generated from './schemas/billing.js'
+import { renewalsPlugin } from './types-fixtures.js'
 
 export const paymentsApi = contract('payments', 1)
 
@@ -122,6 +123,7 @@ export const suiteOptions = {
     sales(),
     journal(),
     invoicing(),
+    renewalsPlugin(() => Promise.resolve()),
   ],
 }
 
@@ -160,6 +162,7 @@ type Tables =
   | 'shop_sales'
   | 'billing_payments'
   | 'shop_orders'
+  | 'shop_renewals'
   | 'shop_receipt_lines'
   | 'shop_receipts'
   | 'transactions'
@@ -169,7 +172,7 @@ interface Server {
   readonly close: () => Promise<void>
   readonly exec: (sql: string) => Promise<unknown>
   readonly orm: () => Parameters<typeof drizzleAdapter>[0]
-  readonly rows: (table: Tables) => Promise<Record<string, unknown>[]>
+  readonly rows: (table: Tables, where?: string) => Promise<Record<string, unknown>[]>
   /** De quoi ouvrir une connexion PostgreSQL ordinaire, pour Prisma. */
   readonly wire: () => Promise<{ connectionString: string; max: number }>
 }
@@ -184,8 +187,10 @@ const openPglite = (): Server => {
     },
     exec: async (sql) => await client.exec(sql),
     orm: () => drizzle(client),
-    rows: async (table) => {
-      const result = await client.query<Record<string, unknown>>(`select * from ${table}`)
+    rows: async (table, where = 'true') => {
+      const result = await client.query<Record<string, unknown>>(
+        `select * from ${table} where ${where}`,
+      )
       return result.rows
     },
     // PGlite n'a qu'une connexion : la concurrence ne s'y prouve pas.
@@ -218,8 +223,8 @@ const openPostgres = async (url: string): Promise<Server> => {
     },
     exec: async (sql) => await pool.query(sql),
     orm: () => drizzleNode(pool),
-    rows: async (table) => {
-      const result = await pool.query(`select * from ${table}`)
+    rows: async (table, where = 'true') => {
+      const result = await pool.query(`select * from ${table} where ${where}`)
       return result.rows
     },
     wire: () => Promise.resolve({ connectionString: target.href, max: 10 }),
@@ -264,6 +269,22 @@ const openPrisma = async () => {
     /** Le client Prisma ne dit pas quelles colonnes sont obligatoires. */
     knowsRequired: false,
     rows,
+  }
+}
+
+/** Les deux ORM sur la même base PostgreSQL. */
+export const openShared = async () => {
+  const { close, orm, wire } = await openServer(
+    prismaDiff('--from-empty', '--to-schema', 'tests/prisma'),
+  )
+  const prisma = new PrismaClient({ adapter: new PrismaPg(await wire()) })
+  return {
+    close: async () => {
+      await prisma.$disconnect()
+      await close()
+    },
+    drizzle: drizzleAdapter(orm(), { provider: 'pg', schema: generated }),
+    prisma: prismaAdapter(prisma, { provider: 'postgresql' }),
   }
 }
 

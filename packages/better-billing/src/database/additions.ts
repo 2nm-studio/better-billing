@@ -2,8 +2,10 @@
  * Les champs ajoutés à une table : ce que les appels acceptent et rendent, et
  * comment ils entrent et sortent d'une opération.
  */
-import type { SchemaIssue } from '../schema.js'
+import type { Ref } from '../access.js'
+import type { InferOutput, SchemaIssue, StandardSchema } from '../schema.js'
 import { ValidationError } from '../validation.js'
+import { DatabaseError } from './errors.js'
 import type { StoreReader, TableDescription, Values } from './port.js'
 import type {
   AdditionalType,
@@ -11,6 +13,7 @@ import type {
   Field,
   FieldOptions,
   Fields,
+  FieldType,
   HasDefault,
   OptionsOf,
   Row,
@@ -18,6 +21,7 @@ import type {
   StoredBy,
   Value,
 } from './table.js'
+import { isChecked, writtenValue } from './values.js'
 
 /** Des champs ajoutés à une table, tels que les types les portent. */
 export interface Addition<Table extends string = string, F = Fields> {
@@ -25,22 +29,39 @@ export interface Addition<Table extends string = string, F = Fields> {
   readonly table: Table
 }
 
-type ValueOfType<T> = T extends 'boolean'
-  ? boolean
+interface Scalars {
+  readonly bigint: number
+  readonly boolean: boolean
+  readonly date: string
+  readonly number: number
+  readonly ref: Ref
+  readonly string: string
+  readonly timestamp: string
+}
+
+type ValueOfType<X, T> = T extends keyof Scalars
+  ? Scalars[T]
+  : T extends 'json'
+    ? X extends { readonly schema: infer S extends StandardSchema<unknown, object> }
+      ? InferOutput<S>
+      : never
+    : T extends readonly (infer V extends string)[]
+      ? V
+      : never
+
+type KindOfType<T> = T extends readonly string[]
+  ? 'enum'
   : T extends 'number'
-    ? number
-    : T extends 'string'
-      ? string
-      : T extends readonly (infer V extends string)[]
-        ? V
-        : never
+    ? 'integer'
+    : T & FieldType
 
 type ToField<X> = X extends { readonly type: infer T }
   ? Field<
-      ValueOfType<T>,
+      ValueOfType<X, T>,
       X extends { readonly required: false } ? false : true,
       // Pas `Extract` : un champ sans option serait écarté.
-      X & FieldOptions
+      X & FieldOptions,
+      KindOfType<T>
     >
   : never
 
@@ -130,14 +151,11 @@ const issue = (name: string, message: string): SchemaIssue => ({
 
 type Stored = TableDescription['fields'][string]
 
-const accepts = (
-  { defaultValue, required, type }: Stored,
+const acceptsScalar = (
+  type: FieldType,
   values: readonly string[] | undefined,
   value: unknown,
-): value is Value => {
-  if (value === null) {
-    return !required || defaultValue !== undefined
-  }
+): boolean => {
   if (type === 'boolean') {
     return typeof value === 'boolean'
   }
@@ -150,41 +168,65 @@ const accepts = (
   return type !== 'enum' || (values?.includes(value) ?? false)
 }
 
+/** La valeur est gardée telle que reçue : c'est l'écriture qui la met en forme. */
+const accepts = async (
+  stored: Stored,
+  values: readonly string[] | undefined,
+  value: unknown,
+): Promise<boolean> => {
+  const { defaultValue, required, type } = stored
+  if (value === null) {
+    return !required || defaultValue !== undefined
+  }
+  if (!(isChecked(type) || type === 'json')) {
+    return acceptsScalar(type, values, value)
+  }
+  try {
+    await writtenValue('', stored, value as Value)
+    return true
+  } catch (error) {
+    if (error instanceof DatabaseError) {
+      return false
+    }
+    throw error
+  }
+}
+
 /**
  * Sépare de l'entrée les champs ajoutés à la table remplie, après les avoir
  * vérifiés : le plugin ne reçoit que sa propre entrée.
  */
-export const takeAdded = (
+export const takeAdded = async (
   operation: string,
   { added, fields }: TableDescription,
   input: unknown,
-): { readonly rest: unknown; readonly values: Values } => {
+): Promise<{ readonly rest: unknown; readonly values: Values }> => {
   if (Object.keys(added).length === 0) {
     return { rest: input, values: {} }
   }
   if (!isRecord(input)) {
     throw new ValidationError('INPUT_INVALID', operation, [{ message: 'an object is expected' }])
   }
-  const values: Record<string, Value> = {}
-  const issues: SchemaIssue[] = []
-  for (const [name, settings] of Object.entries(added)) {
+  const given = Object.entries(added).flatMap(([name, settings]) => {
     const stored = fields[name]
-    const given: unknown = Reflect.get(input, name)
-    if (!stored) {
-      continue
-    }
-    if (given === undefined) {
-      if (settings.input && stored.required && stored.defaultValue === undefined) {
-        issues.push(issue(name, 'is required'))
+    return stored ? [{ name, settings, stored, value: Reflect.get(input, name) as unknown }] : []
+  })
+  const found = await Promise.all(
+    given.map(async ({ name, settings, stored, value }) => {
+      if (value === undefined) {
+        const missing = settings.input && stored.required && stored.defaultValue === undefined
+        return { issue: missing ? issue(name, 'is required') : undefined }
       }
-    } else if (!settings.input) {
-      issues.push(issue(name, 'is not allowed to be set'))
-    } else if (accepts(stored, settings.values, given)) {
-      values[name] = given
-    } else {
-      issues.push(issue(name, 'is invalid'))
-    }
-  }
+      if (!settings.input) {
+        return { issue: issue(name, 'is not allowed to be set') }
+      }
+      return (await accepts(stored, settings.values, value))
+        ? { kept: [name, value as Value] as const }
+        : { issue: issue(name, 'is invalid') }
+    }),
+  )
+  const values: Values = Object.fromEntries(found.flatMap(({ kept }) => (kept ? [kept] : [])))
+  const issues = found.flatMap((result) => (result.issue ? [result.issue] : []))
   if (issues.length > 0) {
     throw new ValidationError('INPUT_INVALID', operation, issues)
   }

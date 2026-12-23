@@ -54,8 +54,8 @@ export const openMysql = async (options: BillingOptions, extra: boolean) => {
       await admin.end()
     },
     exec: async (sql: string) => await pool.query(sql),
-    rows: async (table: string): Promise<Record<string, unknown>[]> => {
-      const [rows] = await pool.query(`select * from ${table}`)
+    rows: async (table: string, where = 'true'): Promise<Record<string, unknown>[]> => {
+      const [rows] = await pool.query(`select * from ${table} where ${where}`)
       return Array.isArray(rows) ? rows.map((row) => ({ ...row })) : []
     },
   }

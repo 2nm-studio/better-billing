@@ -94,6 +94,29 @@ model Shop_receipt_lines {
   @@map("shop_receipt_lines")
 }
 
+model Shop_renewals {
+  amount       BigInt
+  credit       BigInt    @default(0)
+  customerType String    @map("customer_type")
+  customerId   String    @map("customer_id")
+  details      Json?
+  dueOn        DateTime  @db.Date @map("due_on")
+  id           String    @id
+  issuedAt     DateTime  @map("issued_at")
+  mandateType  String?   @map("mandate_type")
+  mandateId    String?   @map("mandate_id")
+  openedAt     DateTime  @default("2026-01-01T00:00:00.000Z") @map("opened_at")
+  paidAt       DateTime? @map("paid_at")
+  since        DateTime  @default("2026-01-01T00:00:00Z") @db.Date
+  tags         Json
+
+  @@index([amount], map: "shop_renewals_amount_index")
+  @@index([customerType, customerId], map: "shop_renewals_customer_type_customer_id_index")
+  @@index([dueOn], map: "shop_renewals_due_on_index")
+  @@unique([mandateType, mandateId], map: "shop_renewals_mandate_type_mandate_id_unique")
+  @@map("shop_renewals")
+}
+
 model Shop_sales {
   id     String @id
   status String

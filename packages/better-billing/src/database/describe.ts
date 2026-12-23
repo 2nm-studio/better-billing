@@ -6,6 +6,7 @@ import type { Link } from './constraints.js'
 import { checkIndexes, checkLinks } from './constraints.js'
 import type { AddedField, TableDescription } from './port.js'
 import type { AdditionalField, Extension, Field, Reference, SchemaOptions, Table } from './table.js'
+import { ormNamesOf } from './values.js'
 
 /** Un champ à décrire, avec le nom de colonne que l'application lui donne. */
 interface Source {
@@ -18,6 +19,7 @@ interface Source {
   readonly name: string
   readonly references: Reference | undefined
   readonly required: boolean
+  readonly schema: Field['schema']
   readonly type: Field['type']
   readonly unique: boolean | undefined
 }
@@ -45,6 +47,7 @@ const declaredBy = (
   name,
   references: field.options?.references,
   required: field.required,
+  schema: field.schema,
   type: field.type,
   unique: field.options?.unique,
 })
@@ -62,6 +65,7 @@ const askedBy = (field: AdditionalField, name: string, renamed: Renamed): Source
   name,
   references: field.references,
   required: field.required ?? true,
+  schema: field.schema,
   type: fieldTypeOf(field.type),
   unique: field.unique,
 })
@@ -129,12 +133,28 @@ const checkFillable = (owner: Plugin, table: Table, sources: readonly Source[]):
   }
 }
 
+/** Ce que les types interdisent, redit pour du JavaScript. */
+const checkShape = (table: string, source: Source): void => {
+  const { index, name, references, schema, type, unique } = source
+  const where = `${table}.${name}`
+  if (type === 'json' && !schema) {
+    throw new CompositionError('FIELD_INVALID', `${where} needs a schema`)
+  }
+  if (type === 'json' && (index || unique)) {
+    throw new CompositionError('INDEX_INVALID', `${where} is a JSON document`)
+  }
+  if (references && (type === 'json' || type === 'ref')) {
+    throw new CompositionError('REFERENCE_INVALID', `${where} cannot reference a table`)
+  }
+}
+
 const describedField = ({
   column,
   defaultValue,
   index,
   references,
   required,
+  schema,
   type,
   unique,
 }: Source): TableDescription['fields'][string] => ({
@@ -143,6 +163,7 @@ const describedField = ({
   index,
   references: references && { ...references, onDelete: references.onDelete ?? 'cascade' },
   required,
+  schema,
   type,
   unique,
 })
@@ -185,12 +206,17 @@ const describeTable = (
   ]
   const names = new Set(['id'])
   const columns = new Set(['id'])
-  for (const { column, name } of sources) {
-    if (names.has(name) || columns.has(column)) {
+  for (const source of sources) {
+    const { column, name, type } = source
+    checkShape(table.name, source)
+    const taken = ormNamesOf(type, column)
+    if (names.has(name) || taken.some((one) => columns.has(one))) {
       throw new CompositionError('COLUMN_DUPLICATE', `${table.name}.${column}`)
     }
     names.add(name)
-    columns.add(column)
+    for (const one of taken) {
+      columns.add(one)
+    }
   }
   checkFillable(owner, table, sources)
 

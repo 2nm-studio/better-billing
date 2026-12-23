@@ -14,7 +14,12 @@ export const checkIndexes = ({ fields, indexes, name }: Declared): void => {
       listed.length > MAX_INDEX_FIELDS ||
       new Set(listed).size !== listed.length ||
       // Une base ne traite pas l'absence de valeur comme une autre : pas d'unicité sur elle.
-      listed.some((field) => !fields[field] || (index.unique && !fields[field].required))
+      listed.some(
+        (field) =>
+          !fields[field] ||
+          fields[field].type === 'json' ||
+          (index.unique && !fields[field].required),
+      )
     if (refused) {
       throw new CompositionError('INDEX_INVALID', `${name} (${listed.join(', ')})`)
     }

@@ -136,7 +136,7 @@ const invoke =
     { returns, store, writes }: Rows = {},
   ): Invoke =>
   async (input, { author, check } = {}) => {
-    const taken = writes ? takeAdded(name, writes, input) : undefined
+    const taken = writes ? await takeAdded(name, writes, input) : undefined
     const value = await validate(schemas.input, taken ? taken.rest : input, 'INPUT_INVALID', name)
     const pending: Pending = new Map(writes && taken ? [[writes.name, taken.values]] : [])
     await check?.(value)
