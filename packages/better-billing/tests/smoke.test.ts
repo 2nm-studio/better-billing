@@ -5,6 +5,7 @@ describe('@2nm-studio/better-billing — entry point', () => {
   it('exposes the composition API only', () => {
     expect(Object.keys(billing).sort((a, b) => a.localeCompare(b))).toEqual([
       'AccessError',
+      'BillingError',
       'CompositionError',
       'contract',
       'createBilling',

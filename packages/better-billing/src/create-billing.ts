@@ -26,6 +26,10 @@ import type { Consumer, Processor, ProcessReport, Reaction } from './events/proc
 import { processorOf, retryDelaysOf } from './events/process.js'
 import { counterFor } from './events/publish.js'
 import { publishes } from './events/tables.js'
+import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
+import { httpHandler } from './http/handler.js'
+import type { HttpRoute } from './http/routes.js'
+import { routeOf } from './http/routes.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { validate } from './validation.js'
 
@@ -60,6 +64,8 @@ type Apis<Plugins extends readonly Plugin[]> = {
 export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   /** Les mêmes appels, au nom de quelqu'un : la règle d'accès est vérifiée. */
   readonly $as: (caller: Ref | null | undefined) => Apis<Plugins>
+  /** Répond à une requête web, au nom de l'appelant donné. */
+  readonly $handler: HttpHandler
   /** Fait lire à chaque plugin les événements qui l'attendent. */
   readonly $processEvents: () => Promise<ProcessReport>
   readonly $registry: Registry
@@ -87,12 +93,39 @@ interface Exposed {
   readonly check: (caller: Ref | null | undefined, input: unknown) => Promise<void>
 }
 
+/** La fonction ouverte par HTTP : la même entrée que `$as`. */
+const openedOperation = (
+  plugin: string,
+  operation: Operation,
+  { call, check }: Exposed,
+  { access, http }: { readonly access?: unknown; readonly http: HttpRoute },
+): OpenedOperation => {
+  if (!access) {
+    throw new CompositionError('HTTP_ACCESS_MISSING', `${plugin}.${operation.name}`)
+  }
+  return {
+    route: routeOf(plugin, operation, http),
+    run: (input, caller, accepted) =>
+      call(input, {
+        author: authorOf(caller),
+        check: async (value) => {
+          accepted()
+          await check(caller, value)
+        },
+      }),
+  }
+}
+
 /** La table qu'une opération remplit, et celle qu'elle rend. */
 interface Rows {
   readonly returns?: TableDescription | undefined
   readonly store?: Store | undefined
   readonly writes?: TableDescription | undefined
 }
+
+/** Ce qu'un événement garde de l'appelant. */
+const authorOf = (caller: Ref | null | undefined): Ref | undefined =>
+  caller ? { id: caller.id, type: caller.type } : undefined
 
 const invoke =
   (
@@ -123,7 +156,11 @@ const operationsOf = (plugin: Plugin): readonly Operation[] =>
 const definitionOf = (
   plugin: Plugin,
   operation: Operation,
-): { readonly access?: AccessRule<never, never> | undefined; readonly handler: Handler } => {
+): {
+  readonly access?: AccessRule<never, never> | undefined
+  readonly handler: Handler
+  readonly http?: HttpRoute | undefined
+} => {
   const section = operation.kind === 'command' ? plugin.commands : plugin.queries
   const entry = Object.hasOwn(section, operation.name) ? section[operation.name] : undefined
   if (typeof entry?.handler !== 'function') {
@@ -345,13 +382,15 @@ export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
     readonly authorize?: Authorize | undefined
+    readonly basePath?: string | undefined
     readonly database?: DatabaseAdapter
     readonly plugins: Plugins
     readonly schema?: SchemaOptions | undefined
+    readonly trustedOrigins?: readonly string[] | undefined
   } & ([Missing<Plugins>] extends [never] ? unknown : { readonly missingPlugin: Missing<Plugins> }),
 ): Billing<Plugins>
 export function createBilling(
-  options: BillingOptions & { readonly database?: DatabaseAdapter },
+  options: BillingOptions & HttpOptions & { readonly database?: DatabaseAdapter },
 ): object {
   const { authorize } = options
   const byId = indexPlugins(options.plugins)
@@ -359,6 +398,7 @@ export function createBilling(
   const taken = new Set(byId.keys())
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
+  const opened: OpenedOperation[] = []
   const contexts = new Map<string, ReturnType<typeof contextFor>>()
   checkDocumentable(plugins)
   const described = describeTables(plugins, options.schema)
@@ -410,7 +450,7 @@ export function createBilling(
       if (operations.has(name)) {
         throw new CompositionError('OPERATION_NAME_CONFLICT', name)
       }
-      const { access, handler } = definitionOf(plugin, operation)
+      const { access, handler, http } = definitionOf(plugin, operation)
       const call = invoke(
         name,
         operation,
@@ -434,7 +474,11 @@ export function createBilling(
       })
       const entry =
         operation.kind === 'command' ? followedBy(call, () => publications, process) : call
-      return [operation.name, { call: entry, check }]
+      const api: Exposed = { call: entry, check }
+      if (http) {
+        opened.push(openedOperation(id, operation, api, { access, http }))
+      }
+      return [operation.name, api]
     })
     return [id, functions] as const
   })
@@ -458,10 +502,11 @@ export function createBilling(
   )
   const $as = (caller: Ref | null | undefined) =>
     Object.freeze(
-      facade(({ call, check }) => (input) => {
-        const author = caller ? { id: caller.id, type: caller.type } : undefined
-        return call(input, { author, check: (value) => check(caller, value) })
-      }),
+      facade(
+        ({ call, check }) =>
+          (input) =>
+            call(input, { author: authorOf(caller), check: (value) => check(caller, value) }),
+      ),
     )
 
   const consumers = consumersOf(plugins, byId, contexts)
@@ -479,5 +524,7 @@ export function createBilling(
 
   const $processEvents = async () => await processor.run()
 
-  return Object.freeze({ ...trusted, $as, $processEvents, $registry })
+  const $handler = httpHandler(opened, options)
+
+  return Object.freeze({ ...trusted, $as, $handler, $processEvents, $registry })
 }

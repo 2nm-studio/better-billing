@@ -1,0 +1,131 @@
+/**
+ * Une requête web devient un appel au nom de l'appelant : mêmes schémas, mêmes
+ * règles d'accès, mêmes événements.
+ */
+import type { Ref } from '../access.js'
+import { AccessError, isRef } from '../access.js'
+import { BillingError } from '../billing-error.js'
+import { CompositionError } from '../errors.js'
+import { ValidationError } from '../validation.js'
+import { inputOf } from './input.js'
+import type { Route } from './routes.js'
+import { BODY_METHODS, isRecord, ordered, paramsIn } from './routes.js'
+
+export type HttpHandler = (
+  request: Request,
+  /** Qui envoie la requête, tel que le middleware de l'application l'a reconnu. */
+  options: { readonly caller: Ref | null | undefined },
+) => Promise<Response>
+
+export interface OpenedOperation {
+  readonly route: Route
+  /** `accepted` est appelé quand l'entrée de l'appelant a passé son schéma. */
+  readonly run: (input: unknown, caller: Ref, accepted: () => void) => Promise<unknown>
+}
+
+export interface HttpOptions {
+  readonly basePath?: string | undefined
+  /** Les autres sites dont le navigateur peut appeler. */
+  readonly trustedOrigins?: readonly string[] | undefined
+}
+
+const DEFAULT_BASE_PATH = '/api/billing'
+const TRAILING_SLASHES = /\/+$/u
+
+const reply = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body ?? null), {
+    headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+    status,
+  })
+
+const failure = (status: number, code: string, message: string, more?: object): Response =>
+  reply(status, { code, message, ...more })
+
+const notFound = (): Response => {
+  const { code, message } = new AccessError()
+  return failure(404, code, message)
+}
+
+const stepOf = (step: unknown): unknown => (isRecord(step) && 'key' in step ? step.key : step)
+
+const answerTo = (error: unknown, accepted: boolean, operation: string): Response => {
+  if (error instanceof AccessError) {
+    return notFound()
+  }
+  if (error instanceof BillingError) {
+    return failure(422, error.code, error.message)
+  }
+  // Une entrée refusée plus loin, entre deux plugins, est une erreur de programme.
+  if (error instanceof ValidationError && error.code === 'INPUT_INVALID' && !accepted) {
+    const issues = error.issues.map(({ message, path }) => ({ message, path: path?.map(stepOf) }))
+    return failure(400, error.code, error.message, { issues })
+  }
+  console.error('better-billing: request failed', { error, operation })
+  return failure(500, 'INTERNAL_ERROR', 'INTERNAL_ERROR: the request could not be handled')
+}
+
+const originOf = (value: string): string => {
+  const origin = URL.canParse(value) ? new URL(value).origin : 'null'
+  if (origin === 'null') {
+    throw new CompositionError('TRUSTED_ORIGIN_INVALID', value)
+  }
+  return origin
+}
+
+const isJson = (request: Request): boolean => {
+  const [media = ''] = (request.headers.get('content-type') ?? '').split(';')
+  return media.trim().toLowerCase() === 'application/json'
+}
+
+export const httpHandler = (
+  operations: readonly OpenedOperation[],
+  { basePath = DEFAULT_BASE_PATH, trustedOrigins = [] }: HttpOptions,
+): HttpHandler => {
+  const opened = ordered(operations)
+  const trusted = new Set(trustedOrigins.map(originOf))
+  const prefix = `${basePath.replace(TRAILING_SLASHES, '')}/`
+
+  const find = (method: string, pathname: string) => {
+    if (!pathname.startsWith(prefix)) {
+      return
+    }
+    const pieces = pathname.slice(prefix.length).split('/')
+    for (const operation of opened) {
+      const params = operation.route.method === method && paramsIn(operation.route, pieces)
+      if (params) {
+        return { ...operation, params }
+      }
+    }
+  }
+
+  return async (request, { caller }) => {
+    const url = new URL(request.url)
+    const origin = request.headers.get('origin')
+    if (origin !== null && origin !== url.origin && !trusted.has(origin)) {
+      return failure(403, 'ORIGIN_REFUSED', 'ORIGIN_REFUSED: unknown origin')
+    }
+    if (!isRef(caller)) {
+      return failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
+    }
+    const found = find(request.method, url.pathname)
+    if (!found) {
+      return notFound()
+    }
+    if (BODY_METHODS.has(request.method) && !isJson(request)) {
+      return failure(415, 'CONTENT_TYPE_UNSUPPORTED', 'CONTENT_TYPE_UNSUPPORTED: send JSON')
+    }
+    const { params, route, run } = found
+    let accepted = false
+    try {
+      const input = await inputOf(request, url, route, params)
+      return reply(
+        200,
+        await run(input, caller, () => {
+          accepted = true
+        }),
+      )
+    } catch (error) {
+      return answerTo(error, accepted, route.operation)
+    }
+  }
+}

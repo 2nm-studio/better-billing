@@ -7,8 +7,13 @@ export class ValidationError extends Error {
   readonly code: ValidationCode
   readonly issues: readonly SchemaIssue[]
 
-  constructor(code: ValidationCode, operation: string, issues: readonly SchemaIssue[]) {
-    super(`${code}: ${operation}`)
+  constructor(
+    code: ValidationCode,
+    operation: string,
+    issues: readonly SchemaIssue[],
+    options?: ErrorOptions,
+  ) {
+    super(`${code}: ${operation}`, options)
     this.code = code
     this.issues = issues
   }

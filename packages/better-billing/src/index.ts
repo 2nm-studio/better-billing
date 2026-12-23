@@ -1,6 +1,7 @@
 export type { AccessRequest, AccessRule, Authorize, Concerned, Ref } from './access.js'
 export { AccessError } from './access.js'
 export { isUniqueViolation } from './adapters/unique.js'
+export { BillingError } from './billing-error.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {
   Contract,
@@ -46,6 +47,8 @@ export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'
 export type { ProcessFailure, ProcessReport } from './events/process.js'
 export type { Publish, PublishOptions } from './events/publish.js'
+export type { HttpHandler } from './http/handler.js'
+export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { Context, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type { InferInput, InferOutput, StandardSchema } from './schema.js'

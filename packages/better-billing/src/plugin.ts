@@ -20,6 +20,7 @@ import type {
   WithAdded,
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
+import type { HttpRoute } from './http/routes.js'
 import type { InferInput, InferOutput } from './schema.js'
 
 /** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
@@ -87,7 +88,11 @@ export const on = <E extends EventDefinition, Received = Context>(
 export type Handlers = Readonly<
   Record<
     string,
-    { readonly access?: AccessRule<never, never> | undefined; readonly handler: Handler }
+    {
+      readonly access?: AccessRule<never, never> | undefined
+      readonly handler: Handler
+      readonly http?: HttpRoute | undefined
+    }
   >
 >
 
@@ -122,6 +127,8 @@ type HandlersOf<Pieces, Kind extends Operation['kind'], Received, Reading> = {
     /** Sans règle, seule l'application peut appeler. */
     readonly access?: Access<X, Reading> | undefined
     readonly handler: Handle<X, Received>
+    /** Sans elle, la fonction n'a pas d'adresse. Demande une règle d'accès. */
+    readonly http?: HttpRoute | undefined
   }
 }
 

@@ -17,6 +17,7 @@ oracleProperty({
   label: () => 'entry point exports the composition API only',
   model: (): string[] => [
     'AccessError',
+    'BillingError',
     'CompositionError',
     'contract',
     'createBilling',

@@ -47,7 +47,7 @@ type Refusal = 'closed' | 'anonymous' | 'not-found' | 'refused'
 const filled = (value: unknown): boolean => typeof value === 'string' && value !== ''
 
 /** Un identifiant vide ou absent ne désigne personne. */
-const isRef = (value: unknown): value is Ref =>
+export const isRef = (value: unknown): value is Ref =>
   typeof value === 'object' &&
   value !== null &&
   'id' in value &&

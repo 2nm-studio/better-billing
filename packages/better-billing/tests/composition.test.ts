@@ -53,7 +53,13 @@ describe('composition', () => {
   it('calls a typed function under its plugin, without HTTP', async () => {
     const billing = createBilling({ database: noDatabase, plugins: [payments()] })
     await expect(billing.payments.create(5)).resolves.toBe('paid 5')
-    expect(Object.keys(billing)).toEqual(['payments', '$as', '$processEvents', '$registry'])
+    expect(Object.keys(billing)).toEqual([
+      'payments',
+      '$as',
+      '$handler',
+      '$processEvents',
+      '$registry',
+    ])
     expect(billing).not.toHaveProperty('create')
   })
 
