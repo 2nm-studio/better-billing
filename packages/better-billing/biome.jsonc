@@ -8,5 +8,12 @@
     "ultracite/biome/drizzle",
     "ultracite/biome/vitest"
   ],
-  "root": false
+  "root": false,
+  // vitest-cucumber steps (Given/When/Then) are the test bodies.
+  "overrides": [
+    {
+      "includes": ["**/*.bdd.test.ts"],
+      "linter": { "rules": { "suspicious": { "noMisplacedAssertion": "off" } } }
+    }
+  ]
 }

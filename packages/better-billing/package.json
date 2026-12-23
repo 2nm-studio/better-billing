@@ -15,10 +15,10 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.test.json",
     "lint": "biome check src tests vitest.config.ts",
+    "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
-    "report:allure": "allure generate allure-results --output allure-report --clean"
+    "typecheck": "tsc -p tsconfig.test.json"
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",

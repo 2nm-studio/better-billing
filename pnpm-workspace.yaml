@@ -7,7 +7,7 @@ packages:
 # La CI remplace ce registre par le registre public (voir .github/workflows).
 registries:
   http://127.0.0.1:7677/npm/:
-    scopes: ["@"]
+    scopes: [ "@" ]
     serverType: pnpr
 
 # Scripts de build autorisés explicitement (pnpm 12 bloque les autres par défaut).

@@ -1,7 +1,8 @@
 // Oracle de bootstrap (TanStack Oracles, API `oracleProperty`) : vérifie la loi
 // « le point d'entrée public n'exporte aucun symbole métier ». Placeholder à
 // remplacer par la première vraie loi lorsqu'une capacité est livrée.
-import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles'
+import type { Verdict } from '@tanstack/oracles'
+import { differs, oracleProperty, pass } from '@tanstack/oracles'
 
 const LAW_ID = 'bootstrap/public-exports'
 
@@ -18,7 +19,10 @@ oracleProperty({
   model: (): string[] => [],
   driver: async (_plan, observe) => {
     const mod = await import('../src/index.js')
-    observe('exports', Object.keys(mod).sort())
+    observe(
+      'exports',
+      Object.keys(mod).sort((a, b) => a.localeCompare(b)),
+    )
   },
   check: (_plan, observations, expected): Verdict => {
     const observed = observations.find((o) => o.checkpoint === 'exports')

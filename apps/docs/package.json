@@ -1,13 +1,13 @@
 {
   "name": "docs",
   "private": true,
-  "type": "module",
   "sideEffects": false,
+  "type": "module",
   "scripts": {
-    "dev": "vite dev",
     "build": "vite build",
-    "start": "vite preview",
+    "dev": "vite dev",
     "preview": "vite preview",
+    "start": "vite preview",
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
