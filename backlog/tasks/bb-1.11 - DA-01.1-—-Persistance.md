@@ -1,0 +1,35 @@
+---
+id: BB-1.11
+title: DA-01.1 — Persistance
+status: Backlog
+assignee: []
+created_date: '2026-12-23T01:44:07Z'
+updated_date: '2026-12-23T01:57:40Z'
+field_updated_at:
+  content: '2026-12-23T01:57:40.144Z'
+labels:
+  - phase-0
+dependencies:
+  - BB-1.4
+  - BB-1.1
+  - BB-1.2
+parent_task_id: BB-1
+type: feature
+ordinal: 12000
+workflow_history:
+  - at: '2026-12-23T01:44:07Z'
+    status: Backlog
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Le métier ne dépend d'aucun ORM, et le port ne doit pas prendre la forme de Drizzle. Capacité DA-01.1 du PBS ; phase 0 du plan d'implémentation.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Port base étroit, schéma neutre et transaction
+- [ ] #2 Aucun type, requête ou SQL d'un ORM dans le cœur ni dans les plugins
+- [ ] #3 Chaque opération du port a une réalisation démontrée avec Drizzle et avec Prisma
+<!-- AC:END -->

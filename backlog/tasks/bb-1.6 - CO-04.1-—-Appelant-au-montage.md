@@ -1,0 +1,31 @@
+---
+id: BB-1.6
+title: CO-04.1 — Appelant au montage
+status: Backlog
+assignee: []
+created_date: '2026-12-23T01:44:06Z'
+labels:
+  - phase-0
+dependencies:
+  - BB-1.4
+  - BB-1.3
+parent_task_id: BB-1
+type: feature
+ordinal: 7000
+workflow_history:
+  - at: '2026-12-23T01:44:06Z'
+    status: Backlog
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+L'hôte reste seul maître de qui appelle. Capacité CO-04.1 du PBS ; phase 0 du plan d'implémentation.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 L'hôte identifie l'appelant une fois par requête, au montage
+- [ ] #2 Les appels du SDK serveur sont de confiance ; aucun contexte à transmettre
+- [ ] #3 Conforme à l'étude d'autorisation
+<!-- AC:END -->
