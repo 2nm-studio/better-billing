@@ -124,6 +124,7 @@ export const bills = () =>
         },
       },
       void: {
+        http: { method: 'DELETE', path: ':billId' },
         access: {
           action: 'bills.void',
           concerns: async (ctx, { billId }) => await recipientOf(ctx, billId),
@@ -144,6 +145,7 @@ export const bills = () =>
     },
     queries: {
       get: {
+        http: { path: ':billId' },
         access: {
           action: 'bills.read',
           concerns: async (ctx, { billId }) => await recipientOf(ctx, billId),

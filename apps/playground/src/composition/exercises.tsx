@@ -173,6 +173,70 @@ export const Access = ({ billing }: { readonly billing: Billing }) => {
   )
 }
 
+const SENDERS = [
+  { label: 'Awa, destinataire', value: 'awa' },
+  { label: 'Bruno, autre client', value: 'bruno' },
+  { label: 'Claire, comptable', value: 'claire' },
+  { label: 'Personne', value: '' },
+]
+
+const exchange = async (billing: Billing, sender: string, method: string): Promise<Result> => {
+  // La facture existe toujours avant la requête : c'est votre serveur qui l'émet.
+  const billId = await billing.bills.issue({})
+  const path = `/api/billing/bills/${method === 'POST' ? 'issue' : billId}`
+  const request = new Request(new URL(path, globalThis.location.origin), { method })
+  const response = await billing.$handler(request, {
+    caller: sender ? { id: sender, type: 'user' } : null,
+  })
+  return {
+    failed: !response.ok,
+    text: `${method} ${path}\n${response.status} ${await response.text()}`,
+  }
+}
+
+export const Http = ({ billing }: { readonly billing: Billing }) => {
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await exchange(billing, String(data.get('sender')), String(data.get('method'))),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="http-title">
+      <h2 id="http-title">Par HTTP</h2>
+      <p>
+        Une seule fonction reçoit la requête web. Votre middleware dit qui envoie ; ici, la liste le
+        fait à sa place. <code>issue</code> n'est pas ouverte : elle n'a pas d'adresse.
+      </p>
+      <pre>
+        <code>await billing.$handler(request, {'{ caller }'})</code>
+      </pre>
+      <form action={submit}>
+        <label>
+          Qui envoie
+          <select name="sender">
+            {SENDERS.map(({ label, value }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button disabled={pending} name="method" type="submit" value="GET">
+          Envoyer GET
+        </button>
+        <button disabled={pending} name="method" type="submit" value="DELETE">
+          Envoyer DELETE
+        </button>
+        <button disabled={pending} name="method" type="submit" value="POST">
+          Envoyer POST issue
+        </button>
+      </form>
+      <Outcome result={result} />
+    </section>
+  )
+}
+
 export const EventLog = () => {
   const [events, submit, pending] = useActionState(recordedEvents, [])
 

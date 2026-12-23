@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { compose } from './compose.js'
-import { Access, AddNote, EventLog, Listener, Summary } from './exercises.js'
+import { Access, AddNote, EventLog, Http, Listener, Summary } from './exercises.js'
 import { RegistryPanel } from './registry-panel.js'
 
 export const CompositionPage = () => {
@@ -45,6 +45,7 @@ export const CompositionPage = () => {
             <AddNote billing={composition.billing} />
             <Summary billing={composition.billing} />
             <Access billing={composition.billing} />
+            <Http billing={composition.billing} />
             <EventLog />
             <Listener billing={composition.billing} />
           </div>

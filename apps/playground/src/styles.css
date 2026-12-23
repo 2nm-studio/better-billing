@@ -196,6 +196,7 @@ button:disabled {
   margin-top: 0.75rem;
   color: var(--ok);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .result.muted {

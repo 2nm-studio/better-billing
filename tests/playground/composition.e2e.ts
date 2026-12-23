@@ -27,6 +27,12 @@ describe('apps/playground', { tags: ['browser:fast'] }, () => {
     await screen.getByRole('button', 'Lire la table').tap()
     await expect(screen.getByText('claire', { exact: true })).toBeVisible()
 
+    // Le premier choix de la liste envoie : Awa.
+    await screen.getByRole('button', 'Envoyer GET').tap()
+    await expect(screen.getByText('200 "annulée"', { exact: false })).toBeVisible()
+    await screen.getByRole('button', 'Envoyer POST issue').tap()
+    await expect(screen.getByText('404 {"code":"ACCESS_DENIED"', { exact: false })).toBeVisible()
+
     await screen.getByLabel('Texte de la note').fill('')
     await screen.getByRole('button', 'Ajouter').tap()
     await expect(screen.getByText('INPUT_INVALID', { exact: false })).toBeVisible()
