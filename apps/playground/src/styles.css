@@ -1,0 +1,207 @@
+/* Même monde que la documentation : neutre, système, clair ou sombre selon l'appareil. */
+:root {
+  --ground: light-dark(oklch(1 0 0), oklch(0.18 0 0));
+  --panel: light-dark(oklch(0.97 0 0), oklch(0.22 0 0));
+  --line: light-dark(oklch(0.9 0 0), oklch(0.32 0 0));
+  --edge: light-dark(oklch(0.62 0 0), oklch(0.55 0 0));
+  --ink: light-dark(oklch(0.2 0 0), oklch(0.96 0 0));
+  --muted: light-dark(oklch(0.45 0 0), oklch(0.74 0 0));
+  --ok: light-dark(oklch(0.45 0.11 150), oklch(0.82 0.14 150));
+  --error: light-dark(oklch(0.48 0.18 27), oklch(0.77 0.14 27));
+  font:
+    100% / 1.55 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  caret-color: var(--ink);
+  background: var(--ground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+h3 {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+p {
+  max-width: 68ch;
+  margin: 0 0 0.75rem;
+}
+
+code,
+pre {
+  font-family: "SF Mono", Menlo, monospace;
+  font-size: 0.875em;
+}
+
+pre {
+  padding: 0.75rem 1rem;
+  margin: 0 0 0.75rem;
+  overflow-x: auto;
+  background: var(--panel);
+  border-radius: 0.5rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.bar nav {
+  margin-left: auto;
+}
+
+.bar a {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 19rem) minmax(0, 46rem);
+  gap: 3rem;
+  padding: 2rem 1.5rem 4rem;
+}
+
+aside {
+  align-self: start;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+aside ul {
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+section {
+  margin-top: 2.5rem;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.switch {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+input[type="text"],
+select,
+button {
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+
+input[type="text"] {
+  width: min(22rem, 80vw);
+}
+
+button {
+  font-weight: 600;
+  color: var(--ground);
+  cursor: pointer;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+button:hover {
+  opacity: 0.85;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+.result {
+  display: block;
+  margin-top: 0.75rem;
+  color: var(--ok);
+  overflow-wrap: anywhere;
+}
+
+.result.muted {
+  color: var(--muted);
+}
+
+output.result:not(.result-error) {
+  min-height: 1.55em;
+}
+
+.result-error {
+  color: var(--error);
+}
+
+@media (max-width: 48rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  aside {
+    order: 2;
+  }
+}
