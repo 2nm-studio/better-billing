@@ -173,6 +173,6 @@ export const prismaAdapter = (
     if (!isClient(client)) {
       throw new CompositionError('SCHEMA_MISMATCH', 'the object given is not a Prisma client')
     }
-    return storeOf(tables, settings, prismaDriver(client, client, provider === 'postgresql'))
+    return storeOf(tables, settings, prismaDriver(client, client, provider))
   },
 })

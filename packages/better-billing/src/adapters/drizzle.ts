@@ -1,10 +1,19 @@
 /** Réalise le port avec Drizzle, et écrit le fichier de schéma. */
 import type { Table as DrizzleTable } from 'drizzle-orm'
 import { getTableColumns } from 'drizzle-orm'
+import type {
+  MySqlColumn,
+  MySqlDatabase,
+  MySqlQueryResultHKT,
+  MySqlTable,
+  PreparedQueryHKTBase,
+} from 'drizzle-orm/mysql-core'
+import type { PgColumn, PgDatabase, PgQueryResultHKT, PgTable } from 'drizzle-orm/pg-core'
 import type { BillingOptions, GenerateId } from '../database/options.js'
 import type { DatabaseAdapter, SchemaColumn, SchemaTable } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
 import { CompositionError } from '../errors.js'
+import type { DrizzleContext, RepositoryPiece, RepositoryTables } from '../repository.js'
 import type { Provider } from './drizzle-driver.js'
 import { drizzleDriver, isDatabase } from './drizzle-driver.js'
 import type { OrmColumns } from './engine.js'
@@ -219,6 +228,37 @@ const schemaFile = (
     types.size === 0 ? '' : `import type { ${listed(types)} } from '${dialect.module}'\n`
   return `${HEADER}${sql}${typed}import { ${listed(builders)} } from '${dialect.module}'\n${blocks.join('')}`
 }
+
+export interface DrizzleContextOf<Tables extends RepositoryTables, Db, Table, Column> {
+  readonly columns: {
+    readonly [Alias in keyof Tables]: {
+      readonly [Name in keyof Tables[Alias]['fields']]: Column
+    }
+  }
+  readonly db: Db
+  readonly tables: { readonly [Alias in keyof Tables]: Table }
+}
+
+declare module '../repository.js' {
+  interface DrizzleContexts<Tables extends RepositoryTables> {
+    readonly mysql: DrizzleContextOf<
+      Tables,
+      MySqlDatabase<MySqlQueryResultHKT, PreparedQueryHKTBase>,
+      MySqlTable,
+      MySqlColumn
+    >
+    readonly pg: DrizzleContextOf<Tables, PgDatabase<PgQueryResultHKT>, PgTable, PgColumn>
+  }
+}
+
+/**
+ * Ce que reçoit le code Drizzle d'un repository : la base ou la transaction,
+ * vos tables, et vos colonnes sous les noms du plugin. Le code d'un repository
+ * le reçoit sans annotation ; ce type sert à vos propres fonctions.
+ */
+export type DrizzleRepositoryContext<R extends Pick<RepositoryPiece, 'tables'>> = DrizzleContext<
+  R['tables']
+>
 
 type Schema = Readonly<Record<string, DrizzleTable>>
 

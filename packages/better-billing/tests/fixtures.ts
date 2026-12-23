@@ -17,5 +17,12 @@ const unused = () => Promise.reject(new Error('this test does not touch the data
 
 /** Pour composer des plugins qui publient, sans base. */
 export const noDatabase: DatabaseAdapter = {
-  connect: () => ({ count: unused, find: unused, list: unused, transaction: unused }),
+  connect: () => ({
+    count: unused,
+    find: unused,
+    list: unused,
+    orm: 'none',
+    repositoryContext: () => ({}),
+    transaction: unused,
+  }),
 }

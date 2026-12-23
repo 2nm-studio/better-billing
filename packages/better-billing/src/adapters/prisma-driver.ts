@@ -2,6 +2,7 @@
 import { DatabaseError } from '../database/errors.js'
 import type { StoredRow, Values } from '../database/port.js'
 import type { Driver } from './store.js'
+import { oneByOne } from './store.js'
 
 interface Filter {
   readonly where: object
@@ -10,6 +11,10 @@ interface Filter {
 interface Model {
   readonly count: (query: Filter) => Promise<number>
   readonly create: (query: { readonly data: Values }) => Promise<StoredRow>
+  /** Absent de MySQL. */
+  readonly createManyAndReturn: (query: {
+    readonly data: readonly Values[]
+  }) => Promise<StoredRow[]>
   readonly deleteMany: (query: Filter) => Promise<{ readonly count: number }>
   readonly findFirst: (query: Filter) => Promise<StoredRow | null>
   readonly findMany: (query: Filter & { readonly take: number }) => Promise<StoredRow[]>
@@ -32,7 +37,11 @@ const isModel = (value: unknown): value is Model =>
   typeof value === 'object' && value !== null && 'findFirst' in value
 
 /** `client` est le client, ou celui d'une transaction ouverte. */
-export const prismaDriver = (client: object, root: Client, makesUuid: boolean): Driver => {
+export const prismaDriver = (
+  client: object,
+  root: Client,
+  provider: 'mysql' | 'postgresql' | 'sqlite',
+): Driver => {
   const modelOf = (name: string): Model => {
     const model: unknown = Reflect.get(client, clientName(name))
     if (!isModel(model)) {
@@ -42,8 +51,15 @@ export const prismaDriver = (client: object, root: Client, makesUuid: boolean): 
   }
 
   return {
+    context: () => ({ db: client }),
     count: async (name, where) => await modelOf(name).count({ where }),
     create: async (name, values) => await modelOf(name).create({ data: values }),
+    createMany: async (name, rows) => {
+      const model = modelOf(name)
+      return provider === 'mysql'
+        ? await oneByOne(rows, async (data) => await model.create({ data }))
+        : await model.createManyAndReturn({ data: rows })
+    },
     deleteMany: async (name, where) => {
       const { count } = await modelOf(name).deleteMany({ where })
       return count
@@ -64,9 +80,10 @@ export const prismaDriver = (client: object, root: Client, makesUuid: boolean): 
       return count === 0 ? null : await model.findFirst({ where: one })
     },
     list: async (name, where, limit) => await modelOf(name).findMany({ take: limit, where }),
-    makesUuid,
+    makesUuid: provider === 'postgresql',
+    orm: 'prisma',
     transaction: async (run) =>
-      await root.$transaction(async (tx) => await run(prismaDriver(tx, root, makesUuid))),
+      await root.$transaction(async (tx) => await run(prismaDriver(tx, root, provider))),
     updateMany: async (name, where, set) => {
       const { count } = await modelOf(name).updateMany({ data: set, where })
       return count

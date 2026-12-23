@@ -31,6 +31,7 @@ import { httpHandler } from './http/handler.js'
 import type { HttpRoute } from './http/routes.js'
 import { routeOf } from './http/routes.js'
 import type { Call, Handler, Plugin } from './plugin.js'
+import { resolveRepository } from './repository.js'
 import { validate } from './validation.js'
 
 export interface Registry {
@@ -221,6 +222,7 @@ const contextFor = (
   guard: Guard,
 ) => {
   const { id } = plugin.contract
+  const repository = resolveRepository(plugin, store)
   const slots = slotsOf(plugin, taken)
   const declared = new Set(
     [...plugin.requires, ...plugin.optional].map((piece) => `${piece.plugin}.${piece.name}`),
@@ -235,7 +237,7 @@ const contextFor = (
 
   /** Un contexte neuf par appel. */
   return (pending: Pending = new Map(), origin: Origin = {}) => {
-    const database = databaseOf(plugin, store, pending, guard, origin)
+    const database = databaseOf(plugin, store, pending, guard, origin, repository)
     const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
@@ -254,7 +256,7 @@ const contextFor = (
         return await call(input, { author: origin.author })
       }
     }
-    const query = { db: database.db, slot, use }
+    const query = { db: database.db, repository: database.repository, slot, use }
     return { command: { ...query, transaction: database.transaction }, query }
   }
 }

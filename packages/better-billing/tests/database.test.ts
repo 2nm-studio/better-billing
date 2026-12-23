@@ -155,6 +155,57 @@ describe.each(databases)('with $name', ({ open }) => {
       })
     })
 
+    it('creates many rows at once, in the order received', async () => {
+      const created: unknown[] = []
+      const orders = Array.from({ length: 1200 }, (_, index) => `order-${index}`)
+
+      await inLedger(database.adapter, async (ctx) => {
+        const rows = await ctx.transaction((tx) =>
+          tx.createMany(
+            lines,
+            orders.map((orderId) => ({ orderId })),
+          ),
+        )
+        created.push(...rows)
+      })
+
+      expect(created).toMatchObject(orders.map((orderId) => ({ orderId })))
+      await expect(database.rows('transactions')).resolves.toHaveLength(0)
+    })
+
+    it('rolls back every row when the transaction fails', async () => {
+      await inLedger(database.adapter, async (ctx) => {
+        const before = await ctx.db.count(lines)
+        await expect(
+          ctx.transaction(async (tx) => {
+            await tx.createMany(lines, [{ orderId: 'lost-1' }, { orderId: 'lost-2' }])
+            throw new Error('boom')
+          }),
+        ).rejects.toThrow('boom')
+        await expect(ctx.db.count(lines)).resolves.toBe(before)
+      })
+    })
+
+    it('refuses a row with an undeclared field, and writes none', async () => {
+      await inLedger(database.adapter, async (ctx) => {
+        const before = await ctx.db.count(lines)
+        const rows = [{ orderId: 'kept' }, { orderId: 'refused', secret: 'x' }]
+        await expect(ctx.transaction((tx) => tx.createMany(lines, rows))).rejects.toMatchObject(
+          refusedBy('FIELD_UNDECLARED'),
+        )
+        await expect(ctx.db.count(lines)).resolves.toBe(before)
+      })
+    })
+
+    it('creates nothing from an empty list', async () => {
+      let created: unknown
+      await inLedger(database.adapter, async (ctx) => {
+        created = await ctx.transaction((tx) => tx.createMany(lines, []))
+      })
+
+      expect(created).toEqual([])
+    })
+
     it('writes nothing when a transaction fails', async () => {
       await inLedger(database.adapter, async (ctx) => {
         const before = await ctx.db.count(lines)

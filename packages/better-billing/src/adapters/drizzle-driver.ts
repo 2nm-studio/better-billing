@@ -7,6 +7,7 @@ import { and, count, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-o
 import { DatabaseError } from '../database/errors.js'
 import type { StoredRow, Values } from '../database/port.js'
 import type { Driver } from './store.js'
+import { oneByOne } from './store.js'
 
 /** Ce que ce pilote demande à Drizzle, commun à ses trois dialectes. */
 interface Query extends PromiseLike<StoredRow[]>, SQLWrapper {
@@ -29,7 +30,7 @@ interface Filtered<Result> {
 export interface Database {
   readonly delete: (table: Table) => Filtered<Write>
   readonly insert: (table: Table) => {
-    readonly values: (values: Record<string, unknown>) => Insert
+    readonly values: (values: Record<string, unknown> | Record<string, unknown>[]) => Insert
   }
   readonly select: (fields?: Record<string, Column | SQL>) => {
     readonly from: (table: Table) => Filtered<Query>
@@ -124,6 +125,24 @@ export const drizzleDriver = (
     throw new DatabaseError('ROW_UNREADABLE', `${model}: the new row cannot be read back`)
   }
 
+  const createMany = async (
+    model: string,
+    values: readonly Values[],
+  ): Promise<readonly StoredRow[]> => {
+    const table = tableOf(model)
+    const insert = () => db.insert(table).values(values.map((row) => ({ ...row })))
+    if (provider !== 'mysql') {
+      return await insert().returning()
+    }
+    // MySQL ne rend pas les lignes écrites : on les relit par leurs identifiants.
+    if (values.some(({ id }) => id === undefined)) {
+      return await oneByOne(values, async (row) => await create(model, row))
+    }
+    await insert()
+    const ids = values.map(({ id }) => id)
+    return await rows(table, inArray(columnOf(table, 'id'), ids))
+  }
+
   const increment = async (
     model: string,
     where: Values,
@@ -154,12 +173,27 @@ export const drizzleDriver = (
   }
 
   return {
+    context: (wanted) => {
+      const found = Object.entries(wanted).map(([alias, { columns, model }]) => {
+        const table = tableOf(model)
+        const named = Object.entries(columns).map(
+          ([field, column]) => [field, columnOf(table, column)] as const,
+        )
+        return { alias, columns: Object.fromEntries(named), table }
+      })
+      return {
+        columns: Object.fromEntries(found.map(({ alias, columns }) => [alias, columns])),
+        db,
+        tables: Object.fromEntries(found.map(({ alias, table }) => [alias, table])),
+      }
+    },
     count: async (model, where) => {
       const table = tableOf(model)
       const [row] = await db.select({ total: count() }).from(table).where(matching(table, where))
       return Number(row?.total ?? 0)
     },
     create,
+    createMany,
     deleteMany: async (model, where) => {
       const table = tableOf(model)
       return await touched(table, db.delete(table).where(matching(table, where)))
@@ -174,6 +208,7 @@ export const drizzleDriver = (
       return await rows(table, matching(table, where)).limit(limit)
     },
     makesUuid: provider === 'pg',
+    orm: 'drizzle',
     transaction: async (run) =>
       await db.transaction(async (tx) => await run(drizzleDriver(tx, provider, schema))),
     updateMany: async (model, where, set) => {

@@ -91,14 +91,23 @@ export type Values = Readonly<Record<string, Value>>
 
 export type StoredRow = Readonly<Record<string, unknown>>
 
+/** Les tables qu'un repository emploie, sous les noms de son plugin. */
+export type WantedTables = Readonly<
+  Record<string, { readonly fields: readonly string[]; readonly table: string }>
+>
+
 export interface StoreReader {
   readonly count: (model: string, where: Values) => Promise<number>
   readonly find: (model: string, where: Values) => Promise<StoredRow | null>
   readonly list: (model: string, where: Values, limit: number) => Promise<readonly StoredRow[]>
+  /** Ce que le code d'un repository reçoit : l'ORM, et les tables demandées. */
+  readonly repositoryContext: (tables: WantedTables) => object
 }
 
 export interface StoreWriter extends StoreReader {
   readonly create: (model: string, values: Values) => Promise<StoredRow>
+  /** Les lignes créées, dans l'ordre reçu. */
+  readonly createMany: (model: string, rows: readonly Values[]) => Promise<readonly StoredRow[]>
   /** Rendent le nombre de lignes touchées. */
   readonly deleteMany: (model: string, where: Values) => Promise<number>
   /** Ajoute `by` en un seul geste ; rend la nouvelle valeur, ou `null` sans ligne. */
@@ -112,6 +121,8 @@ export interface StoreWriter extends StoreReader {
 }
 
 export interface Store extends StoreReader {
+  /** Le nom de l'ORM : il choisit le code des repositories. */
+  readonly orm: string
   readonly transaction: <Result>(run: (tx: StoreWriter) => Promise<Result>) => Promise<Result>
 }
 

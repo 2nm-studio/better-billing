@@ -21,6 +21,12 @@ import type {
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
 import type { HttpRoute } from './http/routes.js'
+import type {
+  BoundRepository,
+  RepositoryCalls,
+  RepositoryPiece,
+  RepositorySettings,
+} from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
 
 /** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
@@ -48,9 +54,11 @@ export type SlotCalls<S extends SlotDefinition> = {
  * `in` : un traitement qui attend plus que ce que son plugin déclare est refusé
  * à la compilation.
  */
-export interface QueryContext<in Required = never, in Optional = never> {
+export interface QueryContext<in Required = never, in Optional = never, Repository = unknown> {
   /** Lecture des tables du plugin. */
   readonly db: DbReader
+  /** Les fonctions du repository du plugin. */
+  readonly repository: Repository
   readonly slot: <S extends SlotDefinition>(slot: S) => ReadonlyMap<string, SlotCalls<S>>
   readonly use: {
     <X extends Extract<Required, Operation>>(operation: X): Call<X>
@@ -59,9 +67,9 @@ export interface QueryContext<in Required = never, in Optional = never> {
 }
 
 /** Le contexte d'une commande ou d'un écouteur : lui seul peut écrire. */
-export interface Context<in Required = never, in Optional = never>
-  extends QueryContext<Required, Optional> {
-  readonly transaction: Transaction
+export interface Context<in Required = never, in Optional = never, Repository = unknown>
+  extends QueryContext<Required, Optional, Repository> {
+  readonly transaction: Transaction<Repository>
 }
 
 export type Dependency = Operation | EventDefinition
@@ -112,6 +120,8 @@ export interface Plugin<
   readonly on: readonly Listener[]
   readonly optional: readonly Dependency[]
   readonly queries: Handlers
+  /** Le code du repository, par ORM. */
+  readonly repository: Readonly<Record<string, BoundRepository | undefined>>
   readonly requires: readonly Dependency[]
   readonly schema: SchemaOptions
   readonly slots: Readonly<Record<string, readonly Filler[] | undefined>>
@@ -140,6 +150,12 @@ type NeedOf<D> = D extends Dependency ? `${D['plugin']}@${D['version']}` : never
 
 type SlotNames<Pieces> = Extract<Pieces, SlotDefinition>['name']
 
+type RepositoryOf<Pieces> = Extract<Pieces, RepositoryPiece>
+
+type CallsOf<Pieces> = [RepositoryOf<Pieces>] extends [never]
+  ? unknown
+  : RepositoryCalls<RepositoryOf<Pieces>['functions']>
+
 export const definePlugin = <
   Id extends string,
   Version extends number,
@@ -151,8 +167,10 @@ export const definePlugin = <
 >(
   contract: Contract<Id, Version, Pieces>,
   definition: {
-    readonly on?: readonly Listener<Context<Required[number], Optional[number]>>[]
+    readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
+    /** Le code du repository du contrat, par ORM. */
+    readonly repository?: RepositorySettings<RepositoryOf<Pieces>> | undefined
     readonly requires?: Required
     /** Ce que l'application dit des tables : noms et champs de plus. */
     readonly schema?: Schema | undefined
@@ -163,8 +181,8 @@ export const definePlugin = <
     HandlersOf<
       Pieces,
       'command',
-      Context<Required[number], Optional[number]>,
-      QueryContext<Required[number], Optional[number]>
+      Context<Required[number], Optional[number], CallsOf<Pieces>>,
+      QueryContext<Required[number], Optional[number], CallsOf<Pieces>>
     >
   > &
     Section<
@@ -172,8 +190,8 @@ export const definePlugin = <
       HandlersOf<
         Pieces,
         'query',
-        QueryContext<Required[number], Optional[number]>,
-        QueryContext<Required[number], Optional[number]>
+        QueryContext<Required[number], Optional[number], CallsOf<Pieces>>,
+        QueryContext<Required[number], Optional[number], CallsOf<Pieces>>
       >
     >,
 ): Plugin<
@@ -188,6 +206,7 @@ export const definePlugin = <
   on: definition.on ?? [],
   optional: definition.optional ?? [],
   queries: definition.queries ?? {},
+  repository: definition.repository ?? {},
   requires: definition.requires ?? [],
   schema: definition.schema ?? {},
   tables: definition.tables ?? [],

@@ -3,6 +3,8 @@ import type { Ref } from '../access.js'
 import type { Publish } from '../events/publish.js'
 import { outboxOf } from '../events/publish.js'
 import type { Plugin } from '../plugin.js'
+import type { ResolvedRepository } from '../repository.js'
+import { repositoryCalls } from '../repository.js'
 import { DatabaseError } from './errors.js'
 import type { Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
 import type { Change, Declared, Fields, NewRow, Row, Table, Value, Where } from './table.js'
@@ -27,6 +29,11 @@ export interface DbWriter extends DbReader {
     table: Table<string, F>,
     values: NoInfer<NewRow<F>>,
   ) => Promise<Row<F>>
+  /** Les lignes créées, dans l'ordre reçu. */
+  readonly createMany: <F extends Fields>(
+    table: Table<string, F>,
+    rows: readonly NoInfer<NewRow<F>>[],
+  ) => Promise<readonly Row<F>[]>
   readonly deleteMany: <F extends Fields>(
     table: Table<string, F>,
     where: NoInfer<Where<F>>,
@@ -42,8 +49,8 @@ export interface TransactionWriter extends DbWriter {
   readonly publish: Publish
 }
 
-export type Transaction = <Result>(
-  run: (tx: TransactionWriter) => Promise<Result>,
+export type Transaction<Repository = unknown> = <Result>(
+  run: (tx: TransactionWriter & { readonly repository: Repository }) => Promise<Result>,
 ) => Promise<Result>
 
 /** Une condition sans valeur serait ignorée, et toucherait d'autres lignes. */
@@ -140,9 +147,29 @@ const writerOf = (model: Model, store: StoreWriter, pending: Pending): DbWriter 
     return visible(table, row)
   }
 
+  async function createMany<F extends Fields>(
+    table: Table<string, F>,
+    rows: readonly NewRow<F>[],
+  ): Promise<readonly Row<F>[]>
+  async function createMany(table: Table, rows: readonly Values[]): Promise<readonly StoredRow[]> {
+    owned(table)
+    // Toutes les lignes sont vérifiées avant la première écriture.
+    const added = pending.get(table.name)
+    const values = rows.map((row) => {
+      declared(table, row)
+      return { ...row, ...added }
+    })
+    if (values.length === 0) {
+      return []
+    }
+    const created = await store.createMany(model(table), values)
+    return created.map((row) => visible(table, row))
+  }
+
   return {
     ...readerOf(model, () => store),
     create,
+    createMany,
     deleteMany: async (table, where) => {
       owned(table)
       return await store.deleteMany(model(table), required(declared(table, where)))
@@ -185,6 +212,8 @@ export interface DatabaseScope {
   readonly db: DbReader
   /** Une transaction de cet appel est-elle ouverte ? */
   readonly isOpen: () => boolean
+  /** Les fonctions du repository du plugin, lues hors transaction. */
+  readonly repository: object
   readonly transaction: Transaction
 }
 
@@ -198,6 +227,7 @@ export const databaseOf = (
   pending: Pending,
   guard: Guard,
   { author, listening }: Origin = {},
+  resolved?: ResolvedRepository,
 ): DatabaseScope => {
   const plugin = owner.contract.id
   const tables = new Set<Declared>(owner.tables)
@@ -221,8 +251,12 @@ export const databaseOf = (
     return present()
   }
 
+  const repositoryOn = (reader: () => StoreReader): object =>
+    resolved ? repositoryCalls(plugin, resolved, reader) : Object.freeze({})
+
   return {
     db: readerOf(model, outside),
+    repository: repositoryOn(outside),
     isOpen: () => open,
     transaction: async (run) => {
       if (open) {
@@ -243,7 +277,11 @@ export const databaseOf = (
         const result = await base.transaction(async (tx) => {
           await guard.begin(tx)
           await listening?.complete(tx)
-          const writer = { ...writerOf(model, tx, pending), publish: outbox.publish }
+          const writer = {
+            ...writerOf(model, tx, pending),
+            publish: outbox.publish,
+            repository: repositoryOn(() => tx),
+          }
           const value = await run(writer)
           written = await outbox.flush(tx)
           return value

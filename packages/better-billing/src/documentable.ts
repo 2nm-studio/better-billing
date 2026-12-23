@@ -18,7 +18,7 @@ const check = (schema: StandardSchema<unknown, unknown>, side: Side, where: stri
 
 export const checkDocumentable = (plugins: readonly Plugin[]): void => {
   for (const piece of plugins.flatMap((plugin) => plugin.contract.pieces)) {
-    if (piece.kind === 'slot') {
+    if (piece.kind === 'slot' || piece.kind === 'repository') {
       continue
     }
     const name = `${piece.plugin}.${piece.name}`

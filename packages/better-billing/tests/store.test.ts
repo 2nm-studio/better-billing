@@ -24,6 +24,7 @@ const lines: TableDescription = {
 const recording = () => {
   const seen: [string, string, Values][] = []
   const driver: Driver = {
+    context: (tables) => tables,
     count: (model, where) => {
       seen.push(['count', model, where])
       return Promise.resolve(0)
@@ -32,11 +33,17 @@ const recording = () => {
       seen.push(['create', model, values])
       return Promise.resolve({ id: 7, invoice_id: 3, someoneElse: 'x' })
     },
+    createMany: (model, rows) => {
+      seen.push(['createMany', model, { size: rows.length }])
+      // Rendues à l'envers : la base ne promet aucun ordre.
+      return Promise.resolve(rows.toReversed().map((row) => ({ ...row })))
+    },
     deleteMany: () => Promise.resolve(0),
     find: () => Promise.resolve(null),
     increment: () => Promise.resolve(null),
     list: () => Promise.resolve([]),
     makesUuid: false,
+    orm: 'test',
     transaction: async (run) => await run(driver),
     updateMany: (model, _where, set) => {
       seen.push(['updateMany', model, set])
@@ -84,6 +91,21 @@ describe('the translation of the port', () => {
     )
 
     expect(seen).toEqual([['updateMany', 'InvoiceLine', { invoice_id: 'c' }]])
+  })
+
+  it('writes many rows in batches, and returns them in the order asked', async () => {
+    const { driver, seen } = recording()
+    const store = storeOf([lines], {}, driver)
+    const asked = Array.from({ length: 1200 }, (_, index) => ({ invoiceId: `invoice-${index}` }))
+
+    const rows = await store.transaction(async (tx) => await tx.createMany('lines', asked))
+
+    expect(rows).toMatchObject(asked)
+    expect(seen.map(([, , values]) => values)).toEqual([
+      { size: 500 },
+      { size: 500 },
+      { size: 200 },
+    ])
   })
 
   it('refuses a table or a field it was not given', async () => {

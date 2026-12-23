@@ -16,9 +16,18 @@ import type {
 } from '../database/port.js'
 import type { Value } from '../database/table.js'
 
+/** Une table demandée par un repository, sous les noms de l'ORM. */
+export interface DriverTable {
+  readonly columns: Readonly<Record<string, string>>
+  readonly model: string
+}
+
 export interface Driver {
+  readonly context: (tables: Readonly<Record<string, DriverTable>>) => object
   readonly count: (model: string, where: Values) => Promise<number>
   readonly create: (model: string, values: Values) => Promise<StoredRow>
+  /** Une ligne au moins ; l'ordre rendu est libre. */
+  readonly createMany: (model: string, rows: readonly Values[]) => Promise<readonly StoredRow[]>
   readonly deleteMany: (model: string, where: Values) => Promise<number>
   readonly find: (model: string, where: Values) => Promise<StoredRow | null>
   /** Ajoute `by` à une seule ligne et la rend, ou `null` sans ligne. */
@@ -31,11 +40,47 @@ export interface Driver {
   readonly list: (model: string, where: Values, limit: number) => Promise<readonly StoredRow[]>
   /** La base crée elle-même les identifiants `uuid`. */
   readonly makesUuid: boolean
+  readonly orm: string
   readonly transaction: <Result>(run: (tx: Driver) => Promise<Result>) => Promise<Result>
   readonly updateMany: (model: string, where: Values, set: Values) => Promise<number>
 }
 
 type Field = TableDescription['fields'][string]
+
+/** Au-delà, une seule instruction dépasserait ce qu'une base accepte. */
+const BATCH = 500
+
+/** Un appel après l'autre : une transaction n'a qu'une connexion. */
+export const oneByOne = async <Item, Result>(
+  items: readonly Item[],
+  run: (item: Item) => Promise<Result>,
+): Promise<Result[]> =>
+  await items.reduce<Promise<Result[]>>(async (done, item) => {
+    const results = await done
+    results.push(await run(item))
+    return results
+  }, Promise.resolve([]))
+
+const batchesOf = <Item>(items: readonly Item[]): (readonly Item[])[] =>
+  Array.from({ length: Math.ceil(items.length / BATCH) }, (_, index) =>
+    items.slice(index * BATCH, (index + 1) * BATCH),
+  )
+
+/** Les lignes dans l'ordre demandé : une base ne le garantit pas. */
+const inOrder = (asked: readonly Values[], rows: readonly StoredRow[]): readonly StoredRow[] => {
+  // Sans identifiant à l'envoi, seule la base sait l'ordre.
+  if (asked.some(({ id }) => id === undefined)) {
+    return rows
+  }
+  const byId = new Map(rows.map((row) => [String(row.id), row]))
+  return asked.map(({ id }) => {
+    const row = byId.get(String(id))
+    if (!row) {
+      throw new DatabaseError('ROW_UNREADABLE', 'a new row cannot be read back')
+    }
+    return row
+  })
+}
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 const LENGTH = 32
@@ -153,17 +198,38 @@ export const storeOf = (
       const rows = await driver.list(model, columns(where), limit)
       return rows.map(outward)
     },
+    repositoryContext: (wanted) =>
+      driver.context(
+        Object.fromEntries(
+          Object.entries(wanted).map(([alias, { fields, table }]) => {
+            const { columnOf, model } = open(table)
+            const columns = Object.fromEntries(fields.map((name) => [name, columnOf(name)]))
+            return [alias, { columns, model }]
+          }),
+        ),
+      ),
   })
+
+  /** La ligne à écrire : un identifiant fourni est ignoré, un appelant ne le choisit pas. */
+  const newRow = (name: string, values: Values, driver: Driver): Values => {
+    const id = newId(generateId, name, driver)
+    return { ...(id === undefined ? {} : { id }), ...open(name).fresh(values) }
+  }
 
   const writer = (driver: Driver): StoreWriter => ({
     ...reader(driver),
     create: async (name, values) => {
-      const { fresh, model, outward } = open(name)
-      // Un identifiant fourni est ignoré : un appelant ne le choisit pas.
-      const id = newId(generateId, name, driver)
-      return outward(
-        await driver.create(model, { ...(id === undefined ? {} : { id }), ...fresh(values) }),
+      const { model, outward } = open(name)
+      return outward(await driver.create(model, newRow(name, values, driver)))
+    },
+    createMany: async (name, rows) => {
+      const { model, outward } = open(name)
+      const asked = rows.map((values) => newRow(name, values, driver))
+      const created = await oneByOne(
+        batchesOf(asked),
+        async (batch) => await driver.createMany(model, batch),
       )
+      return inOrder(asked, created.flat()).map(outward)
     },
     deleteMany: async (name, where) => {
       const { columns, model } = open(name)
@@ -183,6 +249,7 @@ export const storeOf = (
 
   return {
     ...reader(root),
+    orm: root.orm,
     transaction: async (run) => await root.transaction(async (tx) => await run(writer(tx))),
   }
 }

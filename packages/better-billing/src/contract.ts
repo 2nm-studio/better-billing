@@ -1,5 +1,12 @@
 import type { Extension, Field, Fields, Index, Table } from './database/table.js'
 import { field } from './database/table.js'
+import type {
+  RepositoryDefinition,
+  RepositoryFunctions,
+  RepositoryPiece,
+  RepositoryTables,
+} from './repository.js'
+import { repositoryOf } from './repository.js'
 import type { InferInput, InferOutput, StandardSchema } from './schema.js'
 
 export type OperationKind = 'command' | 'query'
@@ -89,7 +96,7 @@ export interface Slot<
   readonly fill: (id: string, handlers: SlotHandlers<Operations>) => Filler<Plugin, Name>
 }
 
-export type Piece = Operation | EventDefinition | SlotDefinition
+export type Piece = Operation | EventDefinition | SlotDefinition | RepositoryPiece
 
 export interface Contract<
   Id extends string = string,
@@ -192,6 +199,12 @@ export const contract = <const Id extends string, const Version extends number>(
       name,
       plugin: id,
     }),
+
+    /** Les fonctions de base propres au plugin, et les tables qu'elles emploient. */
+    repository: <F extends RepositoryFunctions, const T extends RepositoryTables>(
+      functions: F,
+      tables: T,
+    ): RepositoryDefinition<F, T> => repositoryOf(owner, functions, tables),
 
     slot: <const Name extends string, Operations extends SlotOperations>(
       name: Name,

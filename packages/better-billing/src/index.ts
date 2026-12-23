@@ -51,6 +51,18 @@ export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { Context, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
+export type {
+  DrizzleContext,
+  PrismaDb,
+  PrismaNotRegistered,
+  Register,
+  RegisterOptions,
+  RepositoryCalls,
+  RepositoryCode,
+  RepositoryDefinition,
+  RepositoryImplementation,
+  RepositorySettings,
+} from './repository.js'
 export type { InferInput, InferOutput, StandardSchema } from './schema.js'
 export type { ValidationCode } from './validation.js'
 export { ValidationError } from './validation.js'

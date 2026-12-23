@@ -18,7 +18,7 @@ import {
 } from './additions-fixtures.js'
 import type { TestDatabase } from './database-fixtures.js'
 import { databases } from './database-fixtures.js'
-import { text } from './fixtures.js'
+import { schema, text } from './fixtures.js'
 
 const refusedBy = (code: DatabaseCode) => ({ code, name: 'DatabaseError' })
 
@@ -88,6 +88,37 @@ describe.each(databases)('added fields with $name', ({ open }) => {
     await expect(billing.orders.get(id)).resolves.toMatchObject({ channel: 'shop', id })
     await expect(billing.orders.list('C')).resolves.toMatchObject([{ channel: 'shop', id }])
     await expect(billing.orders.get('unknown')).resolves.toBeNull()
+  })
+
+  test('writes them on every row created at once', async () => {
+    const api = contract('orders', 1)
+    const referenced = schema(
+      (value): value is { readonly reference: string } =>
+        typeof value === 'object' && value !== null && 'reference' in value,
+    )
+    const createPair = api.command('pair', { input: referenced, output: text, writes: ordersTable })
+    const pair = definePlugin(api.define([createPair]), {
+      commands: {
+        pair: {
+          handler: async (ctx, { reference }) => {
+            await ctx.transaction((tx) =>
+              tx.createMany(ordersTable, [{ reference }, { reference }]),
+            )
+            return reference
+          },
+        },
+      },
+      schema: hostFields,
+      tables: [ordersTable],
+    })
+    const billing = createBilling({ database: database.adapter, plugins: [pair] })
+
+    await billing.orders.pair({ reference: 'E' })
+
+    await expect(database.rows('shop_orders')).resolves.toMatchObject([
+      { reference: 'E', source: 'app', stamp: 'generated' },
+      { reference: 'E', source: 'app', stamp: 'generated' },
+    ])
   })
 
   test('refuses a field the caller may not set, and writes nothing', async () => {
