@@ -1,8 +1,9 @@
 {
   "name": "@2nm-studio/better-billing-core",
   "version": "0.0.0",
-  "description": "Better Billing — bibliothèque de facturation et d'abonnements (point d'entrée public, bootstrap).",
+  "description": "Better Billing — le cœur : composition des plugins, contrats, événements et base de données.",
   "license": "MIT",
+  "sideEffects": false,
   "type": "module",
   "exports": {
     ".": {
@@ -67,5 +68,8 @@
     "drizzle-orm": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
   }
 }

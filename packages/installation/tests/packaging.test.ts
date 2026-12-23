@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const FIXTURES = fileURLToPath(new URL('consumer/', import.meta.url))
 const PACKAGES = ['core', 'better-billing', 'notes', 'digest'] as const
+const LOCAL_REGISTRY = 'http://127.0.0.1:7677/npm/'
 
 const CODE_OF_A_PLUGIN = /better-billing-(?:notes|digest)\/dist\/(?:index|internal|repository)/u
 const CONTRACT_OF_NOTES = /better-billing-notes\/dist\/contract\//u
@@ -141,6 +142,13 @@ describe('les paquets installés dans un projet à part', () => {
 
     expect(result.stdout).toBe('')
     expect(result.status).toBe(0)
+  })
+
+  test.each(PACKAGES)('verrouillent %s sur le registre local, sans effet au chargement', (name) => {
+    const manifest = JSON.parse(run('tar', ['-xzOf', tarball(name), 'package/package.json'], work))
+
+    expect(manifest.publishConfig).toStrictEqual({ registry: LOCAL_REGISTRY })
+    expect(manifest.sideEffects).toBe(false)
   })
 
   test.each(PACKAGES)('ne livrent que le code construit de %s', (name) => {
