@@ -1,6 +1,16 @@
 import { useState } from 'react'
 import { compose } from './compose.js'
-import { Access, AddNote, Debts, EventLog, Http, Invoices, Listener, Summary } from './exercises.js'
+import {
+  Access,
+  AddNote,
+  Debts,
+  EventLog,
+  Http,
+  Invoices,
+  Listener,
+  Renewal,
+  Summary,
+} from './exercises.js'
 import { RegistryPanel } from './registry-panel.js'
 
 export const CompositionPage = () => {
@@ -42,10 +52,11 @@ export const CompositionPage = () => {
       <div>
         <h1>Composition des plugins</h1>
         <p>
-          Quatre plugins témoins : <code>notes</code>, <code>digest</code> qui en dépend,{' '}
-          <code>bills</code> qui a un propriétaire par facture, et <code>debts</code> qui a son
-          repository. Tout ce qui suit s'exécute réellement avec la bibliothèque, dans votre
-          navigateur, sur une base PostgreSQL en mémoire : recharger la page l'efface.
+          Cinq plugins témoins : <code>notes</code>, <code>digest</code> qui en dépend,{' '}
+          <code>bills</code> qui a un propriétaire par facture, <code>debts</code> qui a son
+          repository, et <code>renewals</code> qui a un champ de chaque type. Tout ce qui suit
+          s'exécute réellement avec la bibliothèque, dans votre navigateur, sur une base PostgreSQL
+          en mémoire : recharger la page l'efface.
         </p>
         {composition.billing ? (
           <div key={run}>
@@ -53,6 +64,7 @@ export const CompositionPage = () => {
             <Summary billing={composition.billing} />
             <Debts billing={composition.billing} />
             <Invoices billing={composition.billing} />
+            <Renewal billing={composition.billing} />
             <Access billing={composition.billing} />
             <Http billing={composition.billing} />
             <EventLog />

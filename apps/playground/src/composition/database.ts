@@ -2,7 +2,7 @@
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { PGlite } from '@electric-sql/pglite'
 import { asc } from 'drizzle-orm'
-import { integer, pgTable, text } from 'drizzle-orm/pg-core'
+import { bigint, date, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
 
 const billingTurns = pgTable('billing_turns', {
@@ -67,6 +67,16 @@ const demoDebts = pgTable('demo_debts', {
   status: text('status').notNull(),
 })
 
+const demoRenewals = pgTable('demo_renewals', {
+  amount: bigint('amount', { mode: 'bigint' }).notNull(),
+  customerId: text('customer_id').notNull(),
+  customerType: text('customer_type').notNull(),
+  details: jsonb('details'),
+  dueOn: date('due_on', { mode: 'string' }).notNull(),
+  id: text('id').primaryKey(),
+  issuedAt: timestamp('issued_at', { precision: 3 }).notNull(),
+})
+
 const schema = {
   billing_event_counters: billingEventCounters,
   billing_event_cursors: billingEventCursors,
@@ -75,6 +85,7 @@ const schema = {
   billing_turns: billingTurns,
   demo_bills: demoBills,
   demo_debts: demoDebts,
+  demo_renewals: demoRenewals,
   digest_entries: digestEntries,
 }
 
@@ -132,6 +143,16 @@ await client.exec(`
     reference text not null,
     status text not null
   );
+  create table demo_renewals (
+    amount bigint not null,
+    customer_id text not null,
+    customer_type text not null,
+    details jsonb,
+    due_on date not null,
+    id text primary key,
+    issued_at timestamp(3) not null
+  );
+  create index demo_renewals_customer_index on demo_renewals (customer_type, customer_id);
   create table digest_entries (
     id text primary key,
     note text not null

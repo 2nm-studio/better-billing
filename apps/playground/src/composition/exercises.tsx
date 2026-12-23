@@ -1,4 +1,4 @@
-import { AccessError, ValidationError } from '@2nm-studio/better-billing'
+import { AccessError, DatabaseError, ValidationError } from '@2nm-studio/better-billing'
 import { useActionState, useState } from 'react'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
@@ -12,6 +12,9 @@ const attempt = async (call: () => Promise<string>): Promise<Result> => {
   } catch (error) {
     if (error instanceof AccessError) {
       return { failed: true, text: `${error.message} — la raison est dans la console.` }
+    }
+    if (error instanceof DatabaseError) {
+      return { failed: true, text: error.message }
     }
     if (error instanceof ValidationError) {
       const reasons = error.issues.map((issue) => issue.message).join(' ')
@@ -157,6 +160,55 @@ export const Debts = ({ billing }: { readonly billing: Billing }) => {
         <p className="result muted">
           {totals ? 'Personne ne doit rien.' : 'Sommes pas encore lues.'}
         </p>
+      )}
+    </section>
+  )
+}
+
+const ASKED = { dueOn: '2027-01-15', issuedAt: '2026-12-23T11:30:00+02:00' }
+const RENEWALS = [
+  { asked: ASKED, label: 'Renouveler' },
+  { asked: { ...ASKED, dueOn: '2027-02-30' }, label: 'Échéance au 30 février' },
+  { asked: { ...ASKED, issuedAt: '2026-12-23T11:30:00' }, label: 'Heure sans fuseau' },
+]
+
+export const Renewal = ({ billing }: { readonly billing: Billing }) => {
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await attempt(async () => {
+        const chosen = RENEWALS[Number(data.get('case'))]
+        const row = await billing.renewals.renew(chosen?.asked ?? ASKED)
+        return JSON.stringify(row, null, 2)
+      }),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="renewal-title">
+      <h2 id="renewal-title">Instant, jour, grand montant, document, référence</h2>
+      <p>
+        Le plugin <code>renewals</code> écrit une ligne avec un champ de chaque type. L'instant est
+        donné à l'heure d'Athènes et relu en UTC ; une valeur que la colonne ne garderait pas est
+        refusée, et rien n'est écrit.
+      </p>
+      <pre>
+        <code>
+          issuedAt: '{ASKED.issuedAt}', dueOn: '{ASKED.dueOn}'
+        </code>
+      </pre>
+      <form action={submit}>
+        {RENEWALS.map(({ label }, index) => (
+          <button disabled={pending} key={label} name="case" type="submit" value={index}>
+            {label}
+          </button>
+        ))}
+      </form>
+      {result && !result.failed ? (
+        <pre>
+          <code>{result.text}</code>
+        </pre>
+      ) : (
+        <Outcome result={result} />
       )}
     </section>
   )

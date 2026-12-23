@@ -2,7 +2,7 @@ import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
 import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
-import { bills, debts, digest, drizzleDebts, notes } from './plugins.js'
+import { bills, debts, digest, drizzleDebts, notes, renewals } from './plugins.js'
 
 /** La règle de l'application : Claire fait tout, un client lit ses factures. */
 const authorize: Authorize = ({ action, caller, concerned }) =>
@@ -11,7 +11,11 @@ const authorize: Authorize = ({ action, caller, concerned }) =>
     concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id))
 
 const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
-  createBilling({ authorize, database, plugins: [digest(), notes(), bills(), debts(code)] })
+  createBilling({
+    authorize,
+    database,
+    plugins: [digest(), notes(), bills(), debts(code), renewals()],
+  })
 
 const composeWithoutNotes = () =>
   // @ts-expect-error TypeScript refuse déjà cette liste : `digest` a besoin de `notes`.

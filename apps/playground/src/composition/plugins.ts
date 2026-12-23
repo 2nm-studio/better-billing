@@ -1,4 +1,5 @@
-// Des plugins témoins : `digest` dépend de `notes`, `bills` montre l'autorisation, `debts` son repository.
+// Des plugins témoins : `digest` dépend de `notes`, `bills` montre l'autorisation, `debts` son
+// repository, `renewals` les types de champs.
 import type { QueryContext, RepositorySettings } from '@2nm-studio/better-billing'
 import { contract, definePlugin, field, on } from '@2nm-studio/better-billing'
 import type {} from '@2nm-studio/better-billing/adapters/drizzle'
@@ -272,4 +273,48 @@ export const debts = (repository: RepositorySettings<typeof debtsRepository>) =>
     },
     repository,
     tables: [debtLines],
+  })
+
+const renewalsApi = contract('renewals', 1)
+const renewalDetails = z.object({ lines: z.array(z.string()) })
+const demoRenewals = renewalsApi.table('demo_renewals', {
+  id: field.id(),
+  amount: field.bigint(),
+  customer: field.ref({ index: true }),
+  details: field.json(renewalDetails).optional(),
+  dueOn: field.date(),
+  issuedAt: field.timestamp(),
+})
+
+// Le contrat laisse passer le texte : c'est le type du champ qui refuse.
+const renew = renewalsApi.command('renew', {
+  input: z.object({ dueOn: z.string(), issuedAt: z.string() }),
+  output: z.object({
+    amount: z.number().int(),
+    customer: z.object({ id: z.string(), type: z.string() }),
+    details: renewalDetails.nullable(),
+    dueOn: z.iso.date(),
+    id: z.string(),
+    issuedAt: z.iso.datetime(),
+  }),
+})
+
+export const renewals = () =>
+  definePlugin(renewalsApi.define([renew]), {
+    commands: {
+      renew: {
+        handler: async (ctx, { dueOn, issuedAt }) =>
+          await ctx.transaction((tx) =>
+            tx.create(demoRenewals, {
+              // Au-delà de 2 147 483 647 centimes, un `integer` déborde.
+              amount: 3_000_000_000,
+              customer: { id: 'martin', type: 'customer' },
+              details: { lines: ['Hébergement', 'Nom de domaine'] },
+              dueOn,
+              issuedAt,
+            }),
+          ),
+      },
+    },
+    tables: [demoRenewals],
   })
