@@ -1,4 +1,4 @@
-import type {} from '@2nm-studio/better-billing-core/adapters/drizzle'
+import type {} from '@2nm-studio/better-billing/adapters/drizzle'
 import { asc, count, desc } from 'drizzle-orm'
 import { digestRepository } from '../../contract/index.js'
 

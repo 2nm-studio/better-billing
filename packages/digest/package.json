@@ -1,6 +1,7 @@
 {
   "name": "@2nm-studio/better-billing-digest",
   "version": "0.0.0",
+  "private": true,
   "description": "Better Billing — plugin témoin : un résumé des notes, qui dépend du contrat de `notes`.",
   "license": "MIT",
   "sideEffects": false,
@@ -35,12 +36,12 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@2nm-studio/better-billing-core": "workspace:*",
+    "@2nm-studio/better-billing": "workspace:*",
     "@2nm-studio/better-billing-notes": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "peerDependencies": {
-    "@2nm-studio/better-billing-core": "workspace:^",
+    "@2nm-studio/better-billing": "workspace:^",
     "@2nm-studio/better-billing-notes": "workspace:^",
     "drizzle-orm": "^0.45.4"
   },
@@ -48,8 +49,5 @@
     "drizzle-orm": {
       "optional": true
     }
-  },
-  "publishConfig": {
-    "registry": "http://127.0.0.1:7677/npm/"
   }
 }

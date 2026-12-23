@@ -49,11 +49,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "packages/*/src/**",
-        "!packages/core/**",
-        "!packages/better-billing/**"
-      ],
+      "includes": ["packages/*/src/**", "!packages/better-billing/**"],
       "linter": {
         "rules": {
           "correctness": { "noUndeclaredDependencies": "error" },
@@ -65,8 +61,9 @@
                   {
                     "group": [
                       "@2nm-studio/**",
-                      "!@2nm-studio/better-billing-core",
-                      "!@2nm-studio/better-billing-core/**",
+                      "!@2nm-studio/better-billing/core",
+                      "!@2nm-studio/better-billing/adapters/*",
+                      "!@2nm-studio/better-billing/*/contract",
                       "!@2nm-studio/better-billing-*/contract"
                     ],
                     "message": "Un plugin n'importe que le cœur et le contrat d'un autre plugin."

@@ -1,21 +1,22 @@
 <Callout type="warn">
-**Proposé le 23/12, à valider.** Le cœur passe dans le paquet principal. **Rien n'est déplacé** : le code a encore un paquet de cœur à part, publié en 0.0.0 sur le registre local.
+**Validé le 24/12. Codé** et testé. **Pas encore :** la publication de la version 0.0.1 sur le registre local, les plugins officiels, les prestataires, et le code Prisma d'un témoin exécuté contre un vrai client.
 </Callout>
 
 ## Ce que fait cette partie
 Elle dit où vit un plugin dans le dépôt, ce qu'il rend public, ce qu'il a le droit d'utiliser chez les autres, et ce que l'application installe.
 
-- **L'application installe un seul paquet** : il contient le cœur, les adaptateurs et les plugins officiels.
+- **L'application installe un seul paquet** : il contient le cœur, les adaptateurs et les plugins officiels. Seuls les [prestataires de paiement](#les-prestataires-de-paiement) ont leur paquet.
 - **Le cœur a son chemin**, `@2nm-studio/better-billing/core`, pour écrire un plugin.
 - **Importer l'intérieur d'un autre plugin fait échouer la vérification**, sans relecture humaine.
 
 ## Vocabulaire
 | Terme (code) | En français | Définition | Ce que ce n'est pas |
 | --- | --- | --- | --- |
-| `package` | paquet | un dossier avec son `package.json`, versionné | un plugin : un plugin officiel est un dossier du paquet principal |
-| `main package` | paquet principal | `@2nm-studio/better-billing`, le seul publié | le cœur seul |
+| `package` | paquet | un dossier avec son `package.json`, versionné | un plugin : la plupart sont des dossiers du paquet principal |
+| `main package` | paquet principal | `@2nm-studio/better-billing`, celui que toute application installe | le cœur seul |
 | `core` | cœur | le dossier `src/core` du principal, importé par `…/core` | un paquet à part |
-| `official plugin` | plugin officiel | un dossier `src/plugins/<nom>` du principal | un plugin obligatoire |
+| `official plugin` | plugin officiel | plugin écrit et maintenu dans ce dépôt : un dossier `src/plugins/<nom>` du principal | un plugin obligatoire |
+| `provider plugin` | prestataire | plugin officiel qui parle à un prestataire de paiement, dans son propre paquet | `payments`, le plugin auquel il se branche |
 | `external plugin` | plugin externe | plugin écrit ailleurs, dans son paquet, installé à part | un plugin de seconde zone : il a les mêmes capacités |
 | `export path` | point d'import | un chemin déclaré dans `exports` ; tout le reste est privé | l'entrée (`input`) d'une fonction |
 | `peer dependency` | dépendance partagée | paquet qu'un plugin utilise sans en embarquer sa copie (`peerDependencies`) | une dépendance d'un plugin envers une opération (`requires`) |
@@ -23,7 +24,7 @@ Elle dit où vit un plugin dans le dépôt, ce qu'il rend public, ce qu'il a le 
 ## Le dépôt
 ```text
 packages/
-  better-billing/        le seul paquet publié
+  better-billing/        le paquet principal
     src/core/            le cœur
     src/adapters/        Drizzle, Prisma
     src/plugins/
@@ -34,6 +35,7 @@ packages/
           drizzle/
           prisma/
         index.ts         invoicing(options)
+  notchpay/ …            un paquet par prestataire
   notes/  digest/        témoins privés, écrits comme des plugins externes
   installation/          jamais publié : essaie les paquets comme un utilisateur
 ```
@@ -44,6 +46,8 @@ Les flèches pleines sont des dépendances ordinaires, les flèches pointillées
   app["Votre application"] --> main
   app --> external["un plugin externe"]
   external -.-> main
+  app --> provider["un prestataire : son paquet"]
+  provider -.-> main
   subgraph main["@2nm-studio/better-billing"]
     invoicing --> core
     payments --> core
@@ -61,6 +65,8 @@ Les flèches pleines sont des dépendances ordinaires, les flèches pointillées
 | `…/invoicing/contract` | pièces du contrat et interface du repository | un autre plugin, l'application, plus tard le SDK client |
 | `…/invoicing/drizzle`, `…/invoicing/prisma` | le repository de l'ORM | l'application qui utilise cet ORM |
 
+Aujourd'hui `@2nm-studio/better-billing` et `…/core` exportent les mêmes noms, sur les mêmes classes. Un plugin passe par `…/core` : ce chemin ne changera pas si la porte de l'application s'élargit.
+
 `drizzle-orm` et `@prisma/client` restent facultatifs : seul le chemin d'un ORM le demande. Un chemin que vous n'importez pas n'entre pas dans votre code construit.
 
 ## Ce que l'application écrit
@@ -77,6 +83,20 @@ export const billing = createBilling({
   plugins: [payments(), invoicing({ repository: { drizzle: drizzleInvoicing } })],
 });
 ```
+
+## Les prestataires de paiement
+Un prestataire est un plugin **officiel** dans **son propre paquet** : il parle à un service tiers, et seule l'application qui l'utilise l'installe.
+
+| Prestataire | Paquet (nom proposé) |
+| --- | --- |
+| NotchPay | `@2nm-studio/better-billing-notchpay` |
+| Maviance | `@2nm-studio/better-billing-maviance` |
+| Orange Money Cameroun, en direct | `@2nm-studio/better-billing-orange-money-cm` |
+| MTN Mobile Money Cameroun, en direct | `@2nm-studio/better-billing-mtn-momo-cm` |
+| Y-Note / Paynote | `@2nm-studio/better-billing-paynote` |
+| Flutterwave | `@2nm-studio/better-billing-flutterwave` |
+
+**Aucun n'est écrit.** Sa dépendance partagée est le paquet principal, comme pour un plugin externe. La façon de se brancher sur `payments` sera décrite avec ce plugin.
 
 ## Un plugin externe
 ```json
@@ -97,20 +117,23 @@ import { listInvoices } from '@2nm-studio/better-billing/invoicing/contract';
 | --- | --- | --- |
 | le cœur, par son point d'entrée | oui |  |
 | le contrat d'un autre plugin | oui |  |
-| le code ou l'intérieur d'un autre plugin | non | une règle de vérification |
-| l'intérieur du cœur | non | une règle de vérification |
+| les types d'un adaptateur, depuis son `repository/` | oui |  |
+| le code ou l'intérieur d'un autre plugin | non | un test qui lit les imports |
+| l'intérieur du cœur, ou un adaptateur ailleurs | non | un test qui lit les imports |
 
-Dans un seul paquet, `exports` et `rootDir` ne séparent plus les plugins entre eux. **La règle reste à prouver** : son test sera écrit avant tout déplacement. Les tests d'un plugin y échappent : ils composent les plugins dont il dépend.
+Dans un seul paquet, `exports` et `rootDir` ne séparent plus les plugins entre eux : un test résout chaque import et le refuse (`packages/installation`). Le cœur, lui, n'importe aucun plugin. Les tests d'un plugin y échappent : ils composent les plugins dont il dépend.
+
+Pour un plugin **en paquet** (prestataire, témoin), la règle Biome `noRestrictedImports` n'autorise que `…/core`, les contrats et les adaptateurs.
 
 Entre un plugin **externe** et le paquet principal, rien ne change : `exports` refuse tout fichier interne.
 
 ## Publier
-Un seul paquet officiel, une seule version. Il désigne son registre dans son `package.json` :
+Chaque paquet publié désigne son registre dans son `package.json` :
 
 ```json
 { "publishConfig": { "registry": "http://127.0.0.1:7677/npm/" } }
 ```
-Ce réglage l'emporte sur celui de l'utilisateur : une publication ne peut pas partir par erreur sur le registre public. Le numéro 0.0.0 étant pris sur le registre local, la suivante sera 0.0.1.
+Ce réglage l'emporte sur celui de l'utilisateur : une publication ne peut pas partir par erreur sur le registre public. Le numéro 0.0.0 étant pris sur le registre local, le paquet principal est en 0.0.1.
 
 ## Modèle de données
 Aucune table ni colonne.
@@ -119,18 +142,18 @@ Aucune table ni colonne.
 ### 1. Où vivent le cœur et les plugins
 | Option | Pour | Contre |
 | --- | --- | --- |
-| **Tout dans le principal, un dossier par plugin** (proposé) | une installation, un paquet, une version | frontières tenues par une règle, moins strictes qu'entre paquets ; un seul `package.json` pour tous les plugins officiels |
+| **Tout dans le principal, un dossier par plugin** (retenu) | une installation, un paquet, une version | frontières tenues par une règle, moins strictes qu'entre paquets ; un seul `package.json` pour tous les plugins officiels |
 | Cœur dans le principal, un paquet par plugin installé à part | frontières entre paquets | l'application installe plusieurs paquets et accorde leurs versions |
 | Cœur à part, plugins en paquets réexportés (codé aujourd'hui) | une installation et des frontières entre paquets | un paquet de cœur à publier en plus |
 
 On ne peut pas avoir à la fois le cœur dans le principal et des paquets de plugins que le principal réexporte : chacun dépendrait de l'autre.
 
-**Ce qui ferait changer d'avis** : un plugin dont les dépendances pèsent lourd, comme le SDK d'un prestataire de paiement. Il aurait son paquet, comme un plugin externe.
+**Les prestataires de paiement** font exception : chacun a son paquet. **Ce qui ferait changer d'avis** pour les autres : un plugin dont les dépendances pèsent lourd.
 
 ### 2. Qui garde les frontières
-**Les outils déjà là** (proposé) : une règle Biome, et `exports` pour les plugins externes. Si Biome ne sait pas l'exprimer sur des chemins relatifs, un test lira les imports.
+**Les outils déjà là** (retenu) : un test dans le paquet principal, une règle Biome pour les plugins en paquet, et `exports`. Le test résout les chemins relatifs à toute profondeur, ce que des motifs de noms expriment mal.
 
-## Ce que les tests devront prouver
+## Ce que les tests prouvent
 `packages/installation` empaquette le principal et les deux témoins, puis les installe dans des projets à part.
 
 - Une application qui installe le principal compose les deux témoins et reçoit leurs réponses.

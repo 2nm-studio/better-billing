@@ -34,8 +34,11 @@ afterAll(() => {
 describe('depuis le code du plugin digest', () => {
   test('le cœur et le contrat de notes sont permis', () => {
     for (const from of [
-      '@2nm-studio/better-billing-core',
+      '@2nm-studio/better-billing/core',
       '@2nm-studio/better-billing-notes/contract',
+      '@2nm-studio/better-billing/payments/contract',
+      // Les types de l'adaptateur, pour un repository.
+      '@2nm-studio/better-billing/adapters/drizzle',
     ]) {
       const report = lint(using(from))
 
@@ -44,7 +47,7 @@ describe('depuis le code du plugin digest', () => {
     }
   })
 
-  test('le code de notes et le paquet principal sont refusés', () => {
+  test("le code de notes, la porte de l'application sont refusés", () => {
     for (const from of ['@2nm-studio/better-billing-notes', '@2nm-studio/better-billing']) {
       expect(lint(using(from))).toContain('lint/style/noRestrictedImports')
     }

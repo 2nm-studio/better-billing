@@ -32,7 +32,7 @@
       "dependsOn": [
         "@2nm-studio/better-billing#build",
         "@2nm-studio/better-billing-digest#build",
-        "@2nm-studio/better-billing-core#generate"
+        "@2nm-studio/better-billing#generate"
       ],
       "cache": true,
       "outputs": []

@@ -1,13 +1,13 @@
 ---
 id: BB-1.20
 title: CL-01 — Installation depuis pnpr
-status: Shaping
+status: In Progress
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T22:49:32Z'
+updated_date: '2026-12-23T23:54:20Z'
 field_updated_at:
-  status: '2026-12-23T22:49:32.929Z'
-  content: '2026-12-23T22:49:32.929Z'
+  status: '2026-12-23T23:54:20.681Z'
+  content: '2026-12-23T23:54:20.836Z'
 labels:
   - phase-0
 dependencies:
@@ -36,6 +36,10 @@ workflow_history:
   - at: '2026-12-23T22:49:32Z'
     from: Verification
     status: Shaping
+  - at: '2026-12-23T23:54:20Z'
+    from: Shaping
+    status: In Progress
+    unchecked: {ac: [2]}
 ---
 
 ## Description
@@ -46,9 +50,9 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 Chaque plugin est un paquet publiable avec ses exports et dépendances
-- [x] #2 Publication sur pnpr et installation dans un projet consommateur
-- [x] #3 Aucun repli vers npmjs pour les paquets du scope
+- [ ] #1 Publication sur pnpr et installation dans un projet consommateur
+- [x] #2 Aucun repli vers npmjs pour les paquets du scope
+- [ ] #3 Un seul paquet principal publié avec le cœur, ses points d'entrée et ses dépendances ; témoins privés
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -65,4 +69,6 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 2026-12-23 : les quatre paquets publiés en 0.0.0 sur pnpr ; installés depuis pnpr dans un projet vide (mêmes réponses, une copie du cœur). AC3 : sur une copie jetable du routage (identique au serveur, registries import --check) avec un npmjs injoignable, un nom @2nm-studio absent répond 404, un autre nom 503.
 
 2026-12-23 : Mahmoud demande le cœur dans le paquet principal (@2nm-studio/better-billing/core). Page « Les paquets » récrite en proposition, à valider avant tout code.
+
+2026-12-24 : page validée par Mahmoud et codée. Cœur et plugins officiels dans le paquet principal (0.0.1), prestataires en paquets à part, packages/core supprimé. AC2 à refaire avec 0.0.1, publication à autoriser.
 <!-- SECTION:NOTES:END -->

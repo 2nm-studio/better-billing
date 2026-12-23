@@ -1,4 +1,4 @@
-import { contract, field } from '@2nm-studio/better-billing-core'
+import { contract, field } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
 
 const digestApi = contract('digest', 1)

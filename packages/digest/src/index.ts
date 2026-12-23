@@ -1,5 +1,5 @@
-import type { RepositorySettings } from '@2nm-studio/better-billing-core'
-import { definePlugin, on } from '@2nm-studio/better-billing-core'
+import type { RepositorySettings } from '@2nm-studio/better-billing/core'
+import { definePlugin, on } from '@2nm-studio/better-billing/core'
 import { listNotes, NoteAdded } from '@2nm-studio/better-billing-notes/contract'
 import type { digestRepository } from './contract/index.js'
 import { digestContract, entries } from './contract/index.js'

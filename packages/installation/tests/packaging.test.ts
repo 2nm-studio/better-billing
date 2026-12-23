@@ -16,7 +16,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const FIXTURES = fileURLToPath(new URL('consumer/', import.meta.url))
-const PACKAGES = ['core', 'better-billing', 'notes', 'digest'] as const
+const PACKAGES = ['better-billing', 'notes', 'digest'] as const
+const WITNESSES = ['notes', 'digest'] as const
 const LOCAL_REGISTRY = 'http://127.0.0.1:7677/npm/'
 
 const CODE_OF_A_PLUGIN = /better-billing-(?:notes|digest)\/dist\/(?:index|internal|repository)/u
@@ -36,7 +37,18 @@ const { packageManager } = JSON.parse(readFileSync(join(ROOT, 'package.json'), '
 
 const tarball = (name: string): string => {
   const file = name === 'better-billing' ? name : `better-billing-${name}`
-  return join(tarballs, `2nm-studio-${file}-0.0.0.tgz`)
+  const manifest = join(ROOT, 'packages', name, 'package.json')
+  const { version } = JSON.parse(readFileSync(manifest, 'utf8'))
+  return join(tarballs, `2nm-studio-${file}-${version}.tgz`)
+}
+
+const packed = (name: string) =>
+  JSON.parse(run('tar', ['-xzOf', tarball(name), 'package/package.json'], work))
+
+/** Écrit un fichier dans l'application, puis renvoie ce qu'il affiche. */
+const probe = (name: string, lines: readonly string[]): string => {
+  writeFileSync(join(drizzleApp, name), lines.join('\n'))
+  return run('node', [name], drizzleApp)
 }
 
 const install = (app: string, registry: string, more: Record<string, string>): void => {
@@ -60,7 +72,7 @@ const install = (app: string, registry: string, more: Record<string, string>): v
   )
   writeFileSync(
     join(app, 'pnpm-workspace.yaml'),
-    `overrides:\n  '@2nm-studio/better-billing-core': '${local('core')}'\n  '@2nm-studio/better-billing-notes': '${local('notes')}'\n`,
+    `overrides:\n  '@2nm-studio/better-billing-notes': '${local('notes')}'\n`,
   )
   writeFileSync(join(app, '.npmrc'), `registry=${registry}\n`)
   run('pnpm', ['install', '--prefer-offline', '--ignore-scripts'], app)
@@ -95,13 +107,23 @@ describe('les paquets installés dans un projet à part', () => {
     })
   })
 
-  test('partagent une seule copie du cœur', () => {
+  test('partagent une seule copie du paquet principal', () => {
     const scope = join(drizzleApp, 'node_modules', '@2nm-studio')
-    const coreSeenBy = (name: string) =>
-      realpathSync(join(dirname(realpathSync(join(scope, name))), 'better-billing-core'))
-    const seen = ['better-billing', 'better-billing-digest', 'better-billing-notes'].map(coreSeenBy)
+    const seenBy = (name: string) =>
+      realpathSync(join(dirname(realpathSync(join(scope, name))), 'better-billing'))
+    const app = realpathSync(join(scope, 'better-billing'))
 
-    expect(new Set(seen).size).toBe(1)
+    expect(['better-billing-digest', 'better-billing-notes'].map(seenBy)).toStrictEqual([app, app])
+  })
+
+  test("donnent à un plugin, par `/core`, les mêmes classes qu'à l'application", () => {
+    const answer = probe('core.mjs', [
+      "import * as root from '@2nm-studio/better-billing'",
+      "import { BillingError, definePlugin } from '@2nm-studio/better-billing/core'",
+      'process.stdout.write(String(root.BillingError === BillingError && typeof definePlugin))',
+    ])
+
+    expect(answer).toBe('function')
   })
 
   test('ne demandent pas Drizzle à une application Prisma', () => {
@@ -118,17 +140,18 @@ describe('les paquets installés dans un projet à part', () => {
     expect(loaded.filter((url) => CODE_OF_A_PLUGIN.test(url))).toStrictEqual([])
   })
 
-  test("refusent l'import d'un fichier interne", () => {
+  test.each([
+    '@2nm-studio/better-billing/dist/core/plugin.js',
+    '@2nm-studio/better-billing-notes/dist/index.js',
+  ])("refusent l'import du fichier interne %s", (file) => {
     // Un import interdit à dessein : écrit ici, il n'existe que le temps du test.
-    const probe = [
+    const answer = probe('internal.mjs', [
       "const found = () => 'accepted'",
       'const refused = (error) => error.code',
-      "const answer = await import('@2nm-studio/better-billing-notes/dist/index.js').then(found, refused)",
-      'process.stdout.write(answer)',
-    ]
-    writeFileSync(join(drizzleApp, 'internal.mjs'), probe.join('\n'))
+      `process.stdout.write(await import('${file}').then(found, refused))`,
+    ])
 
-    expect(run('node', ['internal.mjs'], drizzleApp)).toBe('ERR_PACKAGE_PATH_NOT_EXPORTED')
+    expect(answer).toBe('ERR_PACKAGE_PATH_NOT_EXPORTED')
   })
 
   test('typent le code Prisma par la déclaration faite sur le paquet principal', () => {
@@ -144,11 +167,22 @@ describe('les paquets installés dans un projet à part', () => {
     expect(result.status).toBe(0)
   })
 
-  test.each(PACKAGES)('verrouillent %s sur le registre local, sans effet au chargement', (name) => {
-    const manifest = JSON.parse(run('tar', ['-xzOf', tarball(name), 'package/package.json'], work))
+  test('ne publient que le paquet principal, sur le registre local, sans effet au chargement', () => {
+    const manifest = packed('better-billing')
 
     expect(manifest.publishConfig).toStrictEqual({ registry: LOCAL_REGISTRY })
     expect(manifest.sideEffects).toBe(false)
+    expect(Object.keys(manifest.dependencies)).toStrictEqual(['@mrleebo/prisma-ast'])
+    expect(Object.keys(manifest.exports)).toStrictEqual([
+      '.',
+      './core',
+      './adapters/drizzle',
+      './adapters/prisma',
+    ])
+  })
+
+  test.each(WITNESSES)('ne laissent jamais publier le témoin %s', (name) => {
+    expect(packed(name).private).toBe(true)
   })
 
   test.each(PACKAGES)('ne livrent que le code construit de %s', (name) => {

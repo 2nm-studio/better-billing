@@ -1,1 +1,2 @@
-export * from '@2nm-studio/better-billing-core'
+// Ce qu'une application écrit. Aujourd'hui, tout le cœur.
+export * from './core/index.js'

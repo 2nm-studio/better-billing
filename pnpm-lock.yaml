@@ -343,19 +343,6 @@ importers:
 
   packages/better-billing:
     dependencies:
-      '@2nm-studio/better-billing-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@prisma/client':
-        specifier: 7.10.1
-        version: 7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2)
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.6.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2))(@types/pg@8.23.1)(mysql2@3.27.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
-
-  packages/core:
-    dependencies:
       '@mrleebo/prisma-ast':
         specifier: 0.16.0
         version: 0.16.0
@@ -427,9 +414,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@2nm-studio/better-billing-core':
+      '@2nm-studio/better-billing':
         specifier: workspace:*
-        version: link:../core
+        version: link:../better-billing
       '@2nm-studio/better-billing-notes':
         specifier: workspace:*
         version: link:../notes
@@ -467,9 +454,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@2nm-studio/better-billing-core':
+      '@2nm-studio/better-billing':
         specifier: workspace:*
-        version: link:../core
+        version: link:../better-billing
 
 packages:
 

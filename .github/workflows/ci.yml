@@ -57,7 +57,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: allure-results
-          path: packages/core/allure-results
+          path: packages/better-billing/allure-results
           if-no-files-found: ignore
 
       - name: Build

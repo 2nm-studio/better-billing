@@ -1,4 +1,4 @@
-import { definePlugin } from '@2nm-studio/better-billing-core'
+import { definePlugin } from '@2nm-studio/better-billing/core'
 import { NoteAdded, noteStyle, notesContract } from './contract/index.js'
 import { plain, shout } from './internal/styles.js'
 
