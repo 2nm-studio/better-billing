@@ -1,9 +1,13 @@
 ---
 id: BB-1.26
 title: 'DA-01.3 — Types de champs : instant, jour, grand entier, JSON et référence'
-status: Shaping
+status: Verification
 assignee: []
 created_date: '2026-12-23T18:56:29Z'
+updated_date: '2026-12-23T19:28:03Z'
+field_updated_at:
+  status: '2026-12-23T19:28:03.723Z'
+  content: '2026-12-23T19:28:03.723Z'
 labels: []
 dependencies: []
 parent_task_id: BB-1
@@ -12,6 +16,10 @@ ordinal: 27000
 workflow_history:
   - at: '2026-12-23T18:56:29Z'
     status: Shaping
+  - at: '2026-12-23T19:28:03Z'
+    from: Shaping
+    status: Verification
+    checked: {ac: [1, 2, 3]}
 ---
 
 ## Description
@@ -22,7 +30,13 @@ Les tables ne connaissent que id, string, integer, boolean et enum. Une facture 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 field.timestamp, date, bigint, json et ref existent et rendent la même ligne avec Drizzle et Prisma sur les bases éprouvées
-- [ ] #2 Une valeur que le type ne peut pas garder est refusée, jamais arrondie ni décalée en silence
-- [ ] #3 Les schémas Drizzle et Prisma générés et la vérification au démarrage couvrent ces types
+- [x] #1 field.timestamp, date, bigint, json et ref existent et rendent la même ligne avec Drizzle et Prisma sur les bases éprouvées
+- [x] #2 Une valeur que le type ne peut pas garder est refusée, jamais arrondie ni décalée en silence
+- [x] #3 Les schémas Drizzle et Prisma générés et la vérification au démarrage couvrent ces types
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Codé. Éprouvé : PostgreSQL 17 avec Drizzle et Prisma (338 tests), MySQL 8.4 avec Drizzle (201 tests, 1 à deux ORM non prévu). Non éprouvé : Prisma sur MySQL, SQLite à l'exécution.
+<!-- SECTION:NOTES:END -->
