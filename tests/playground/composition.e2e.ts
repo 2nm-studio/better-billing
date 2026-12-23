@@ -16,6 +16,17 @@ describe('apps/playground', { tags: ['browser:fast'] }, () => {
     await screen.getByRole('button', 'Résumer').tap()
     await expect(screen.getByText('1 note : première note')).toBeVisible()
 
+    await screen.getByRole('button', 'Lire sa facture').tap()
+    await expect(screen.getByText('ACCESS_DENIED', { exact: false })).toBeVisible()
+    await screen.getByRole('radio', 'Awa, destinataire').tap()
+    await screen.getByRole('button', 'Lire sa facture').tap()
+    await expect(screen.getByText("Facture d'Awa : ouverte.")).toBeVisible()
+    await screen.getByRole('radio', 'Claire, comptable').tap()
+    await screen.getByRole('button', 'Annuler la facture').tap()
+    await expect(screen.getByText("Facture d'Awa : annulée.")).toBeVisible()
+    await screen.getByRole('button', 'Lire la table').tap()
+    await expect(screen.getByText('claire', { exact: true })).toBeVisible()
+
     await screen.getByLabel('Texte de la note').fill('')
     await screen.getByRole('button', 'Ajouter').tap()
     await expect(screen.getByText('INPUT_INVALID', { exact: false })).toBeVisible()

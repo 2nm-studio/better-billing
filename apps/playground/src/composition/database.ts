@@ -12,6 +12,8 @@ const billingTurns = pgTable('billing_turns', {
 })
 
 const billingEvents = pgTable('billing_events', {
+  authId: text('auth_id'),
+  authType: text('auth_type'),
   causationId: text('causation_id'),
   data: text('data').notNull(),
   id: text('id').primaryKey(),
@@ -51,12 +53,19 @@ const digestEntries = pgTable('digest_entries', {
   note: text('note').notNull(),
 })
 
+const demoBills = pgTable('demo_bills', {
+  id: text('id').primaryKey(),
+  recipientId: text('recipient_id').notNull(),
+  status: text('status').notNull(),
+})
+
 const schema = {
   billing_event_counters: billingEventCounters,
   billing_event_cursors: billingEventCursors,
   billing_event_failures: billingEventFailures,
   billing_events: billingEvents,
   billing_turns: billingTurns,
+  demo_bills: demoBills,
   digest_entries: digestEntries,
 }
 
@@ -68,6 +77,8 @@ await client.exec(`
     value integer not null
   );
   create table billing_events (
+    auth_id text,
+    auth_type text,
     causation_id text,
     data text not null,
     id text primary key,
@@ -99,6 +110,11 @@ await client.exec(`
     retry_at text not null,
     subject text,
     unique (consumer, event_id)
+  );
+  create table demo_bills (
+    id text primary key,
+    recipient_id text not null,
+    status text not null
   );
   create table digest_entries (
     id text primary key,

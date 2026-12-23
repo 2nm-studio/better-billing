@@ -1,4 +1,4 @@
-import { ValidationError } from '@2nm-studio/better-billing'
+import { AccessError, ValidationError } from '@2nm-studio/better-billing'
 import { useActionState, useState } from 'react'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
@@ -10,6 +10,9 @@ const attempt = async (call: () => Promise<string>): Promise<Result> => {
   try {
     return { failed: false, text: await call() }
   } catch (error) {
+    if (error instanceof AccessError) {
+      return { failed: true, text: `${error.message} — la raison est dans la console.` }
+    }
     if (error instanceof ValidationError) {
       const reasons = error.issues.map((issue) => issue.message).join(' ')
       return { failed: true, text: `${error.message} — ${reasons}` }
@@ -95,6 +98,81 @@ export const Summary = ({ billing }: { readonly billing: Billing }) => {
   )
 }
 
+const CALLERS = [
+  { label: 'Votre serveur', value: 'server' },
+  { label: 'Awa, destinataire', value: 'awa' },
+  { label: 'Bruno, autre client', value: 'bruno' },
+  { label: 'Claire, comptable', value: 'claire' },
+]
+
+const callOn = async (billing: Billing, caller: string, action: string): Promise<string> => {
+  const api = caller === 'server' ? billing : billing.$as({ id: caller, type: 'user' })
+  if (action === 'issue') {
+    await api.bills.issue({})
+    return "La facture d'Awa est émise."
+  }
+  // La facture existe toujours avant l'appel : c'est votre serveur qui l'émet.
+  const billId = await billing.bills.issue({})
+  if (action === 'void') {
+    return `Facture d'Awa : ${await api.bills.void({ billId })}.`
+  }
+  if (action === 'missing') {
+    return `Facture inconnue : ${await api.bills.get({ billId: 'inv-999' })}.`
+  }
+  return `Facture d'Awa : ${await api.bills.get({ billId })}.`
+}
+
+export const Access = ({ billing }: { readonly billing: Billing }) => {
+  const [caller, setCaller] = useState('bruno')
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await attempt(async () => await callOn(billing, caller, String(data.get('action')))),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="access-title">
+      <h2 id="access-title">Qui a le droit</h2>
+      <p>
+        Le plugin <code>bills</code> dit à qui est la facture, l'application décide, et le cœur
+        refuse par défaut. Votre serveur passe sans vérification ; <code>$as</code> vérifie.
+      </p>
+      <pre>
+        <code>await billing.$as(awa).bills.get({'{ billId }'})</code>
+      </pre>
+      <fieldset>
+        <legend>Qui appelle</legend>
+        {CALLERS.map(({ label, value }) => (
+          <label className="switch" key={value}>
+            <input
+              checked={caller === value}
+              name="caller"
+              onChange={() => setCaller(value)}
+              type="radio"
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <form action={submit}>
+        <button disabled={pending} name="action" type="submit" value="get">
+          Lire sa facture
+        </button>
+        <button disabled={pending} name="action" type="submit" value="missing">
+          Lire inv-999
+        </button>
+        <button disabled={pending} name="action" type="submit" value="void">
+          Annuler la facture
+        </button>
+        <button disabled={pending} name="action" type="submit" value="issue">
+          Émettre
+        </button>
+      </form>
+      <Outcome result={result} />
+    </section>
+  )
+}
+
 export const EventLog = () => {
   const [events, submit, pending] = useActionState(recordedEvents, [])
 
@@ -123,6 +201,7 @@ export const EventLog = () => {
                 <th scope="col">position</th>
                 <th scope="col">type</th>
                 <th scope="col">source</th>
+                <th scope="col">auteur</th>
                 <th scope="col">data</th>
               </tr>
             </thead>
@@ -132,6 +211,7 @@ export const EventLog = () => {
                   <td>{event.position}</td>
                   <td>{event.type}</td>
                   <td>{event.source}</td>
+                  <td>{event.authId ?? '—'}</td>
                   <td>{event.data}</td>
                 </tr>
               ))}
