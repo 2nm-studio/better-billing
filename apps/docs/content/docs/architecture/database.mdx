@@ -4,7 +4,7 @@ description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, v
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests, MySQL avec Drizzle ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`, [proposés à part](/docs/architecture/field-types) et pas encore validés.
+Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests, MySQL avec Drizzle ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. Les [types de champs](/docs/architecture/field-types) `timestamp`, `date`, `bigint`, `json` et `ref` aussi. **Pas encore :** la commande `better-billing generate`.
 </Callout>
 
 ## Ce que fait cette partie
@@ -204,7 +204,8 @@ payments({
 
 | Option | Effet | Par défaut |
 |---|---|---|
-| `type` | `'string'`, `'number'` (entier), `'boolean'` ou la liste des valeurs | requis |
+| `type` | `'string'`, `'number'` (entier), `'boolean'`, la liste des valeurs, ou un [type de champ](/docs/architecture/field-types#vos-propres-colonnes) : `'timestamp'`, `'date'`, `'bigint'`, `'json'`, `'ref'` | requis |
+| `schema` | le schéma d'un `'json'` | requis avec `'json'` |
 | `required` | la colonne est obligatoire | `true` |
 | `defaultValue` | valeur ou fonction, mise à la création ; une valeur fixe est aussi écrite dans le schéma généré | aucune |
 | `input` | l'appelant peut fournir le champ | `true` |
@@ -278,8 +279,6 @@ Toute table peut recevoir des colonnes : son auteur n'a rien à déclarer.
 | Filtrer une liste | chacun filtre sur les champs qu'il voit |
 
 Sur MySQL, un texte avec une valeur par défaut est généré en `varchar(255)` : `text` n'en accepte pas.
-
-Pas dans cette étape : `unique`, `index`, `references`, et la validation par un schéma.
 
 ## Les contraintes et les liens
 
@@ -412,7 +411,7 @@ Si vous écrivez votre schéma à la main, **recopiez les contraintes** : leur a
 Sans `onDelete`, supprimer la ligne visée **supprime aussi les lignes liées**. Sur tout ce qui doit rester (paiement, tentative, facture), écrivez `onDelete: 'restrict'`.
 </Callout>
 
-Pas dans cette étape : les `relations()` de Drizzle, les jointures, le tri, les références polymorphes (`ref`).
+Pas dans cette étape : les `relations()` de Drizzle et les jointures. Les références à vos objets sont un [type de champ](/docs/architecture/field-types#ref--ce-qui-vit-chez-vous), pas un lien entre tables.
 
 ## Les opérations
 
@@ -425,7 +424,7 @@ Quand employer chacune : [Lire et écrire les données](/docs/architecture/read-
 
 - `createMany` crée plusieurs lignes et les rend dans l'ordre reçu ; une liste vide ne fait rien. Il marche avec MySQL aussi.
 - `updateMany` et `deleteMany` rendent le nombre de lignes touchées : `0` veut dire que quelqu'un est passé avant. Une condition vide ou sans valeur est refusée.
-- `list` exige une `limit` positive. Le tri n'existe pas encore.
+- `list` exige une `limit` positive ; le [tri et les filtres](/docs/architecture/read-write#listes-triées-filtrées-et-paginées) sont facultatifs.
 - Pendant qu'une transaction est ouverte, `ctx.use` et `ctx.db` sont refusés, et une seconde transaction aussi.
 - Un plugin n'atteint que les tables qu'il déclare.
 
@@ -634,6 +633,7 @@ writeFileSync(file, prismaSchema(options, { provider: 'postgresql', schema }));
 | `id` | selon [`generateId`](#les-identifiants) |
 | `string`, `enum` | texte |
 | `integer` | entier |
+| `timestamp`, `date`, `bigint`, `json`, `ref` | [le tableau des types](/docs/architecture/field-types#les-types) |
 | `boolean` | booléen (entier 0 ou 1 sur SQLite) |
 | sans `.optional()` | `not null` |
 
@@ -691,12 +691,15 @@ writeFileSync(file, prismaSchema(options, { provider: 'postgresql', schema }));
 | `id` | `string`, [créé selon `generateId`](#les-identifiants) |
 | `string` | `string` |
 | `integer` | `number` |
-| `bigint` | `string`, pour ne pas perdre de précision |
+| `bigint` | `number`, exact jusqu'à 9 007 199 254 740 991 |
 | `boolean` | `boolean` |
-| `timestamp` | `string` ISO 8601 |
+| `timestamp` | `string` ISO 8601 en UTC |
+| `date` | `string` `AAAA-MM-JJ` |
 | `enum` | l'union des valeurs |
-| `json` | validé par un schéma |
-| `ref` | `Ref`, en deux colonnes `<nom>_type` et `<nom>_id` |
+| `json` | le type de votre schéma |
+| `ref` | `{ type, id }`, en deux colonnes `<nom>_type` et `<nom>_id` |
+
+Le détail, base par base : [les types de champs](/docs/architecture/field-types).
 
 Le type exact de la colonne est choisi par le générateur selon la base. On commence par PostgreSQL ; rien dans les descriptions ne l'impose.
 
@@ -713,11 +716,12 @@ Au démarrage, une `CompositionError` :
 | `TABLE_NOT_OWNED` | un plugin déclare la table d'un autre |
 | `RENAME_UNKNOWN` | un renommage vise une table ou un champ inexistant |
 | `COLUMN_DUPLICATE` | deux champs sur la même colonne |
+| `FIELD_INVALID` | un champ `json` sans schéma |
 | `INDEX_INVALID` | un [index](#les-contraintes-et-les-liens) que la base ne tiendrait pas |
 | `REFERENCE_INVALID` | un lien que la base ne tiendrait pas |
 | `SCHEMA_MISMATCH` | votre schéma ne convient pas ; [tout est listé](#la-vérification-au-démarrage) |
 
-Pendant un appel, une `DatabaseError` : `TABLE_UNDECLARED`, `WHERE_EMPTY`, `DB_IN_TRANSACTION`, `CALL_IN_TRANSACTION`, `TRANSACTION_OPEN`, `LIMIT_INVALID`.
+Pendant un appel, une `DatabaseError` : `VALUE_INVALID`, `ROW_UNREADABLE`, `OPERATOR_INVALID`, `TABLE_UNDECLARED`, `WHERE_EMPTY`, `DB_IN_TRANSACTION`, `CALL_IN_TRANSACTION`, `TRANSACTION_OPEN`, `LIMIT_INVALID`.
 
 ## Drizzle et Prisma
 

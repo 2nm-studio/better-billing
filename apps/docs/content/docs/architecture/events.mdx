@@ -64,7 +64,7 @@ L'événement est écrit à la fin de la transaction, après la dernière ligne 
 | `data` | ce que le schéma rend, en JSON | `data` |
 | `specversion`, `datacontenttype` | toujours `1.0` et `application/json` | pas de colonne |
 
-`data` est du JSON pur : textes, nombres, booléens, `null`, listes, objets. Un montant en `bigint` ou une `Date` s'écrit en texte. Sinon la publication est refusée.
+`data` est du JSON pur : textes, nombres, booléens, `null`, listes, objets. Un `BigInt` JavaScript ou une `Date` s'écrit en texte. Sinon la publication est refusée.
 
 ## Un schéma doit pouvoir se décrire
 

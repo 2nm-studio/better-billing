@@ -3,8 +3,8 @@ title: Les types de champs
 description: Instant, jour, grand entier, JSON et référence, avec ce que chaque base et chaque ORM en font.
 ---
 
-<Callout type="warn">
-**À valider, rien n'est codé.** Aujourd'hui les tables connaissent `id`, `string`, `integer`, `boolean` et `enum`. Cette page propose les cinq types qui manquent : `timestamp`, `date`, `bigint`, `json` et `ref`. Elle propose aussi de revoir le [tableau des types](/docs/architecture/database#modèle-de-données), qui rendait un `bigint` en texte.
+<Callout type="info">
+Validé et codé le 23/12. Éprouvé sur PostgreSQL 17 avec Drizzle et Prisma, et sur MySQL 8.4 avec Drizzle. **Pas encore éprouvé :** Prisma sur MySQL, et SQLite.
 </Callout>
 
 ## Ce que fait cette partie
@@ -59,7 +59,7 @@ Tout est déjà du JSON : la ligne part dans une réponse HTTP ou dans un évén
 | `json` | le type de votre schéma | `jsonb` | `json` | `Json` |
 | `ref` | `{ type: string; id: string }` | deux colonnes texte | deux colonnes texte | deux `String` |
 
-SQLite suivra ce que l'ORM y propose ; rien n'y est encore essayé.
+Sur SQLite, les colonnes sont générées (entier, texte, JSON en texte), mais aucune lecture ni écriture de ces types n'y est essayée.
 
 ### `timestamp` : un instant
 
@@ -211,15 +211,15 @@ La dernière ligne vise, avec vos propres tables : un `datetime` MySQL sans mill
 
 Avec Drizzle 0.45.4 et Prisma 7.10.1, sur PostgreSQL 17 ; avec Drizzle sur MySQL 8.4.
 
-| Essai | Résultat | Réponse proposée |
+| Essai | Résultat | Réponse de la bibliothèque |
 | --- | --- | --- |
 | `timestamptz` avec une connexion hors UTC | Drizzle juste ; **Prisma décale** l'instant de l'écart du fuseau, en lecture comme en écriture | colonne `timestamp(3)` en UTC, juste avec les deux |
 | `09:30:00.999` dans un `datetime` MySQL sans précision | **arrondi** à la seconde suivante | `datetime(3)` |
 | une date de 2040 dans un `timestamp` MySQL | refusée | `datetime` |
 | `9007199254740993` dans un `bigint` | rendu `…992` par Drizzle en `number`, et par MySQL avec ses réglages par défaut | refuser au-delà de la limite exacte |
 | le texte `"123"` dans un `jsonb` | relu comme le **nombre** 123 par Drizzle | objets et listes seulement |
-| `data: null` avec Prisma | écrit un `null` JSON, pas une colonne vide | la bibliothèque envoie `DbNull` |
-| le jour `'2027-01-22'` avec Prisma | refusé sans heure | la bibliothèque convertit |
+| `data: null` avec Prisma | écrit un `null` JSON, pas une colonne vide | envoyer `DbNull` |
+| le jour `'2027-01-22'` avec Prisma | refusé sans heure | convertir |
 
 ## Choix d'architecture
 
@@ -271,16 +271,18 @@ Ce qui ferait changer d'avis : Prisma corrige ce décalage.
 | B. Un texte `customer:c_martin` | une colonne | à découper partout ; le séparateur devient interdit |
 | C. Un JSON | une colonne | ni index ni unicité |
 
-## Ce qu'il faudra prouver
+## Prouvé par les tests
 
-- La même ligne avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL.
-- Les instants et les jours inchangés avec un processus et une connexion hors UTC.
+- La même ligne avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL ; une ligne écrite par un ORM est relue par l'autre.
+- Les instants et les jours inchangés avec un processus et une base réglés hors UTC.
 - Le tri et les comparaisons sur `timestamp`, `date` et `bigint`.
 - La borne du `bigint`, en écriture et en lecture.
 - Une colonne JSON vide répond à `{ details: null }` avec les deux ORM.
-- Les schémas générés, et leurs migrations rejouées sans écart.
+- Les schémas générés créent les tables, et les générer une seconde fois ne change rien.
 
-Restent à essayer : Prisma sur MySQL, et SQLite.
+## Ce qu'il faudra prouver
+
+Prisma sur MySQL, et SQLite à l'exécution.
 
 ## Pas dans cette étape
 

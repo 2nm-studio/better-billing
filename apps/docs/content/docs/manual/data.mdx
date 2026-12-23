@@ -24,6 +24,21 @@ export const invoices = api.table('invoices', {
 })
 ```
 
+### Dates, grands montants, documents et références
+
+```ts
+export const renewals = api.table('renewals', {
+  id: field.id(),
+  customer: field.ref({ index: true }), // { type: 'customer', id: 'c_martin' }
+  amount: field.bigint(), // en centimes, au-delà de 2 147 483 647
+  issuedAt: field.timestamp(), // '2026-12-23T09:30:00.000Z'
+  dueOn: field.date({ index: true }), // '2027-01-22'
+  details: field.json(detailsSchema).optional(),
+})
+```
+
+Vous lisez et écrivez des textes, des nombres et des objets : aucun `Date` ni `BigInt` à convertir. Un instant sans fuseau ou un jour qui n'existe pas est refusé (`VALUE_INVALID`), et rien n'est écrit. Les bornes et les filtres possibles : [les types de champs](/docs/architecture/field-types).
+
 ## 2. Donner sa base à l'application
 
 ```ts
