@@ -7,6 +7,13 @@ export default defineConfig({
       POSTGRES_URL:
         process.env.POSTGRES_URL ?? 'postgresql://postgres:postgres@127.0.0.1:6434/postgres',
     },
-    include: ['tests/additions.test.ts', 'tests/database.test.ts', 'tests/concurrency.postgres.ts'],
+    include: [
+      'tests/additions.test.ts',
+      'tests/constraints.test.ts',
+      'tests/database.test.ts',
+      'tests/publish.test.ts',
+      'tests/processing.test.ts',
+      'tests/concurrency.postgres.ts',
+    ],
   },
 })

@@ -22,6 +22,7 @@ oracleProperty({
     'DatabaseError',
     'definePlugin',
     'field',
+    'isUniqueViolation',
     'on',
     'ValidationError',
   ],

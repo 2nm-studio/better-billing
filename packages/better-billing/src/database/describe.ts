@@ -1,22 +1,37 @@
 import { CompositionError } from '../errors.js'
+import { coreTables } from '../events/tables.js'
 import type { Plugin } from '../plugin.js'
 import { fieldTypeOf } from './additions.js'
+import type { Link } from './constraints.js'
+import { checkIndexes, checkLinks } from './constraints.js'
 import type { AddedField, TableDescription } from './port.js'
-import type { AdditionalField, Extension, Field, SchemaOptions, Table } from './table.js'
+import type { AdditionalField, Extension, Field, Reference, SchemaOptions, Table } from './table.js'
 
 /** Un champ à décrire, avec le nom de colonne que l'application lui donne. */
 interface Source {
   readonly added: AddedField | undefined
+  /** Le plugin qui déclare le champ ; absent pour l'application. */
+  readonly by: Plugin | undefined
   readonly column: string
   readonly defaultValue: TableDescription['fields'][string]['defaultValue']
+  readonly index: boolean | undefined
   readonly name: string
+  readonly references: Reference | undefined
   readonly required: boolean
   readonly type: Field['type']
+  readonly unique: boolean | undefined
 }
 
 type Renamed = Readonly<Record<string, string>>
 
-const declaredBy = (field: Field, name: string, renamed: Renamed, added: boolean): Source => ({
+const declaredBy = (
+  by: Plugin,
+  field: Field,
+  name: string,
+  renamed: Renamed,
+  added: boolean,
+): Source => ({
+  by,
   added: added
     ? {
         input: field.options?.input ?? true,
@@ -26,9 +41,12 @@ const declaredBy = (field: Field, name: string, renamed: Renamed, added: boolean
     : undefined,
   column: renamed[name] ?? name,
   defaultValue: field.options?.defaultValue,
+  index: field.options?.index,
   name,
+  references: field.options?.references,
   required: field.required,
   type: field.type,
+  unique: field.options?.unique,
 })
 
 const askedBy = (field: AdditionalField, name: string, renamed: Renamed): Source => ({
@@ -37,11 +55,15 @@ const askedBy = (field: AdditionalField, name: string, renamed: Renamed): Source
     returned: field.returned ?? true,
     values: typeof field.type === 'string' ? undefined : field.type,
   },
+  by: undefined,
   column: renamed[name] ?? name,
   defaultValue: field.defaultValue,
+  index: field.index,
   name,
+  references: field.references,
   required: field.required ?? true,
   type: fieldTypeOf(field.type),
+  unique: field.unique,
 })
 
 const checkRenamed = (table: string, renamed: Renamed, names: readonly string[]): void => {
@@ -92,7 +114,7 @@ const sourcesFrom = (plugin: Plugin, table: Table): readonly Source[] =>
         renamed,
         fields.map(([name]) => name),
       )
-      return fields.map(([name, field]) => declaredBy(field, name, renamed, true))
+      return fields.map(([name, field]) => declaredBy(plugin, field, name, renamed, true))
     })
 
 /** Un champ obligatoire que rien ne remplit ferait échouer toute création. */
@@ -107,11 +129,45 @@ const checkFillable = (owner: Plugin, table: Table, sources: readonly Source[]):
   }
 }
 
+const describedField = ({
+  column,
+  defaultValue,
+  index,
+  references,
+  required,
+  type,
+  unique,
+}: Source): TableDescription['fields'][string] => ({
+  column,
+  defaultValue,
+  index,
+  references: references && { ...references, onDelete: references.onDelete ?? 'cascade' },
+  required,
+  type,
+  unique,
+})
+
+/** Les index de la table, ceux des extensions compris, chacun sur ses propres champs. */
+const indexesOf = (table: Table, plugins: readonly Plugin[]): TableDescription['indexes'] => {
+  const declarations = [
+    table,
+    ...plugins.flatMap(extensionsOf).filter((extension) => extension.base === table),
+  ]
+  return declarations.flatMap((declared) => {
+    checkIndexes(declared)
+    return declared.indexes.map(({ fields, name, unique }) => ({
+      fields,
+      name,
+      unique: unique ?? false,
+    }))
+  })
+}
+
 const describeTable = (
   owner: Plugin,
   table: Table,
   plugins: readonly Plugin[],
-): TableDescription => {
+): { readonly description: TableDescription; readonly links: readonly Link[] } => {
   const options: SchemaOptions[string] = owner.schema[table.name] ?? {}
   const renamed = options.fields ?? {}
   const own = ownFields(table.fields)
@@ -123,7 +179,7 @@ const describeTable = (
   )
 
   const sources = [
-    ...own.map(([name, field]) => declaredBy(field, name, renamed, false)),
+    ...own.map(([name, field]) => declaredBy(owner, field, name, renamed, false)),
     ...plugins.flatMap((plugin) => sourcesFrom(plugin, table)),
     ...asked.map(([name, field]) => askedBy(field, name, renamed)),
   ]
@@ -138,20 +194,20 @@ const describeTable = (
   }
   checkFillable(owner, table, sources)
 
-  return {
+  const description = {
     added: Object.fromEntries(
       sources.flatMap(({ added, name }) => (added ? [[name, added] as const] : [])),
     ),
     disableMigration: table.disableMigration,
-    fields: Object.fromEntries(
-      sources.map(({ column, defaultValue, name, required, type }) => [
-        name,
-        { column, defaultValue, required, type },
-      ]),
-    ),
+    fields: Object.fromEntries(sources.map((source) => [source.name, describedField(source)])),
+    indexes: indexesOf(table, plugins),
     modelName: options.modelName ?? table.name,
     name: table.name,
   }
+  const links = sources
+    .filter((source) => source.references)
+    .map(({ by, name }) => ({ by, field: name, table: table.name }))
+  return { description, links }
 }
 
 /** Une opération ne remplit et ne rend que les tables de son plugin. */
@@ -175,11 +231,14 @@ const checkTargets = (plugin: Plugin): void => {
 /** Les tables composées, avec les champs ajoutés et les noms de l'application. */
 export const describeTables = (
   plugins: readonly Plugin[],
+  schema?: SchemaOptions,
 ): ReadonlyMap<Table, TableDescription> => {
   const tables = new Map<Table, TableDescription>()
   const names = new Set<string>()
   const models = new Set<string>()
-  for (const plugin of plugins) {
+  const links: Link[] = []
+  const owners = [...plugins, coreTables(plugins, schema)]
+  for (const plugin of owners) {
     const { id } = plugin.contract
     checkSchemaOptions(plugin)
     checkTargets(plugin)
@@ -187,7 +246,8 @@ export const describeTables = (
       if (table.plugin !== id) {
         throw new CompositionError('TABLE_NOT_OWNED', `${id} declares ${table.name}`)
       }
-      const description = describeTable(plugin, table, plugins)
+      const { description, links: declared } = describeTable(plugin, table, plugins)
+      links.push(...declared)
       if (names.has(description.name) || models.has(description.modelName)) {
         throw new CompositionError('TABLE_DUPLICATE', description.name)
       }
@@ -201,5 +261,10 @@ export const describeTables = (
       throw new CompositionError('TABLE_MISSING', `${extension.plugin} extends ${extension.name}`)
     }
   }
+  checkLinks(
+    links,
+    new Map([...tables.values()].map((description) => [description.name, description])),
+    new Map([...tables.keys()].map((table) => [table.name, table.plugin])),
+  )
   return tables
 }

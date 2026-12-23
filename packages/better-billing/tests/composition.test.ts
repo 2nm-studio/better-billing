@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contract, createBilling, definePlugin, on } from '../src/index.js'
-import { amount, text } from './fixtures.js'
+import { amount, noDatabase, text } from './fixtures.js'
 
 const paymentsApi = contract('payments', 1)
 const createPayment = paymentsApi.command('create', { input: amount, output: text })
@@ -51,26 +51,26 @@ const refusal = (code: string) => expect.objectContaining({ code })
 
 describe('composition', () => {
   it('calls a typed function under its plugin, without HTTP', async () => {
-    const billing = createBilling({ plugins: [payments()] })
+    const billing = createBilling({ database: noDatabase, plugins: [payments()] })
     await expect(billing.payments.create(5)).resolves.toBe('paid 5')
-    expect(Object.keys(billing)).toEqual(['payments', '$registry'])
+    expect(Object.keys(billing)).toEqual(['payments', '$processEvents', '$registry'])
     expect(billing).not.toHaveProperty('create')
   })
 
   it('lets a plugin call a declared operation of another', async () => {
-    const billing = createBilling({ plugins: [orders(), payments()] })
+    const billing = createBilling({ database: noDatabase, plugins: [orders(), payments()] })
     await expect(billing.orders.checkout(3)).resolves.toBe('paid 3')
   })
 
   it('does not depend on the order of the list', () => {
-    const a = createBilling({ plugins: [orders(), payments()] })
-    const b = createBilling({ plugins: [payments(), orders()] })
+    const a = createBilling({ database: noDatabase, plugins: [orders(), payments()] })
+    const b = createBilling({ database: noDatabase, plugins: [payments(), orders()] })
     expect(a.$registry.plugins).toEqual(['payments', 'orders'])
     expect(b.$registry.plugins).toEqual(a.$registry.plugins)
   })
 
   it('registers operations and events, and cannot be modified', () => {
-    const { $registry } = createBilling({ plugins: [payments()] })
+    const { $registry } = createBilling({ database: noDatabase, plugins: [payments()] })
     expect([...$registry.operations.keys()]).toEqual(['payments.create'])
     expect([...$registry.events.keys()]).toEqual(['billing.payment.confirmed@1'])
     expect(Object.isFrozen($registry)).toBe(true)
@@ -79,15 +79,18 @@ describe('composition', () => {
   it('registers a listener only when the announcing plugin is composed', () => {
     const api = contract('invoicing', 1)
     const invoicing = definePlugin(api.define([]), { on: [on(PaymentConfirmed, ignore)] })
-    expect(createBilling({ plugins: [invoicing] }).$registry.listeners).toEqual([])
-    expect(createBilling({ plugins: [invoicing, payments()] }).$registry.listeners).toMatchObject([
-      { plugin: 'invoicing', event: 'billing.payment.confirmed@1' },
-    ])
+    expect(
+      createBilling({ database: noDatabase, plugins: [invoicing] }).$registry.listeners,
+    ).toEqual([])
+    expect(
+      createBilling({ database: noDatabase, plugins: [invoicing, payments()] }).$registry.listeners,
+    ).toMatchObject([{ plugin: 'invoicing', event: 'billing.payment.confirmed@1' }])
   })
 
   it('rejects an invalid input before the handler runs', async () => {
     let runs = 0
     const billing = createBilling({
+      database: noDatabase,
       plugins: [
         lonely(() => {
           runs += 1
@@ -119,22 +122,24 @@ describe('composition', () => {
         look: { handler: (ctx) => (ctx.use(createPayment) === undefined ? 'absent' : 'present') },
       },
     })
-    await expect(createBilling({ plugins: [curious] }).curious.look('x')).resolves.toBe('absent')
+    await expect(
+      createBilling({ database: noDatabase, plugins: [curious] }).curious.look('x'),
+    ).resolves.toBe('absent')
 
     const rude = definePlugin(api.define([look]), {
       // @ts-expect-error createPayment is not declared
       queries: { look: { handler: (ctx) => String(ctx.use(createPayment)) } },
     })
-    await expect(createBilling({ plugins: [rude, payments()] }).curious.look('x')).rejects.toEqual(
-      refusal('DEPENDENCY_UNDECLARED'),
-    )
+    await expect(
+      createBilling({ database: noDatabase, plugins: [rude, payments()] }).curious.look('x'),
+    ).rejects.toEqual(refusal('DEPENDENCY_UNDECLARED'))
   })
 })
 
 describe('slots', () => {
   it('gives the owner the fillers it received', async () => {
     const manual = provider.fill('manual', { collect: (value) => `manual ${value}` })
-    const billing = createBilling({ plugins: [payments([manual])] })
+    const billing = createBilling({ database: noDatabase, plugins: [payments([manual])] })
     await expect(billing.payments.create(2)).resolves.toBe('manual 2')
     expect(billing).not.toHaveProperty('manual')
   })
@@ -142,16 +147,16 @@ describe('slots', () => {
   it('refuses a filler that misses an operation', () => {
     // @ts-expect-error collect is required by the slot
     const empty = provider.fill('empty', {})
-    expect(() => createBilling({ plugins: [payments([empty])] })).toThrow(
+    expect(() => createBilling({ database: noDatabase, plugins: [payments([empty])] })).toThrow(
       refusal('SLOT_FILLER_INVALID'),
     )
   })
 
   it('refuses two instances with the same id', () => {
     const manual = provider.fill('manual', { collect: () => 'ok' })
-    expect(() => createBilling({ plugins: [payments([manual, manual])] })).toThrow(
-      refusal('SLOT_INSTANCE_DUPLICATE'),
-    )
+    expect(() =>
+      createBilling({ database: noDatabase, plugins: [payments([manual, manual])] }),
+    ).toThrow(refusal('SLOT_INSTANCE_DUPLICATE'))
   })
 })
 
@@ -159,38 +164,65 @@ describe('startup refusals', () => {
   const named = (id: string) => definePlugin(contract(id, 1).define([]), {})
 
   it('PLUGIN_ID_INVALID', () => {
-    expect(() => createBilling({ plugins: [named('$core')] })).toThrow(refusal('PLUGIN_ID_INVALID'))
+    expect(() => createBilling({ database: noDatabase, plugins: [named('$core')] })).toThrow(
+      refusal('PLUGIN_ID_INVALID'),
+    )
   })
 
   it('PLUGIN_ID_DUPLICATE', () => {
-    expect(() => createBilling({ plugins: [named('twin'), named('twin')] })).toThrow(
-      refusal('PLUGIN_ID_DUPLICATE'),
-    )
+    expect(() =>
+      createBilling({ database: noDatabase, plugins: [named('twin'), named('twin')] }),
+    ).toThrow(refusal('PLUGIN_ID_DUPLICATE'))
   })
 
   it('DEPENDENCY_MISSING', () => {
     // @ts-expect-error payments is required and not composed
-    expect(() => createBilling({ plugins: [orders()] })).toThrow(refusal('DEPENDENCY_MISSING'))
+    expect(() => createBilling({ database: noDatabase, plugins: [orders()] })).toThrow(
+      refusal('DEPENDENCY_MISSING'),
+    )
   })
 
   it('DEPENDENCY_VERSION_MISMATCH', () => {
     const next = definePlugin(contract('payments', 2).define([]), {})
     // @ts-expect-error orders needs payments version 1
-    expect(() => createBilling({ plugins: [orders(), next] })).toThrow(
+    expect(() => createBilling({ database: noDatabase, plugins: [orders(), next] })).toThrow(
       refusal('DEPENDENCY_VERSION_MISMATCH'),
     )
   })
 
+  const left = contract('left', 1)
+  const right = contract('right', 1)
+  const LeftDone = left.event('LeftDone', { type: 'left.done', version: 1, data: text })
+  const RightDone = right.event('RightDone', { type: 'right.done', version: 1, data: text })
+
   it('DEPENDENCY_CYCLE', () => {
-    const left = contract('left', 1)
-    const right = contract('right', 1)
-    const LeftDone = left.event('LeftDone', { type: 'left.done', version: 1, data: text })
-    const RightDone = right.event('RightDone', { type: 'right.done', version: 1, data: text })
+    const leftRun = left.command('run', { input: text, output: text })
+    const rightRun = right.command('run', { input: text, output: text })
+    const commands = { run: { handler: () => 'done' } }
+    const plugins = [
+      definePlugin(left.define([leftRun]), { commands, requires: [rightRun] }),
+      definePlugin(right.define([rightRun]), { commands, requires: [leftRun] }),
+    ]
+    expect(() => createBilling({ plugins })).toThrow(refusal('DEPENDENCY_CYCLE'))
+  })
+
+  it('accepts two plugins that listen to each other', () => {
     const plugins = [
       definePlugin(left.define([LeftDone]), { on: [on(RightDone, ignore)] }),
       definePlugin(right.define([RightDone]), { on: [on(LeftDone, ignore)] }),
     ]
-    expect(() => createBilling({ plugins })).toThrow(refusal('DEPENDENCY_CYCLE'))
+    const billing = createBilling({ database: noDatabase, plugins })
+    expect(billing.$registry.listeners).toHaveLength(2)
+  })
+
+  it('LISTENER_DUPLICATE', () => {
+    const plugins = [
+      definePlugin(left.define([LeftDone]), {}),
+      definePlugin(right.define([]), { on: [on(LeftDone, ignore), on(LeftDone, ignore)] }),
+    ]
+    expect(() => createBilling({ database: noDatabase, plugins })).toThrow(
+      refusal('LISTENER_DUPLICATE'),
+    )
   })
 
   it('OPERATION_NAME_CONFLICT', () => {
@@ -201,13 +233,17 @@ describe('startup refusals', () => {
       commands: { same: { handler: () => 'a' } },
       queries: { same: { handler: () => 'b' } },
     })
-    expect(() => createBilling({ plugins: [clash] })).toThrow(refusal('OPERATION_NAME_CONFLICT'))
+    expect(() => createBilling({ database: noDatabase, plugins: [clash] })).toThrow(
+      refusal('OPERATION_NAME_CONFLICT'),
+    )
   })
 
   it('OPERATION_HANDLER_MISSING', () => {
     // @ts-expect-error the handler of create is missing
     const hollow = definePlugin(paymentsContract, {})
-    expect(() => createBilling({ plugins: [hollow] })).toThrow(refusal('OPERATION_HANDLER_MISSING'))
+    expect(() => createBilling({ database: noDatabase, plugins: [hollow] })).toThrow(
+      refusal('OPERATION_HANDLER_MISSING'),
+    )
   })
 
   it('EVENT_TYPE_DUPLICATE', () => {
@@ -216,8 +252,8 @@ describe('startup refusals', () => {
       const Done = api.event('Done', { type: 'billing.done', version: 1, data: text })
       return definePlugin(api.define([Done]), {})
     }
-    expect(() => createBilling({ plugins: [copy('one'), copy('two')] })).toThrow(
-      refusal('EVENT_TYPE_DUPLICATE'),
-    )
+    expect(() =>
+      createBilling({ database: noDatabase, plugins: [copy('one'), copy('two')] }),
+    ).toThrow(refusal('EVENT_TYPE_DUPLICATE'))
   })
 })

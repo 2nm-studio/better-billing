@@ -10,6 +10,8 @@ import type { FieldType } from '../database/table.js'
 import { CompositionError } from '../errors.js'
 import type { OrmColumns } from './engine.js'
 import { checkSchema, optionsOf, readerOf, tablesToWrite, writerOf } from './engine.js'
+import type { Builder, Target } from './prisma-constraints.js'
+import { addIndexes, addRelations } from './prisma-constraints.js'
 
 type Provider = 'mysql' | 'postgresql' | 'sqlite'
 
@@ -25,11 +27,15 @@ const TYPES = {
 const emptySchema = (provider: Provider): string =>
   `generator client {\n  provider = "prisma-client"\n}\n\ndatasource db {\n  provider = "${provider}"\n}\n`
 
-const typeOf = ({ required, type }: SchemaColumn, generateId: GenerateId | undefined): string => {
+const typeOf = (
+  { references, required, type }: SchemaColumn,
+  generateId: GenerateId | undefined,
+): string => {
   if (type === 'id') {
     return generateId === 'serial' ? 'Int' : TYPES.id
   }
-  return required ? TYPES[type] : `${TYPES[type]}?`
+  const scalar = references?.toId && generateId === 'serial' ? 'Int' : TYPES[type]
+  return required ? scalar : `${scalar}?`
 }
 
 const idAttributes = (generateId: GenerateId | undefined, provider: Provider): string[] => {
@@ -43,12 +49,17 @@ const idAttributes = (generateId: GenerateId | undefined, provider: Provider): s
 }
 
 const attributesOf = (
-  { columnName, defaultValue, fieldName, type }: SchemaColumn,
+  { columnName, defaultValue, fieldName, references, type, unique }: SchemaColumn,
   generateId: GenerateId | undefined,
   provider: Provider,
 ): string[] => {
-  const fallback = defaultValue === undefined ? [] : [`default(${JSON.stringify(defaultValue)})`]
-  const attributes = type === 'id' ? idAttributes(generateId, provider) : fallback
+  const uuid = references?.toId && generateId === 'uuid' && provider === 'postgresql'
+  const plain = [
+    ...(defaultValue === undefined ? [] : [`default(${JSON.stringify(defaultValue)})`]),
+    ...(unique ? [`unique(map: "${unique}")`] : []),
+    ...(uuid ? ['db.Uuid'] : []),
+  ]
+  const attributes = type === 'id' ? idAttributes(generateId, provider) : plain
   return fieldName === columnName ? attributes : [...attributes, `map("${columnName}")`]
 }
 
@@ -56,6 +67,28 @@ const attributesOf = (
 const DETACHED_DOC = /^(?<doc>[ \t]*\/\/\/[^\n]*)\n(?:[ \t]*\n)+/gmu
 
 const capitalize = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
+
+/** Le modèle, créé au besoin, et les colonnes qui lui manquent. */
+const addColumns = (
+  builder: Builder,
+  { columns, found, model }: Target,
+  generateId: GenerateId | undefined,
+  provider: Provider,
+): boolean => {
+  const existing = found ? builder.findByType('model', { name: model }) : null
+  const missing = columns.filter(
+    ({ fieldName }) =>
+      !(existing && builder.findByType('field', { name: fieldName, within: existing.properties })),
+  )
+  for (const column of missing) {
+    const field = builder.model(model).field(column.fieldName, typeOf(column, generateId))
+    // L'unicité d'un champ neuf s'écrit sur lui.
+    for (const attribute of attributesOf(column, generateId, provider)) {
+      field.attribute(attribute)
+    }
+  }
+  return missing.length > 0
+}
 
 /**
  * Le schéma Prisma complété des tables de ces options : les modèles absents sont
@@ -72,26 +105,22 @@ export const prismaSchema = (
   let added = false
 
   const completed = produceSchema(source, (builder) => {
-    for (const { columns, modelName, tableName } of tables) {
+    const targets = tables.map((table): Target => {
+      const { modelName } = table
       const found =
         builder.findByType('model', { name: capitalize(modelName) }) ??
         builder.findByType('model', { name: modelName })
-      const model = found?.name ?? capitalize(modelName)
-
-      for (const column of columns) {
-        const { fieldName } = column
-        if (found && builder.findByType('field', { name: fieldName, within: found.properties })) {
-          continue
-        }
-        const field = builder.model(model).field(fieldName, typeOf(column, generateId))
-        for (const attribute of attributesOf(column, generateId, provider)) {
-          field.attribute(attribute)
-        }
-        added = true
-      }
+      return { ...table, found: Boolean(found), model: found?.name ?? capitalize(modelName) }
+    })
+    for (const target of targets) {
+      added = addColumns(builder, target, generateId, provider) || added
+    }
+    added = addRelations(builder, targets) || added
+    for (const target of targets) {
+      added = addIndexes(builder, target) || added
       // Le nom en base d'un modèle présent reste celui de l'application.
-      if (!found && model !== tableName) {
-        builder.model(model).blockAttribute(`map("${tableName}")`)
+      if (!target.found && target.model !== target.tableName) {
+        builder.model(target.model).blockAttribute(`map("${target.tableName}")`)
       }
     }
   })

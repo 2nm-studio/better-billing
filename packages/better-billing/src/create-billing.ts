@@ -8,15 +8,22 @@ import type {
   SlotDefinition,
   SlotHandler,
 } from './contract.js'
-import type { Pending } from './database/access.js'
+import type { Guard, Listening, Pending } from './database/access.js'
 import { databaseOf } from './database/access.js'
 import { takeAdded, withReturned } from './database/additions.js'
 import { describeTables } from './database/describe.js'
 import { DatabaseError } from './database/errors.js'
 import type { AdvancedOptions, BillingOptions } from './database/options.js'
 import type { DatabaseAdapter, Store, TableDescription } from './database/port.js'
-import type { Declared } from './database/table.js'
+import type { SchemaOptions } from './database/table.js'
+import type { Turns } from './database/turns.js'
+import { turnsOf } from './database/turns.js'
+import { checkDocumentable } from './documentable.js'
 import { CompositionError } from './errors.js'
+import type { Consumer, Processor, ProcessReport, Reaction } from './events/process.js'
+import { processorOf } from './events/process.js'
+import { counterFor } from './events/publish.js'
+import { publishes } from './events/tables.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { validate } from './validation.js'
 
@@ -46,7 +53,11 @@ type AdditionsOf<Plugins extends readonly Plugin[]> = NonNullable<Plugins[number
 
 export type Billing<Plugins extends readonly Plugin[]> = {
   readonly [P in Plugins[number] as P['contract']['id']]: Api<PiecesOf<P>, AdditionsOf<Plugins>>
-} & { readonly $registry: Registry }
+} & {
+  /** Fait lire à chaque plugin les événements qui l'attendent. */
+  readonly $processEvents: () => Promise<ProcessReport>
+  readonly $registry: Registry
+}
 
 type KeyOf<P> = P extends Plugin ? `${P['contract']['id']}@${P['contract']['version']}` : never
 
@@ -147,10 +158,10 @@ const contextFor = (
   calls: ReadonlyMap<string, Invoke>,
   taken: Set<string>,
   store: Store | undefined,
+  guard: Guard,
 ) => {
   const { id } = plugin.contract
   const slots = slotsOf(plugin, taken)
-  const tables = new Set<Declared>(plugin.tables)
   const declared = new Set(
     [...plugin.requires, ...plugin.optional].map((piece) => `${piece.plugin}.${piece.name}`),
   )
@@ -163,8 +174,8 @@ const contextFor = (
   }
 
   /** Un contexte neuf par appel. */
-  return (pending: Pending = new Map()) => {
-    const database = databaseOf(id, tables, store, pending)
+  return (pending: Pending = new Map(), listening?: Listening) => {
+    const database = databaseOf(plugin, store, pending, guard, listening)
     const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
@@ -222,11 +233,96 @@ const registerListeners = (
       })),
   )
 
+/** Sans table, il n'y a pas de transaction à garder. */
+const unguarded: Guard = {
+  begin: () => Promise.resolve(),
+  prepare: () => Promise.resolve(),
+  published: () => undefined,
+}
+
+interface Runtime {
+  readonly ensureCounter: () => Promise<void>
+  /** Les curseurs existent avant ce qu'ils auront à lire. */
+  readonly ensureCursors: () => Promise<void>
+  readonly published: () => void
+  readonly turns: Turns
+}
+
+const guardOf = (plugin: Plugin, runtime: Runtime): Guard => {
+  const { ensureCounter, ensureCursors, published, turns } = runtime
+  const { id } = plugin.contract
+  return {
+    begin: async (tx) => {
+      await turns.take(tx, id)
+    },
+    prepare: async () => {
+      await turns.prepare(id)
+      if (publishes(plugin)) {
+        await ensureCounter()
+        await ensureCursors()
+      }
+    },
+    published,
+  }
+}
+
+/** Ce que chaque plugin écoute : un seul traitement par événement. */
+const consumersOf = (
+  plugins: readonly Plugin[],
+  present: ReadonlyMap<string, Plugin>,
+  contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
+): readonly Consumer[] =>
+  plugins.flatMap((plugin) => {
+    const { id } = plugin.contract
+    const reactions = new Map<string, Reaction>()
+    for (const { event, handler } of plugin.on) {
+      if (!present.has(event.plugin)) {
+        continue
+      }
+      const type = `${event.type}.v${event.eventVersion}`
+      if (reactions.has(type)) {
+        throw new CompositionError('LISTENER_DUPLICATE', `${id} listens to ${type} twice`)
+      }
+      reactions.set(type, {
+        event,
+        run: async (received, listening) => {
+          const context = contexts.get(id)?.(new Map(), listening).command
+          await Reflect.apply(handler, undefined, [context, received])
+        },
+      })
+    }
+    return reactions.size > 0 ? [{ id, reactions }] : []
+  })
+
+/** Sans écouteur, il n'y a rien à faire. */
+const idle: Processor = {
+  prepare: () => Promise.resolve(),
+  run: () => Promise.resolve({ failed: [], processed: 0 }),
+}
+
+/**
+ * Après un appel qui a publié, les écouteurs passent. Leur échec est noté chez
+ * eux et ne devient jamais celui de l'appel.
+ */
+const followedBy =
+  (call: Invoke, published: () => number, process: () => Promise<unknown>): Invoke =>
+  async (input) => {
+    const before = published()
+    try {
+      return await call(input)
+    } finally {
+      if (published() !== before) {
+        await process()
+      }
+    }
+  }
+
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
     readonly database?: DatabaseAdapter
     readonly plugins: Plugins
+    readonly schema?: SchemaOptions | undefined
   } & ([Missing<Plugins>] extends [never] ? unknown : { readonly missingPlugin: Missing<Plugins> }),
 ): Billing<Plugins>
 export function createBilling(
@@ -238,7 +334,8 @@ export function createBilling(
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
   const contexts = new Map<string, ReturnType<typeof contextFor>>()
-  const described = describeTables(plugins)
+  checkDocumentable(plugins)
+  const described = describeTables(plugins, options.schema)
   const tables = [...described.values()]
   if (tables.length > 0 && !options.database) {
     throw new CompositionError('DATABASE_MISSING', tables.map(({ name }) => name).join(', '))
@@ -247,10 +344,39 @@ export function createBilling(
     tables.length > 0
       ? options.database?.connect(tables, options.advanced?.database ?? {})
       : undefined
+  const ensureCounter = store ? counterFor(store) : () => Promise.resolve()
+  const turns = store ? turnsOf(store) : undefined
+  let publications = 0
+  let processor = idle
+  const runtime = turns && {
+    ensureCounter,
+    ensureCursors: async () => await processor.prepare(),
+    published: () => {
+      publications += 1
+    },
+    turns,
+  }
+  const background = options.advanced?.backgroundTasks?.handler
+  const process = async (): Promise<void> => {
+    const task = processor.run().catch((error: unknown) => {
+      console.error('better-billing: events could not be processed', error)
+    })
+    if (background) {
+      background(task)
+      return
+    }
+    await task
+  }
 
   const api = plugins.map((plugin) => {
     const { id } = plugin.contract
-    const context = contextFor(plugin, calls, taken, store)
+    const context = contextFor(
+      plugin,
+      calls,
+      taken,
+      store,
+      runtime ? guardOf(plugin, runtime) : unguarded,
+    )
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation) => {
       const name = `${id}.${operation.name}`
@@ -271,10 +397,20 @@ export function createBilling(
       )
       operations.set(name, operation)
       calls.set(name, call)
-      return [operation.name, call] as const
+      // `ctx.use` garde l'appel nu : seul celui de l'application fait suivre.
+      // Seule une commande publie ; une requête ne fait rien suivre.
+      return [
+        operation.name,
+        operation.kind === 'command' ? followedBy(call, () => publications, process) : call,
+      ] as const
     })
     return [id, Object.freeze(Object.fromEntries(functions))] as const
   })
+
+  const consumers = consumersOf(plugins, byId, contexts)
+  if (store && consumers.length > 0) {
+    processor = processorOf(store, consumers, ensureCounter)
+  }
 
   const $registry: Registry = Object.freeze({
     events: registerEvents(plugins),
@@ -284,5 +420,7 @@ export function createBilling(
     tables: new Map(tables.map((table) => [table.name, table])),
   })
 
-  return Object.freeze({ ...Object.fromEntries(api), $registry })
+  const $processEvents = async () => await processor.run()
+
+  return Object.freeze({ ...Object.fromEntries(api), $processEvents, $registry })
 }

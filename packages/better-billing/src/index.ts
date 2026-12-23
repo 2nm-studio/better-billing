@@ -1,3 +1,4 @@
+export { isUniqueViolation } from './adapters/unique.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {
   Contract,
@@ -11,7 +12,7 @@ export type {
 export { contract } from './contract.js'
 export type { Billing, Registry } from './create-billing.js'
 export { createBilling } from './create-billing.js'
-export type { DbReader, DbWriter, Transaction } from './database/access.js'
+export type { DbReader, DbWriter, Transaction, TransactionWriter } from './database/access.js'
 export type { DatabaseCode } from './database/errors.js'
 export { DatabaseError } from './database/errors.js'
 export type {
@@ -29,7 +30,10 @@ export type {
   Extension,
   Field,
   FieldOptions,
+  Index,
   NewRow,
+  OnDelete,
+  Reference,
   Row,
   SchemaOptions,
   Table,
@@ -38,6 +42,8 @@ export type {
 export { field } from './database/table.js'
 export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'
+export type { ProcessFailure, ProcessReport } from './events/process.js'
+export type { Publish, PublishOptions } from './events/publish.js'
 export type { Context, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type { InferInput, InferOutput, StandardSchema } from './schema.js'

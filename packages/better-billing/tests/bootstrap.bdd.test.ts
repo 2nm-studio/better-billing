@@ -24,6 +24,7 @@ describeFeature(feature, ({ Scenario }) => {
         'DatabaseError',
         'definePlugin',
         'field',
+        'isUniqueViolation',
         'on',
         'ValidationError',
       ])

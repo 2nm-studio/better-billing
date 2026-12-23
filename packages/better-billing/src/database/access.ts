@@ -1,4 +1,7 @@
 /** Ce qu'un traitement voit de la base : les tables de son plugin, et elles seules. */
+import type { Publish } from '../events/publish.js'
+import { outboxOf } from '../events/publish.js'
+import type { Plugin } from '../plugin.js'
 import { DatabaseError } from './errors.js'
 import type { Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
 import type { Change, Declared, Fields, NewRow, Row, Table, Value, Where } from './table.js'
@@ -33,7 +36,14 @@ export interface DbWriter extends DbReader {
   ) => Promise<number>
 }
 
-export type Transaction = <Result>(run: (tx: DbWriter) => Promise<Result>) => Promise<Result>
+export interface TransactionWriter extends DbWriter {
+  /** Enregistre un événement du plugin, avec les données de la transaction. */
+  readonly publish: Publish
+}
+
+export type Transaction = <Result>(
+  run: (tx: TransactionWriter) => Promise<Result>,
+) => Promise<Result>
 
 /** Une condition sans valeur serait ignorée, et toucherait d'autres lignes. */
 const conditions = (where: Readonly<Record<string, Value | undefined>>): Values => {
@@ -145,6 +155,25 @@ const writerOf = (model: Model, store: StoreWriter, pending: Pending): DbWriter 
   }
 }
 
+/** Ce que le cœur fait autour de la transaction d'un plugin. */
+export interface Guard {
+  /** En tout premier dans la transaction. */
+  readonly begin: (tx: StoreWriter) => Promise<void>
+  /** Avant d'ouvrir la transaction. */
+  readonly prepare: () => Promise<void>
+  /** Après la validation d'une transaction qui a publié. */
+  readonly published: () => void
+}
+
+/** Ce qui rattache la transaction d'un écouteur à l'événement qu'il traite. */
+export interface Listening {
+  readonly causationId: string
+  /** Marque l'événement comme passé, dans la même transaction. */
+  readonly complete: (tx: StoreWriter) => Promise<void>
+  /** Vrai dès qu'une transaction de l'écouteur est validée. */
+  completed: boolean
+}
+
 export interface DatabaseScope {
   readonly db: DbReader
   /** Une transaction de cet appel est-elle ouverte ? */
@@ -157,11 +186,14 @@ export interface DatabaseScope {
  * temps ne se gênent pas, sans dépendre d'une fonction de Node.
  */
 export const databaseOf = (
-  plugin: string,
-  tables: ReadonlySet<Declared>,
+  owner: Plugin,
   store: Store | undefined,
   pending: Pending,
+  guard: Guard,
+  listening?: Listening,
 ): DatabaseScope => {
+  const plugin = owner.contract.id
+  const tables = new Set<Declared>(owner.tables)
   let open = false
   const model: Model = (table) => {
     if (!tables.has(table)) {
@@ -189,11 +221,35 @@ export const databaseOf = (
       if (open) {
         throw new DatabaseError('TRANSACTION_OPEN', `${plugin}: one transaction at a time`)
       }
+      if (listening?.completed) {
+        throw new DatabaseError(
+          'LISTENER_TRANSACTION_REPEATED',
+          `${plugin}: one transaction per event`,
+        )
+      }
       const base = present()
       open = true
+      const outbox = outboxOf(owner, listening?.causationId)
       try {
-        return await base.transaction(async (tx) => await run(writerOf(model, tx, pending)))
+        await guard.prepare()
+        let written = 0
+        const result = await base.transaction(async (tx) => {
+          await guard.begin(tx)
+          await listening?.complete(tx)
+          const writer = { ...writerOf(model, tx, pending), publish: outbox.publish }
+          const value = await run(writer)
+          written = await outbox.flush(tx)
+          return value
+        })
+        if (listening) {
+          listening.completed = true
+        }
+        if (written > 0) {
+          guard.published()
+        }
+        return result
       } finally {
+        outbox.close()
         open = false
       }
     },

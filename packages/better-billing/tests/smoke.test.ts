@@ -10,6 +10,7 @@ describe('@2nm-studio/better-billing — entry point', () => {
       'DatabaseError',
       'definePlugin',
       'field',
+      'isUniqueViolation',
       'on',
       'ValidationError',
     ])

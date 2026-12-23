@@ -1,0 +1,33 @@
+/** Un plugin qui démarre est un plugin que la documentation saura décrire. */
+import { CompositionError } from './errors.js'
+import type { Plugin } from './plugin.js'
+import type { StandardSchema } from './schema.js'
+
+const TARGET = { target: 'draft-2020-12' } as const
+
+type Side = 'input' | 'output'
+
+const check = (schema: StandardSchema<unknown, unknown>, side: Side, where: string): void => {
+  try {
+    schema['~standard'].jsonSchema[side](TARGET)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new CompositionError('SCHEMA_UNDOCUMENTABLE', `${where}: ${reason}`, { cause: error })
+  }
+}
+
+export const checkDocumentable = (plugins: readonly Plugin[]): void => {
+  for (const piece of plugins.flatMap((plugin) => plugin.contract.pieces)) {
+    if (piece.kind === 'slot') {
+      continue
+    }
+    const name = `${piece.plugin}.${piece.name}`
+    if (piece.kind === 'event') {
+      // `data` est ce que le schéma rend, enregistré tel quel.
+      check(piece.data, 'output', `${name} data`)
+    } else {
+      check(piece.input, 'input', `${name} input`)
+      check(piece.output, 'output', `${name} output`)
+    }
+  }
+}

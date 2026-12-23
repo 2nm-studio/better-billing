@@ -14,6 +14,8 @@ import { prismaAdapter } from '../src/adapters/prisma.js'
 import type { Context, DatabaseAdapter, Filler, SchemaOptions } from '../src/index.js'
 import { contract, createBilling, definePlugin, field } from '../src/index.js'
 import { hostFields, orders, pos } from './additions-fixtures.js'
+import { receipts } from './constraints-fixtures.js'
+import { journal, sales } from './events-fixtures.js'
 import { amount, text as string } from './fixtures.js'
 import { PrismaClient } from './prisma/generated/client.js'
 import * as generated from './schemas/billing.js'
@@ -109,7 +111,15 @@ export const inLedger = async (
 
 /** Les options dont tests/schemas/billing.ts et tests/prisma/schema.prisma sont générés. */
 export const suiteOptions = {
-  plugins: [ledger(() => Promise.resolve()), payments({}), orders(hostFields), pos()],
+  plugins: [
+    ledger(() => Promise.resolve()),
+    payments({}),
+    orders(hostFields),
+    pos(),
+    receipts(),
+    sales(),
+    journal(),
+  ],
 }
 
 /** Une table qui existait avant Better Billing, avec ses propres noms. */
@@ -136,14 +146,26 @@ export const prismaDiff = (...sources: string[]): string => {
   return sql
 }
 
-type Tables = 'billing_payments' | 'shop_orders' | 'transactions'
+type Tables =
+  | 'billing_turns'
+  | 'billing_event_cursors'
+  | 'billing_event_failures'
+  | 'shop_journal'
+  | 'billing_event_counters'
+  | 'billing_events'
+  | 'shop_sales'
+  | 'billing_payments'
+  | 'shop_orders'
+  | 'shop_receipt_lines'
+  | 'shop_receipts'
+  | 'transactions'
 
 /** Une base de test : PGlite, ou un vrai serveur si `POSTGRES_URL` est donné. */
 interface Server {
   readonly close: () => Promise<void>
   readonly exec: (sql: string) => Promise<unknown>
   readonly orm: () => Parameters<typeof drizzleAdapter>[0]
-  readonly rows: (table: Tables) => Promise<unknown[]>
+  readonly rows: (table: Tables) => Promise<Record<string, unknown>[]>
   /** De quoi ouvrir une connexion PostgreSQL ordinaire, pour Prisma. */
   readonly wire: () => Promise<{ connectionString: string; max: number }>
 }
@@ -159,7 +181,7 @@ const openPglite = (): Server => {
     exec: async (sql) => await client.exec(sql),
     orm: () => drizzle(client),
     rows: async (table) => {
-      const result = await client.query(`select * from ${table}`)
+      const result = await client.query<Record<string, unknown>>(`select * from ${table}`)
       return result.rows
     },
     // PGlite n'a qu'une connexion : la concurrence ne s'y prouve pas.

@@ -37,10 +37,10 @@ export const checkReserved = ({
 
 /** Les tables à générer, noms réservés compris dans les refus. */
 export const tablesToWrite = (
-  { plugins }: BillingOptions,
+  { plugins, schema }: BillingOptions,
   naming: { readonly camelCase?: boolean | undefined } = {},
 ): readonly SchemaTable[] => {
-  const tables = planSchema(plugins, naming)
+  const tables = planSchema(plugins, { ...naming, schema })
   for (const { modelName, tableName } of tables) {
     checkReserved({ modelName, name: tableName })
   }
@@ -119,15 +119,19 @@ export const optionsOf = (
           name,
           {
             fields: Object.fromEntries(
-              Object.entries(fields).map(([logical, { column, defaultValue, required, type }]) => [
-                logical,
-                {
-                  fieldName: column,
-                  required,
-                  type: TYPES[type],
-                  ...(defaultValue === undefined ? {} : { defaultValue }),
-                },
-              ]),
+              Object.entries(fields).map(
+                ([logical, { column, defaultValue, references, required, type }]) => [
+                  logical,
+                  {
+                    fieldName: column,
+                    required,
+                    type: TYPES[type],
+                    ...(defaultValue === undefined ? {} : { defaultValue }),
+                    // Sans le lien, un identifiant `serial` ne serait pas reconverti en nombre.
+                    ...(references === undefined ? {} : { references }),
+                  },
+                ],
+              ),
             ),
             modelName,
           },
@@ -155,6 +159,14 @@ export const writerOf = (adapter: Engine): StoreWriter => ({
   create: async (model, data) =>
     await adapter.create<Record<string, unknown>>({ data: { ...data }, model }),
   deleteMany: async (model, where) => await adapter.deleteMany({ model, where: conditions(where) }),
+  increment: async (model, where, field, by) => {
+    const row = await adapter.incrementOne<Record<string, unknown>>({
+      increment: { [field]: by },
+      model,
+      where: conditions(where),
+    })
+    return row ? Number(row[field]) : null
+  },
   updateMany: async (model, where, set) =>
     await adapter.updateMany({ model, update: { ...set }, where: conditions(where) }),
 })

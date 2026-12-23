@@ -22,6 +22,13 @@ model Transaction {
   @@map("transactions")
 }
 
+model Shop_journal {
+  id     String @id
+  saleId String @map("sale_id")
+
+  @@map("shop_journal")
+}
+
 model Billing_payments {
   amountMinor String  @map("amount_minor")
   id          String  @id
@@ -43,13 +50,98 @@ model Ledger_lines {
 }
 
 model Shop_orders {
-  id          String  @id
-  reference   String
-  channel     String  @default("web")
-  terminal    String?
-  internalRef String? @map("internal_ref")
-  source      String  @default("app")
-  stamp       String?
+  id            String          @id
+  reference     String
+  channel       String          @default("web")
+  terminal      String?
+  internalRef   String?         @map("internal_ref")
+  source        String          @default("app")
+  stamp         String?
+  shop_receipts Shop_receipts[]
 
   @@map("shop_orders")
+}
+
+model Shop_receipts {
+  id                     String               @id
+  number                 String               @unique(map: "shop_receipts_number_unique")
+  orderId                String               @map("order_id")
+  previousId             String?              @map("previous_id")
+  order                  Shop_orders          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  previous               Shop_receipts?       @relation("Shop_receipts_previous", fields: [previousId], references: [id], onDelete: SetNull)
+  shop_receipts_previous Shop_receipts[]      @relation("Shop_receipts_previous")
+  shop_receipt_lines     Shop_receipt_lines[]
+
+  @@index([orderId], map: "shop_receipts_order_id_index")
+  @@map("shop_receipts")
+}
+
+model Shop_receipt_lines {
+  id        String        @id
+  position  Int
+  receiptId String        @map("receipt_id")
+  receipt   Shop_receipts @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@unique([receiptId, position], map: "shop_receipt_lines_receipt_id_position_unique")
+  @@map("shop_receipt_lines")
+}
+
+model Shop_sales {
+  id     String @id
+  status String
+
+  @@map("shop_sales")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique")
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique")
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  causationId String? @map("causation_id")
+  data        String
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String
+  subject     String?
+  time        String
+  type        String
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique")
+  id          String @id
+  lockedUntil String @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String
+  error    String
+  eventId  String  @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @map("retry_at")
+  subject  String?
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
 }

@@ -3,7 +3,13 @@
  * adaptateur le réalise.
  */
 import type { DatabaseSettings } from './options.js'
-import type { FieldType, Value } from './table.js'
+import type { FieldType, OnDelete, Value } from './table.js'
+
+export interface LogicalReference {
+  readonly field: string
+  readonly model: string
+  readonly onDelete: OnDelete
+}
 
 export interface AddedField {
   /** L'appelant peut fournir le champ. */
@@ -25,11 +31,21 @@ export interface TableDescription {
       {
         readonly column: string
         readonly defaultValue?: Value | (() => Value) | undefined
+        readonly index?: boolean | undefined
+        /** La table et le champ visés, par leurs noms logiques. */
+        readonly references?: Required<LogicalReference> | undefined
         readonly required: boolean
         readonly type: FieldType
+        readonly unique?: boolean | undefined
       }
     >
   >
+  /** Les index sur plusieurs champs, désignés par leur nom logique. */
+  readonly indexes: readonly {
+    readonly fields: readonly string[]
+    readonly name?: string | undefined
+    readonly unique: boolean
+  }[]
   /** Nom de la table dans le schéma ORM. */
   readonly modelName: string
   /** Nom logique : celui que les plugins emploient. */
@@ -42,13 +58,31 @@ export interface SchemaColumn {
   /** Une valeur fixe seulement : une fonction reste dans le code. */
   readonly defaultValue?: Exclude<Value, null> | undefined
   readonly fieldName: string
+  readonly references?:
+    | {
+        /** Le champ et le modèle visés, par leurs noms dans le schéma ORM. */
+        readonly field: string
+        readonly model: string
+        readonly onDelete: OnDelete
+        /** La colonne visée est l'identifiant : elle en prend le type. */
+        readonly toId: boolean
+      }
+    | undefined
   readonly required: boolean
   readonly type: FieldType
+  /** Le nom de la contrainte d'unicité de la colonne. */
+  readonly unique?: string | undefined
 }
 
 /** Une table à écrire dans un schéma ; les colonnes dans l'ordre de la description. */
 export interface SchemaTable {
   readonly columns: readonly SchemaColumn[]
+  /** Les index, ceux d'un seul champ compris. */
+  readonly indexes: readonly {
+    readonly fieldNames: readonly string[]
+    readonly name: string
+    readonly unique: boolean
+  }[]
   readonly modelName: string
   readonly tableName: string
 }
@@ -67,6 +101,13 @@ export interface StoreWriter extends StoreReader {
   readonly create: (model: string, values: Values) => Promise<StoredRow>
   /** Rendent le nombre de lignes touchées. */
   readonly deleteMany: (model: string, where: Values) => Promise<number>
+  /** Ajoute `by` en un seul geste ; rend la nouvelle valeur, ou `null` sans ligne. */
+  readonly increment: (
+    model: string,
+    where: Values,
+    field: string,
+    by: number,
+  ) => Promise<number | null>
   readonly updateMany: (model: string, where: Values, set: Values) => Promise<number>
 }
 

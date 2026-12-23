@@ -16,11 +16,15 @@ type Provider = 'mysql' | 'pg' | 'sqlite'
 /** Comment s'écrit une colonne : `builder('nom', config)chain`. */
 interface Spec {
   readonly builder: string
-  readonly chain?: string
-  readonly config?: string
+  readonly chain?: string | undefined
+  readonly config?: string | undefined
 }
 
 interface Dialect {
+  /** Le type qu'un lien vers sa propre table, ou vers une table suivante, doit annoncer. */
+  readonly anyColumn: string
+  /** Les types qui changent quand la colonne porte une contrainte. */
+  readonly constrained?: Dialect['types']
   /** Les types qui changent quand la colonne a une valeur par défaut. */
   readonly defaulted?: Dialect['types']
   readonly id: { readonly serial: Spec; readonly text: Spec; readonly uuid?: Spec }
@@ -34,6 +38,14 @@ const PRIMARY = '.primaryKey()'
 
 const DIALECTS: Readonly<Record<Provider, Dialect>> = {
   mysql: {
+    anyColumn: 'AnyMySqlColumn',
+    // MySQL ne contraint pas une colonne `text`.
+    constrained: {
+      boolean: { builder: 'boolean' },
+      enum: { builder: 'varchar', config: '{ length: 255 }' },
+      integer: { builder: 'int' },
+      string: { builder: 'varchar', config: '{ length: 255 }' },
+    },
     // MySQL refuse une valeur par défaut sur une colonne `text`.
     defaulted: {
       boolean: { builder: 'boolean' },
@@ -55,6 +67,7 @@ const DIALECTS: Readonly<Record<Provider, Dialect>> = {
     },
   },
   pg: {
+    anyColumn: 'AnyPgColumn',
     id: {
       serial: { builder: 'integer', chain: `.generatedByDefaultAsIdentity()${PRIMARY}` },
       text: { ...TEXT, chain: PRIMARY },
@@ -70,6 +83,7 @@ const DIALECTS: Readonly<Record<Provider, Dialect>> = {
     },
   },
   sqlite: {
+    anyColumn: 'AnySQLiteColumn',
     id: {
       serial: {
         builder: 'integer',
@@ -101,6 +115,20 @@ const columnLine = ({ columnName, fieldName }: SchemaColumn, spec: Spec): string
   return `  ${fieldName}: ${spec.builder}('${columnName}'${config})${spec.chain ?? ''},\n`
 }
 
+/** `uuid` et `serial` changent aussi le type des colonnes qui visent un identifiant. */
+const idLink = ({ id }: Dialect, generateId: GenerateId | undefined): Spec => {
+  if (generateId === 'serial') {
+    return { builder: id.serial.builder, config: id.serial.config }
+  }
+  const spec = generateId === 'uuid' && id.uuid ? id.uuid : id.text
+  return { builder: spec.builder, config: spec.config }
+}
+
+const isConstrained = (column: SchemaColumn, { indexes }: SchemaTable): boolean =>
+  column.unique !== undefined ||
+  column.references !== undefined ||
+  indexes.some((index) => index.fieldNames.includes(column.fieldName))
+
 const literal = (value: boolean | number | string): string =>
   typeof value === 'string'
     ? `'${JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'")}'`
@@ -120,28 +148,78 @@ export const drizzleSchema = (
   if (tables.length === 0) {
     return HEADER
   }
-  const dialect = DIALECTS[provider]
-  const id = idOf(dialect, options.advanced?.database?.generateId)
+  return schemaFile(tables, DIALECTS[provider], options.advanced?.database?.generateId)
+}
+
+const schemaFile = (
+  tables: readonly SchemaTable[],
+  dialect: Dialect,
+  generateId: GenerateId | undefined,
+): string => {
+  const id = idOf(dialect, generateId)
   const builders = new Set([dialect.table])
-  const specOf = ({ defaultValue, required, type }: SchemaColumn): Spec => {
+  const types = new Set<string>()
+
+  const referenceOf = (
+    { references, unique }: SchemaColumn,
+    { modelName, tableName }: SchemaTable,
+    position: number,
+    columnName: string,
+  ): string => {
+    const own =
+      unique === `${tableName}_${columnName}_unique` ? '.unique()' : `.unique('${unique}')`
+    const constraint = unique ? own : ''
+    if (!references) {
+      return constraint
+    }
+    const target = tables.findIndex((table) => table.modelName === references.model)
+    // Sans annonce, TypeScript ne sait pas typer deux tables qui se désignent.
+    const annotated = references.model === modelName || target > position
+    if (annotated) {
+      types.add(dialect.anyColumn)
+    }
+    const returns = annotated ? `: ${dialect.anyColumn}` : ''
+    const link = `.references(()${returns} => ${references.model}.${references.field}, { onDelete: '${references.onDelete}' })`
+    return `${constraint}${link}`
+  }
+
+  const specOf = (column: SchemaColumn, table: SchemaTable, position: number): Spec => {
+    const { defaultValue, references, required, type } = column
     if (type === 'id') {
       builders.add(id.builder)
       return id
     }
-    const types = defaultValue === undefined ? undefined : dialect.defaulted
-    const spec = (types ?? dialect.types)[type]
+    let kinds = isConstrained(column, table) ? dialect.constrained : undefined
+    kinds ??= defaultValue === undefined ? undefined : dialect.defaulted
+    const spec = references?.toId ? idLink(dialect, generateId) : (kinds ?? dialect.types)[type]
     builders.add(spec.builder)
     const notNull = required ? '.notNull()' : ''
     const fallback = defaultValue === undefined ? '' : `.default(${literal(defaultValue)})`
-    return { ...spec, chain: `${notNull}${fallback}` }
+    const constraints = referenceOf(column, table, position, column.columnName)
+    return { ...spec, chain: `${notNull}${fallback}${constraints}` }
   }
-  const blocks = tables.map(({ columns, modelName, tableName }: SchemaTable) => {
-    const lines = columns.map((column) => columnLine(column, specOf(column))).join('')
-    return `\nexport const ${modelName} = ${dialect.table}('${tableName}', {\n${lines}})\n`
+
+  const indexLine = ({ fieldNames, name, unique }: SchemaTable['indexes'][number]): string => {
+    const builder = unique ? 'uniqueIndex' : 'index'
+    builders.add(builder)
+    const listed = fieldNames.map((field) => `table.${field}`).join(', ')
+    return `  ${builder}('${name}').on(${listed}),\n`
+  }
+
+  const blocks = tables.map((table, position) => {
+    const { columns, indexes, modelName, tableName } = table
+    const lines = columns
+      .map((column) => columnLine(column, specOf(column, table, position)))
+      .join('')
+    const extra = indexes.length === 0 ? '' : `, (table) => [\n${indexes.map(indexLine).join('')}]`
+    return `\nexport const ${modelName} = ${dialect.table}('${tableName}', {\n${lines}}${extra})\n`
   })
-  const names = [...builders].sort((a, b) => a.localeCompare(b)).join(', ')
+  const listed = (names: ReadonlySet<string>) =>
+    [...names].sort((a, b) => a.localeCompare(b)).join(', ')
   const sql = id.chain?.includes('sql`') ? "import { sql } from 'drizzle-orm'\n" : ''
-  return `${HEADER}${sql}import { ${names} } from '${dialect.module}'\n${blocks.join('')}`
+  const typed =
+    types.size === 0 ? '' : `import type { ${listed(types)} } from '${dialect.module}'\n`
+  return `${HEADER}${sql}${typed}import { ${listed(builders)} } from '${dialect.module}'\n${blocks.join('')}`
 }
 
 type Schema = Readonly<Record<string, DrizzleTable>>

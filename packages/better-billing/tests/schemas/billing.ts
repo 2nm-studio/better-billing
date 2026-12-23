@@ -1,5 +1,11 @@
 // Généré par Better Billing : une nouvelle génération réécrit ce fichier.
-import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
+
+export const shop_journal = pgTable('shop_journal', {
+  id: text('id').primaryKey(),
+  saleId: text('sale_id').notNull(),
+})
 
 export const billing_payments = pgTable('billing_payments', {
   amountMinor: text('amount_minor').notNull(),
@@ -26,3 +32,94 @@ export const shop_orders = pgTable('shop_orders', {
   source: text('source').notNull().default('app'),
   stamp: text('stamp'),
 })
+
+export const shop_receipts = pgTable(
+  'shop_receipts',
+  {
+    id: text('id').primaryKey(),
+    number: text('number').notNull().unique(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => shop_orders.id, { onDelete: 'restrict' }),
+    previousId: text('previous_id').references((): AnyPgColumn => shop_receipts.id, {
+      onDelete: 'set null',
+    }),
+  },
+  (table) => [index('shop_receipts_order_id_index').on(table.orderId)],
+)
+
+export const shop_receipt_lines = pgTable(
+  'shop_receipt_lines',
+  {
+    id: text('id').primaryKey(),
+    position: integer('position').notNull(),
+    receiptId: text('receipt_id')
+      .notNull()
+      .references(() => shop_receipts.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('shop_receipt_lines_receipt_id_position_unique').on(
+      table.receiptId,
+      table.position,
+    ),
+  ],
+)
+
+export const shop_sales = pgTable('shop_sales', {
+  id: text('id').primaryKey(),
+  status: text('status').notNull(),
+})
+
+export const billing_turns = pgTable('billing_turns', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+export const billing_event_counters = pgTable('billing_event_counters', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+export const billing_events = pgTable(
+  'billing_events',
+  {
+    causationId: text('causation_id'),
+    data: text('data').notNull(),
+    id: text('id').primaryKey(),
+    position: integer('position').notNull().unique(),
+    source: text('source').notNull(),
+    subject: text('subject'),
+    time: text('time').notNull(),
+    type: text('type').notNull(),
+  },
+  (table) => [index('billing_events_type_index').on(table.type)],
+)
+
+export const billing_event_cursors = pgTable('billing_event_cursors', {
+  consumer: text('consumer').notNull().unique(),
+  id: text('id').primaryKey(),
+  lockedUntil: text('locked_until').notNull(),
+  position: integer('position').notNull(),
+})
+
+export const billing_event_failures = pgTable(
+  'billing_event_failures',
+  {
+    attempts: integer('attempts').notNull(),
+    consumer: text('consumer').notNull(),
+    error: text('error').notNull(),
+    eventId: text('event_id').notNull(),
+    id: text('id').primaryKey(),
+    position: integer('position').notNull(),
+    retryAt: text('retry_at').notNull(),
+    subject: text('subject'),
+  },
+  (table) => [
+    uniqueIndex('billing_event_failures_consumer_event_id_unique').on(
+      table.consumer,
+      table.eventId,
+    ),
+  ],
+)

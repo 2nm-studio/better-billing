@@ -6,8 +6,9 @@ import { indexPlugins, sortByDependencies } from '../checks.js'
 import { CompositionError } from '../errors.js'
 import type { Plugin } from '../plugin.js'
 import { describeTables } from './describe.js'
+import { indexName } from './index-name.js'
 import type { SchemaColumn, SchemaTable, TableDescription } from './port.js'
-import type { Table } from './table.js'
+import type { SchemaOptions, Table } from './table.js'
 
 const WORD_END = /(?<end>[a-z0-9])(?<start>[A-Z])/gu
 const ACRONYM_END = /(?<end>[A-Z]+)(?<start>[A-Z][a-z])/gu
@@ -29,10 +30,32 @@ const checked = (name: string): string => {
   return name
 }
 
+type Cased = (name: string) => string
+
+type ByName = ReadonlyMap<string, TableDescription>
+
+/** Un lien vers une table non générée reste à la charge de l'application. */
+const linkOf = (
+  { references }: TableDescription['fields'][string],
+  tables: ByName,
+): SchemaColumn['references'] => {
+  const target = references && tables.get(references.model)
+  if (!(references && target) || target.disableMigration) {
+    return
+  }
+  return {
+    field: target.fields[references.field]?.column ?? references.field,
+    model: target.modelName,
+    onDelete: references.onDelete,
+    toId: references.field === 'id',
+  }
+}
+
 const columnsOf = (
   table: Table,
   description: TableDescription,
-  cased: (name: string) => string,
+  tables: ByName,
+  cased: Cased,
 ): readonly SchemaColumn[] => {
   const taken = new Set<string>()
   // Les champs du plugin dans leur ordre, puis les champs ajoutés.
@@ -45,13 +68,45 @@ const columnsOf = (
       throw new CompositionError('COLUMN_DUPLICATE', `${table.name}.${columnName}`)
     }
     taken.add(columnName)
+    const tableName = cased(description.modelName)
     // `id` n'est pas dans la description : la bibliothèque le remplit, sans renommage.
     return {
       columnName,
       defaultValue: typeof value === 'function' || value === null ? undefined : value,
       fieldName: checked(fieldName),
+      references: described && linkOf(described, tables),
       required: described?.required ?? true,
       type: described?.type ?? 'id',
+      unique: described?.unique ? indexName(tableName, [columnName], true) : undefined,
+    }
+  })
+}
+
+/** Les index à écrire, ceux d'un seul champ compris, avec leurs noms. */
+const indexesOf = (
+  { fields, indexes }: TableDescription,
+  columns: readonly SchemaColumn[],
+  tableName: string,
+  names: Set<string>,
+): SchemaTable['indexes'] => {
+  const single = Object.entries(fields)
+    .filter(([, { index, unique }]) => index && !unique)
+    .map(([name]) => ({ fields: [name], name: undefined, unique: false }))
+  return [...single, ...indexes].map((index) => {
+    const listed = index.fields.map((field) => {
+      const wanted = fields[field]?.column ?? field
+      return columns.find((column) => column.fieldName === wanted)
+    })
+    const columnNames = listed.map((column) => column?.columnName ?? '')
+    const name = index.name ?? indexName(tableName, columnNames, index.unique)
+    if (names.has(name)) {
+      throw new CompositionError('INDEX_INVALID', `${name} twice`)
+    }
+    names.add(checked(name))
+    return {
+      fieldNames: listed.map((column) => column?.fieldName ?? ''),
+      name,
+      unique: index.unique,
     }
   })
 }
@@ -62,11 +117,16 @@ const columnsOf = (
  */
 export const planSchema = (
   plugins: readonly Plugin[],
-  { camelCase = false }: { readonly camelCase?: boolean | undefined } = {},
+  {
+    camelCase = false,
+    schema,
+  }: { readonly camelCase?: boolean | undefined; readonly schema?: SchemaOptions | undefined } = {},
 ): readonly SchemaTable[] => {
   const cased = (name: string): string => (camelCase ? name : snakeCase(name))
-  const tables = describeTables(sortByDependencies(indexPlugins(plugins)))
+  const tables = describeTables(sortByDependencies(indexPlugins(plugins)), schema)
+  const byName = new Map([...tables.values()].map((described) => [described.name, described]))
   const taken = new Set<string>()
+  const names = new Set<string>()
   return [...tables]
     .filter(([, description]) => !description.disableMigration)
     .map(([table, description]) => {
@@ -75,8 +135,10 @@ export const planSchema = (
         throw new CompositionError('TABLE_DUPLICATE', tableName)
       }
       taken.add(tableName)
+      const columns = columnsOf(table, description, byName, cased)
       return {
-        columns: columnsOf(table, description, cased),
+        columns,
+        indexes: indexesOf(description, columns, tableName, names),
         modelName: checked(description.modelName),
         tableName,
       }

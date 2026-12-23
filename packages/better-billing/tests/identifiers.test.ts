@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
 import { sql } from 'drizzle-orm'
-import { text as column, pgTable } from 'drizzle-orm/pg-core'
+import { text as column, integer as count, pgTable } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { drizzleAdapter, drizzleSchema } from '../src/adapters/drizzle.js'
@@ -48,13 +48,64 @@ const FROM_FUNCTION = /^notes-1$/u
 
 /** Une table écrite à la main, où la base crée l'identifiant. */
 const handWritten = {
+  billing_turns: pgTable('billing_turns', {
+    id: column('id').primaryKey().default(sql`gen_random_uuid()::text`),
+    name: column('name').notNull().unique(),
+    value: count('value').notNull(),
+  }),
   notes: pgTable('notes', {
     id: column('id').primaryKey().default(sql`gen_random_uuid()::text`),
     title: column('title').notNull(),
   }),
 }
 
+const authored = contract('books', 1)
+const authors = authored.table('authors', { id: field.id(), name: field.string() })
+const books = authored.table('books', {
+  authorId: field.string({ references: { field: 'id', model: 'authors' } }),
+  id: field.id(),
+})
+const publish = authored.command('publish', { input: text, output: text })
+const library = definePlugin(authored.define([publish]), {
+  commands: {
+    publish: {
+      handler: async (ctx, name) =>
+        await ctx.transaction(async (tx) => {
+          const author = await tx.create(authors, { name })
+          await tx.create(books, { authorId: author.id })
+          const book = await tx.find(books, { authorId: author.id })
+          return book?.authorId === author.id ? 'linked' : 'broken'
+        }),
+    },
+  },
+  tables: [authors, books],
+})
+
 describe('identifiers', () => {
+  it.each(['serial', 'uuid'] as const)(
+    'keep a link when they are %s',
+    async (generateId) => {
+      const options = { advanced: { database: { generateId } }, plugins: [library] }
+      const path = join(workspace, `linked-${generateId}.ts`)
+      writeFileSync(path, drizzleSchema(options, { provider: 'pg' }))
+      const schema = await import(pathToFileURL(path).href)
+      const client = new PGlite()
+      const statements = await generateMigration(
+        generateDrizzleJson({}),
+        generateDrizzleJson(schema),
+      )
+      await client.exec(statements.join('\n'))
+      const billing = createBilling({
+        ...options,
+        database: drizzleAdapter(drizzle(client), { provider: 'pg', schema }),
+      })
+
+      await expect(billing.books.publish('Ada')).resolves.toBe('linked')
+      await client.close()
+    },
+    30_000,
+  )
+
   it.each([
     ['made by the library', 'random', undefined, RANDOM],
     ['made by PostgreSQL', 'uuid', 'uuid', UUID],

@@ -3,8 +3,11 @@ export type CompositionCode =
   | 'DATABASE_MISSING'
   | 'FIELD_UNFILLABLE'
   | 'IDENTIFIER_INVALID'
+  | 'INDEX_INVALID'
   | 'IDENTIFIER_TOO_LONG'
+  | 'REFERENCE_INVALID'
   | 'RENAME_UNKNOWN'
+  | 'SCHEMA_UNDOCUMENTABLE'
   | 'SCHEMA_MISMATCH'
   | 'TABLE_DUPLICATE'
   | 'TABLE_MISSING'
@@ -15,6 +18,7 @@ export type CompositionCode =
   | 'DEPENDENCY_UNDECLARED'
   | 'DEPENDENCY_VERSION_MISMATCH'
   | 'EVENT_TYPE_DUPLICATE'
+  | 'LISTENER_DUPLICATE'
   | 'OPERATION_HANDLER_MISSING'
   | 'OPERATION_NAME_CONFLICT'
   | 'PLUGIN_ID_DUPLICATE'
@@ -26,8 +30,8 @@ export class CompositionError extends Error {
   override readonly name = 'CompositionError'
   readonly code: CompositionCode
 
-  constructor(code: CompositionCode, detail: string) {
-    super(`${code}: ${detail}`)
+  constructor(code: CompositionCode, detail: string, options?: ErrorOptions) {
+    super(`${code}: ${detail}`, options)
     this.code = code
   }
 }

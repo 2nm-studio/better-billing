@@ -14,6 +14,7 @@ import { drizzleSchema } from '../src/adapters/drizzle.js'
 import { prismaSchema } from '../src/adapters/prisma.js'
 import type { CompositionCode, Plugin, SchemaOptions } from '../src/index.js'
 import { contract, definePlugin, field } from '../src/index.js'
+import { orders } from './additions-fixtures.js'
 import { payments, prismaDiff, suiteOptions } from './database-fixtures.js'
 
 const workspace = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))
@@ -46,6 +47,8 @@ const notes = (
   })
 }
 
+const INDEX_NAME = /index\('(?<name>[^']+)'\)/u
+
 const pg = { provider: 'pg' } as const
 const postgres = { provider: 'postgresql' } as const
 const hostSchema = expected('./host.prisma')
@@ -64,12 +67,15 @@ const PG_UUID =
 const PLAIN_ID = /id +String +@id\n/u
 const LAYOUT = /--.*\n|\n/gu
 const SPACES = / +/gu
+const SPACED = /\s+/gu
 
-const header = '// Généré par Better Billing : une nouvelle génération réécrit ce fichier.\n'
+const TRAILING = /,(?=[)\]}])/gu
+/** Le code sans sa mise en forme, qui est à la charge du formateur du projet. */
+const bare = (code: string) => code.replace(SPACED, '').replace(TRAILING, '')
 
 describe('the generated schema', () => {
   it('is the file the Drizzle suite runs on', () => {
-    expect(drizzleSchema(suiteOptions, pg)).toBe(expected('./schemas/billing.ts'))
+    expect(bare(drizzleSchema(suiteOptions, pg))).toBe(bare(expected('./schemas/billing.ts')))
   })
 
   it('completes the schema the Prisma suite runs on', () => {
@@ -93,7 +99,8 @@ describe('the generated schema', () => {
     expect(schema).toMatch(ADDED)
     expect(schema).toMatch(KEPT)
     expect(schema).not.toContain('billing_payments')
-    expect(schema.match(BLOCK_MAP)).toHaveLength(1)
+    // Celui du modèle de l'application, et celui de la table du tour.
+    expect(schema.match(BLOCK_MAP)).toHaveLength(2)
   })
 
   it('keeps the documentation of the application attached to its model', () => {
@@ -149,8 +156,14 @@ describe('the generated schema', () => {
   it('leaves out a table its plugin keeps out of migrations', () => {
     const options = only(notes('notes', [], undefined, true))
 
-    expect(drizzleSchema(options, pg)).toBe(header)
-    expect(prismaSchema(options, { ...postgres, schema: hostSchema })).toBe(hostSchema)
+    // Il reste la table du tour : le plugin écrit toujours dans ses transactions.
+    for (const schema of [
+      drizzleSchema(options, pg),
+      prismaSchema(options, { ...postgres, schema: hostSchema }),
+    ]) {
+      expect(schema).toContain('billing_turns')
+      expect(schema).not.toContain('notes')
+    }
   })
 
   it.each([
@@ -213,6 +226,74 @@ describe('the other databases', () => {
     expect(drizzleSchema(suiteOptions, { provider: 'mysql' })).toContain(
       "channel: varchar('channel', { length: 255 }).notNull().default('web')",
     )
+  })
+})
+
+describe('constraints', () => {
+  const withIds = (generateId: 'serial' | 'uuid') => ({
+    ...suiteOptions,
+    advanced: { database: { generateId } },
+  })
+
+  it.each([
+    ['serial', "orderId: integer('order_id')"],
+    ['uuid', "orderId: uuid('order_id')"],
+  ] as const)('gives a link the type of a %s identifier', (generateId, column) => {
+    expect(drizzleSchema(withIds(generateId), pg)).toContain(column)
+  })
+
+  it('gives MySQL columns it can constrain', () => {
+    const file = drizzleSchema(suiteOptions, { provider: 'mysql' })
+
+    expect(file).toContain("number: varchar('number', { length: 255 }).notNull().unique()")
+    expect(file).toContain("varchar('order_id', { length: 36 })")
+  })
+
+  it('constrains the fields the application adds', () => {
+    const asked = {
+      shop_orders: {
+        additionalFields: { externalRef: { required: false, type: 'string', unique: true } },
+      },
+    } as const
+
+    expect(drizzleSchema({ plugins: [orders(asked)] }, pg)).toContain(
+      "externalRef: text('external_ref').unique()",
+    )
+  })
+
+  it('shortens a long index name', () => {
+    const long = 'a'.repeat(40)
+    const api = contract('notes', 1)
+    const table = api.table(`billing_${long}`, {
+      id: field.id(),
+      reference_of_the_provider: field.string({ index: true }),
+    })
+    const file = drizzleSchema({ plugins: [definePlugin(api.define([]), { tables: [table] })] }, pg)
+    const name = INDEX_NAME.exec(file)?.groups?.name ?? ''
+
+    expect(name).toHaveLength(63)
+    expect(name.endsWith('_index')).toBe(true)
+  })
+
+  it('migrates an index added later to a column that exists', () => {
+    const api = contract('notes', 1)
+    const version = (index: boolean) => ({
+      plugins: [
+        definePlugin(api.define([]), {
+          tables: [api.table('notes', { author: field.string({ index }), id: field.id() })],
+        }),
+      ],
+    })
+    const first = prismaSchema(version(false), postgres)
+
+    const sql = prismaDiff(
+      '--from-schema',
+      written('plain.prisma', first),
+      '--to-schema',
+      written('indexed.prisma', prismaSchema(version(true), { ...postgres, schema: first })),
+    )
+
+    expect(sql).toContain('CREATE INDEX "notes_author_index" ON "notes"("author");')
   })
 })
 

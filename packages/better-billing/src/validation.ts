@@ -1,6 +1,6 @@
 import type { SchemaIssue, StandardSchema } from './schema.js'
 
-export type ValidationCode = 'INPUT_INVALID' | 'OUTPUT_INVALID'
+export type ValidationCode = 'EVENT_INVALID' | 'INPUT_INVALID' | 'OUTPUT_INVALID'
 
 export class ValidationError extends Error {
   override readonly name = 'ValidationError'

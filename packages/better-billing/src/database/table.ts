@@ -2,14 +2,41 @@ export type Value = boolean | number | string | null
 
 export type FieldType = 'boolean' | 'enum' | 'id' | 'integer' | 'string'
 
-/** Ce que la valeur par défaut, l'appelant et la réponse font d'un champ. */
+/** Ce que devient la ligne quand celle qu'elle vise est supprimée. */
+export type OnDelete = 'cascade' | 'no action' | 'restrict' | 'set default' | 'set null'
+
+/** Un lien vers une ligne d'une autre table, ou de la même. */
+export interface Reference {
+  /** `id`, ou un champ unique de la table visée. */
+  readonly field: string
+  /** Nom logique de la table visée. */
+  readonly model: string
+  /** @default 'cascade' */
+  readonly onDelete?: OnDelete | undefined
+}
+
+/** Une recherche accélérée sur plusieurs champs, désignés par leur nom logique. */
+export interface Index<Name extends string = string> {
+  readonly fields: readonly [Name, ...Name[]]
+  /** Nom en base ; sinon `<table>_<colonnes>_index` ou `_unique`. */
+  readonly name?: string | undefined
+  readonly unique?: boolean | undefined
+}
+
+/** La valeur par défaut, les contraintes, et ce que l'appelant et la réponse font d'un champ. */
 export interface FieldOptions<Stored extends Value = Value> {
   /** Mise à la création quand rien n'est donné. */
   readonly defaultValue?: Stored | (() => Stored) | undefined
+  /** Les recherches sur ce champ sont accélérées. */
+  readonly index?: boolean | undefined
   /** `false` : l'appelant ne peut pas fournir le champ ajouté. */
   readonly input?: boolean | undefined
+  /** La valeur désigne une ligne existante : clé étrangère. */
+  readonly references?: Reference | undefined
   /** `false` : le champ ajouté n'est pas rendu dans les réponses. */
   readonly returned?: boolean | undefined
+  /** Deux lignes n'ont jamais la même valeur. */
+  readonly unique?: boolean | undefined
 }
 
 export interface Field<
@@ -33,6 +60,7 @@ export interface Table<Name extends string = string, F extends Fields = Fields> 
   /** La table n'est ni générée ni vérifiée. */
   readonly disableMigration: boolean
   readonly fields: F
+  readonly indexes: readonly Index[]
   readonly kind: 'table'
   readonly name: Name
   /** Le plugin propriétaire. */
@@ -43,6 +71,7 @@ export interface Table<Name extends string = string, F extends Fields = Fields> 
 export interface Extension<Name extends string = string, F extends Fields = Fields> {
   readonly base: Table
   readonly fields: F
+  readonly indexes: readonly Index[]
   readonly kind: 'extension'
   /** Le nom de la table complétée. */
   readonly name: Name

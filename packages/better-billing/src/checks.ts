@@ -31,7 +31,7 @@ const checkVersion = (owner: Plugin, needed: Dependency, by: string): void => {
   }
 }
 
-/** Identifiants des plugins situés sous `plugin` : ceux qu'il appelle ou écoute. */
+/** Identifiants des plugins situés sous `plugin` : ceux qu'il appelle. Écouter n'attend personne. */
 const dependenciesOf = (plugin: Plugin, byId: ReadonlyMap<string, Plugin>): readonly string[] => {
   const { id } = plugin.contract
   for (const needed of plugin.requires) {
@@ -45,7 +45,9 @@ const dependenciesOf = (plugin: Plugin, byId: ReadonlyMap<string, Plugin>): read
     const owner = byId.get(needed.plugin)
     if (owner && needed.plugin !== id) {
       checkVersion(owner, needed, id)
-      below.add(needed.plugin)
+      if (needed.kind !== 'event') {
+        below.add(needed.plugin)
+      }
     }
   }
   return [...below].sort((a, b) => a.localeCompare(b))

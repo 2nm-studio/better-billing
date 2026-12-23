@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CloudEvent, Context } from '../src/index.js'
 import { contract, createBilling, definePlugin, on } from '../src/index.js'
-import { amount, text } from './fixtures.js'
+import { amount, noDatabase, text } from './fixtures.js'
 
 const paymentsApi = contract('payments', 1)
 const createPayment = paymentsApi.command('create', { input: amount, output: text })
@@ -41,7 +41,7 @@ describe('listeners', () => {
       requires: [createPayment],
     })
 
-    const billing = createBilling({ plugins: [invoicing, payments()] })
+    const billing = createBilling({ database: noDatabase, plugins: [invoicing, payments()] })
     const [listener] = billing.$registry.listeners
     await listener?.handler(received)
 
