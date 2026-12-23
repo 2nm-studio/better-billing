@@ -3,6 +3,7 @@
   "pages": [
     "composition",
     "database",
+    "field-types",
     "read-write",
     "plugin-repository",
     "events",

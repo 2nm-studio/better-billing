@@ -1,0 +1,290 @@
+---
+title: Les types de champs
+description: Instant, jour, grand entier, JSON et référence, avec ce que chaque base et chaque ORM en font.
+---
+
+<Callout type="warn">
+**À valider, rien n'est codé.** Aujourd'hui les tables connaissent `id`, `string`, `integer`, `boolean` et `enum`. Cette page propose les cinq types qui manquent : `timestamp`, `date`, `bigint`, `json` et `ref`. Elle propose aussi de revoir le [tableau des types](/docs/architecture/database#modèle-de-données), qui rendait un `bigint` en texte.
+</Callout>
+
+## Ce que fait cette partie
+
+Une facture a un client, un montant, une date d'émission, une échéance et des détails. Sans ces types, un plugin range tout en texte : la base ne sait plus trier les échéances, et chaque plugin invente son format.
+
+```ts
+export const invoices = api.table('invoices', {
+  id: field.id(),
+  customer: field.ref({ index: true }), // qui doit
+  amount: field.bigint(), // en centimes
+  status: field.enum(['open', 'paid']),
+  issuedAt: field.timestamp({ defaultValue: () => new Date().toISOString() }),
+  dueOn: field.date({ index: true }),
+  details: field.json(detailsSchema).optional(),
+});
+```
+
+La ligne que rend `ctx.db`, identique avec Drizzle et Prisma, sur toutes les bases :
+
+```json
+{
+  "id": "inv_12",
+  "customer": { "type": "customer", "id": "c_martin" },
+  "amount": 3600,
+  "status": "open",
+  "issuedAt": "2026-12-23T09:30:00.000Z",
+  "dueOn": "2027-01-22",
+  "details": { "period": "2026-12", "seats": 3 }
+}
+```
+
+Tout est déjà du JSON : la ligne part dans une réponse HTTP ou dans un événement sans conversion.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Instant | `field.timestamp` | un moment précis, à la milliseconde, en UTC | un jour du calendrier |
+| Jour | `field.date` | un jour du calendrier, sans heure ni fuseau | un instant à minuit |
+| Grand entier | `field.bigint` | un entier au-delà de 2 147 483 647 | un nombre à virgule, ni un `BigInt` JavaScript |
+| Valeur JSON | `field.json(schema)` | un objet ou une liste, décrit par un schéma | un champ libre sans forme |
+| Référence | `field.ref` | ce qui désigne chez vous ce que la bibliothèque ne connaît pas : `{ type, id }` | une clé étrangère (`references`) |
+
+## Les types
+
+| `field` | Dans le code | PostgreSQL | MySQL | Prisma |
+| --- | --- | --- | --- | --- |
+| `timestamp` | `string`, `2026-12-23T09:30:00.000Z` | `timestamp(3)` | `datetime(3)` | `DateTime` |
+| `date` | `string`, `2027-01-22` | `date` | `date` | `DateTime @db.Date` |
+| `bigint` | `number` | `bigint` | `bigint` | `BigInt` |
+| `json` | le type de votre schéma | `jsonb` | `json` | `Json` |
+| `ref` | `{ type: string; id: string }` | deux colonnes texte | deux colonnes texte | deux `String` |
+
+SQLite suivra ce que l'ORM y propose ; rien n'y est encore essayé.
+
+### `timestamp` : un instant
+
+- Vous écrivez un texte ISO 8601 avec `Z` ou un décalage (`2026-12-23T10:30:00+01:00`). La base le range en UTC, et la lecture le rend toujours avec `Z`.
+- Un texte sans fuseau est refusé : personne ne sait de quelle heure il parle.
+- Au-delà de la milliseconde, les chiffres sont ignorés.
+- Maintenant : `new Date().toISOString()`. Dans 30 jours : votre code calcule, puis écrit le texte.
+- On le trie et on le compare : `{ issuedAt: { gte: '2026-12-01T00:00:00.000Z' } }`.
+
+### `date` : un jour
+
+Une échéance au 22 janvier reste le 22 janvier à Douala comme à Montréal. Un instant « 22 janvier à minuit » deviendrait le 21 pour l'un des deux.
+
+- Toujours `AAAA-MM-JJ`. Un jour qui n'existe pas (`2027-02-30`) est refusé.
+- On le trie et on le compare : « les factures en retard » sont `{ dueOn: { lt: today }, status: 'open' }`.
+- La bibliothèque ne décide pas quel jour on est : `today` dépend du fuseau de votre entreprise.
+
+### `bigint` : un grand entier
+
+`integer` s'arrête à 2 147 483 647, soit 21 474 836,47 € en centimes. Un cumul annuel peut le dépasser, et PostgreSQL refuse alors l'écriture.
+
+- `bigint` est un `number` ordinaire : on additionne, on compare, on l'envoie en JSON.
+- Il est exact jusqu'à 9 007 199 254 740 991. Au-delà, l'écriture est refusée.
+- Une valeur plus grande déjà en base fait échouer la lecture. **Jamais de chiffre faux rendu en silence.**
+
+### `json` : des détails sans table de plus
+
+```ts
+const detailsSchema = z.object({ period: z.string(), seats: z.number().int() });
+```
+
+- Le schéma est un [Standard Schema](https://standardschema.dev), comme pour les contrats. Il est vérifié **à l'écriture**.
+- La valeur est un objet ou une liste, pas un texte ni un nombre seul.
+- Une valeur absente vide la colonne (`NULL`), jamais un `null` JSON.
+- La base ne garde pas l'ordre des clés.
+- On filtre seulement « vide » ou « non vide » (`null`, `{ ne: null }`). Pas de tri, pas d'index. Pour chercher **dans** le JSON, écrivez un [repository](/docs/architecture/plugin-repository), ou faites-en un vrai champ.
+
+### `ref` : ce qui vit chez vous
+
+Le client est dans votre application, pas dans les tables de la bibliothèque. La référence en garde le genre et l'identifiant.
+
+```ts
+// Les factures de deux clients
+await ctx.db.list(invoices, {
+  where: { customer: { in: [martin, petit] } },
+  limit: 100,
+});
+
+// La même référence sert à l'autorisation
+concerns: async (ctx, { invoiceId }) => {
+  const invoice = await ctx.db.find(invoices, { id: invoiceId });
+  return invoice && [{ as: 'recipient', ref: invoice.customer }];
+};
+```
+
+- `type` et `id` vont ensemble : deux textes non vides, ou aucun des deux.
+- Comparaisons : `eq`, `ne`, `in`, `not_in`, et vide ou non vide. Pas de tri.
+- `index: true` et `unique: true` portent sur la paire. `references` ne s'applique pas.
+- Dans votre schéma : `customerType` et `customerId`, colonnes `customer_type` et `customer_id`. Le renommage `customer: 'client'` donne `clientType` et `clientId`.
+- Votre table n'a qu'une colonne `customer_id` ? Déclarez un `field.string()`.
+
+## Dans les contrats et le repository
+
+| Valeur | Schéma conseillé |
+| --- | --- |
+| instant | `z.iso.datetime({ offset: true })` |
+| jour | `z.iso.date()` |
+| grand entier | `z.number().int()` |
+| référence | `z.object({ type: z.string(), id: z.string() })` |
+
+`z.date()` et `z.bigint()` ne savent pas se décrire en JSON Schema : ils ne peuvent pas servir d'entrée HTTP.
+
+Un [repository](/docs/architecture/plugin-repository) écrit du code pour votre ORM : il reçoit ce que l'ORM rend (un `Date`, un `BigInt`, deux colonnes pour une `ref`) et convertit lui-même. Sa sortie est vérifiée par son schéma : un `Date` oublié donne `OUTPUT_INVALID`.
+
+## Vos propres colonnes
+
+Un plugin qui [étend une table](/docs/architecture/database#les-colonnes-ajoutées) emploie les mêmes `field`. Votre application gagne les mêmes types dans `additionalFields` :
+
+```ts
+additionalFields: {
+  paidOn: { type: 'date', required: false },
+  notes: { type: 'json', schema: notesSchema, required: false },
+}
+```
+
+## Fonctionnement
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant P as Plugin
+  participant L as Bibliothèque
+  participant O as Adaptateur
+  participant B as Base
+  P->>L: tx.create(invoices, ligne)
+  L->>L: vérifie dates, grands entiers, JSON et références
+  alt une valeur ne convient pas
+    L-->>P: VALUE_INVALID, rien n'est écrit
+  else tout convient
+    L->>O: valeurs vérifiées, instants en UTC
+    O->>O: convertit (Date, BigInt, deux colonnes)
+    O->>B: requête de votre ORM
+    B-->>O: ligne
+    O-->>L: valeurs de l'ORM
+    L-->>P: textes, nombres et objets
+  end`}
+/>
+
+La vérification et la conversion sont faites par la bibliothèque : un plugin n'en écrit aucune.
+
+## Modèle de données
+
+<Mermaid
+  chart={`erDiagram
+  invoices {
+    text id PK
+    text customer_type "ref"
+    text customer_id "ref"
+    bigint amount "centimes"
+    text status
+    timestamp issued_at "UTC"
+    date due_on
+    jsonb details "facultatif"
+  }`}
+/>
+
+| Champ | Colonnes | Index |
+| --- | --- | --- |
+| `customer` | `customer_type`, `customer_id` | sur la paire |
+| `amount` | `amount` | non |
+| `issuedAt` | `issued_at` | non |
+| `dueOn` | `due_on` | oui |
+| `details` | `details` | impossible |
+
+Les noms sont ceux de PostgreSQL. La description d'un champ gagne deux informations : ses nouveaux `type`, et le schéma d'un `json`.
+
+## Ce qui est refusé
+
+| Vous faites | Refus |
+| --- | --- |
+| écrire un instant sans fuseau, un jour qui n'existe pas, un entier trop grand | `VALUE_INVALID` |
+| écrire un JSON que son schéma refuse, ou une référence incomplète | `VALUE_INVALID` |
+| trier un `json` ou une `ref`, chercher `contains` dans une date | `OPERATOR_INVALID` |
+| lire une valeur que le type ne peut pas rendre | `ROW_UNREADABLE` |
+| démarrer avec une colonne qui perdrait de l'information | `SCHEMA_MISMATCH` |
+
+La dernière ligne vise, avec vos propres tables : un `datetime` MySQL sans millisecondes, un `timestamp` MySQL (il s'arrête en 2038), un jour en `mode: 'date'` avec Drizzle, et un `@db.Timestamptz` avec Prisma.
+
+## Ce qui a été essayé avant d'écrire cette page
+
+Avec Drizzle 0.45.4 et Prisma 7.10.1, sur PostgreSQL 17 ; avec Drizzle sur MySQL 8.4.
+
+| Essai | Résultat | Réponse proposée |
+| --- | --- | --- |
+| `timestamptz` avec une connexion hors UTC | Drizzle juste ; **Prisma décale** l'instant de l'écart du fuseau, en lecture comme en écriture | colonne `timestamp(3)` en UTC, juste avec les deux |
+| `09:30:00.999` dans un `datetime` MySQL sans précision | **arrondi** à la seconde suivante | `datetime(3)` |
+| une date de 2040 dans un `timestamp` MySQL | refusée | `datetime` |
+| `9007199254740993` dans un `bigint` | rendu `…992` par Drizzle en `number`, et par MySQL avec ses réglages par défaut | refuser au-delà de la limite exacte |
+| le texte `"123"` dans un `jsonb` | relu comme le **nombre** 123 par Drizzle | objets et listes seulement |
+| `data: null` avec Prisma | écrit un `null` JSON, pas une colonne vide | la bibliothèque envoie `DbNull` |
+| le jour `'2027-01-22'` avec Prisma | refusé sans heure | la bibliothèque convertit |
+
+## Choix d'architecture
+
+### 1. Ce que le code reçoit pour un instant
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Un texte ISO en UTC** (retenue) | le même dans la base, l'événement et la réponse HTTP ; se compare tel quel ; accepté par les schémas HTTP | pour calculer, il faut `new Date(texte)` |
+| B. Un objet `Date` | l'habitude des ORM ; calculs directs | à convertir à chaque sortie ; interdit dans une entrée HTTP |
+
+Ce qui ferait changer d'avis : des plugins remplis de calculs de dates, où la conversion reviendrait à chaque ligne.
+
+### 2. Un type de date, ou deux
+
+**Deux** (retenu) : un instant et un jour ne répondent pas à la même question. Avec un seul type, chaque échéance dépendrait d'un fuseau.
+
+### 3. Un grand entier dans le code
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. `number`, borné** (retenue) | calculs et JSON ordinaires | s'arrête à 9 007 199 254 740 991 |
+| B. `BigInt` JavaScript | exact sans limite | refusé par `JSON.stringify` et par les entrées HTTP ; réglage de connexion nécessaire sur MySQL |
+| C. Un texte | exact et transportable | plus de calcul ; les comparaisons de texte sont fausses |
+
+Ce qui ferait changer d'avis : un besoin réel au-delà de la borne, par exemple une unité à 18 décimales.
+
+### 4. La colonne d'un instant sur PostgreSQL
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. `timestamp(3)`, rempli en UTC** (retenue) | juste avec Drizzle et Prisma, quel que soit le fuseau de la connexion | un `now()` écrit à la main en SQL, hors UTC, range l'heure locale |
+| B. `timestamptz(3)` | la base sait que c'est un instant | faux avec Prisma dès que la connexion n'est pas en UTC |
+
+Ce qui ferait changer d'avis : Prisma corrige ce décalage.
+
+### 5. Une colonne `@db.Timestamptz` déjà là, avec Prisma
+
+**Refuser au démarrage** (retenu), ou l'accepter en demandant une connexion en UTC. Un instant faux dans une facture ne se voit pas tout de suite : mieux vaut ne pas démarrer. Le prix : une table existante doit changer de type, ou passer par Drizzle.
+
+### 6. Quand vérifier un JSON
+
+**À l'écriture seulement** (retenu). Vérifier aussi à la lecture ferait échouer toute une liste dès que le schéma évolue. La limite : une ligne écrite à la main, hors de la bibliothèque, n'est pas vérifiée.
+
+### 7. Ranger une référence
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Deux colonnes** (retenue) | filtrable, indexable, lisible en SQL | deux noms à brancher |
+| B. Un texte `customer:c_martin` | une colonne | à découper partout ; le séparateur devient interdit |
+| C. Un JSON | une colonne | ni index ni unicité |
+
+## Ce qu'il faudra prouver
+
+- La même ligne avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL.
+- Les instants et les jours inchangés avec un processus et une connexion hors UTC.
+- Le tri et les comparaisons sur `timestamp`, `date` et `bigint`.
+- La borne du `bigint`, en écriture et en lecture.
+- Une colonne JSON vide répond à `{ details: null }` avec les deux ORM.
+- Les schémas générés, et leurs migrations rejouées sans écart.
+
+Restent à essayer : Prisma sur MySQL, et SQLite.
+
+## Pas dans cette étape
+
+- Les nombres à virgule : un taux de 19,25 % se range en entier, `1925` centièmes de pour cent.
+- Les listes en colonne : un `json`, ou une table.
+- Une heure sans date.
+- Filtrer dans un JSON, ou une référence par son genre seul.
