@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma",
+    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma",
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
@@ -38,6 +38,7 @@
     "@amiceli/vitest-cucumber": "8.0.1",
     "@electric-sql/pglite": "0.6.3",
     "@electric-sql/pglite-socket": "0.3.4",
+    "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@tanstack/oracles": "0.0.7",

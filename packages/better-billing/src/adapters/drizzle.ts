@@ -17,7 +17,7 @@ import type { DrizzleContext, RepositoryPiece, RepositoryTables } from '../repos
 import type { Provider } from './drizzle-driver.js'
 import { drizzleDriver, isDatabase } from './drizzle-driver.js'
 import type { Misfit, OrmColumns } from './engine.js'
-import { checkSchema, tablesToWrite } from './engine.js'
+import { checkSchema, isKeyed, tablesToWrite } from './engine.js'
 import { storeOf } from './store.js'
 
 /** Comment s'écrit une colonne : `builder('nom', config)chain`. */
@@ -137,11 +137,6 @@ const idLink = ({ id }: Dialect, generateId: GenerateId | undefined): Spec => {
   return { builder: spec.builder, config: spec.config }
 }
 
-const isConstrained = (column: SchemaColumn, { indexes }: SchemaTable): boolean =>
-  column.unique !== undefined ||
-  column.references !== undefined ||
-  indexes.some((index) => index.fieldNames.includes(column.fieldName))
-
 const literal = (value: boolean | number | string): string =>
   typeof value === 'string'
     ? `'${JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'")}'`
@@ -219,7 +214,7 @@ const schemaFile = (
       builders.add(id.builder)
       return id
     }
-    let kinds = isConstrained(column, table) ? dialect.constrained : undefined
+    let kinds = isKeyed(column, table) ? dialect.constrained : undefined
     kinds ??= defaultValue === undefined ? undefined : dialect.defaulted
     const spec = references?.toId
       ? idLink(dialect, generateId)

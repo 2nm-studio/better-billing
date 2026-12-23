@@ -65,6 +65,8 @@ const SERIAL = /id +Int +@id @default\(autoincrement\(\)\)/u
 const PG_UUID =
   /id +String +@id @default\(dbgenerated\("pg_catalog\.gen_random_uuid\(\)"\)\) @db\.Uuid/u
 const PLAIN_ID = /id +String +@id\n/u
+const LONG_TEXT = /data +String +@db\.Text/u
+const KEYED_TEXT = /type +String +@db\.VarChar\(255\)/u
 const LAYOUT = /--.*\n|\n/gu
 const SPACES = / +/gu
 const SPACED = /\s+/gu
@@ -101,6 +103,16 @@ describe('the generated schema', () => {
     expect(schema).not.toContain('billing_payments')
     // Celui du modèle de l'application, et celui de la table du tour.
     expect(schema.match(BLOCK_MAP)).toHaveLength(2)
+  })
+
+  it('completes a MySQL schema with the columns Drizzle would use', () => {
+    const host = hostSchema.replace('"postgresql"', '"mysql"')
+    const complete = expected('./mysql/prisma/schema.prisma')
+
+    expect(prismaSchema(suiteOptions, { provider: 'mysql', schema: host })).toBe(complete)
+    // Un texte libre n'a pas de limite courte ; une colonne indexée en garde une.
+    expect(complete).toMatch(LONG_TEXT)
+    expect(complete).toMatch(KEYED_TEXT)
   })
 
   it('keeps the documentation of the application attached to its model', () => {

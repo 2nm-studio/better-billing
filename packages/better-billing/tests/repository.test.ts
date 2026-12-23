@@ -19,7 +19,7 @@ const refusedBy = (code: DatabaseCode) => ({ code, name: 'DatabaseError' })
 
 describe.each(databases)('the repository of a plugin with $name', ({ name, open }) => {
   let database: TestDatabase
-  const isPrisma = name === 'Prisma'
+  const isPrisma = name.startsWith('Prisma')
 
   beforeAll(async () => {
     database = await open()

@@ -1,7 +1,7 @@
 /** Ce que les adaptateurs partagent pour générer et vérifier un schéma. */
 import { planSchema } from '../database/generate.js'
 import type { BillingOptions, DatabaseSettings } from '../database/options.js'
-import type { SchemaTable, TableDescription } from '../database/port.js'
+import type { SchemaColumn, SchemaTable, TableDescription } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
 import { ormNamesOf } from '../database/values.js'
 import { CompositionError } from '../errors.js'
@@ -75,3 +75,12 @@ export const checkSchema = (
     throw new CompositionError('SCHEMA_MISMATCH', findings.join('; '))
   }
 }
+
+/**
+ * Une colonne que la base indexe ou contraint : MySQL n'y accepte pas un texte
+ * sans longueur.
+ */
+export const isKeyed = (column: SchemaColumn, { indexes }: SchemaTable): boolean =>
+  column.unique !== undefined ||
+  column.references !== undefined ||
+  indexes.some((index) => index.fieldNames.includes(column.fieldName))

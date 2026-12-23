@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it as test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, it as test } from 'vitest'
 import { describeTables } from '../src/database/describe.js'
 import type { Change, Context, DatabaseAdapter, DatabaseCode, NewRow } from '../src/index.js'
 import { isUniqueViolation } from '../src/index.js'
@@ -342,8 +342,8 @@ describe.each(databases.filter(({ name }) => name.startsWith('Drizzle')))(
   },
 )
 
-describe.skipIf(Boolean(process.env.MYSQL_URL))('one database, two ORMs', () => {
-  test('reads with each what the other wrote', async () => {
+describe('one database, two ORMs', () => {
+  it('reads with each what the other wrote', async () => {
     const shared = await openShared()
     const values = renewal({
       amount: LARGEST,

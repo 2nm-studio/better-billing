@@ -146,6 +146,15 @@ describe.each(databases)('with $name', ({ open }) => {
       })
     })
 
+    it('keeps a long text whole', async () => {
+      const note = 'é'.repeat(5000)
+
+      await inLedger(database.adapter, async (ctx) => {
+        const line = await ctx.transaction((tx) => tx.create(lines, { note, orderId: 'long' }))
+        await expect(ctx.db.find(lines, { id: line.id })).resolves.toMatchObject({ note })
+      })
+    })
+
     it('keeps integers and booleans', async () => {
       await inLedger(database.adapter, async (ctx) => {
         const values = { orderId: 'typed', quantity: 3, urgent: false }

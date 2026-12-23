@@ -1,11 +1,11 @@
 /** Réalise le port avec Prisma, et complète le schéma. */
 import { getSchema, produceSchema } from '@mrleebo/prisma-ast'
 import type { BillingOptions, GenerateId } from '../database/options.js'
-import type { DatabaseAdapter, SchemaColumn } from '../database/port.js'
+import type { DatabaseAdapter, SchemaColumn, SchemaTable } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
 import { CompositionError } from '../errors.js'
 import type { Misfit, OrmColumns } from './engine.js'
-import { checkSchema, tablesToWrite } from './engine.js'
+import { checkSchema, isKeyed, tablesToWrite } from './engine.js'
 import type { Builder, Target } from './prisma-constraints.js'
 import { addIndexes, addRelations } from './prisma-constraints.js'
 import { clientName, isClient, prismaDriver } from './prisma-driver.js'
@@ -61,8 +61,22 @@ const idAttributes = (generateId: GenerateId | undefined, provider: Provider): s
   return ['id']
 }
 
+/**
+ * Sans précision, Prisma écrit un texte en `varchar(191)` sur MySQL : trop court
+ * pour un événement. Une colonne indexée ou avec une valeur fixe garde une
+ * longueur, la même qu'avec Drizzle.
+ */
+const mysqlText = (column: SchemaColumn, table: SchemaTable): string[] => {
+  const { defaultValue, references, type } = column
+  if (type !== 'string' || references?.toId) {
+    return []
+  }
+  return [isKeyed(column, table) || defaultValue !== undefined ? 'db.VarChar(255)' : 'db.Text']
+}
+
 const attributesOf = (
   column: SchemaColumn,
+  table: SchemaTable,
   generateId: GenerateId | undefined,
   provider: Provider,
 ): string[] => {
@@ -74,6 +88,7 @@ const attributesOf = (
     ...(uuid ? ['db.Uuid'] : []),
     // SQLite n'a pas de type pour un jour seul.
     ...(type === 'date' && provider !== 'sqlite' ? ['db.Date'] : []),
+    ...(provider === 'mysql' ? mysqlText(column, table) : []),
   ]
   const attributes = type === 'id' ? idAttributes(generateId, provider) : plain
   return fieldName === columnName ? attributes : [...attributes, `map("${columnName}")`]
@@ -87,10 +102,11 @@ const capitalize = (name: string): string => name.charAt(0).toUpperCase() + name
 /** Le modèle, créé au besoin, et les colonnes qui lui manquent. */
 const addColumns = (
   builder: Builder,
-  { columns, found, model }: Target,
+  target: Target,
   generateId: GenerateId | undefined,
   provider: Provider,
 ): boolean => {
+  const { columns, found, model } = target
   const existing = found ? builder.findByType('model', { name: model }) : null
   const missing = columns.filter(
     ({ fieldName }) =>
@@ -99,7 +115,7 @@ const addColumns = (
   for (const column of missing) {
     const field = builder.model(model).field(column.fieldName, typeOf(column, generateId))
     // L'unicité d'un champ neuf s'écrit sur lui.
-    for (const attribute of attributesOf(column, generateId, provider)) {
+    for (const attribute of attributesOf(column, target, generateId, provider)) {
       field.attribute(attribute)
     }
   }

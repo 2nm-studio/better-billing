@@ -64,6 +64,16 @@ describe.each(databases)('publishing with $name', ({ open }) => {
     expect(new Date(String(time)).toISOString()).toBe(time)
   })
 
+  test('keeps a long event whole', async () => {
+    const saleId = 'é'.repeat(5000)
+    const subject = `sale/${'x'.repeat(500)}`
+    await inTransaction(async (tx) => {
+      await tx.publish(SaleConfirmed, { saleId }, { subject })
+    })
+
+    await expect(events()).resolves.toMatchObject([{ data: JSON.stringify({ saleId }), subject }])
+  })
+
   test('leaves no subject when none is given', async () => {
     await inTransaction(async (tx) => {
       await tx.publish(SaleConfirmed, { saleId: 'a' })

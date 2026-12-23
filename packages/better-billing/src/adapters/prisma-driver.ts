@@ -58,9 +58,9 @@ const NAMES = {
 } as const
 
 /**
- * Prisma passe par `like` pour chercher un texte, et pour `equals` et `not` sans
- * les majuscules, sans échapper `%` ni `_` : c'est à faire ici. `in` et `notIn`
- * comparent les textes tels quels.
+ * Prisma passe par `like` pour chercher un texte, sans échapper `%` ni `_` : c'est
+ * à faire ici. Sur PostgreSQL, `equals` et `not` sans les majuscules aussi ; MySQL
+ * les compare tels quels, comme `in` et `notIn`.
  */
 const PATTERN_ALWAYS = new Set(['contains', 'ends_with', 'starts_with'])
 const PATTERN_INSENSITIVE = new Set(['eq', 'ne'])
@@ -70,7 +70,9 @@ const operandOf = (
   { insensitive, operator, value }: Exclude<Clause, { readonly any: unknown }>,
   provider: 'mysql' | 'postgresql' | 'sqlite',
 ): unknown => {
-  const pattern = PATTERN_ALWAYS.has(operator) || (insensitive && PATTERN_INSENSITIVE.has(operator))
+  const pattern =
+    PATTERN_ALWAYS.has(operator) ||
+    (insensitive && provider === 'postgresql' && PATTERN_INSENSITIVE.has(operator))
   // SQLite n'a pas de caractère d'échappement sans qu'on le lui dise.
   if (!pattern || provider === 'sqlite') {
     return value
@@ -121,6 +123,11 @@ export const prismaDriver = (
     find: async (name, where) => await modelOf(name).findFirst({ where: filterOf(where) }),
     increment: async (name, where, column, by) => {
       const model = modelOf(name)
+      if (provider === 'mysql') {
+        // Sur MySQL, la première lecture ordinaire fige ce que la transaction verra.
+        // Une écriture d'abord fait attendre son tour avant d'avoir rien lu.
+        await model.updateMany({ data: { [column]: { increment: 0 } }, where: filterOf(where) })
+      }
       const target = await model.findFirst({ where: filterOf(where) })
       if (!target) {
         return null
