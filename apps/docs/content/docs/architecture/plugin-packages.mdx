@@ -4,7 +4,7 @@ description: Comment un plugin est empaqueté, ce qu'il a le droit d'importer, e
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé** et testé, **non publié**. **Pas encore :** les plugins officiels, l'installation depuis le registre local, et le code Prisma d'un témoin exécuté contre un vrai client.
+Validé le 23/12. **Codé**, testé, et **publié en 0.0.0 sur le registre local** ; rien sur le registre public. **Pas encore :** les plugins officiels, et le code Prisma d'un témoin exécuté contre un vrai client.
 </Callout>
 
 ## Ce que fait cette partie
@@ -175,5 +175,12 @@ Le principal dépend des plugins. Un plugin officiel ne peut donc pas dépendre 
 - La déclaration `Register` de Prisma, écrite sur `@2nm-studio/better-billing`, atteint les types des plugins.
 - Les quatre imports interdits sont refusés.
 - Aucune archive ne livre de source ni de test.
+- Chaque paquet est verrouillé sur le registre local, et se déclare sans effet au chargement.
 
-Les archives sont produites sur place : **la publication sur le registre local reste à faire**.
+Les tests produisent les archives sur place, sans dépendre d'un registre.
+
+## Depuis le registre local
+Vérifié à la main le 23/12, après publication :
+
+- Les paquets s'installent dans un projet vide : mêmes réponses, une seule copie du cœur.
+- Le registre ne cherche jamais un nom `@2nm-studio/*` sur npmjs. Essayé sur une copie du registre dont npmjs était injoignable.

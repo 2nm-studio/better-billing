@@ -1,13 +1,13 @@
 ---
 id: BB-1.20
 title: CL-01 — Installation depuis pnpr
-status: In Progress
+status: Verification
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T22:30:49Z'
+updated_date: '2026-12-23T22:43:27Z'
 field_updated_at:
-  status: '2026-12-23T22:30:49.629Z'
-  content: '2026-12-23T22:30:49.629Z'
+  status: '2026-12-23T22:43:27.682Z'
+  content: '2026-12-23T22:43:23.639Z'
 labels:
   - phase-0
 dependencies:
@@ -28,6 +28,11 @@ workflow_history:
     from: Tests Ready
     status: In Progress
     checked: {ac: [1]}
+  - at: '2026-12-23T22:43:23Z'
+    checked: {ac: [2, 3]}
+  - at: '2026-12-23T22:43:27Z'
+    from: In Progress
+    status: Verification
 ---
 
 ## Description
@@ -39,8 +44,8 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Chaque plugin est un paquet publiable avec ses exports et dépendances
-- [ ] #2 Publication sur pnpr et installation dans un projet consommateur
-- [ ] #3 Aucun repli vers npmjs pour les paquets du scope
+- [x] #2 Publication sur pnpr et installation dans un projet consommateur
+- [x] #3 Aucun repli vers npmjs pour les paquets du scope
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -53,4 +58,6 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 2026-12-23 : page « Les paquets » validée par Mahmoud (repositories rangés sous src/repository/).
 
 2026-12-23 : codé. Cœur dans packages/core, paquet principal en réexportations, témoins notes et digest en paquets, frontières gardées par exports, TypeScript et Biome, installation essayée depuis des archives (packages/installation). Restent AC2 (publication sur pnpr) et AC3 (non-repli), qui demandent l'accord de Mahmoud pour publier.
+
+2026-12-23 : les quatre paquets publiés en 0.0.0 sur pnpr ; installés depuis pnpr dans un projet vide (mêmes réponses, une copie du cœur). AC3 : sur une copie jetable du routage (identique au serveur, registries import --check) avec un npmjs injoignable, un nom @2nm-studio absent répond 404, un autre nom 503.
 <!-- SECTION:NOTES:END -->
