@@ -1,0 +1,285 @@
+---
+title: Traitement des événements
+description: Comment un écouteur reçoit un événement enregistré, et ce qui se passe s'il plante.
+---
+
+<Callout type="info">
+Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL. [L'enregistrement des événements](/docs/architecture/events) a sa page ; celle-ci traite de leur **traitement par les écouteurs**.
+</Callout>
+
+## Ce que fait cette partie
+
+Le paiement d'Awa est confirmé : `payments` publie `PaymentConfirmed`. `invoicing` impute la somme sur sa facture, et l'application envoie un reçu (avec un petit plugin à elle : seuls les plugins écoutent). `payments` ne connaît ni l'un ni l'autre.
+
+En temps normal, l'écouteur est **appelé juste après l'enregistrement, dans le même programme** : une simple fonction. La base sert à reprendre si un traitement plante ou si le serveur s'arrête. Ni file de messages, ni programme qui tourne en permanence.
+
+Le traitement n'est pas dans la transaction du paiement : un bug dans `invoicing` annulerait le paiement d'Awa.
+
+Chaque plugin lit la table des événements et retient où il en est :
+
+```text
+billing_events       n°5  paiement d'Awa        n°6  paiement de Bruno
+curseur invoicing    6    tout est traité
+curseur receipts     4    prochain : 5
+```
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Écouteur | `listener`, `on` | la fonction d'un plugin qui traite un événement | un appel direct de l'émetteur |
+| Consommateur | `consumer` | un plugin en tant que lecteur des événements | un utilisateur |
+| Curseur | `cursor` | le numéro du dernier événement qu'un plugin a passé | le dernier événement publié |
+| Échec | `failure` | un traitement qui plante : bug, panne | un « non » métier |
+| Sujet | `subject` | ce que le fait concerne ; deux événements d'un même sujet ne se doublent jamais | le plugin qui publie (`source`) |
+| Traiter | `billing.$processEvents` | faire lire à chaque plugin ce qui l'attend | publier |
+| Réservation | `lockedUntil` | « je m'en occupe jusqu'à telle heure », entre deux serveurs | un verrou éternel |
+| Cause | `causationid` | l'événement qui a provoqué celui-ci | le sujet (`subject`) |
+
+## Écrire un écouteur
+
+```ts
+definePlugin(invoicingContract, {
+  on: [
+    on(PaymentConfirmed, async (ctx, event) => {
+      const { paymentId, amountMinor, reference } = event.data;
+      const invoiceId = invoiceIdOf(reference); // 'invoice/inv_12' -> 'inv_12'
+      if (!invoiceId) return; // pas une facture : rien à faire
+
+      await ctx.transaction(async (tx) => {
+        const invoice = await tx.find(invoices, { id: invoiceId });
+        if (!invoice) {
+          await tx.publish(PaymentAllocationRefused, { paymentId, reason: 'invoice-not-found' });
+          return;
+        }
+        await tx.create(allocations, { invoiceId, paymentId, amountMinor });
+        await tx.updateMany(invoices, {
+          set: { paidMinor: addMinor(invoice.paidMinor, amountMinor) },
+          where: { id: invoiceId },
+        });
+        await tx.publish(PaymentAllocated, { invoiceId, paymentId });
+      });
+    }),
+  ],
+});
+```
+
+**L'événement porte de quoi agir** : identifiants, montant, devise, et une référence de ce qui est payé, que `payments` recopie sans la comprendre. La forme `invoice/inv_12` est un exemple, à décider avec le plugin `payments`. Un écouteur peut aussi interroger l'émetteur avec `ctx.use`, sans y être obligé.
+
+Aucune précaution contre la concurrence : [le cœur fait passer les écritures une à une](/docs/architecture/database#un-tour-par-plugin).
+
+Deux issues seulement :
+
+| L'écouteur | Sens | Suite |
+| --- | --- | --- |
+| se termine | traité, qu'il ait agi ou non | événement suivant |
+| lance une erreur | pas traité | réessayé plus tard |
+
+Une facture introuvable n'est pas une erreur : `invoicing` le **publie** et a fini. Qui veut réagir écoute `PaymentAllocationRefused`.
+
+L'application écoute avec **un plugin à elle** :
+
+```ts
+const receipts = definePlugin(contract('receipts', 1).define([]), {
+  on: [
+    on(PaymentConfirmed, async (ctx, event) => {
+      await mailer.send(receiptFor(event.data), { idempotencyKey: event.id });
+    }),
+  ],
+});
+
+createBilling({ database, plugins: [payments(), invoicing(), receipts] });
+```
+
+## Jamais deux fois
+
+La transaction de l'écouteur **avance aussi le curseur**. L'imputation, la publication de `PaymentAllocated` et le curseur sont enregistrés ensemble, ou pas du tout. Un serveur qui tombe au mauvais moment ne fait donc pas imputer deux fois.
+
+| Ce que fait l'écouteur | S'il est rejoué |
+| --- | --- |
+| écrit ou publie dans `ctx.transaction` | impossible : **une seule fois** |
+| écrit avec `ctx.db`, hors transaction | écrit de nouveau |
+| appelle une commande d'un autre plugin | l'appelle de nouveau : passez `event.id` comme clé d'idempotence, si elle en accepte une |
+| agit au dehors (e-mail, API) | agit de nouveau : passez `event.id` au service |
+
+Un écouteur a donc **une seule transaction réussie par événement**, et c'est la dernière chose qu'il fait. Une seconde est refusée.
+
+## Quand un traitement plante
+
+L'événement est noté dans la liste des échecs et les autres passent. Il est réessayé après 10 s, 1 min, 10 min, puis toutes les heures, sans abandon.
+
+```text
+curseur receipts     6
+liste des échecs     receipts   n°5   payment/pay_awa   « 503 »   réessayer à 10 h 15
+```
+
+**Les événements d'un même sujet ne se doublent jamais.** C'est celui qui publie qui le dit, avec `subject` : `payments` sait que « confirmé » puis « annulé » d'un même paiement restent dans cet ordre. L'écouteur n'a rien à demander.
+
+```text
+n°5  PaymentConfirmed   payment/pay_awa     invoicing plante
+n°6  PaymentConfirmed   payment/pay_bruno   traité
+n°7  PaymentReversed    payment/pay_awa     attend le n°5
+```
+
+Un événement publié sans sujet n'attend personne.
+
+<Mermaid
+  chart={`flowchart LR
+  A[Événement suivant<br/>après le curseur] --> B{Écouteur}
+  B -->|se termine| C[Le curseur avance]
+  B -->|plante| D[Noté dans la liste<br/>des échecs]
+  D --> C
+  A -->|son sujet a déjà un échec| D`}
+/>
+
+Un plugin traite **un événement à la fois** ; des plugins différents travaillent en parallèle.
+
+## Écouter n'est pas dépendre
+
+`invoicing` écoute `payments`, et `payments` peut écouter `invoicing` :
+
+```text
+payments   publie  PaymentConfirmed            invoicing écoute
+invoicing  publie  PaymentAllocationRefused    payments écoute
+```
+
+Ce n'est pas un cycle : personne n'attend personne, et chacun fonctionne sans que l'autre écoute. **Seuls les appels** (`ctx.use`) comptent pour refuser un cycle au démarrage.
+
+Deux paquets qui s'écoutent ne doivent pas s'importer l'un l'autre : leurs événements vivent dans leurs contrats, séparés du code.
+
+## La cause d'un événement
+
+Un événement publié dans la transaction d'un écouteur retient celui qui l'a provoqué, dans l'attribut CloudEvents `causationid`. Vous n'avez rien à écrire.
+
+```text
+id             type                                  causationid
+'V7kq2mXp9Lr4'  billing.payment.confirmed.v1          -
+'c1Nd8RtY3bWq'  billing.payment.allocated.v1          'V7kq2mXp9Lr4'
+'Hs5jQ0zKe2Lm'  billing.invoice.paid.v1               'c1Nd8RtY3bWq'
+```
+
+On remonte ainsi l'histoire du paiement d'Awa.
+
+## Quand les événements sont traités
+
+**À la fin d'une commande qui a publié**, ceux publiés par les écouteurs compris. Une requête ne déclenche rien. Si un autre appel ou un autre serveur est déjà en train de traiter ce plugin, l'appel rend la main : l'autre prendra l'événement.
+
+```ts
+createBilling({
+  database,
+  plugins,
+  // Sur Vercel ou Cloudflare : la réponse part sans attendre les écouteurs.
+  advanced: { backgroundTasks: { handler: waitUntil } },
+});
+```
+
+Sans ce réglage, l'appel attend les écouteurs. Dans les deux cas, **un écouteur qui plante ne fait pas échouer l'appel** : le paiement d'Awa est confirmé, l'erreur est notée dans la liste et dans la console du serveur.
+
+**Et depuis une tâche planifiée**, pour les nouvelles tentatives et pour un serveur tombé juste après avoir validé :
+
+```ts
+const report = await billing.$processEvents();
+// {
+//   processed: 2,
+//   failed: [{ consumer: 'receipts', eventId: 'V7kq2mXp9Lr4', message: '503 Service Unavailable' }]
+// }
+```
+
+Appelez-la chaque minute. Après une longue panne, un appel traite au plus 100 événements en retard par plugin ; les suivants attendent l'appel ou la tâche suivante.
+
+## Les règles
+
+**Le curseur ne saute rien.** Les numéros suivent l'ordre de validation, et ce qui n'a pas été traité est dans la liste.
+
+**Un nouveau plugin commence à maintenant** : son curseur est créé avant la première publication qui suit son ajout. Un plugin retiré puis remis reprend où il s'était arrêté.
+
+**Un écouteur par plugin et par événement.** Un curseur ne sait pas dire « le premier a réussi, pas le second ».
+
+**Deux serveurs.** Avant de traiter, on réserve le curseur du plugin pour 30 secondes par une écriture sous condition : un seul l'obtient. Si ce serveur tombe, la réservation expire et un autre reprend. Si un écouteur dure plus, un autre peut recommencer ; la transaction du premier est alors refusée.
+
+**Les données sont revérifiées** avec le schéma avant l'écouteur. Changer la forme de `data` demande une nouvelle version de l'événement.
+
+## Les tables
+
+```ts
+billing_event_cursors   { id, consumer, position, lockedUntil }
+billing_event_failures  { id, consumer, eventId, position, subject, attempts, retryAt, error }
+```
+
+| Table | Colonne | Type | Contrainte | Rôle |
+| --- | --- | --- | --- | --- |
+| `billing_event_cursors` | `consumer` | texte | unique | le plugin |
+| | `position` | entier | obligatoire | le dernier numéro passé |
+| | `locked_until` | texte | obligatoire | la réservation, en UTC ; vide quand il est libre |
+| `billing_event_failures` | `consumer` | texte | unique avec `event_id` | le plugin |
+| | `event_id` | identifiant | obligatoire | l'événement |
+| | `position` | entier | obligatoire | son numéro |
+| | `subject` | texte | facultatif | le sujet à ne pas doubler |
+| | `attempts` | entier | obligatoire | échecs de suite |
+| | `retry_at` | texte | obligatoire | pas avant cette heure, en UTC ; vide tant qu'il attend son sujet |
+| | `error` | texte | obligatoire | le dernier message |
+
+Chaque table a un `id` en clé primaire. `billing_events` reçoit en plus `causation_id` (texte, facultatif). Elles apparaissent dès qu'un plugin composé écoute ; elles sont générées et peuvent être renommées comme les autres.
+
+<Mermaid
+  chart={`classDiagram
+  direction LR
+  class EventCursor {
+    +consumer : string
+    +position : integer
+    +lockedUntil : string
+  }
+  class Event {
+    +position : integer
+    +type : string
+    +data : string
+    +causationId : id
+  }
+  class EventFailure {
+    +consumer : string
+    +eventId : id
+    +subject : string
+    +attempts : integer
+    +retryAt : string
+    +error : string
+  }
+  EventCursor "*" --> "1" Event : en est à
+  EventFailure "*" --> "1" Event : à réessayer`}
+/>
+
+## Les bases de données
+
+Tout passe par les adaptateurs, sans SQL propre à une base. Cette partie est éprouvée avec Drizzle et Prisma sur PostgreSQL ; comme le reste de la base, elle ne l'est pas encore à l'exécution sur MySQL et SQLite.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| D'où lit-on | la table des événements | un broker (file de messages) | rien à installer, rien à perdre entre la base et la file | des écouteurs hors de l'application : un relais lirait la table |
+| Ce qu'on retient | un curseur par plugin et la liste des échecs | une ligne par événement et par plugin | deux petites tables, qui ne grossissent pas avec le trafic | traiter plusieurs événements à la fois dans un même plugin |
+| Ordre | par sujet, déclaré par celui qui publie | ordre de tout un plugin, demandé par l'écouteur | un échec ne retient que ce qui concerne la même chose | un écouteur qui a besoin de l'ordre entre sujets différents |
+| Rejeu | la transaction avance le curseur | une confirmation à écrire à la main | impossible à oublier | des écouteurs qui ont besoin de plusieurs transactions |
+| Cycles | seuls les appels comptent | l'écoute compte aussi | un événement n'attend pas de réponse | des chaînes sans fin observées |
+| Histoires en plusieurs étapes | chacun réagit, un autre défait | un chef d'orchestre (saga) dans le cœur | c'est le travail d'un moteur de workflows | ce moteur ne peut pas se construire sur ces événements |
+| Réveil | à la fin de l'appel, plus `$processEvents` | un programme permanent ; un minuteur dans le serveur | marche sur un hébergement sans serveur permanent | des délais trop longs, mesurés |
+
+## Refus
+
+| Code | Quand |
+| --- | --- |
+| `LISTENER_DUPLICATE` (au démarrage) | un plugin déclare deux écouteurs du même événement |
+| `DATABASE_MISSING` (au démarrage) | un plugin écoute et il n'y a pas de base |
+| `LISTENER_TRANSACTION_REPEATED` | un écouteur ouvre une transaction après en avoir réussi une |
+
+## Limites
+
+- Un événement qui plante toujours reste dans la liste et **retient les suivants de son sujet**. Surveillez le rapport de `$processEvents`.
+- Deux écouteurs qui se répondent sans fin ne sont pas arrêtés.
+- Pendant un déploiement, un ancien serveur peut faire avancer un curseur au-delà d'un événement que seul le nouveau sait écouter.
+- Sans tâche planifiée, une nouvelle tentative attend le prochain appel qui publie.
+- Le schéma d'un événement doit accepter ce qu'il produit : les données sont revérifiées avant l'écouteur.
+- Au-delà de 1000 échecs en attente pour un même plugin, les nouvelles tentatives peuvent prendre du retard.
+
+## Pas dans cette étape
+
+Sauter ou rejouer un événement à la main ; relire tout l'historique ; la purge ; arrêter une chaîne trop longue ; l'auteur et la corrélation (avec l'autorisation) ; un transport externe ; la table des envois du plugin notifications, qui aura sa page.

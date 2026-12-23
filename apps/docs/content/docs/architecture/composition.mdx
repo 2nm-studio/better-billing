@@ -30,7 +30,7 @@ Ces mots sont les seuls employés dans le code, l'API et la documentation.
 | `operation` | opération | une `command` ou une `query` | un événement |
 | `command` | commande | demande qui change des données | une lecture |
 | `query` | requête | lecture, sans effet | une requête SQL |
-| `CloudEvent` | événement | un fait arrivé, annoncé par un plugin, au format CloudEvents : l'enveloppe et ses `data` | un ordre ; ses seules données |
+| `CloudEvent` | événement | un fait arrivé, publié par un plugin, au format CloudEvents : l'enveloppe et ses `data` | un ordre ; ses seules données |
 | `data` | données de l'événement | le contenu de l'événement, décrit par un schéma | l'événement |
 | `listener` | écouteur | réaction d'un plugin à l'événement d'un autre (`on`) | un appel direct |
 | `requires` / `optional` | dépendance | pièce d'un autre plugin qu'on utilise, indispensable ou facultative | une dépendance vers son code |
@@ -97,7 +97,7 @@ export const invoicing = () =>
   });
 ```
 
-- `PaymentConfirmed` est l'événement : **`payments`** le déclare et l'annonce.
+- `PaymentConfirmed` est l'événement : **`payments`** le déclare et le publie.
 - `allocatePayment` est une fonction d'**`invoicing`**, qu'il écrit lui-même : elle impute ce paiement sur la facture.
 
 Ce que `allocatePayment` reçoit est décrit dans [Les événements](#les-événements).
@@ -105,7 +105,7 @@ Ce que `allocatePayment` reçoit est décrit dans [Les événements](#les-évén
 ```ts
 // l'application
 export const billing = createBilling({
-  database: drizzleAdapter(db), // pas encore là
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
   plugins: [invoicing(), payments({ providers: [manualProvider] })],
 });
 
@@ -115,7 +115,7 @@ const invoice = await billing.invoicing.createInvoice(input);
 ## Les événements
 
 <Callout type="warn">
-Validé le 23/12. Le type `CloudEvent` et la signature de l'écouteur sont codés. **La livraison ne l'est pas encore** : l'écouteur est enregistré, mais rien ne l'appelle et le cœur ne fabrique pas encore d'enveloppe. La livraison aura sa page.
+Validé le 23/12. Le type `CloudEvent`, la signature de l'écouteur et [l'enregistrement des événements](/docs/architecture/events) sont codés. Le [traitement par les écouteurs](/docs/architecture/delivery) l'est aussi.
 </Callout>
 
 Un événement **est** un CloudEvent, au format [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md). `data` n'est que son contenu. Ce sont deux choses, avec deux noms :
@@ -130,7 +130,7 @@ Un événement **est** un CloudEvent, au format [CloudEvents 1.0](https://github
 export interface CloudEvent<Data = unknown> {
   readonly specversion: '1.0'; // version de la norme CloudEvents, pas de l'événement
   readonly id: string; // unique : sert à ne pas traiter deux fois le même fait
-  readonly source: string; // le plugin qui annonce
+  readonly source: string; // le plugin qui publie
   readonly type: string; // genre et version
   readonly subject?: string; // ce que le fait concerne
   readonly time: string;
@@ -268,7 +268,7 @@ Importer une pièce réduit ce que le code **connaît**, pas ce que l'applicatio
 
 - `requires` : indispensable au démarrage.
 - `optional` : utilisé si le plugin est installé.
-- `on` : écouter un événement suffit à le déclarer ; si le plugin est absent, rien n'arrive. S'il est indispensable, on ajoute aussi l'événement à `requires`.
+- `on` : écouter un événement suffit à le déclarer ; si le plugin est absent, rien n'arrive. S'il est indispensable, on ajoute aussi l'événement à `requires`. Écouter, même ainsi, ne compte jamais pour un cycle.
 
 L'ordre de la liste des plugins ne compte pas.
 
@@ -289,7 +289,7 @@ Vérifier que la base est à jour appartient aux migrations, pas à la compositi
 | Entrée seulement | plus rapide | une réponse fausse part vers le client |
 | Sortie vérifiée après écriture | simple | annonce un échec pour une action déjà faite |
 
-Les schémas sont tout schéma conforme à Standard Schema.
+Les schémas sont tout schéma conforme à Standard Schema et à Standard JSON Schema : ils vérifient et [se décrivent](/docs/architecture/events#un-schéma-doit-pouvoir-se-décrire).
 
 ### 7. Les emplacements
 
@@ -361,7 +361,7 @@ Un provider n'est pas exposé sur `billing` : seul le propriétaire de l'emplace
   Coeur-->>App: résultat`}
 />
 
-Aujourd'hui, le cœur vérifie l'entrée, exécute le traitement et vérifie la sortie. La transaction et les événements du schéma ne sont pas encore là : l'autorisation, la transaction, l'idempotence et la livraison des événements auront chacune leur page.
+Aujourd'hui, le cœur vérifie l'entrée, exécute le traitement et vérifie la sortie. La transaction et les événements du schéma ne sont pas encore là : l'autorisation et l'idempotence auront chacune leur page.
 
 ## Modèle de données
 
@@ -399,10 +399,10 @@ La composition n'a **aucune table**. Son modèle vit en mémoire et ne change pl
 | `PLUGIN_ID_DUPLICATE` | deux plugins de même identifiant, ou un remplissage qui reprend un identifiant déjà pris |
 | `DEPENDENCY_MISSING` | une pièce de `requires` dont le plugin n'est pas composé |
 | `DEPENDENCY_VERSION_MISMATCH` | plugin composé dans une autre version majeure que la pièce utilisée |
-| `DEPENDENCY_CYCLE` | deux plugins dépendent l'un de l'autre, directement ou non ; écouter un événement compte comme une dépendance |
+| `DEPENDENCY_CYCLE` | deux plugins s'appellent l'un l'autre, directement ou non ; écouter un événement ne compte pas |
 | `OPERATION_NAME_CONFLICT` | deux fonctions de même nom dans un plugin |
 | `OPERATION_HANDLER_MISSING` | une fonction du contrat sans code |
-| `EVENT_TYPE_DUPLICATE` | deux plugins annoncent le même `type` et la même version |
+| `EVENT_TYPE_DUPLICATE` | deux plugins déclarent le même `type` et la même version |
 | `SLOT_FILLER_INVALID` | un remplissage incomplet ou destiné à un autre emplacement, ou un emplacement que le contrat n'ouvre pas |
 | `SLOT_INSTANCE_DUPLICATE` | deux remplissages de même identifiant dans un emplacement |
 
@@ -430,7 +430,6 @@ Tout membre du cœur posé sur `billing` commencera par `$` : un plugin ne peut 
 
 Pas encore prouvé :
 
-- La livraison d'un événement à ses écouteurs.
 
 - Une entrée ou une sortie invalide n'écrit rien (il faut la base et la transaction).
 - Un contrat s'importe sans charger le code du plugin (il faut un premier paquet de plugin).

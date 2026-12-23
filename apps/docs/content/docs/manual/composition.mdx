@@ -4,12 +4,12 @@ description: Écrire un plugin, l'assembler avec d'autres et appeler ses fonctio
 ---
 
 <Callout type="warn">
-Better Billing est en développement et **n'est pas encore publié**. La composition fonctionne ; la base de données est en cours, la livraison des événements et HTTP n'existent pas encore. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
+Better Billing est en développement et **n'est pas encore publié**. La composition, les événements et leur traitement fonctionnent ; la base de données est en cours, HTTP et l'autorisation n'existent pas encore. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
 </Callout>
 
 Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
 
-Ce manuel écrit deux plugins, `payments` et `orders`. **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod ; tout schéma conforme à [Standard Schema](https://standardschema.dev) convient. La bibliothèque est en modules ESM.
+Ce manuel écrit deux plugins, `payments` et `orders`. **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
 
 ## 1. Écrire un contrat
 
@@ -17,7 +17,7 @@ Un contrat a un identifiant et une version. Il déclare ses pièces une par une 
 
 - une **commande** change des données ;
 - une **requête** lit, sans effet ;
-- un **événement** annonce un fait passé ;
+- un **événement** raconte un fait passé ;
 - un **emplacement** est une place que d'autres peuvent remplir.
 
 Les noms d'événements commencent par une majuscule, les autres par une minuscule.
@@ -181,28 +181,64 @@ export const orders = () =>
 - Pour une dépendance **facultative**, déclarez-la dans `optional`. `ctx.use` peut alors rendre `undefined` : `await ctx.use(createPayment)?.(input)`.
 - Si `payments` change de version majeure, déclaré par `contract('payments', 2)`, `orders` est refusé tant qu'il n'est pas adapté.
 
-## 5. Écouter un événement
+## 5. Publier et écouter un événement
+
+Un plugin publie ses propres événements, dans une transaction. Dans `create`, après l'encaissement :
+
+```ts
+await ctx.transaction(async (tx) => {
+  await tx.publish(
+    PaymentConfirmed,
+    { paymentId: reference, orderId: input.orderId },
+    { subject: `payment/${reference}` }
+  );
+});
+```
+Vos données écrites dans la même transaction et l'événement sont enregistrés ensemble, ou pas du tout. Un `data` refusé par son schéma annule tout. Les montants et les dates s'écrivent en texte.
 
 `on(PaymentConfirmed, markPaid)` abonne `orders` aux paiements confirmés. L'écouteur reçoit le contexte de son plugin, puis l'événement entier, au format [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) : `event.id`, `event.time`, `event.source`, et vos données dans `event.data`.
 
 Écrit directement dans `on(…)`, `event` est déduit. Pour appeler une autre fonction depuis un écouteur, son contexte nomme ce qu'il appelle : `ctx: Context<typeof createPayment>`.
 
-<Callout type="warn">
-**Les événements ne sont pas encore livrés.** Il n'existe pas de fonction pour en annoncer un, et aucun écouteur n'est appelé. Déclarer et écouter prépare la suite.
-</Callout>
+### Quand l'écouteur est appelé
+À la fin de la commande qui a publié, dans le même programme. Rien à installer.
+
+**Un écouteur qui plante ne fait pas échouer la commande.** L'encaissement reste confirmé ; l'événement est mis de côté et réessayé après 10 secondes, 1 minute, 10 minutes, puis toutes les heures. Les événements du même `subject` attendent derrière lui, les autres passent.
+
+Un « non » métier n'est pas un échec : la facture n'existe pas ? L'écouteur le constate, publie un événement s'il faut prévenir quelqu'un, et se termine.
+
+Écrivez dans **une seule** transaction : elle marque en même temps l'événement comme traité, donc il n'est jamais appliqué deux fois. Ce qui sort de la transaction (un envoi d'e-mail, un appel à un prestataire) peut être refait après un échec : passez `event.id` comme clé d'idempotence.
+
+Ajoutez une tâche planifiée, chaque minute, pour les nouvelles tentatives :
+
+```ts
+const { processed, failed } = await billing.$processEvents();
+```
+Sur un hébergement qui permet de finir le travail après la réponse (Vercel, Cloudflare), la commande n'attend plus les écouteurs :
+
+```ts
+createBilling({ database, plugins, advanced: { backgroundTasks: { handler: waitUntil } } });
+```
+Le détail est dans [Traitement des événements](/docs/architecture/delivery).
 
 ## 6. Assembler et appeler
 
 ```ts title="billing.ts"
 import { createBilling } from '@2nm-studio/better-billing'
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { db } from './db.js' // votre base, avec Drizzle
+import * as schema from './db-schema.js' // votre schéma, tables des événements comprises
 import { orders } from './orders/plugin.js'
 import { manualProvider } from './payments/manual-provider.js'
 import { payments } from './payments/plugin.js'
 
 export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
   plugins: [orders(), payments({ providers: [manualProvider] })],
 })
 ```
+
+Un plugin qui déclare un événement a besoin d'une base. Les tables à ajouter à votre schéma sont décrites dans [Les tables des événements](/docs/architecture/events#les-tables), [Les tables du traitement](/docs/architecture/delivery#les-tables) et [Un tour par plugin](/docs/architecture/database#un-tour-par-plugin). La génération du schéma les écrit toutes.
 
 L'ordre de la liste ne compte pas. Chaque fonction est rangée sous son plugin :
 
@@ -236,7 +272,7 @@ try {
   await billing.orders.checkout({ orderId: '', amountMinor: '30000' });
 } catch (error) {
   if (error instanceof ValidationError) {
-    error.code; // 'INPUT_INVALID' ou 'OUTPUT_INVALID'
+    error.code; // 'INPUT_INVALID', 'OUTPUT_INVALID' ou 'EVENT_INVALID'
     error.message; // 'INPUT_INVALID: orders.checkout'
     error.issues; // le détail donné par votre schéma
   }
@@ -252,8 +288,11 @@ Une composition incorrecte lance une `CompositionError` : l'application ne déma
 | Code | Que faire |
 |---|---|
 | `DEPENDENCY_MISSING` | ajouter à la liste le plugin demandé |
+| `DATABASE_MISSING` | donner une `database` |
+| `SCHEMA_UNDOCUMENTABLE` | remplacer le type qui ne se décrit pas (`bigint`, `Date`, transformation) par un texte |
 | `DEPENDENCY_VERSION_MISMATCH` | composer la version majeure attendue |
-| `DEPENDENCY_CYCLE` | deux plugins dépendent l'un de l'autre : n'appeler et n'écouter que dans un sens |
+| `DEPENDENCY_CYCLE` | deux plugins s'appellent l'un l'autre : n'appeler que dans un sens (écouter est libre) |
+| `LISTENER_DUPLICATE` | garder un seul écouteur par événement dans un plugin |
 | `PLUGIN_ID_DUPLICATE`, `SLOT_INSTANCE_DUPLICATE` | renommer l'un des deux |
 
 La liste complète est dans [Refus au démarrage](/docs/architecture/composition#refus-au-démarrage).
@@ -261,7 +300,6 @@ La liste complète est dans [Refus au démarrage](/docs/architecture/composition
 ## Ce qui n'est pas encore là
 
 - La base de données dans ce manuel : les exemples gardent tout en mémoire. La [première version](/docs/architecture/database) marche avec Drizzle.
-- L'annonce et la livraison des événements.
 - L'autorisation : toute fonction peut être appelée par votre code.
 - HTTP, le SDK client, OpenAPI et AsyncAPI.
 - Les plugins officiels et la publication du paquet.

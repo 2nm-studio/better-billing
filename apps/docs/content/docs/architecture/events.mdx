@@ -1,0 +1,257 @@
+---
+title: Événements
+description: Un fait est enregistré avec les données qu'il raconte, ou pas du tout.
+---
+
+<Callout type="info">
+L'**enregistrement** des événements, décrit ici, est codé. Leur [traitement par les écouteurs](/docs/architecture/delivery) a sa page.
+</Callout>
+
+## Ce que fait cette partie
+
+Un paiement passe à « confirmé » : `payments` publie `PaymentConfirmed`. La ligne et l'événement sont écrits **dans la même transaction**. Il n'existe pas de paiement confirmé sans événement, ni d'événement pour un paiement qui n'a pas été confirmé, même si le serveur tombe au milieu.
+
+Vous ne déclarez rien de plus : `database` suffit. Les tables des événements font partie du cœur.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+|---|---|---|---|
+| Événement | `CloudEvent` | un fait arrivé : l'enveloppe et ses `data` | un ordre |
+| Publier | `tx.publish` | enregistrer un événement dans la transaction en cours | le livrer aux écouteurs |
+| Sujet | `subject` | ce que le fait concerne : `payment/pay-123` | le plugin qui publie (`source`) |
+| Position | `position` | le rang de l'événement dans l'ordre d'enregistrement | son heure (`time`) |
+
+## Un exemple
+
+```ts
+// dans payments
+confirm: {
+  handler: async (ctx, { id }) =>
+    await ctx.transaction(async (tx) => {
+      const changed = await tx.updateMany(paymentsTable, {
+        set: { status: 'confirmed' },
+        where: { id, status: 'pending' },
+      });
+      // Déjà confirmé par un autre appel : rien à raconter.
+      if (changed === 1) {
+        await tx.publish(PaymentConfirmed, { paymentId: id }, { subject: `payment/${id}` });
+      }
+      return { id };
+    }),
+},
+```
+
+La condition `status: 'pending'` fait aussi que le fait n'est publié **qu'une fois**, même si deux appels arrivent ensemble : un seul change la ligne.
+
+`tx.publish(événement, data, { subject })` :
+
+- n'existe que sur la transaction (`tx`) : on ne peut pas publier « à côté » des données ;
+- vérifie `data` avec le schéma de l'événement ; un refus lève une `ValidationError` (`EVENT_INVALID`) et annule la transaction, même si le traitement rattrape l'erreur ou n'a pas attendu la publication ;
+- n'accepte que les événements du contrat **du plugin**.
+
+L'événement est écrit à la fin de la transaction, après la dernière ligne de votre traitement.
+
+## Ce qui est enregistré
+
+| Champ CloudEvents | Valeur | En base |
+|---|---|---|
+| `id` | comme vos [identifiants](/docs/architecture/database#les-identifiants), toujours lu en texte | `id` |
+| `type` | le `type` déclaré, suivi de la version : `billing.payment.confirmed.v1` | `type` |
+| `source` | `/better-billing/payments` | `source` |
+| `subject` | ce que vous passez, sinon absent | `subject` |
+| `time` | l'instant de la publication, en UTC | `time` |
+| `data` | ce que le schéma rend, en JSON | `data` |
+| `specversion`, `datacontenttype` | toujours `1.0` et `application/json` | pas de colonne |
+
+`data` est du JSON pur : textes, nombres, booléens, `null`, listes, objets. Un montant en `bigint` ou une `Date` s'écrit en texte. Sinon la publication est refusée.
+
+## Un schéma doit pouvoir se décrire
+
+Les documents OpenAPI et AsyncAPI, à venir, seront écrits à partir des contrats. Un schéma sert donc à deux choses : **vérifier** une valeur et **se décrire** en [JSON Schema](https://json-schema.org).
+
+```ts
+// Zod 4 fait les deux
+api.event('PaymentConfirmed', {
+  type: 'billing.payment.confirmed',
+  version: 1,
+  data: z.object({ paymentId: z.string() }),
+});
+```
+
+- Il faut un schéma qui suit **Standard Schema** et **Standard JSON Schema** ; sinon le code ne compile pas.
+- `bigint`, `Date` et les transformations ne se décrivent pas : `createBilling` refuse au démarrage (`SCHEMA_UNDOCUMENTABLE`).
+- La règle vaut pour les événements, et pour les entrées et sorties des commandes et des requêtes.
+
+Ainsi un plugin qui démarre est un plugin documentable, et la documentation n'a jamais à être retouchée quand un plugin arrive.
+
+## Les tables
+
+```ts
+billing_events          { id, position, type, source, subject, time, data }
+billing_event_counters { id, name, value }
+```
+
+| Table | Colonne | Type | Contrainte | Rôle |
+|---|---|---|---|---|
+| `billing_events` | `id` | identifiant | clé primaire | l'`id` CloudEvents |
+| | `position` | entier | unique | l'ordre de lecture |
+| | `type`, `source`, `time` | texte | obligatoires, index sur `type` | l'enveloppe |
+| | `subject` | texte | facultatif | |
+| | `data` | texte | obligatoire | le JSON |
+| `billing_event_counters` | `id` | identifiant | clé primaire | |
+| | `name` | texte | unique | une seule ligne : `events` |
+| | `value` | entier | obligatoire | la dernière position donnée |
+
+Elles apparaissent dès qu'un plugin composé déclare un événement. `drizzleSchema` et `prismaSchema` les génèrent comme les autres ; si vous écrivez votre schéma, recopiez-les. Vous pouvez les renommer comme un plugin renomme les siennes, avec la même option pour la génération et pour l'application :
+
+```ts
+const schema = { billing_events: { modelName: 'journal' } };
+
+drizzleSchema({ plugins, schema }, { provider: 'pg' });
+createBilling({ database, plugins, schema });
+```
+On ne leur ajoute pas de champ. La bibliothèque ne modifie et ne supprime **jamais** un événement enregistré.
+
+Les plugins n'y accèdent pas avec `ctx.db`. Votre application les lit comme toute table, avec son ORM.
+
+## Avec de vraies valeurs
+
+Awa paie 30 000 XAF. La table `payments` est illustrative : le plugin n'existe pas encore.
+
+Le plugin décrit les données de l'événement, puis publie :
+
+```ts
+const PaymentConfirmedData = z.object({
+  paymentId: z.string(),
+  amountMinor: z.string(), // un montant s'écrit en texte
+  currency: z.string(),
+});
+
+await tx.publish(
+  PaymentConfirmed,
+  { paymentId: 'pay_awa', amountMinor: '30000', currency: 'XAF' },
+  { subject: 'payment/pay_awa' }
+);
+```
+
+Ce qui change dans la base, entre l'ouverture et la validation :
+
+```text
+payments                  (id = 'pay_awa')
+  status    text          'pending'  ->  'confirmed'
+
+billing_event_counters    (name = 'events')
+  value     integer       4          ->  5
+
+billing_events            (ligne nouvelle)
+  id        text          'V7kq2mXp9Lr4'
+  position  integer       5
+  type      text          'billing.payment.confirmed.v1'
+  source    text          '/better-billing/payments'
+  subject   text          'payment/pay_awa'
+  time      text          '2026-12-23T10:15:00.120Z'
+  data      text          '{"paymentId":"pay_awa","amountMinor":"30000","currency":"XAF"}'
+```
+
+Le paiement de Bruno, juste après, porte le compteur à 6 et son événement à `position = 6`. Une erreur avant la validation laisse tout comme avant : `'pending'`, `4`, aucune ligne.
+
+## Fonctionnement
+
+L'enregistrement d'un événement, du traitement du plugin à la validation :
+
+<Mermaid
+  chart={`flowchart TB
+  subgraph un[1. Dans le traitement du plugin]
+    direction LR
+    A[Ouvrir la<br/>transaction] --> B[Confirmer<br/>le paiement] --> C[tx.publish :<br/>vérifier data,<br/>garder en attente]
+  end
+  subgraph deux[2. À la fin, par le cœur]
+    direction LR
+    D[Compteur + 1<br/>les autres attendent] --> E[Écrire l'événement<br/>avec ce numéro] --> F[Valider]
+  end
+  un --> deux
+  deux --> G([Paiement, événement et compteur<br/>enregistrés ensemble])
+  G ~~~ H([Une erreur à n'importe quelle étape : tout est annulé,<br/>le compteur revient à sa valeur])`}
+/>
+
+### Pourquoi une seconde table
+
+`billing_events` garde les événements. `billing_event_counters` est un **distributeur de tickets** : une seule ligne, qui retient le dernier numéro donné.
+
+Awa et Bruno paient chacun leur facture à la même seconde. `payments` publie deux événements. `invoicing` les lira pour marquer les factures « payées », avec un **marque-page** : « j'en suis au numéro 6 ».
+
+Avec un numéro automatique de la base, le paiement d'Awa reçoit le 5 mais s'enregistre un peu lentement ; celui de Bruno reçoit le 6 et passe devant. `invoicing` traite Bruno et pose son marque-page à 6. Le 5 arrive ensuite, **derrière** le marque-page : personne ne le lira. Awa a payé, sa facture reste impayée, et elle reçoit une relance.
+
+Avec le compteur, le paiement de Bruno ne peut pas recevoir son numéro avant que celui d'Awa soit enregistré : il attend quelques millisecondes.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Paiement d'Awa
+  participant B as Paiement de Bruno
+  participant K as Compteur
+  A->>K: numéro ? reçoit 5
+  B->>K: numéro ? attend
+  A->>A: enregistré
+  K-->>B: reçoit 6
+  B->>B: enregistré`}
+/>
+
+Le même marque-page permet de reprendre après une panne : arrêté après le 5, `invoicing` repart au 6. Cette livraison est l'étape suivante ; ici, on ne fait que numéroter pour qu'elle soit possible.
+
+Lire « le plus grand numéro + 1 » dans `billing_events` éviterait la table, mais deux transactions liraient 5 et écriraient 6 : l'une échouerait, et tout son traitement avec.
+
+Le cœur prend le numéro **à la toute fin** de la transaction : l'attente ne dure que le temps d'écrire les événements et de valider. Une transaction qui en publie trois réserve trois numéros d'un coup. La ligne du compteur est créée avant la première publication.
+
+## Modèle de données
+
+<Mermaid
+  chart={`classDiagram
+  class Event {
+    +id
+    +position : integer
+    +type : string
+    +source : string
+    +subject : string
+    +time : string
+    +data : string
+  }
+  class EventCounter {
+    +id
+    +name : string
+    +value : integer
+  }
+  EventCounter "1" ..> "*" Event : numérote`}
+/>
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+|---|---|---|---|---|
+| Où écrire | dans la base de l'application, même transaction | un broker externe | rien ne se perd entre les données et l'événement | des écouteurs hors de l'application : un relais lirait la table |
+| Comment publier | `tx.publish` | `ctx.emit` hors transaction | impossible d'oublier l'atomicité | |
+| Le nom | `publish` | `emit` | `emit` évoque un signal en mémoire, qui ne dure pas | |
+| L'ordre | un compteur pris à la fin | numéro automatique ; date ; fonctions propres à PostgreSQL | les deux premiers sautent des événements, le dernier enferme dans une base | trop d'attente sous forte charge (à mesurer) : numéroter après coup |
+| Schémas des contrats | tous se décrivent en JSON Schema, dès maintenant | l'exiger seulement quand le plugin de documentation est là | on découvrirait le problème après avoir écrit les plugins | une bibliothèque de schémas utile qui ne sait pas se décrire |
+| `data` | en texte JSON | une colonne `json` | marche sur toutes les bases, avec les types actuels | le besoin de chercher dans `data` |
+
+## Refus
+
+| Code | Quand |
+|---|---|
+| `EVENT_INVALID` (`ValidationError`) | `data` refusé par le schéma, ou pas du JSON |
+| `EVENT_NOT_OWNED` | publication d'un événement qui n'est pas dans le contrat du plugin |
+| `TRANSACTION_CLOSED` | `tx.publish` après la fin de la transaction |
+| `COUNTER_MISSING` | la ligne du compteur a été supprimée pendant que l'application tourne |
+| `SCHEMA_UNDOCUMENTABLE` (au démarrage) | un schéma de contrat ne se décrit pas en JSON Schema |
+| `DATABASE_MISSING` (au démarrage) | un plugin déclare un événement et il n'y a pas de base |
+
+## Limites
+
+- **Les transactions qui publient passent une par une** au moment de valider. C'est le prix de l'ordre.
+- Sur MySQL, `data` tient dans 64 Ko. Un événement porte des références, pas des documents.
+- Évitez les données personnelles et les secrets dans `data` : un événement ne s'efface pas.
+
+## Pas dans cette étape
+
+Le [traitement par les écouteurs](/docs/architecture/delivery), qui a sa page ; la lecture des événements par l'application ; l'auteur et la corrélation (avec l'autorisation) ; la purge ; le fichier AsyncAPI.

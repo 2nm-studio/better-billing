@@ -4,7 +4,7 @@ description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, v
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests ; MySQL et SQLite ouverts) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`, et les clés étrangères.
+Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests ; MySQL et SQLite ouverts) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`.
 </Callout>
 
 ## Ce que fait cette partie
@@ -32,6 +32,11 @@ Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renom
 | Adaptateur | `drizzleAdapter`, `prismaAdapter` | exécute le port et génère le schéma d'un ORM | un plugin |
 | Port | `ctx.db` | les opérations sur les tables | l'ORM, ni du SQL |
 | Transaction | `ctx.transaction` | des écritures réussies ou annulées ensemble | un appel à un autre plugin |
+| Tour | `turn` | le droit d'écrire, une transaction à la fois par plugin | un verrou à demander vous-même |
+| Unicité | `unique` | deux lignes n'ont jamais la même valeur | une vérification faite par votre code |
+| Index | `index`, `indexes` | une recherche accélérée ; sur plusieurs champs avec `indexes` | une garantie, sauf `unique: true` |
+| Lien | `references` | la valeur désigne une ligne existante (clé étrangère) | une jointure, ni une `Ref` vers vos tables |
+| À la suppression | `onDelete` | ce que devient la ligne quand sa cible disparaît | une suppression faite par la bibliothèque |
 | Champ ajouté | `api.extend` | champ d'un plugin sur la table d'un autre | un champ de l'hôte |
 | Champ de l'hôte | `additionalFields` | champ de l'application sur une table de la bibliothèque | un champ ajouté par un plugin |
 | Reçu | `input` | le champ peut venir de l'appelant | un champ obligatoire |
@@ -276,6 +281,139 @@ Sur MySQL, un texte avec une valeur par défaut est généré en `varchar(255)` 
 
 Pas dans cette étape : `unique`, `index`, `references`, et la validation par un schéma.
 
+## Les contraintes et les liens
+
+Trois choses que la base fait à votre place : **refuser un doublon**, **retrouver vite** une ligne, **empêcher une ligne orpheline**.
+
+### Sur un champ
+
+```ts
+export const attemptsTable = api.table('billing_payment_attempts', {
+  id: field.id(),
+  paymentId: field.string({
+    index: true,
+    references: { model: 'billing_payments', field: 'id', onDelete: 'restrict' },
+  }),
+  providerKey: field.string({ unique: true }),
+});
+```
+
+| Option | Effet | Par défaut |
+|---|---|---|
+| `unique` | deux lignes n'ont jamais la même valeur | `false` |
+| `index` | les recherches sur ce champ sont accélérées | `false` |
+| `references` | `{ model, field, onDelete }` : la valeur désigne une ligne existante | aucun |
+| `onDelete` | `cascade`, `restrict`, `set null`, `set default`, `no action` | `cascade` |
+
+Les mêmes options existent sur vos champs, dans `additionalFields`.
+
+### Sur plusieurs champs
+
+```ts
+export const providerEventsTable = api.table(
+  'billing_provider_events',
+  { id: field.id(), providerId: field.string(), externalId: field.string() },
+  { indexes: [{ fields: ['providerId', 'externalId'], unique: true }] }
+);
+```
+
+- De 1 à 16 champs, désignés par leur nom logique.
+- `unique: true` n'accepte que des champs obligatoires : les bases ne traitent pas l'absence de la même façon.
+- Nom en base : `<table>_<colonnes>_unique` ou `_index`, ou le vôtre avec `name` ; au-delà de 63 caractères, il est raccourci avec une empreinte.
+- `api.extend` accepte des `indexes` sur ses propres champs.
+
+### Qui peut viser quoi
+
+<Mermaid
+  chart={`flowchart LR
+  subgraph requis [Plugin requis : payments]
+    P[billing_payments]
+  end
+  subgraph plugin [Votre plugin]
+    A[billing_payment_attempts] -->|paymentId| P
+    R[billing_receipts] -->|attemptId| A
+  end
+  H[Vos tables : customers] -.->|clé écrite dans votre schéma| P`}
+/>
+
+Un plugin vise ses tables et celles des plugins qu'il requiert. La bibliothèque ne connaît pas vos tables : un lien entre elles et les siennes s'écrit dans votre schéma, et la vérification n'y touche pas.
+
+### Un doublon, côté plugin
+
+Une contrainte sert surtout à n'exécuter une chose **qu'une fois**, même si deux appels arrivent ensemble.
+
+```ts
+try {
+  return await ctx.transaction((tx) => tx.create(attemptsTable, values));
+} catch (error) {
+  if (isUniqueViolation(error)) {
+    return await ctx.db.find(attemptsTable, { providerKey: values.providerKey });
+  }
+  throw error;
+}
+```
+
+`isUniqueViolation` reconnaît un doublon quel que soit l'ORM et la base : votre plugin n'a rien à savoir d'eux.
+
+Le `catch` entoure la transaction, pas l'écriture seule : PostgreSQL annule la transaction à la première erreur.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Appel 1
+  participant B as Appel 2
+  participant D as Base
+  A->>D: create providerKey = k
+  B->>D: create providerKey = k
+  D-->>A: ligne créée
+  D-->>B: refus
+  B->>B: isUniqueViolation(erreur)
+  B->>D: find providerKey = k
+  D-->>B: la ligne de l'appel 1`}
+/>
+
+### Ce qui est généré
+
+| Vous écrivez | Drizzle | Prisma |
+|---|---|---|
+| `unique` | `.unique()` | `@unique` |
+| `index` | `index(…)` | `@@index` |
+| `indexes` avec `unique` | `uniqueIndex(…)` | `@@unique` |
+| `references` | `.references(() => table.id, { onDelete })` | un champ de relation de chaque côté (`payment` pour `paymentId`) |
+
+La colonne qui vise un `id` prend son type (`uuid`, entier avec `serial`). Sur MySQL, un texte unique, indexé ou lié est généré en `varchar`.
+
+Sur un schéma Prisma existant, les relations, index et unicités qui manquent sont ajoutés ; rien de ce que vous avez écrit n'est réécrit.
+
+### Choix
+
+| Question | Retenu | Écarté | Pourquoi |
+|---|---|---|---|
+| Supprimer une ligne visée | les lignes liées partent avec (`cascade`) ; chaque lien d'historique écrit `restrict` | `restrict` par défaut | le comportement habituel reste, et l'historique est protégé là où il existe |
+| Reconnaître un doublon | une fonction, `isUniqueViolation`, sur l'erreur d'origine | remplacer l'erreur par une des nôtres | l'erreur d'origine garde tout son détail, et un plugin ne connaît pas l'ORM |
+| Vérification au démarrage | les colonnes, comme aujourd'hui | relire aussi les contraintes | les clients des ORM ne les disent pas tous |
+| Noms des index | `_unique` et `_index` | `_uidx` et `_idx` | les conventions Laravel, comme pour les tables |
+| Index de plus sur une table de la bibliothèque | dans votre schéma | une option `indexes` de l'application | votre ORM sait déjà le faire |
+
+### Cas limites
+
+| Cas | Ce qui se passe |
+|---|---|
+| Lien vers une table absente | démarrage refusé (`TABLE_MISSING`) |
+| Lien vers la table d'un plugin non requis | démarrage refusé (`DEPENDENCY_UNDECLARED`) |
+| Champ visé absent, ni `id` ni `unique`, d'un autre type, ou `set null` sur un champ obligatoire | démarrage refusé (`REFERENCE_INVALID`) |
+| Index sur un champ inconnu, unique sur un champ facultatif, ou deux index de même nom | démarrage refusé (`INDEX_INVALID`) |
+| Table existante qui contient déjà des doublons | la migration échoue, rien n'est changé par la bibliothèque |
+
+<Callout type="warn">
+Si vous écrivez votre schéma à la main, **recopiez les contraintes** : leur absence n'est pas détectée, et les doublons passeraient. Chaque plugin liste les siennes dans sa documentation.
+</Callout>
+
+<Callout type="warn">
+Sans `onDelete`, supprimer la ligne visée **supprime aussi les lignes liées**. Sur tout ce qui doit rester (paiement, tentative, facture), écrivez `onDelete: 'restrict'`.
+</Callout>
+
+Pas dans cette étape : les `relations()` de Drizzle, les jointures, le tri, les références polymorphes (`ref`).
+
 ## Les opérations
 
 | Où | Opérations | Pour qui |
@@ -287,6 +425,51 @@ Pas dans cette étape : `unique`, `index`, `references`, et la validation par un
 - `list` exige une `limit` positive. Le tri n'existe pas encore.
 - Pendant qu'une transaction est ouverte, `ctx.use` et `ctx.db` sont refusés, et une seconde transaction aussi.
 - Un plugin n'atteint que les tables qu'il déclare.
+
+## Un tour par plugin
+
+<Callout type="warn">
+Validé et codé le 23/12.
+</Callout>
+
+La facture `inv_12` vaut 50 000 XAF. Awa verse 30 000 puis 20 000, et les deux sont enregistrés au même moment. Chacun lit `paidMinor: '0'`, le dernier qui écrit gagne : la facture affiche 20 000.
+
+Le cœur l'empêche : **les transactions d'un même plugin passent une à la fois**. Au début de `ctx.transaction`, il écrit sur la ligne « tour de `invoicing` » ; la base fait attendre la transaction suivante, qui lit ensuite des valeurs à jour.
+
+```text
+versement 30 000 : prend le tour, lit 0, écrit 30000, valide
+versement 20 000 : attend ........................ lit 30000, écrit 50000
+```
+
+Vous écrivez du code ordinaire, pour une commande comme pour un écouteur :
+
+```ts
+await ctx.transaction(async (tx) => {
+  const invoice = await tx.find(invoices, { id: 'inv_12' });
+  if (!invoice) return;
+  await tx.updateMany(invoices, {
+    set: { paidMinor: addMinor(invoice.paidMinor, '20000') },
+    where: { id: 'inv_12' },
+  });
+});
+```
+
+- **Lisez dans la transaction** ce que vous vérifiez : une valeur lue avec `ctx.db`, avant, n'est pas protégée.
+- Le tour protège les tables d'un plugin contre ses propres écritures. Ce que votre application écrit avec son ORM n'en prend pas.
+- Deux plugins différents écrivent en même temps : ils ne touchent pas les mêmes tables.
+- Aucun blocage croisé : une transaction ne peut pas appeler un autre plugin, elle ne tient donc qu'un tour.
+- Sur SQLite, la seconde transaction n'attend que si un délai d'attente est réglé ; sinon elle reçoit une erreur.
+
+La table `billing_turns { id, name, value }` a une ligne par plugin, `name` étant unique, créée à la première écriture. `value` compte les tours ; personne ne la lit. Comme les autres tables, elle est générée et peut être renommée.
+
+### Choix
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+|---|---|---|---|---|
+| Qui gère la concurrence | le cœur | chaque auteur écrit une condition et recommence | un oubli fausse un montant | un plugin qui doit écrire en parallèle des objets sans lien |
+| Comment | écrire sur une ligne au début de la transaction | l'isolation `serializable` | le port ne la règle pas, et chaque base signale le conflit à sa façon | des adaptateurs qui la règlent et recommencent seuls |
+| | | un verrou de ligne (`for update`) | SQLite n'en a pas, le port non plus | |
+| Sur quoi | un tour par plugin | un tour par facture | rien à déclarer | des écritures trop lentes, mesurées |
 
 ## Choix d'architecture
 
@@ -352,7 +535,7 @@ Essayé avec Drizzle et Prisma sur une base locale : table existante, colonne en
 
 ### 6. Liens entre tables
 
-Une clé étrangère (`references`) vise une table du plugin ou d'un plugin **requis**. Ce que la bibliothèque ne connaît pas, vos clients ou vos produits, reste une `Ref`.
+Un lien (`references`) vise une table du plugin ou d'un plugin **requis** : voir [les contraintes et les liens](#les-contraintes-et-les-liens). Ce que la bibliothèque ne connaît pas, vos clients ou vos produits, reste une `Ref`.
 
 ## Fonctionnement
 
@@ -529,6 +712,8 @@ Au démarrage, une `CompositionError` :
 | `TABLE_RESERVED` | l'adaptateur garde ce nom : `user`, `session`, `account`, `verification` |
 | `RENAME_UNKNOWN` | un renommage vise une table ou un champ inexistant |
 | `COLUMN_DUPLICATE` | deux champs sur la même colonne |
+| `INDEX_INVALID` | un [index](#les-contraintes-et-les-liens) que la base ne tiendrait pas |
+| `REFERENCE_INVALID` | un lien que la base ne tiendrait pas |
 | `SCHEMA_MISMATCH` | votre schéma ne convient pas ; [tout est listé](#la-vérification-au-démarrage) |
 
 Pendant un appel, une `DatabaseError` : `TABLE_UNDECLARED`, `WHERE_EMPTY`, `DB_IN_TRANSACTION`, `CALL_IN_TRANSACTION`, `TRANSACTION_OPEN`, `LIMIT_INVALID`.
@@ -562,6 +747,9 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 - Un modèle Prisma existant ne reçoit que les champs qui lui manquent.
 - Les identifiants `uuid`, `serial`, créés par la base ou par votre fonction.
 - La vérification liste tous les écarts, et se coupe.
+- Unicité, index et liens, avec les deux ORM et sur PostgreSQL : doublon reconnu, lignes liées supprimées, vidées ou protégées.
+- Les migrations avec contraintes se rejouent sans écart, avec les deux ORM.
+- Un lien fonctionne avec des identifiants `uuid` et `serial`.
 - Les champs ajoutés par un plugin et par l'application, avec les deux ORM et sur PostgreSQL : écrits avec la ligne, rendus, refusés quand l'appelant n'y a pas droit.
 
 ## Ce qu'il faudra prouver
@@ -569,3 +757,4 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 PGlite n'a qu'une connexion : la concurrence se teste à part, avec `pnpm db:postgres` puis `pnpm --filter @2nm-studio/better-billing test:postgres`.
 
 - MySQL et SQLite à l'exécution.
+- [Le tour par plugin](#un-tour-par-plugin) à travers les deux ORM sur les trois bases. Essayé jusqu'ici : Drizzle et Prisma sur PostgreSQL, et les mêmes opérations en SQL sur MySQL, MariaDB et SQLite.

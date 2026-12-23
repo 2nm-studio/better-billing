@@ -25,6 +25,7 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 - **Cœur** (tout le périmètre de la phase 0) : la conversation principale l'implémente elle-même, tests unitaires compris. Aucun code du cœur n'est délégué.
 - **Recherches** : agents en parallèle, modèle Haiku, effort moyen. Ils ne modifient rien ; la conversation principale vérifie et conçoit.
 - **Plugins en parallèle** : une conversation par plugin, en Sonnet effort moyen (mode ultra code permis). Demander l'autorisation de Mahmoud avant de les lancer. Deux conversations secondaires au maximum en même temps.
+- Premiers plugins : la principale prend `payments` ou `invoicing` (recommandations d'architecture à proposer alors : cas d'usage, agrégats riches) ; l'autre des deux en Sonnet effort élevé ; `catalog` en Sonnet moyen. OpenAPI puis AsyncAPI vont à ceux qui finissent les premiers.
 - Pendant ce temps, la conversation principale implémente le plugin le plus complexe, donne aux autres leurs instructions avec les choix d'architecture, et relit leur travail.
 - Avant de lancer une conversation, commiter sur `develop` ce qu'elle doit lire (ce fichier, ses tickets).
 
