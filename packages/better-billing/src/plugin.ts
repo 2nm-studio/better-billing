@@ -1,0 +1,122 @@
+import type { CloudEvent } from './cloud-event.js'
+import type {
+  Contract,
+  EventDefinition,
+  Filler,
+  Operation,
+  Piece,
+  SlotDefinition,
+} from './contract.js'
+import type { InferInput, InferOutput } from './schema.js'
+
+/** Fonction appelable tirée d'une opération. */
+export type Call<X> = X extends Operation
+  ? (input: InferInput<X['input']>) => Promise<InferOutput<X['output']>>
+  : never
+
+type Handle<X, Received> = X extends Operation
+  ? (
+      context: Received,
+      input: InferOutput<X['input']>,
+    ) => InferInput<X['output']> | Promise<InferInput<X['output']>>
+  : never
+
+export type SlotCalls<S extends SlotDefinition> = {
+  readonly [Name in keyof S['operations']]: (
+    input: InferInput<S['operations'][Name]['input']>,
+  ) => Promise<InferOutput<S['operations'][Name]['output']>>
+}
+
+/**
+ * `in` : un traitement qui attend plus que ce que son plugin déclare est refusé
+ * à la compilation.
+ */
+export interface Context<in Required = never, in Optional = never> {
+  readonly slot: <S extends SlotDefinition>(slot: S) => ReadonlyMap<string, SlotCalls<S>>
+  readonly use: {
+    <X extends Extract<Required, Operation>>(operation: X): Call<X>
+    <X extends Extract<Optional, Operation>>(operation: X): Call<X> | undefined
+  }
+}
+
+export type Dependency = Operation | EventDefinition
+
+/**
+ * Formes stockées : les types précis sont vérifiés par `definePlugin` et `on`.
+ * Le cœur appelle un traitement avec `Reflect.apply`, sur une entrée validée.
+ */
+export type Handler = (context: never, input: never) => unknown
+export interface Listener<Received = never> {
+  readonly event: EventDefinition
+  readonly handler: (context: Received, event: never) => unknown
+}
+
+/**
+ * Un traitement qui appelle `ctx.use` annote son contexte : `Context<typeof opération>`.
+ * L'événement, lui, est toujours déduit.
+ */
+export const on = <E extends EventDefinition, Received = Context>(
+  event: E,
+  handler: (context: Received, event: CloudEvent<InferOutput<E['data']>>) => void | Promise<void>,
+): Listener<Received> => ({ event, handler })
+
+export type Handlers = Readonly<Record<string, { readonly handler: Handler }>>
+
+export interface Plugin<
+  Id extends string = string,
+  Version extends number = number,
+  Pieces extends Piece = Piece,
+  Needs extends string = string,
+> {
+  readonly commands: Handlers
+  readonly contract: Contract<Id, Version, Pieces>
+  /** Type seulement : ce que `createBilling` doit trouver dans la liste. */
+  readonly needs?: Needs
+  readonly on: readonly Listener[]
+  readonly optional: readonly Dependency[]
+  readonly queries: Handlers
+  readonly requires: readonly Dependency[]
+  readonly slots: Readonly<Record<string, readonly Filler[] | undefined>>
+}
+
+type HandlersOf<Pieces, Kind extends Operation['kind'], Received> = {
+  readonly [X in Extract<Pieces, { readonly kind: Kind }> as X extends Operation
+    ? X['name']
+    : never]: { readonly handler: Handle<X, Received> }
+}
+
+type Section<Key extends string, Entries> = keyof Entries extends never
+  ? Partial<Record<Key, Entries>>
+  : Record<Key, Entries>
+
+type NeedOf<D> = D extends Dependency ? `${D['plugin']}@${D['version']}` : never
+
+type SlotNames<Pieces> = Extract<Pieces, SlotDefinition>['name']
+
+export const definePlugin = <
+  Id extends string,
+  Version extends number,
+  Pieces extends Piece,
+  const Required extends readonly Dependency[] = readonly [],
+  const Optional extends readonly Dependency[] = readonly [],
+>(
+  contract: Contract<Id, Version, Pieces>,
+  definition: {
+    readonly on?: readonly Listener<Context<Required[number], Optional[number]>>[]
+    readonly optional?: Optional
+    readonly requires?: Required
+    readonly slots?: Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
+  } & Section<
+    'commands',
+    HandlersOf<Pieces, 'command', Context<Required[number], Optional[number]>>
+  > &
+    Section<'queries', HandlersOf<Pieces, 'query', Context<Required[number], Optional[number]>>>,
+): Plugin<Id, Version, Pieces, NeedOf<Required[number]>> => ({
+  commands: definition.commands ?? {},
+  contract,
+  on: definition.on ?? [],
+  optional: definition.optional ?? [],
+  queries: definition.queries ?? {},
+  requires: definition.requires ?? [],
+  slots: definition.slots ?? {},
+})

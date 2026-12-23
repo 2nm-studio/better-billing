@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import * as billing from '../src/index.js'
 
-describe('@2nm-studio/better-billing — bootstrap', () => {
-  it('loads the empty public entry point', () => {
-    expect(Object.keys(billing)).toEqual([])
+describe('@2nm-studio/better-billing — entry point', () => {
+  it('exposes the composition API only', () => {
+    expect(Object.keys(billing).sort((a, b) => a.localeCompare(b))).toEqual([
+      'CompositionError',
+      'contract',
+      'createBilling',
+      'definePlugin',
+      'on',
+      'ValidationError',
+    ])
   })
 })

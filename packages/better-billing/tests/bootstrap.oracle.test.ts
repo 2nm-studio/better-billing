@@ -1,6 +1,5 @@
-// Oracle de bootstrap (TanStack Oracles, API `oracleProperty`) : vérifie la loi
-// « le point d'entrée public n'exporte aucun symbole métier ». Placeholder à
-// remplacer par la première vraie loi lorsqu'une capacité est livrée.
+// Oracle de la surface publique (TanStack Oracles, API `oracleProperty`) : le point
+// d'entrée n'exporte que la composition. Les lois de comportement restent à approuver.
 import type { Verdict } from '@tanstack/oracles'
 import { differs, oracleProperty, pass } from '@tanstack/oracles'
 
@@ -9,14 +8,21 @@ const LAW_ID = 'bootstrap/public-exports'
 oracleProperty({
   id: 'bb-bootstrap-public-exports',
   law: {
-    statement: 'The public entry point exports no business symbol during bootstrap.',
-    authority: 'Bootstrap decision, Better Billing repository, 2026-12-20.',
+    statement: 'The public entry point exports the composition API and no business symbol.',
+    authority: 'Plugin composition design, approved on 2026-12-23.',
     limits: 'Covers only the export list of src/index.ts; no behaviour is judged.',
   },
   owns: ['src/index.ts'],
   histories: { enumerated: [{ scenario: 'bootstrap' }] },
-  label: () => 'bootstrap entry point exports nothing',
-  model: (): string[] => [],
+  label: () => 'entry point exports the composition API only',
+  model: (): string[] => [
+    'CompositionError',
+    'contract',
+    'createBilling',
+    'definePlugin',
+    'on',
+    'ValidationError',
+  ],
   driver: async (_plan, observe) => {
     const mod = await import('../src/index.js')
     observe(
