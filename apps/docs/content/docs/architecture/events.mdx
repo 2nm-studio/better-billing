@@ -88,7 +88,7 @@ Ainsi un plugin qui démarre est un plugin documentable, et la documentation n'a
 ## Les tables
 
 ```ts
-billing_events          { id, position, type, source, subject, time, data }
+billing_events          { id, position, type, source, subject, time, data, causationId, authType, authId }
 billing_event_counters { id, name, value }
 ```
 
@@ -99,6 +99,8 @@ billing_event_counters { id, name, value }
 | | `type`, `source`, `time` | texte | obligatoires, index sur `type` | l'enveloppe |
 | | `subject` | texte | facultatif | |
 | | `data` | texte | obligatoire | le JSON |
+| | `causationId` | texte | facultatif | [l'événement qui a provoqué celui-ci](/docs/architecture/delivery) |
+| | `authType`, `authId` | texte | facultatifs | [au nom de qui](/docs/architecture/authorization) ; vides pour un appel de confiance ou un écouteur |
 | `billing_event_counters` | `id` | identifiant | clé primaire | |
 | | `name` | texte | unique | une seule ligne : `events` |
 | | `value` | entier | obligatoire | la dernière position donnée |
@@ -254,4 +256,4 @@ Le cœur prend le numéro **à la toute fin** de la transaction : l'attente ne d
 
 ## Pas dans cette étape
 
-Le [traitement par les écouteurs](/docs/architecture/delivery), qui a sa page ; la lecture des événements par l'application ; l'auteur et la corrélation (avec l'autorisation) ; la purge ; le fichier AsyncAPI.
+Le [traitement par les écouteurs](/docs/architecture/delivery), qui a sa page ; la lecture des événements par l'application ; la corrélation ; la purge ; le fichier AsyncAPI.

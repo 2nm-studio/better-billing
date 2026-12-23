@@ -253,7 +253,7 @@ definePlugin(ordersContract, {
 
 Si l'opération est dans `optional`, `ctx.use` peut rendre `undefined` : `await ctx.use(createPayment)?.(input)`.
 
-Avec les transactions (à venir), un appel entre plugins sera une **autre transaction**, protégée par une clé d'idempotence. Pour réagir à un fait, on écoute un événement.
+Un appel entre plugins ouvre **sa propre transaction** : il est refusé depuis une transaction déjà ouverte. Ce qui ne doit exister qu'une fois se protège par une [valeur unique](/docs/architecture/database). Pour réagir à un fait, on écoute un événement.
 
 ### 4. Ce qu'un plugin importe d'un autre
 
@@ -361,7 +361,7 @@ Un provider n'est pas exposé sur `billing` : seul le propriétaire de l'emplace
   Coeur-->>App: résultat`}
 />
 
-Aujourd'hui, le cœur vérifie l'entrée, exécute le traitement et vérifie la sortie. La transaction et les événements du schéma ne sont pas encore là : l'autorisation et l'idempotence auront chacune leur page.
+Le cœur vérifie l'entrée, exécute le traitement et vérifie la sortie. Pour un appel fait au nom de quelqu'un, il vérifie aussi [son droit](/docs/architecture/authorization), après l'entrée.
 
 ## Modèle de données
 

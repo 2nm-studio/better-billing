@@ -106,7 +106,22 @@ Un écouteur a donc **une seule transaction réussie par événement**, et c'est
 
 ## Quand un traitement plante
 
-L'événement est noté dans la liste des échecs et les autres passent. Il est réessayé après 10 s, 1 min, 10 min, puis toutes les heures, sans abandon.
+L'événement est noté dans la liste des échecs et les autres passent. Il est réessayé, sans abandon :
+
+| Échec n° | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 et suivants |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Attente avant de réessayer | 10 s | 1 min | 5 min | 10 min | 15 min | 20 min | 30 min | 45 min | 30 min |
+
+L'application peut donner les siennes, en secondes. La dernière se répète :
+
+```ts
+createBilling({
+  database,
+  plugins,
+  advanced: { events: { retryDelays: [10, 60, 600] } }, // 10 s, 1 min, puis toutes les 10 min
+});
+```
+Une liste vide, ou une attente nulle ou négative, est refusée au démarrage (`RETRY_DELAYS_INVALID`). La tâche planifiée décide de la précision : lancée chaque minute, une attente de 10 secondes peut en durer 60.
 
 ```text
 curseur receipts     6
@@ -268,6 +283,7 @@ Tout passe par les adaptateurs, sans SQL propre à une base. Cette partie est é
 | Code | Quand |
 | --- | --- |
 | `LISTENER_DUPLICATE` (au démarrage) | un plugin déclare deux écouteurs du même événement |
+| `RETRY_DELAYS_INVALID` (au démarrage) | `retryDelays` est vide ou contient une attente nulle ou négative |
 | `DATABASE_MISSING` (au démarrage) | un plugin écoute et il n'y a pas de base |
 | `LISTENER_TRANSACTION_REPEATED` | un écouteur ouvre une transaction après en avoir réussi une |
 

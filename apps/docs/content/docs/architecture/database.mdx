@@ -639,7 +639,6 @@ writeFileSync(file, prismaSchema(options, { provider: 'postgresql', schema }));
 - Les mêmes options donnent le même résultat : sans changement, aucune différence à relire.
 - Les refus sont ceux du démarrage, plus un nom de plus de 63 caractères (`IDENTIFIER_TOO_LONG`) et un nom qui n'est pas fait de lettres, chiffres et `_` (`IDENTIFIER_INVALID`).
 - Les valeurs d'un `enum` ne sont pas contraintes en base.
-- Index et unicité ne sont pas encore décrits : ils viendront avec le premier besoin, l'idempotence.
 
 ### Choix
 

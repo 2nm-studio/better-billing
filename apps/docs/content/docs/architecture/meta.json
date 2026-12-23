@@ -1,4 +1,4 @@
 {
   "title": "Architecture",
-  "pages": ["composition", "database", "events", "delivery"]
+  "pages": ["composition", "database", "events", "delivery", "authorization"]
 }
