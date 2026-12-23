@@ -4,7 +4,7 @@ description: Comment un écouteur reçoit un événement enregistré, et ce qui 
 ---
 
 <Callout type="info">
-Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL. [L'enregistrement des événements](/docs/architecture/events) a sa page ; celle-ci traite de leur **traitement par les écouteurs**.
+Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL et MySQL. [L'enregistrement des événements](/docs/architecture/events) a sa page ; celle-ci traite de leur **traitement par les écouteurs**.
 </Callout>
 
 ## Ce que fait cette partie
@@ -264,7 +264,7 @@ Chaque table a un `id` en clé primaire. `billing_events` reçoit en plus `causa
 
 ## Les bases de données
 
-Tout passe par les adaptateurs, sans SQL propre à une base. Cette partie est éprouvée avec Drizzle et Prisma sur PostgreSQL ; comme le reste de la base, elle ne l'est pas encore à l'exécution sur MySQL et SQLite.
+Tout passe par les adaptateurs, sans SQL propre à une base. Cette partie est éprouvée avec Drizzle et Prisma sur PostgreSQL et MySQL ; elle ne l'est pas encore à l'exécution sur SQLite.
 
 ## Choix d'architecture
 

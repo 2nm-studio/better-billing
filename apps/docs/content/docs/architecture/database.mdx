@@ -4,7 +4,7 @@ description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, v
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests, MySQL avec Drizzle ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. Les [types de champs](/docs/architecture/field-types) `timestamp`, `date`, `bigint`, `json` et `ref` aussi. **Pas encore :** la commande `better-billing generate`.
+Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL et MySQL éprouvés par les tests ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. Les [types de champs](/docs/architecture/field-types) `timestamp`, `date`, `bigint`, `json` et `ref` aussi. **Pas encore :** la commande `better-billing generate`.
 </Callout>
 
 ## Ce que fait cette partie
@@ -436,7 +436,7 @@ Validé et codé le 23/12.
 
 La facture `inv_12` vaut 50 000 XAF. Awa verse 30 000 puis 20 000, et les deux sont enregistrés au même moment. Chacun lit `paidMinor: '0'`, le dernier qui écrit gagne : la facture affiche 20 000.
 
-Le cœur l'empêche : **les transactions d'un même plugin passent une à la fois**. Au début de `ctx.transaction`, il écrit sur la ligne « tour de `invoicing` » ; la base fait attendre la transaction suivante, qui lit ensuite des valeurs à jour.
+Le cœur l'empêche : **les transactions d'un même plugin passent une à la fois**. Au début de `ctx.transaction`, il écrit sur la ligne « tour de `invoicing` » ; la base fait attendre la transaction suivante, qui lit ensuite des valeurs à jour. Il écrit avant de rien lire : sur MySQL, la première lecture ordinaire d'une transaction fige ce qu'elle verra.
 
 ```text
 versement 30 000 : prend le tour, lit 0, écrit 30000, valide
@@ -642,6 +642,7 @@ writeFileSync(file, prismaSchema(options, { provider: 'postgresql', schema }));
 - Les mêmes options donnent le même résultat : sans changement, aucune différence à relire.
 - Les refus sont ceux du démarrage, plus un nom de plus de 63 caractères (`IDENTIFIER_TOO_LONG`) et un nom qui n'est pas fait de lettres, chiffres et `_` (`IDENTIFIER_INVALID`).
 - Les valeurs d'un `enum` ne sont pas contraintes en base.
+- Sur MySQL, un texte libre est généré en `text` (`@db.Text` avec Prisma), un texte indexé, lié ou avec une valeur fixe en `varchar(255)`. Dans un schéma Prisma écrit à la main, gardez `@db.Text` : sans lui, Prisma limite le texte à 191 caractères.
 
 ### Choix
 
@@ -725,7 +726,7 @@ Pendant un appel, une `DatabaseError` : `VALUE_INVALID`, `ROW_UNREADABLE`, `OPER
 
 ## Drizzle et Prisma
 
-Les deux adaptateurs passent la même suite de tests, sur PostgreSQL. Sur SQLite, les lectures et écritures du port sont testées, pas les autres suites. Sur MySQL 8.4, les suites de la base passent avec Drizzle ; Prisma n'y est **pas encore éprouvé**. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
+Les deux adaptateurs passent la même suite de tests, sur PostgreSQL 17 et MySQL 8.4. Sur SQLite, les lectures et écritures du port sont testées, pas les autres suites. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
 
 ```ts
 import { prismaAdapter } from '@2nm-studio/better-billing/adapters/prisma';
@@ -742,7 +743,7 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 
 ## Prouvé par les tests
 
-- Sur un vrai PostgreSQL 17, avec les deux ORM : dix transactions qui se chevauchent, une seule mise à jour conditionnelle gagne ; on ne distribue jamais plus d'unités qu'il n'y en a ; une écriture n'est vue des autres qu'après validation.
+- Sur un vrai PostgreSQL 17 et un vrai MySQL 8.4, avec les deux ORM : dix transactions qui se chevauchent, une seule mise à jour conditionnelle gagne ; on ne distribue jamais plus d'unités qu'il n'y en a ; une écriture n'est vue des autres qu'après validation.
 - Sur Drizzle et Prisma : lecture, écriture, mise à jour sous condition, suppression.
 - Une erreur dans une transaction n'écrit rien.
 - La tentative de paiement est enregistrée avant l'appel au fournisseur.
@@ -761,5 +762,5 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 
 PGlite n'a qu'une connexion : la concurrence se teste à part, avec `pnpm db:postgres` puis `pnpm --filter @2nm-studio/better-billing test:postgres`.
 
-- MySQL avec Prisma, MariaDB, et le reste de SQLite à l'exécution.
-- [Le tour par plugin](#un-tour-par-plugin) à travers les deux ORM sur les trois bases. Essayé jusqu'ici : Drizzle et Prisma sur PostgreSQL, Drizzle sur MySQL, et les mêmes opérations en SQL sur MariaDB et SQLite.
+- MariaDB, et le reste de SQLite à l'exécution.
+- [Le tour par plugin](#un-tour-par-plugin) à travers les deux ORM sur les trois bases. Essayé jusqu'ici : Drizzle et Prisma sur PostgreSQL et MySQL, et les mêmes opérations en SQL sur MariaDB et SQLite.

@@ -4,7 +4,7 @@ description: Les opérations de ctx.db, quand les employer, et les listes triée
 ---
 
 <Callout type="info">
-Validé et codé le 23/12 : `find`, `list`, `count`, `create`, `createMany`, `updateMany`, `deleteMany`, `publish` et les [listes triées, filtrées et paginées](#listes-triées-filtrées-et-paginées). Éprouvé avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL. **Pas encore éprouvé :** Prisma sur MySQL, et SQLite.
+Validé et codé le 23/12 : `find`, `list`, `count`, `create`, `createMany`, `updateMany`, `deleteMany`, `publish` et les [listes triées, filtrées et paginées](#listes-triées-filtrées-et-paginées). Éprouvé avec Drizzle et Prisma sur PostgreSQL et MySQL. **Pas encore éprouvé :** SQLite.
 </Callout>
 
 ## Ce que fait cette partie
@@ -369,7 +369,7 @@ const offers = api.table('offers', {
 
 ### Ce qui est prouvé
 
-Avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL :
+Avec Drizzle et Prisma, sur PostgreSQL et MySQL :
 
 - les vides à la fin, en croissant comme en décroissant, et l'identifiant pour départager ;
 - des pages successives sans doublon ;
@@ -377,7 +377,7 @@ Avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL :
 - `OR` avec d'autres conditions, dans `list` comme dans `count` ;
 - en `GET`, `limit` et `offset` écrits dans l'adresse deviennent des nombres.
 
-**Ce qui reste :** Prisma sur MySQL, où `mode: 'insensitive'` dépend du classement de la colonne (le réglage habituel ignore les majuscules), et SQLite, où `%` et `_` gardent leur pouvoir avec Prisma.
+**Ce qui reste :** SQLite, où `%` et `_` gardent leur pouvoir avec Prisma.
 
 ## Choix d'architecture
 

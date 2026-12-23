@@ -4,7 +4,7 @@ description: Instant, jour, grand entier, JSON et référence, avec ce que chaqu
 ---
 
 <Callout type="info">
-Validé et codé le 23/12. Éprouvé sur PostgreSQL 17 avec Drizzle et Prisma, et sur MySQL 8.4 avec Drizzle. **Pas encore éprouvé :** Prisma sur MySQL, et SQLite.
+Validé et codé le 23/12. Éprouvé avec Drizzle et Prisma sur PostgreSQL 17 et MySQL 8.4. **Pas encore éprouvé :** SQLite à l'exécution.
 </Callout>
 
 ## Ce que fait cette partie
@@ -273,7 +273,7 @@ Ce qui ferait changer d'avis : Prisma corrige ce décalage.
 
 ## Prouvé par les tests
 
-- La même ligne avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL ; une ligne écrite par un ORM est relue par l'autre.
+- La même ligne avec Drizzle et Prisma sur PostgreSQL et MySQL ; une ligne écrite par un ORM est relue par l'autre.
 - Les instants et les jours inchangés avec un processus et une base réglés hors UTC.
 - Le tri et les comparaisons sur `timestamp`, `date` et `bigint`.
 - La borne du `bigint`, en écriture et en lecture.
@@ -282,7 +282,7 @@ Ce qui ferait changer d'avis : Prisma corrige ce décalage.
 
 ## Ce qu'il faudra prouver
 
-Prisma sur MySQL, et SQLite à l'exécution.
+SQLite à l'exécution.
 
 ## Pas dans cette étape
 
