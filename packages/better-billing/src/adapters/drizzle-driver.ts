@@ -3,16 +3,37 @@
  * chose : MySQL ne rend pas les lignes qu'une écriture touche.
  */
 import type { Column, SQL, SQLWrapper, Table } from 'drizzle-orm'
-import { and, count, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm'
 import { DatabaseError } from '../database/errors.js'
 import type { StoredRow, Values } from '../database/port.js'
-import type { Driver } from './store.js'
-import { oneByOne } from './store.js'
+import type { Value } from '../database/table.js'
+import type { Clause, Driver } from './store.js'
+import { literal, oneByOne } from './store.js'
 
 /** Ce que ce pilote demande à Drizzle, commun à ses trois dialectes. */
 interface Query extends PromiseLike<StoredRow[]>, SQLWrapper {
   readonly for: (strength: 'update') => PromiseLike<StoredRow[]>
   readonly limit: (limit: number) => Query
+  readonly offset: (offset: number) => Query
+  readonly orderBy: (...order: SQL[]) => Query
 }
 
 interface Write extends PromiseLike<unknown> {
@@ -60,6 +81,43 @@ const affected = (result: unknown): number => {
   throw new DatabaseError('ROW_UNREADABLE', 'the driver does not say how many rows it changed')
 }
 
+const PATTERNS = {
+  contains: (text: string) => `%${text}%`,
+  ends_with: (text: string) => `%${text}`,
+  starts_with: (text: string) => `${text}%`,
+}
+
+const ORDERINGS = { gt, gte, lt, lte }
+
+/** Une comparaison, telle que Drizzle l'écrit. */
+const comparisonOf = (
+  column: Column,
+  { insensitive, operator, value }: Exclude<Clause, { readonly any: unknown }>,
+  provider: Provider,
+): SQL => {
+  // Sans `lower`, la colonne convertit elle-même les valeurs qu'on lui compare.
+  const subject: SQLWrapper = insensitive ? sql`lower(${column})` : column
+  const operand = (item: Value | readonly Value[]) => (insensitive ? sql`lower(${item})` : item)
+  if (operator === 'eq') {
+    return value === null ? isNull(column) : eq(subject, operand(value))
+  }
+  if (operator === 'ne') {
+    return value === null ? isNotNull(column) : ne(subject, operand(value))
+  }
+  if (operator === 'in' || operator === 'not_in') {
+    const items = (typeof value === 'object' && value !== null ? value : []).map(operand)
+    return operator === 'in' ? inArray(subject, items) : notInArray(subject, items)
+  }
+  if (operator === 'contains' || operator === 'ends_with' || operator === 'starts_with') {
+    const pattern = operand(PATTERNS[operator](literal(String(value))))
+    // SQLite est le seul à ne pas échapper avec `\` sans le dire.
+    return provider === 'sqlite'
+      ? sql`${subject} like ${pattern} escape '\\'`
+      : sql`${subject} like ${pattern}`
+  }
+  return ORDERINGS[operator](subject, operand(value))
+}
+
 export const drizzleDriver = (
   db: Database,
   provider: Provider,
@@ -79,10 +137,12 @@ export const drizzleDriver = (
     }
     return column
   }
-  const matching = (table: Table, where: Values): SQL | undefined =>
+  const matching = (table: Table, where: readonly Clause[]): SQL | undefined =>
     and(
-      ...Object.entries(where).map(([name, value]) =>
-        value === null ? isNull(columnOf(table, name)) : eq(columnOf(table, name), value),
+      ...where.map((clause) =>
+        'any' in clause
+          ? or(...clause.any.map((branch) => matching(table, branch)))
+          : comparisonOf(columnOf(table, clause.column), clause, provider),
       ),
     )
   const rows = (table: Table, condition: SQL | undefined): Query =>
@@ -145,7 +205,7 @@ export const drizzleDriver = (
 
   const increment = async (
     model: string,
-    where: Values,
+    where: readonly Clause[],
     name: string,
     by: number,
   ): Promise<StoredRow | null> => {
@@ -203,9 +263,18 @@ export const drizzleDriver = (
       return await first(table, matching(table, where))
     },
     increment,
-    list: async (model, where, limit) => {
+    list: async (model, where, { limit, offset, order }) => {
       const table = tableOf(model)
-      return await rows(table, matching(table, where)).limit(limit)
+      const sorted = order.flatMap(({ column, direction, nullable }) => {
+        const by = columnOf(table, column)
+        const way = direction === 'desc' ? desc(by) : asc(by)
+        // `false` avant `true` : les vides passent à la fin sur toutes les bases.
+        return nullable ? [sql`${by} is null`, way] : [way]
+      })
+      return await rows(table, matching(table, where))
+        .orderBy(...sorted)
+        .limit(limit)
+        .offset(offset)
     },
     makesUuid: provider === 'pg',
     orm: 'drizzle',

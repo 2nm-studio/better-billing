@@ -6,7 +6,8 @@ import type { Plugin } from '../plugin.js'
 import type { ResolvedRepository } from '../repository.js'
 import { repositoryCalls } from '../repository.js'
 import { DatabaseError } from './errors.js'
-import type { Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
+import { filterOf, requiredFilterOf } from './filter.js'
+import type { Page, Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
 import type { Change, Declared, Fields, NewRow, Row, Table, Value, Where } from './table.js'
 
 export interface DbReader {
@@ -20,7 +21,7 @@ export interface DbReader {
   ) => Promise<Row<F> | null>
   readonly list: <F extends Fields>(
     table: Declared<string, F>,
-    query: { readonly limit: number; readonly where?: NoInfer<Where<F>> },
+    query: NoInfer<ListQuery<F>>,
   ) => Promise<readonly Row<F>[]>
 }
 
@@ -53,23 +54,41 @@ export type Transaction<Repository = unknown> = <Result>(
   run: (tx: TransactionWriter & { readonly repository: Repository }) => Promise<Result>,
 ) => Promise<Result>
 
-/** Une condition sans valeur serait ignorée, et toucherait d'autres lignes. */
-const conditions = (where: Readonly<Record<string, Value | undefined>>): Values => {
-  const entries = Object.entries(where).map(([name, value]) => {
-    if (value === undefined) {
-      throw new DatabaseError('WHERE_EMPTY', `${name} is undefined`)
-    }
-    return [name, value] as const
-  })
-  return Object.fromEntries(entries)
+/** Une valeur absente serait ignorée par l'ORM, sans que le plugin le voie. */
+const given = (values: Readonly<Record<string, Value | undefined>>): Values =>
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => {
+      if (value === undefined) {
+        throw new DatabaseError('WHERE_EMPTY', `${name} is undefined`)
+      }
+      return [name, value] as const
+    }),
+  )
+
+/** Ce qu'une liste demande : un filtre, un ordre, une page. */
+export interface ListQuery<F> {
+  readonly limit: number
+  /** Les lignes sautées avant la première rendue. */
+  readonly offset?: number
+  readonly sortBy?: { readonly direction: 'asc' | 'desc'; readonly field: keyof F & string }
+  readonly where?: Where<F>
 }
 
-const required = (where: Readonly<Record<string, Value | undefined>>): Values => {
-  const values = conditions(where)
-  if (Object.keys(values).length === 0) {
-    throw new DatabaseError('WHERE_EMPTY', 'a condition is required')
+/** Sans ces refus, une limite de 0 serait remplacée par celle de l'adaptateur. */
+const checkPage = (table: Declared, { limit, offset = 0, sortBy }: ListQuery<Fields>): Page => {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new DatabaseError('LIMIT_INVALID', `${limit} is not a positive integer`)
   }
-  return values
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new DatabaseError('OFFSET_INVALID', `${offset} is not a positive integer or zero`)
+  }
+  if (sortBy && !Object.hasOwn(table.fields, sortBy.field)) {
+    throw new DatabaseError('FIELD_UNDECLARED', `${table.name}.${sortBy.field}`)
+  }
+  if (sortBy && !['asc', 'desc'].includes(sortBy.direction)) {
+    throw new DatabaseError('OPERATOR_INVALID', `${table.name} sorted ${sortBy.direction}`)
+  }
+  return { offset, sort: sortBy }
 }
 
 type Model = (table: Declared) => string
@@ -102,31 +121,24 @@ const readerOf = (model: Model, store: () => StoreReader): DbReader => {
     table: Declared<string, F>,
     where: Where<F>,
   ): Promise<Row<F> | null>
-  async function find(table: Declared, where: Loose): Promise<StoredRow | null> {
-    const row = await store().find(model(table), required(declared(table, where)))
+  async function find(table: Declared, where: object): Promise<StoredRow | null> {
+    const row = await store().find(model(table), requiredFilterOf(table, where))
     return row && visible(table, row)
   }
 
   async function list<F extends Fields>(
     table: Declared<string, F>,
-    query: { readonly limit: number; readonly where?: Where<F> },
+    query: ListQuery<F>,
   ): Promise<readonly Row<F>[]>
-  async function list(
-    table: Declared,
-    query: { readonly limit: number; readonly where?: Loose },
-  ): Promise<readonly StoredRow[]> {
-    // Sans ce refus, une limite de 0 serait remplacée par celle de l'adaptateur.
-    if (!Number.isInteger(query.limit) || query.limit < 1) {
-      throw new DatabaseError('LIMIT_INVALID', `${query.limit} is not a positive integer`)
-    }
-    const where = conditions(declared(table, query.where ?? {}))
-    const rows = await store().list(model(table), where, query.limit)
+  async function list(table: Declared, query: ListQuery<Fields>): Promise<readonly StoredRow[]> {
+    const page = checkPage(table, query)
+    const where = filterOf(table, query.where ?? {})
+    const rows = await store().list(model(table), where, query.limit, page)
     return rows.map((row) => visible(table, row))
   }
 
   return {
-    count: async (table, where) =>
-      await store().count(model(table), conditions(declared(table, where ?? {}))),
+    count: async (table, where) => await store().count(model(table), filterOf(table, where ?? {})),
     find,
     list,
   }
@@ -172,13 +184,13 @@ const writerOf = (model: Model, store: StoreWriter, pending: Pending): DbWriter 
     createMany,
     deleteMany: async (table, where) => {
       owned(table)
-      return await store.deleteMany(model(table), required(declared(table, where)))
+      return await store.deleteMany(model(table), requiredFilterOf(table, where, { writing: true }))
     },
     updateMany: async (table, { set, where }) =>
       await store.updateMany(
         model(table),
-        required(declared(table, where)),
-        conditions(declared(table, set)),
+        requiredFilterOf(table, where, { writing: true }),
+        given(declared(table, set)),
       ),
   }
 }

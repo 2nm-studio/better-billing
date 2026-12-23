@@ -1,6 +1,6 @@
 /** La traduction entre le port et un pilote, sans base : ce que chaque ORM reçoit. */
 import { describe, expect, it } from 'vitest'
-import type { Driver } from '../src/adapters/store.js'
+import type { Clause, Driver } from '../src/adapters/store.js'
 import { storeOf } from '../src/adapters/store.js'
 import type { TableDescription, Values } from '../src/database/port.js'
 
@@ -22,7 +22,7 @@ const lines: TableDescription = {
 
 /** Note ce que le pilote reçoit, et répond comme une base numérotant ses lignes. */
 const recording = () => {
-  const seen: [string, string, Values][] = []
+  const seen: [string, string, Values | readonly Clause[]][] = []
   const driver: Driver = {
     context: (tables) => tables,
     count: (model, where) => {
@@ -67,9 +67,9 @@ describe('the translation of the port', () => {
     expect(row).toEqual({ id: '7', invoiceId: '3' })
     expect(seen).toEqual([
       ['create', 'InvoiceLine', { invoice_id: 3 }],
-      ['count', 'InvoiceLine', { id: 7 }],
+      ['count', 'InvoiceLine', [{ column: 'id', insensitive: false, operator: 'eq', value: 7 }]],
       // Les numéros commencent à 1 : 0 ne désigne aucune ligne.
-      ['count', 'InvoiceLine', { id: 0 }],
+      ['count', 'InvoiceLine', [{ column: 'id', insensitive: false, operator: 'eq', value: 0 }]],
     ])
   })
 

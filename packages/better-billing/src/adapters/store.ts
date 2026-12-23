@@ -5,8 +5,13 @@
  */
 
 import { DatabaseError } from '../database/errors.js'
+import { isValue } from '../database/filter.js'
 import type { DatabaseSettings, GenerateId } from '../database/options.js'
 import type {
+  Comparison,
+  Filter,
+  Operator,
+  Page,
   Store,
   StoredRow,
   StoreReader,
@@ -16,6 +21,29 @@ import type {
 } from '../database/port.js'
 import type { Value } from '../database/table.js'
 
+/** Une comparaison sur une colonne, ou un choix entre plusieurs groupes. */
+export type Clause =
+  | {
+      readonly column: string
+      readonly insensitive: boolean
+      readonly operator: Operator
+      readonly value: Value | readonly Value[]
+    }
+  | { readonly any: readonly (readonly Clause[])[] }
+
+export interface Order {
+  readonly column: string
+  readonly direction: 'asc' | 'desc'
+  /** La colonne peut être vide : les vides se rangent à la fin. */
+  readonly nullable: boolean
+}
+
+export interface Slice {
+  readonly limit: number
+  readonly offset: number
+  readonly order: readonly Order[]
+}
+
 /** Une table demandée par un repository, sous les noms de l'ORM. */
 export interface DriverTable {
   readonly columns: Readonly<Record<string, string>>
@@ -24,28 +52,35 @@ export interface DriverTable {
 
 export interface Driver {
   readonly context: (tables: Readonly<Record<string, DriverTable>>) => object
-  readonly count: (model: string, where: Values) => Promise<number>
+  readonly count: (model: string, where: readonly Clause[]) => Promise<number>
   readonly create: (model: string, values: Values) => Promise<StoredRow>
   /** Une ligne au moins ; l'ordre rendu est libre. */
   readonly createMany: (model: string, rows: readonly Values[]) => Promise<readonly StoredRow[]>
-  readonly deleteMany: (model: string, where: Values) => Promise<number>
-  readonly find: (model: string, where: Values) => Promise<StoredRow | null>
+  readonly deleteMany: (model: string, where: readonly Clause[]) => Promise<number>
+  readonly find: (model: string, where: readonly Clause[]) => Promise<StoredRow | null>
   /** Ajoute `by` à une seule ligne et la rend, ou `null` sans ligne. */
   readonly increment: (
     model: string,
-    where: Values,
+    where: readonly Clause[],
     column: string,
     by: number,
   ) => Promise<StoredRow | null>
-  readonly list: (model: string, where: Values, limit: number) => Promise<readonly StoredRow[]>
+  readonly list: (
+    model: string,
+    where: readonly Clause[],
+    slice: Slice,
+  ) => Promise<readonly StoredRow[]>
   /** La base crée elle-même les identifiants `uuid`. */
   readonly makesUuid: boolean
   readonly orm: string
   readonly transaction: <Result>(run: (tx: Driver) => Promise<Result>) => Promise<Result>
-  readonly updateMany: (model: string, where: Values, set: Values) => Promise<number>
+  readonly updateMany: (model: string, where: readonly Clause[], set: Values) => Promise<number>
 }
 
 type Field = TableDescription['fields'][string]
+
+/** `%` et `_` cherchés comme des caractères dans un motif `like`. */
+export const literal = (text: Value): string => String(text).replaceAll(/[\\%_]/gu, '\\$&')
 
 /** Au-delà, une seule instruction dépasserait ce qu'une base accepte. */
 const BATCH = 500
@@ -165,7 +200,40 @@ const translationOf = ({ fields, name: model }: TableDescription, serial: boolea
     const { id: _kept, ...rest } = set
     return columns(rest)
   }
-  return { changed, columnOf, columns, fresh, outward }
+  const comparisons = (name: string, given: Value | Comparison): readonly Clause[] => {
+    const column = columnOf(name)
+    if (isValue(given)) {
+      return [{ column, insensitive: false, operator: 'eq', value: inward(name, given) }]
+    }
+    const { mode, ...operators } = given
+    return Object.entries(operators).map(([operator, value]) => ({
+      column,
+      insensitive: mode === 'insensitive',
+      // Vérifiés avant le port : il ne reste que des opérateurs.
+      operator: operator as Operator,
+      value: isValue(value) ? inward(name, value) : value.map((item) => inward(name, item)),
+    }))
+  }
+  const clauses = ({ OR, ...where }: Filter): readonly Clause[] => [
+    ...Object.entries(where).flatMap(([name, given]) =>
+      given === undefined ? [] : comparisons(name, given as Value | Comparison),
+    ),
+    ...(OR ? [{ any: OR.map((branch) => clauses(branch)) }] : []),
+  ]
+  /** L'ordre demandé, puis l'identifiant : deux pages ne se chevauchent pas. */
+  const orderOf = ({ sort }: Page): readonly Order[] => {
+    const asked = sort && {
+      column: columnOf(sort.field),
+      direction: sort.direction,
+      nullable: fieldOf(sort.field)?.required === false,
+    }
+    const byId = { column: 'id', direction: 'asc', nullable: false } as const
+    if (!asked) {
+      return [byId]
+    }
+    return sort.field === 'id' ? [asked] : [asked, byId]
+  }
+  return { changed, clauses, columnOf, columns, fresh, orderOf, outward }
 }
 
 /** Le port, réalisé sur un pilote. */
@@ -185,17 +253,18 @@ export const storeOf = (
 
   const reader = (driver: Driver): StoreReader => ({
     count: async (name, where) => {
-      const { columns, model } = open(name)
-      return await driver.count(model, columns(where))
+      const { clauses, model } = open(name)
+      return await driver.count(model, clauses(where))
     },
     find: async (name, where) => {
-      const { columns, model, outward } = open(name)
-      const row = await driver.find(model, columns(where))
+      const { clauses, model, outward } = open(name)
+      const row = await driver.find(model, clauses(where))
       return row && outward(row)
     },
-    list: async (name, where, limit) => {
-      const { columns, model, outward } = open(name)
-      const rows = await driver.list(model, columns(where), limit)
+    list: async (name, where, limit, page = {}) => {
+      const { clauses, model, orderOf, outward } = open(name)
+      const slice = { limit, offset: page.offset ?? 0, order: orderOf(page) }
+      const rows = await driver.list(model, clauses(where), slice)
       return rows.map(outward)
     },
     repositoryContext: (wanted) =>
@@ -232,18 +301,18 @@ export const storeOf = (
       return inOrder(asked, created.flat()).map(outward)
     },
     deleteMany: async (name, where) => {
-      const { columns, model } = open(name)
-      return await driver.deleteMany(model, columns(where))
+      const { clauses, model } = open(name)
+      return await driver.deleteMany(model, clauses(where))
     },
     increment: async (name, where, field, by) => {
-      const { columnOf, columns, model } = open(name)
+      const { clauses, columnOf, model } = open(name)
       const column = columnOf(field)
-      const row = await driver.increment(model, columns(where), column, by)
+      const row = await driver.increment(model, clauses(where), column, by)
       return row ? Number(row[column]) : null
     },
     updateMany: async (name, where, set) => {
-      const { changed, columns, model } = open(name)
-      return await driver.updateMany(model, columns(where), changed(set))
+      const { changed, clauses, model } = open(name)
+      return await driver.updateMany(model, clauses(where), changed(set))
     },
   })
 

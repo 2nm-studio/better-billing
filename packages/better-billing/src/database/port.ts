@@ -91,15 +91,53 @@ export type Values = Readonly<Record<string, Value>>
 
 export type StoredRow = Readonly<Record<string, unknown>>
 
+export type Operator =
+  | 'contains'
+  | 'ends_with'
+  | 'eq'
+  | 'gt'
+  | 'gte'
+  | 'in'
+  | 'lt'
+  | 'lte'
+  | 'ne'
+  | 'not_in'
+  | 'starts_with'
+
+export type Comparison = Readonly<Partial<Record<Operator | 'mode', Value | readonly Value[]>>>
+
+/** Les conditions demandées au port, sous les noms des plugins. */
+export interface Filter {
+  readonly OR?: readonly Filter[]
+  readonly [field: string]: Value | Comparison | readonly Filter[] | undefined
+}
+
+export interface Sort {
+  readonly direction: 'asc' | 'desc'
+  readonly field: string
+}
+
+/** Au-delà de la limite : les lignes sautées, et l'ordre. */
+export interface Page {
+  readonly offset?: number | undefined
+  readonly sort?: Sort | undefined
+}
+
 /** Les tables qu'un repository emploie, sous les noms de son plugin. */
 export type WantedTables = Readonly<
   Record<string, { readonly fields: readonly string[]; readonly table: string }>
 >
 
 export interface StoreReader {
-  readonly count: (model: string, where: Values) => Promise<number>
-  readonly find: (model: string, where: Values) => Promise<StoredRow | null>
-  readonly list: (model: string, where: Values, limit: number) => Promise<readonly StoredRow[]>
+  readonly count: (model: string, where: Filter) => Promise<number>
+  readonly find: (model: string, where: Filter) => Promise<StoredRow | null>
+  /** Rangées par le tri demandé, les vides à la fin, puis par identifiant. */
+  readonly list: (
+    model: string,
+    where: Filter,
+    limit: number,
+    page?: Page,
+  ) => Promise<readonly StoredRow[]>
   /** Ce que le code d'un repository reçoit : l'ORM, et les tables demandées. */
   readonly repositoryContext: (tables: WantedTables) => object
 }
@@ -109,15 +147,15 @@ export interface StoreWriter extends StoreReader {
   /** Les lignes créées, dans l'ordre reçu. */
   readonly createMany: (model: string, rows: readonly Values[]) => Promise<readonly StoredRow[]>
   /** Rendent le nombre de lignes touchées. */
-  readonly deleteMany: (model: string, where: Values) => Promise<number>
+  readonly deleteMany: (model: string, where: Filter) => Promise<number>
   /** Ajoute `by` en un seul geste ; rend la nouvelle valeur, ou `null` sans ligne. */
   readonly increment: (
     model: string,
-    where: Values,
+    where: Filter,
     field: string,
     by: number,
   ) => Promise<number | null>
-  readonly updateMany: (model: string, where: Values, set: Values) => Promise<number>
+  readonly updateMany: (model: string, where: Filter, set: Values) => Promise<number>
 }
 
 export interface Store extends StoreReader {

@@ -29,6 +29,7 @@ export type {
   AdditionalField,
   AdditionalType,
   Change,
+  Conditions,
   Declared,
   Extension,
   Field,

@@ -1,8 +1,8 @@
 /** Écrit et lit avec le client Prisma. */
 import { DatabaseError } from '../database/errors.js'
 import type { StoredRow, Values } from '../database/port.js'
-import type { Driver } from './store.js'
-import { oneByOne } from './store.js'
+import type { Clause, Driver } from './store.js'
+import { literal, oneByOne } from './store.js'
 
 interface Filter {
   readonly where: object
@@ -17,7 +17,13 @@ interface Model {
   }) => Promise<StoredRow[]>
   readonly deleteMany: (query: Filter) => Promise<{ readonly count: number }>
   readonly findFirst: (query: Filter) => Promise<StoredRow | null>
-  readonly findMany: (query: Filter & { readonly take: number }) => Promise<StoredRow[]>
+  readonly findMany: (
+    query: Filter & {
+      readonly orderBy: readonly object[]
+      readonly skip: number
+      readonly take: number
+    },
+  ) => Promise<StoredRow[]>
   readonly updateMany: (
     query: Filter & { readonly data: object },
   ) => Promise<{ readonly count: number }>
@@ -36,6 +42,41 @@ export const clientName = (model: string): string => model.charAt(0).toLowerCase
 const isModel = (value: unknown): value is Model =>
   typeof value === 'object' && value !== null && 'findFirst' in value
 
+const NAMES = {
+  contains: 'contains',
+  ends_with: 'endsWith',
+  eq: 'equals',
+  gt: 'gt',
+  gte: 'gte',
+  in: 'in',
+  lt: 'lt',
+  lte: 'lte',
+  ne: 'not',
+  not_in: 'notIn',
+  starts_with: 'startsWith',
+} as const
+
+/**
+ * Prisma passe par `like` pour chercher un texte, et pour `equals` et `not` sans
+ * les majuscules, sans échapper `%` ni `_` : c'est à faire ici. `in` et `notIn`
+ * comparent les textes tels quels.
+ */
+const PATTERN_ALWAYS = new Set(['contains', 'ends_with', 'starts_with'])
+const PATTERN_INSENSITIVE = new Set(['eq', 'ne'])
+
+/** La valeur telle que Prisma doit la recevoir. */
+const operandOf = (
+  { insensitive, operator, value }: Exclude<Clause, { readonly any: unknown }>,
+  provider: 'mysql' | 'postgresql' | 'sqlite',
+): unknown => {
+  const pattern = PATTERN_ALWAYS.has(operator) || (insensitive && PATTERN_INSENSITIVE.has(operator))
+  // SQLite n'a pas de caractère d'échappement sans qu'on le lui dise.
+  if (!pattern || provider === 'sqlite') {
+    return value
+  }
+  return typeof value === 'string' ? literal(value) : value
+}
+
 /** `client` est le client, ou celui d'une transaction ouverte. */
 export const prismaDriver = (
   client: object,
@@ -50,9 +91,21 @@ export const prismaDriver = (
     return model
   }
 
+  const filterOf = (clauses: readonly Clause[]): object => ({
+    AND: clauses.map((clause) => {
+      if ('any' in clause) {
+        return { OR: clause.any.map(filterOf) }
+      }
+      const { column, insensitive, operator } = clause
+      // MySQL compare sans les majuscules par son classement, et refuse `mode`.
+      const mode = insensitive && provider === 'postgresql' ? { mode: 'insensitive' } : {}
+      return { [column]: { [NAMES[operator]]: operandOf(clause, provider), ...mode } }
+    }),
+  })
+
   return {
     context: () => ({ db: client }),
-    count: async (name, where) => await modelOf(name).count({ where }),
+    count: async (name, where) => await modelOf(name).count({ where: filterOf(where) }),
     create: async (name, values) => await modelOf(name).create({ data: values }),
     createMany: async (name, rows) => {
       const model = modelOf(name)
@@ -61,13 +114,13 @@ export const prismaDriver = (
         : await model.createManyAndReturn({ data: rows })
     },
     deleteMany: async (name, where) => {
-      const { count } = await modelOf(name).deleteMany({ where })
+      const { count } = await modelOf(name).deleteMany({ where: filterOf(where) })
       return count
     },
-    find: async (name, where) => await modelOf(name).findFirst({ where }),
+    find: async (name, where) => await modelOf(name).findFirst({ where: filterOf(where) }),
     increment: async (name, where, column, by) => {
       const model = modelOf(name)
-      const target = await model.findFirst({ where })
+      const target = await model.findFirst({ where: filterOf(where) })
       if (!target) {
         return null
       }
@@ -75,17 +128,25 @@ export const prismaDriver = (
       // La condition est répétée : elle est revérifiée après avoir attendu la ligne.
       const { count } = await model.updateMany({
         data: { [column]: { increment: by } },
-        where: { AND: [where, one] },
+        where: { AND: [filterOf(where), one] },
       })
       return count === 0 ? null : await model.findFirst({ where: one })
     },
-    list: async (name, where, limit) => await modelOf(name).findMany({ take: limit, where }),
+    list: async (name, where, { limit, offset, order }) =>
+      await modelOf(name).findMany({
+        orderBy: order.map(({ column, direction, nullable }) => ({
+          [column]: nullable ? { nulls: 'last', sort: direction } : direction,
+        })),
+        skip: offset,
+        take: limit,
+        where: filterOf(where),
+      }),
     makesUuid: provider === 'postgresql',
     orm: 'prisma',
     transaction: async (run) =>
       await root.$transaction(async (tx) => await run(prismaDriver(tx, root, provider))),
     updateMany: async (name, where, set) => {
-      const { count } = await modelOf(name).updateMany({ data: set, where })
+      const { count } = await modelOf(name).updateMany({ data: set, where: filterOf(where) })
       return count
     },
   }

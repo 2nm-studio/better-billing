@@ -153,8 +153,47 @@ export type NewRow<F> = {
   readonly [Name in Exclude<keyof F, NeededNames<F> | 'id'>]?: StoredBy<F[Name]> | null
 }
 
-/** Conditions d'égalité, toutes exigées. */
-export type Where<F> = Partial<Row<F>>
+interface Equality<T> {
+  readonly eq?: T
+  readonly ne?: T
+}
+
+interface Ordering<T> {
+  readonly gt?: T
+  readonly gte?: T
+  readonly lt?: T
+  readonly lte?: T
+}
+
+interface Membership<T> {
+  readonly in?: readonly T[]
+  readonly not_in?: readonly T[]
+}
+
+interface Text {
+  readonly contains?: string
+  readonly ends_with?: string
+  /** Ignore les majuscules, sur toutes les bases. */
+  readonly mode?: 'insensitive'
+  readonly starts_with?: string
+}
+
+/** Les comparaisons qu'un champ accepte, selon ce qu'il contient. */
+type Comparisons<Read, T = NonNullable<Read>> = [T] extends [boolean]
+  ? Equality<Read>
+  : Equality<Read> &
+      Membership<T> &
+      Ordering<T> &
+      // Un texte libre, pas une valeur d'`enum` ni un nombre.
+      (string extends T ? Text : unknown)
+
+/** Une valeur, pour l'égalité, ou des comparaisons. */
+export type Conditions<F> = {
+  readonly [Name in keyof F]?: Row<F>[Name] | Comparisons<Row<F>[Name]>
+}
+
+/** Toutes les conditions, et au moins une de celles de `OR`. */
+export type Where<F> = Conditions<F> & { readonly OR?: readonly Conditions<F>[] }
 
 export type Change<F> = Partial<Omit<Row<F>, 'id'>>
 
