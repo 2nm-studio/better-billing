@@ -1,8 +1,11 @@
 import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
+import { digest } from '@2nm-studio/better-billing-digest'
+import { drizzleDigest } from '@2nm-studio/better-billing-digest/drizzle'
+import { notes } from '@2nm-studio/better-billing-notes'
 import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
-import { bills, debts, digest, drizzleDebts, notes, renewals } from './plugins.js'
+import { bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
 
 /** La règle de l'application : Claire fait tout, un client lit ses factures. */
 const authorize: Authorize = ({ action, caller, concerned }) =>
@@ -10,16 +13,19 @@ const authorize: Authorize = ({ action, caller, concerned }) =>
   (action === 'bills.read' &&
     concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id))
 
+const summarised = () =>
+  digest({ isDown: () => outages.has('digest'), repository: { drizzle: drizzleDigest } })
+
 const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
   createBilling({
     authorize,
     database,
-    plugins: [digest(), notes(), bills(), debts(code), renewals()],
+    plugins: [summarised(), notes(), bills(), debts(code), renewals()],
   })
 
 const composeWithoutNotes = () =>
   // @ts-expect-error TypeScript refuse déjà cette liste : `digest` a besoin de `notes`.
-  createBilling({ database, plugins: [digest()] })
+  createBilling({ database, plugins: [summarised()] })
 
 export type Billing = ReturnType<typeof composeAll>
 

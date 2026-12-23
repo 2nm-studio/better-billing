@@ -1,0 +1,38 @@
+{
+  "name": "@2nm-studio/better-billing-notes",
+  "version": "0.0.0",
+  "description": "Better Billing — plugin témoin : des notes, un événement et un emplacement.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    "./contract": {
+      "types": "./dist/contract/index.d.ts",
+      "import": "./dist/contract/index.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing-core": "workspace:^"
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
+  }
+}

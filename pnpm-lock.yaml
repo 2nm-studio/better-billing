@@ -299,7 +299,13 @@ importers:
     dependencies:
       '@2nm-studio/better-billing':
         specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/better-billing
+      '@2nm-studio/better-billing-digest':
+        specifier: workspace:*
+        version: link:../../packages/digest
+      '@2nm-studio/better-billing-notes':
+        specifier: workspace:*
+        version: link:../../packages/notes
       '@electric-sql/pglite':
         specifier: 0.6.3
         version: 0.6.3
@@ -334,6 +340,19 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+
+  packages/better-billing:
+    dependencies:
+      '@2nm-studio/better-billing-core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@prisma/client':
+        specifier: 7.10.1
+        version: 7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2))(@types/pg@8.23.1)(mysql2@3.27.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
 
   packages/core:
     dependencies:
@@ -401,6 +420,56 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/digest:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@2nm-studio/better-billing-core':
+        specifier: workspace:*
+        version: link:../core
+      '@2nm-studio/better-billing-notes':
+        specifier: workspace:*
+        version: link:../notes
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2))(@types/pg@8.23.1)(mysql2@3.27.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
+
+  packages/installation:
+    devDependencies:
+      '@2nm-studio/better-billing':
+        specifier: workspace:*
+        version: link:../better-billing
+      '@2nm-studio/better-billing-digest':
+        specifier: workspace:*
+        version: link:../digest
+      '@2nm-studio/better-billing-notes':
+        specifier: workspace:*
+        version: link:../notes
+      '@electric-sql/pglite':
+        specifier: 0.6.3
+        version: 0.6.3
+      '@prisma/client':
+        specifier: 7.10.1
+        version: 7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2))(@types/pg@8.23.1)(mysql2@3.27.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/notes:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@2nm-studio/better-billing-core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

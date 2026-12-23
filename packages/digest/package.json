@@ -1,0 +1,55 @@
+{
+  "name": "@2nm-studio/better-billing-digest",
+  "version": "0.0.0",
+  "description": "Better Billing — plugin témoin : un résumé des notes, qui dépend du contrat de `notes`.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    "./contract": {
+      "types": "./dist/contract/index.d.ts",
+      "import": "./dist/contract/index.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./drizzle": {
+      "types": "./dist/repository/drizzle/index.d.ts",
+      "import": "./dist/repository/drizzle/index.js"
+    },
+    "./prisma": {
+      "types": "./dist/repository/prisma/index.d.ts",
+      "import": "./dist/repository/prisma/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing-core": "workspace:*",
+    "@2nm-studio/better-billing-notes": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing-core": "workspace:^",
+    "@2nm-studio/better-billing-notes": "workspace:^",
+    "drizzle-orm": "^0.45.4"
+  },
+  "peerDependenciesMeta": {
+    "drizzle-orm": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
+  }
+}

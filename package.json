@@ -2,7 +2,7 @@
   "name": "better-billing",
   "version": "0.0.0",
   "private": true,
-  "description": "Better Billing — monorepo (produit EachKit, 2NM Studio). Dépôt non publié ; le paquet publiable est packages/better-billing.",
+  "description": "Better Billing — monorepo (produit EachKit, 2NM Studio). Dépôt non publié ; l'application installe packages/better-billing.",
   "license": "MIT",
   "scripts": {
     "backlog:ui": "turbo run backlog:web",

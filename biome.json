@@ -47,6 +47,38 @@
       "preset": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": [
+        "packages/*/src/**",
+        "!packages/core/**",
+        "!packages/better-billing/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": { "noUndeclaredDependencies": "error" },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@2nm-studio/**",
+                      "!@2nm-studio/better-billing-core",
+                      "!@2nm-studio/better-billing-core/**",
+                      "!@2nm-studio/better-billing-*/contract"
+                    ],
+                    "message": "Un plugin n'importe que le cœur et le contrat d'un autre plugin."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "single",

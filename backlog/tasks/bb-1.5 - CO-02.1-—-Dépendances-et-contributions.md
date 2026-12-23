@@ -4,10 +4,10 @@ title: CO-02.1 — Dépendances et contributions
 status: In Progress
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T03:06:18Z'
+updated_date: '2026-12-23T22:30:49Z'
 field_updated_at:
   status: '2026-12-23T02:38:44.665Z'
-  content: '2026-12-23T03:06:18.320Z'
+  content: '2026-12-23T22:30:49.837Z'
 labels:
   - phase-0
 dependencies:
@@ -26,6 +26,8 @@ workflow_history:
     from: Shaping
     status: In Progress
     checked: {ac: [3, 4, 5]}
+  - at: '2026-12-23T22:30:49Z'
+    checked: {ac: [2]}
 ---
 
 ## Description
@@ -37,7 +39,7 @@ Les plugins se parlent par des contrats versionnés, jamais par leur intérieur.
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Commands, queries et events déclarés avec schémas validés à l'exécution et types inférés
-- [ ] #2 Contrats importables sans les handlers
+- [x] #2 Contrats importables sans les handlers
 - [x] #3 Dépendances absentes, conflits et cycles refusés au démarrage
 - [x] #4 Les schémas des contrats sont tout schéma conforme à Standard Schema
 - [x] #5 Un plugin ouvre un emplacement ; son constructeur exige à la compilation les obligations du contrat
@@ -55,4 +57,6 @@ Section 'Les événements' proposée dans la page composition (CloudEvent<Data>,
 Correction demandée par Mahmoud : événement = CloudEvent (PaymentConfirmedEvent), data = contenu (PaymentConfirmedData), noms en majuscule ; EventOf retiré de la proposition. Toujours en attente de validation.
 
 Section événements validée par Mahmoud (nom sans suffixe Event). Codé en TDD : CloudEvent<Data>, écouteur (ctx, event), nom d'événement en majuscule (type), Context en 'in' (corrige : un traitement exigeant une dépendance non déclarée compilait). Livraison et version dans type : avec la page de livraison.
+
+2026-12-23 : AC2 prouvé avec les paquets témoins (packages/installation).
 <!-- SECTION:NOTES:END -->

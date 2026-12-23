@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "pnpm --filter @2nm-studio/better-billing build && vite --port 6050 --strictPort --host 127.0.0.1",
+    "dev": "pnpm --filter 'playground^...' build && vite --port 6050 --strictPort --host 127.0.0.1",
     "preview": "vite preview --port 6050 --strictPort --host 127.0.0.1",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@2nm-studio/better-billing": "workspace:*",
+    "@2nm-studio/better-billing-digest": "workspace:*",
+    "@2nm-studio/better-billing-notes": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
     "drizzle-orm": "0.45.4",
     "react": "19.3.1",

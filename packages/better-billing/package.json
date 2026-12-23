@@ -1,0 +1,52 @@
+{
+  "name": "@2nm-studio/better-billing",
+  "version": "0.0.0",
+  "description": "Better Billing — bibliothèque de facturation et d'abonnements : le paquet à installer.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./adapters/drizzle": {
+      "types": "./dist/adapters/drizzle.d.ts",
+      "import": "./dist/adapters/drizzle.js"
+    },
+    "./adapters/prisma": {
+      "types": "./dist/adapters/prisma.d.ts",
+      "import": "./dist/adapters/prisma.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@2nm-studio/better-billing-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@prisma/client": "7.10.1",
+    "drizzle-orm": "0.45.4"
+  },
+  "peerDependencies": {
+    "@prisma/client": "^7.10.1",
+    "drizzle-orm": "^0.45.4"
+  },
+  "peerDependenciesMeta": {
+    "@prisma/client": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
+  }
+}

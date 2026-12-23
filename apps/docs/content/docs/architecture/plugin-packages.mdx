@@ -4,7 +4,7 @@ description: Comment un plugin est empaqueté, ce qu'il a le droit d'importer, e
 ---
 
 <Callout type="warn">
-Proposition, à valider. **Rien n'est codé** : aujourd'hui il n'y a qu'un paquet, `@2nm-studio/better-billing`, et aucun paquet de plugin.
+Validé le 23/12. **Codé** et testé, **non publié**. **Pas encore :** les plugins officiels, l'installation depuis le registre local, et le code Prisma d'un témoin exécuté contre un vrai client.
 </Callout>
 
 ## Ce que fait cette partie
@@ -38,6 +38,7 @@ packages/
       prisma/
     src/index.ts     invoicing(options)
   notes/  digest/    plugins témoins, les modèles
+  installation/      jamais publié : essaie les paquets comme un utilisateur
 ```
 
 Les flèches pleines sont des dépendances ordinaires, les flèches pointillées des dépendances partagées.
@@ -61,7 +62,7 @@ Les flèches pleines sont des dépendances ordinaires, les flèches pointillées
 | `…/drizzle` | le repository pour Drizzle | l'application qui utilise Drizzle | `drizzle-orm` |
 | `…/prisma` | le repository pour Prisma | l'application qui utilise Prisma | `@prisma/client` |
 
-Un plugin sans repository n'a que les deux premiers.
+Un plugin sans repository n'a que les deux premiers. Le code Prisma décrit lui-même le client qu'il utilise : le paquet n'a aucun client Prisma à générer.
 
 ## Ce que l'application écrit
 ```ts
@@ -164,18 +165,15 @@ Le principal dépend des plugins. Un plugin officiel ne peut donc pas dépendre 
 
 **Les outils déjà là** (retenu) : `exports`, TypeScript et Biome. Un outil de frontières en plus n'apporte rien tant que ces quatre refus suffisent.
 
-## Ce qui change dans le code
-- Le code et les tests actuels passent dans `packages/core`.
-- `packages/better-billing` ne garde que des réexportations.
-- Deux plugins témoins deviennent des paquets ; le playground les compose.
-- `"sideEffects": false` est ajouté à chaque paquet.
+## Ce que les tests prouvent
+`packages/installation` empaquette le cœur, le paquet principal et les deux témoins, puis les installe dans des projets à part.
 
-Ce déplacement touche tous les fichiers : il se fait avant d'ouvrir des branches de plugins.
-
-## Ce que les tests devront prouver
-- Un projet à part installe les paquets depuis le registre local, compose les deux témoins et appelle une fonction.
-- Ce projet n'a qu'**une** copie du cœur.
-- Construit avec Prisma, il ne contient aucune ligne de Drizzle.
+- Les deux témoins se composent et répondent, sur PostgreSQL en mémoire.
+- Le projet n'a qu'**une** copie du cœur.
+- Une application Prisma charge les paquets sans que Drizzle soit installé.
 - Importer un contrat ne charge pas le code du plugin.
-- Les quatre imports interdits font échouer la vérification.
 - La déclaration `Register` de Prisma, écrite sur `@2nm-studio/better-billing`, atteint les types des plugins.
+- Les quatre imports interdits sont refusés.
+- Aucune archive ne livre de source ni de test.
+
+Les archives sont produites sur place : **la publication sur le registre local reste à faire**.

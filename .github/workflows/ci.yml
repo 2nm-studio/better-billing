@@ -66,21 +66,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: allure-results
-          path: packages/better-billing/allure-results
+          path: packages/core/allure-results
           if-no-files-found: ignore
 
       - name: Build
         run: pnpm build
-
-      - name: Pack smoke test
-        run: |
-          cd packages/better-billing
-          pnpm pack --pack-destination "$RUNNER_TEMP"
-          tarball=$(ls "$RUNNER_TEMP"/2nm-studio-better-billing-*.tgz)
-          tar -tzf "$tarball" | tee "$RUNNER_TEMP/pack-list.txt"
-          grep -q 'package/dist/index.js' "$RUNNER_TEMP/pack-list.txt"
-          grep -q 'package/package.json' "$RUNNER_TEMP/pack-list.txt"
-          if grep -q 'package/tests/' "$RUNNER_TEMP/pack-list.txt"; then echo "tests leaked into the package"; exit 1; fi
 
   commits:
     name: Conventional Commits (commitlint)

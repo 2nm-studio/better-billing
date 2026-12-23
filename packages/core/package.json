@@ -1,5 +1,5 @@
 {
-  "name": "@2nm-studio/better-billing",
+  "name": "@2nm-studio/better-billing-core",
   "version": "0.0.0",
   "description": "Better Billing — bibliothèque de facturation et d'abonnements (point d'entrée public, bootstrap).",
   "license": "MIT",

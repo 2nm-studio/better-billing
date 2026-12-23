@@ -31,7 +31,8 @@
     "//#biome:check": {
       "dependsOn": [
         "@2nm-studio/better-billing#build",
-        "@2nm-studio/better-billing#generate"
+        "@2nm-studio/better-billing-digest#build",
+        "@2nm-studio/better-billing-core#generate"
       ],
       "cache": true,
       "outputs": []

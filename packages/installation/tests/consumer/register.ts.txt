@@ -1,0 +1,15 @@
+// L'application déclare son client une fois, sur le paquet qu'elle installe.
+// Comme toute application, qui importe au moins `createBilling`.
+import type {} from '@2nm-studio/better-billing'
+import { digestRepository } from '@2nm-studio/better-billing-digest/contract'
+
+declare module '@2nm-studio/better-billing' {
+  interface Register {
+    readonly prisma: { readonly marker: 'mine' }
+  }
+}
+
+export const code = digestRepository.prisma(({ db }) => {
+  const marker: 'mine' = db.marker
+  return { mostNoted: () => ({ note: marker, times: 1 }) }
+})
