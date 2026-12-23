@@ -7,7 +7,7 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 
 - Avant de toucher au code, lire ce fichier, puis `backlog/config.yml` pour les statuts et les types de tickets.
 - Les skills du projet sont dans `.agents/skills/` (OpenSpec, Oracles, e2e, TanStack Router/Start). Les charger quand la tâche correspond à leur description.
-- La source de vérité de l'architecture et des décisions est le Business Atlas, fiche `better-billing`. Frameworks à consulter selon le sujet :
+- Ordre d'autorité : les demandes de Mahmoud, puis les documents de conception de `~/Documents/PARA/1 PROJECTS/Better Billing/` (lire `README.md`), puis le Business Atlas, fiche `better-billing`. Frameworks de l'Atlas selon le sujet :
   - `bb-technology-choices` : choix techniques.
   - `bb-architecture` : architecture.
   - `bb-pglite` : base locale PGlite.
@@ -17,6 +17,44 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
   - `bb-backlog-openspec` : Backlog.md et OpenSpec.
   - `bb-playground`, `bb-public-docs` : playground et documentation.
 - Les décisions du prompt de bootstrap priment sur l'Atlas quand les deux divergent.
+
+## Méthode de travail (fixée par Mahmoud)
+
+### Qui fait quoi
+
+- **Cœur** (tout le périmètre de la phase 0) : la conversation principale l'implémente elle-même, tests unitaires compris. Aucun code du cœur n'est délégué.
+- **Recherches** : agents en parallèle, modèle Haiku, effort moyen. Ils ne modifient rien ; la conversation principale vérifie et conçoit.
+- **Plugins en parallèle** : une conversation par plugin, en Sonnet effort moyen (mode ultra code permis). Demander l'autorisation de Mahmoud avant de les lancer. Deux conversations secondaires au maximum en même temps.
+- Pendant ce temps, la conversation principale implémente le plugin le plus complexe, donne aux autres leurs instructions avec les choix d'architecture, et relit leur travail.
+- Avant de lancer une conversation, commiter sur `develop` ce qu'elle doit lire (ce fichier, ses tickets).
+
+### Cycle de chaque plugin et de chaque capacité du cœur
+
+1. Ticket Backlog.md (et changement OpenSpec si besoin).
+2. Documentation d'abord, dans FumaDocs (`apps/docs`) : une page ou une section par plugin, avec :
+   - l'architecture et les choix d'architecture : options comparées, raisons, ce qui ferait changer d'avis ;
+   - le fonctionnement, en diagrammes Mermaid ;
+   - le modèle de données, en Mermaid, avec les tableaux qui le décrivent ;
+   - le langage omniprésent (ubiquitous language) du domaine : chaque terme, son nom dans le code, sa définition, ce qu'il ne veut pas dire. Ces mots sont ensuite les seuls employés dans le code, l'API et la documentation.
+3. Mahmoud valide la page.
+4. TDD : les tests sont écrits d'abord et échouent.
+5. Implémentation.
+6. Parcours dans le playground.
+7. Retour sur la documentation : vérifier que le code correspond aux choix de départ. Écart léger : ajuster la page. Si la page demande de gros changements, c'est une alerte : s'arrêter et y réfléchir avec Mahmoud.
+8. Quand tout est cohérent, écrire le manuel utilisateur.
+
+La documentation s'adresse aux développeurs qui vont utiliser la bibliothèque et à ceux qui l'évaluent.
+
+Ne jamais écrire les tests ou le code avant les étapes 2 et 3.
+
+### Point d'arrêt : une limite du cœur
+
+Si, en développant un module, une limite semble venir du cœur :
+
+1. Ne pas modifier le cœur et ne pas contourner la limite.
+2. Créer un ticket d'idée : `pnpm exec backlog draft create "Cœur : <limite>" -l idee-coeur -d "<module, besoin, limite, proposition>"`.
+3. S'arrêter sur ce point et en discuter avec Mahmoud : la modification est-elle nécessaire ou utile ? Une conversation secondaire le signale à la conversation principale, qui le porte à Mahmoud.
+4. Le cœur ne change qu'après son accord, en suivant le cycle ci-dessus (documentation d'abord).
 
 ## Commandes
 
