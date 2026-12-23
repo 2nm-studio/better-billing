@@ -2,7 +2,7 @@
 id: doc-2
 title: 'Signaux à surveiller : base de données'
 created_date: '2026-12-23T03:59:09Z'
-updated_date: '2026-12-23T07:40:47Z'
+updated_date: '2026-12-23T11:11:10Z'
 labels:
   - architecture
 ---
@@ -36,7 +36,7 @@ Le modèle de la base n'est pas clos (Mahmoud, 2026-12-23) : on l'éprouve et on
 | 12-23 | MySQL et SQLite : la génération est testée, pas l'exécution (SQL SQLite essayé une fois à la main) | à éprouver avant de les annoncer |
 | 12-23 | Sur MySQL, `text` ne peut pas porter un index unique | à traiter avec les index (Better Auth passe en `varchar`) |
 
-Ce qui nous ferait revoir le choix d'un moteur réutilisé : un besoin de verrou, une conversion de types impossible, ou une montée de version qui casse l'adaptateur.
+Moteur : écrit par nous depuis le 23/12 (dépendance refusée). À surveiller : un écart entre bases non couvert (MySQL jamais exécuté).
 
 ## Écarts restants avec Better Auth
 

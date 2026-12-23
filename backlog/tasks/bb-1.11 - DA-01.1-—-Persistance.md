@@ -4,10 +4,10 @@ title: DA-01.1 — Persistance
 status: In Progress
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
-updated_date: '2026-12-23T03:59:09Z'
+updated_date: '2026-12-23T11:11:10Z'
 field_updated_at:
-  content: '2026-12-23T03:59:09.732Z'
   status: '2026-12-23T03:59:09.732Z'
+  content: '2026-12-23T11:11:10.602Z'
 labels:
   - phase-0
 dependencies:
@@ -46,4 +46,6 @@ Page d'architecture « Base de données » proposée (apps/docs, architecture/da
 Mahmoud a choisi le modèle Better Auth (description commune, génération, renommages, tables existantes). Page réécrite, en attente de validation.
 
 Page validée. Première tranche codée en TDD : table, ctx.db, ctx.transaction, renommages, adaptateur Drizzle (45 tests). Reste : Prisma (BB-1.23), génération, colonnes ajoutées, bigint/timestamp/json/ref, références, tri.
+
+23/12 : paquets @better-auth retirés sur décision de Mahmoud ; moteur maison (adapters/store.ts + pilotes Drizzle et Prisma). 244 tests sur PostgreSQL. MySQL non exécuté.
 <!-- SECTION:NOTES:END -->

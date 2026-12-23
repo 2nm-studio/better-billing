@@ -2,6 +2,7 @@
 id: doc-1
 title: 'Base de données : ce que Better Auth fait et ce qu''on peut réutiliser'
 created_date: '2026-12-23T03:47:40Z'
+updated_date: '2026-12-23T11:11:10Z'
 labels:
   - architecture
 ---
@@ -28,3 +29,6 @@ Vérifié le 2026-12-23 sur la documentation et sur les paquets 1.7.31. La docum
 | Poids | `@better-auth/core` demande better-call, jose, kysely, nanostores, @better-fetch/fetch, @better-auth/utils |
 
 Risques à peser : API interne d'un tiers qui évolue, versions à aligner chez un hôte qui utilise déjà Better Auth.
+
+## Décision du 23/12 : notre moteur
+Mahmoud refuse de dépendre des paquets `@better-auth/*` : on imite leur façon de faire, on n'en dépend pas. Les adaptateurs s'appuient sur `src/adapters/store.ts` et un pilote par ORM. La section « Réutilisation possible » reste comme trace de l'étude.

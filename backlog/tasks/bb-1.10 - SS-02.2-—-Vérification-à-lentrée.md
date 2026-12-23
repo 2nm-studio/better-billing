@@ -1,9 +1,13 @@
 ---
 id: BB-1.10
 title: SS-02.2 — Vérification à l'entrée
-status: Backlog
+status: Verification
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
+updated_date: '2026-12-23T10:48:09Z'
+field_updated_at:
+  status: '2026-12-23T10:48:09.890Z'
+  content: '2026-12-23T10:48:09.890Z'
 labels:
   - phase-0
 dependencies:
@@ -16,6 +20,13 @@ ordinal: 11000
 workflow_history:
   - at: '2026-12-23T01:44:07Z'
     status: Backlog
+  - at: '2026-12-23T08:16:27Z'
+    from: Backlog
+    status: Shaping
+  - at: '2026-12-23T10:48:09Z'
+    from: Shaping
+    status: Verification
+    checked: {ac: [1, 2]}
 ---
 
 ## Description
@@ -26,6 +37,20 @@ Un appelant distant ne doit voir que ce que l'hôte autorise. Capacité SS-02.2 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Chaque appel distant est vérifié à l'entrée
-- [ ] #2 Un client ne lit pas la donnée d'un autre, y compris par identifiant deviné
+- [x] #1 Chaque appel distant est vérifié à l'entrée
+- [x] #2 Un client ne lit pas la donnée d'un autre, y compris par identifiant deviné
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+23/12 : page HTTP proposée. Les webhooks des prestataires sont renvoyés au premier prestataire et ajouteront une pièce au cœur.
+
+23/12 : Mahmoud choisit l'ouverture explicite (http: true) plutôt que toutes les fonctions ayant une règle ; page HTTP corrigée, en attente de validation.
+
+23/12 : Mahmoud veut méthode et chemin configurables par le plugin (défaut : GET requête, POST commande). Page HTTP mise à jour, en attente de validation.
+
+23/12 : page HTTP complétée (composition de l'entrée : chemin, paramètres, corps, conversion par le JSON Schema, contrôles au démarrage).
+
+23/12 : appels HTTP vérifiés par la règle d'accès ; BB-1 AC 2 couvert par tests/http.test.ts. Webhooks reportés au premier prestataire.
+<!-- SECTION:NOTES:END -->
