@@ -1,68 +1,67 @@
----
-title: Les paquets
-description: Comment un plugin est empaqueté, ce qu'il a le droit d'importer, et ce que l'application installe.
----
-
 <Callout type="warn">
-Validé le 23/12. **Codé**, testé, et **publié en 0.0.0 sur le registre local** ; rien sur le registre public. **Pas encore :** les plugins officiels, et le code Prisma d'un témoin exécuté contre un vrai client.
+**Proposé le 23/12, à valider.** Le cœur passe dans le paquet principal. **Rien n'est déplacé** : le code a encore un paquet de cœur à part, publié en 0.0.0 sur le registre local.
 </Callout>
 
 ## Ce que fait cette partie
 Elle dit où vit un plugin dans le dépôt, ce qu'il rend public, ce qu'il a le droit d'utiliser chez les autres, et ce que l'application installe.
 
-- **L'application installe un seul paquet** et importe chaque plugin par un chemin : `@2nm-studio/better-billing/invoicing`.
-- **Chaque plugin est un vrai paquet** dans le dépôt, avec son `package.json`.
+- **L'application installe un seul paquet** : il contient le cœur, les adaptateurs et les plugins officiels.
+- **Le cœur a son chemin**, `@2nm-studio/better-billing/core`, pour écrire un plugin.
 - **Importer l'intérieur d'un autre plugin fait échouer la vérification**, sans relecture humaine.
 
 ## Vocabulaire
 | Terme (code) | En français | Définition | Ce que ce n'est pas |
 | --- | --- | --- | --- |
-| `package` | paquet | un dossier avec son `package.json`, versionné et publié | un plugin : le cœur est aussi un paquet |
-| `main package` | paquet principal | `@2nm-studio/better-billing`, celui que l'application installe ; il réexporte les autres | le cœur |
-| `core package` | paquet du cœur | `@2nm-studio/better-billing-core`, que les plugins officiels utilisent | un paquet que l'application installe |
-| `official plugin` | plugin officiel | plugin du dépôt, réexporté par le paquet principal | un plugin obligatoire |
-| `external plugin` | plugin externe | plugin écrit ailleurs, installé à part par l'application | un plugin de seconde zone : il a les mêmes capacités |
-| `export path` | point d'import | un chemin que le paquet déclare dans `exports` ; tout le reste est privé | l'entrée (`input`) d'une fonction |
+| `package` | paquet | un dossier avec son `package.json`, versionné | un plugin : un plugin officiel est un dossier du paquet principal |
+| `main package` | paquet principal | `@2nm-studio/better-billing`, le seul publié | le cœur seul |
+| `core` | cœur | le dossier `src/core` du principal, importé par `…/core` | un paquet à part |
+| `official plugin` | plugin officiel | un dossier `src/plugins/<nom>` du principal | un plugin obligatoire |
+| `external plugin` | plugin externe | plugin écrit ailleurs, dans son paquet, installé à part | un plugin de seconde zone : il a les mêmes capacités |
+| `export path` | point d'import | un chemin déclaré dans `exports` ; tout le reste est privé | l'entrée (`input`) d'une fonction |
 | `peer dependency` | dépendance partagée | paquet qu'un plugin utilise sans en embarquer sa copie (`peerDependencies`) | une dépendance d'un plugin envers une opération (`requires`) |
 
 ## Le dépôt
 ```text
 packages/
-  core/              …/better-billing-core
-  better-billing/    …/better-billing : les réexportations
-  invoicing/         …/better-billing-invoicing
-    src/contract/    public : pièces et schémas
-    src/internal/    privé : code libre
-    src/repository/  son code par ORM
-      drizzle/
-      prisma/
-    src/index.ts     invoicing(options)
-  notes/  digest/    plugins témoins, les modèles
-  installation/      jamais publié : essaie les paquets comme un utilisateur
+  better-billing/        le seul paquet publié
+    src/core/            le cœur
+    src/adapters/        Drizzle, Prisma
+    src/plugins/
+      invoicing/
+        contract/        public : pièces et schémas
+        internal/        privé : code libre
+        repository/      son code par ORM
+          drizzle/
+          prisma/
+        index.ts         invoicing(options)
+  notes/  digest/        témoins privés, écrits comme des plugins externes
+  installation/          jamais publié : essaie les paquets comme un utilisateur
 ```
-
 Les flèches pleines sont des dépendances ordinaires, les flèches pointillées des dépendances partagées.
 
 <Mermaid
   chart={`flowchart TD
-  app["Votre application"] --> main["better-billing"]
-  main --> core["better-billing-core"]
-  main --> invoicing["better-billing-invoicing"]
-  main --> payments["better-billing-payments"]
-  invoicing -.-> core
-  payments -.-> core
-  invoicing -. "son contrat seul" .-> payments`}
+  app["Votre application"] --> main
+  app --> external["un plugin externe"]
+  external -.-> main
+  subgraph main["@2nm-studio/better-billing"]
+    invoicing --> core
+    payments --> core
+    invoicing -. "son contrat seul" .-> payments
+  end`}
 />
 
-## Les points d'import d'un plugin
-| Point d'import | Contenu | Qui l'importe | ORM requis |
-| --- | --- | --- | --- |
-| `…/contract` | pièces du contrat et interface du repository | un autre plugin, l'application, plus tard le SDK client | aucun |
-| `…` | le plugin : `invoicing(options)` | l'application | aucun |
-| `…/drizzle` | le repository pour Drizzle | l'application qui utilise Drizzle | `drizzle-orm` |
-| `…/prisma` | le repository pour Prisma | l'application qui utilise Prisma | `@prisma/client` |
+## Les points d'import
+| Point d'import | Contenu | Qui l'importe |
+| --- | --- | --- |
+| `@2nm-studio/better-billing` | ce qu'une application écrit : `createBilling`… | l'application |
+| `…/core` | ce qu'un plugin écrit : `definePlugin`, `contract`, `field`, `BillingError`… | un plugin externe |
+| `…/adapters/drizzle`, `…/adapters/prisma` | l'adaptateur de base | l'application |
+| `…/invoicing` | le plugin : `invoicing(options)` | l'application |
+| `…/invoicing/contract` | pièces du contrat et interface du repository | un autre plugin, l'application, plus tard le SDK client |
+| `…/invoicing/drizzle`, `…/invoicing/prisma` | le repository de l'ORM | l'application qui utilise cet ORM |
 
-Un plugin sans repository n'a que les deux premiers. Le code Prisma décrit lui-même le client qu'il utilise : le paquet n'a aucun client Prisma à générer.
+`drizzle-orm` et `@prisma/client` restent facultatifs : seul le chemin d'un ORM le demande. Un chemin que vous n'importez pas n'entre pas dans votre code construit.
 
 ## Ce que l'application écrit
 ```ts
@@ -79,108 +78,65 @@ export const billing = createBilling({
 });
 ```
 
-Chaque chemin de plugin est une réexportation d'une ligne dans le paquet principal. Le point d'import `@2nm-studio/better-billing` n'importe aucun plugin : un plugin que vous n'importez pas n'entre pas dans votre code construit.
-
-## Le `package.json` d'un plugin officiel
+## Un plugin externe
 ```json
 {
-  "name": "@2nm-studio/better-billing-invoicing",
-  "type": "module",
-  "sideEffects": false,
-  "exports": {
-    "./contract": "./dist/contract/index.js",
-    ".": "./dist/index.js",
-    "./drizzle": "./dist/repository/drizzle/index.js",
-    "./prisma": "./dist/repository/prisma/index.js"
-  },
-  "files": ["dist"],
-  "dependencies": { "zod": "4.6.7" },
-  "peerDependencies": {
-    "@2nm-studio/better-billing-core": "workspace:^",
-    "@2nm-studio/better-billing-payments": "workspace:^",
-    "drizzle-orm": "^0.45.4",
-    "@prisma/client": "^7.10.1"
-  },
-  "peerDependenciesMeta": {
-    "drizzle-orm": { "optional": true },
-    "@prisma/client": { "optional": true }
-  }
+  "name": "better-billing-loyalty",
+  "exports": { "./contract": "./dist/contract/index.js", ".": "./dist/index.js" },
+  "peerDependencies": { "@2nm-studio/better-billing": "^0.0.1" }
 }
 ```
+```ts
+import { definePlugin } from '@2nm-studio/better-billing/core';
+import { listInvoices } from '@2nm-studio/better-billing/invoicing/contract';
+```
+**Le paquet principal est toujours une dépendance partagée.** Le serveur HTTP reconnaît un refus à sa classe. Avec deux copies du cœur, un refus métier (`BillingError`) répondrait `500` au lieu de `422`.
 
-Trois règles :
-
-- **Le cœur est toujours une dépendance partagée.** Le serveur HTTP reconnaît un refus à sa classe. Avec deux copies du cœur, un refus métier lancé par un plugin (`BillingError`) répondrait `500` au lieu de `422`.
-- **Un autre plugin est une dépendance partagée aussi**, même facultatif (`optional`) : son contrat est importé au chargement, il doit donc être installé. Le composer reste un choix de l'application.
-- **Tous les paquets officiels portent le même numéro de version** et sortent ensemble. `workspace:` est remplacé par ce numéro à la publication.
-
-Un **plugin externe** suit la même forme, avec une différence : sa dépendance partagée est `@2nm-studio/better-billing`, le paquet que l'application a déjà.
-
-## Ce qu'un plugin peut importer
-| Depuis le code d'un plugin | Permis | Qui refuse |
+## Ce qu'un plugin officiel peut importer
+| Depuis son code | Permis | Qui refuse |
 | --- | --- | --- |
-| le cœur | oui | |
-| le contrat d'un autre plugin (`…-payments/contract`) | oui | |
-| le code d'un autre plugin (`…-payments`) | non | la règle Biome `noRestrictedImports`, sur le `src` des plugins |
-| un fichier interne par son nom (`…-payments/dist/…`) | non | `exports` : TypeScript (`TS2307`) et Node (`ERR_PACKAGE_PATH_NOT_EXPORTED`) |
-| un fichier interne par un chemin (`../../payments/src/…`) | non | TypeScript (`TS6059`), grâce à `rootDir` |
-| un paquet absent de son `package.json` | non | la règle Biome `noUndeclaredDependencies` |
+| le cœur, par son point d'entrée | oui |  |
+| le contrat d'un autre plugin | oui |  |
+| le code ou l'intérieur d'un autre plugin | non | une règle de vérification |
+| l'intérieur du cœur | non | une règle de vérification |
 
-Ces quatre refus ont été essayés sur des paquets jetables. Les tests d'un plugin échappent à la première règle : ils composent les plugins dont il dépend.
+Dans un seul paquet, `exports` et `rootDir` ne séparent plus les plugins entre eux. **La règle reste à prouver** : son test sera écrit avant tout déplacement. Les tests d'un plugin y échappent : ils composent les plugins dont il dépend.
+
+Entre un plugin **externe** et le paquet principal, rien ne change : `exports` refuse tout fichier interne.
 
 ## Publier
-Chaque paquet désigne son registre dans son `package.json` :
+Un seul paquet officiel, une seule version. Il désigne son registre dans son `package.json` :
 
 ```json
 { "publishConfig": { "registry": "http://127.0.0.1:7677/npm/" } }
 ```
-
-Ce réglage l'emporte sur celui de l'utilisateur et sur `pnpm publish --registry` : une publication ne peut pas partir par erreur sur le registre public. Publier au public sera une décision, qui changera cette ligne.
+Ce réglage l'emporte sur celui de l'utilisateur : une publication ne peut pas partir par erreur sur le registre public. Le numéro 0.0.0 étant pris sur le registre local, la suivante sera 0.0.1.
 
 ## Modèle de données
 Aucune table ni colonne.
 
 ## Choix d'architecture
-
-### 1. Comment découper
-
+### 1. Où vivent le cœur et les plugins
 | Option | Pour | Contre |
-|---|---|---|
-| Un seul paquet, un chemin par plugin | rien à déplacer, une seule version | les frontières ne tiennent que par relecture |
-| Un paquet par plugin, installés un à un | frontières réelles, rien de superflu installé | l'application installe et accorde plusieurs versions |
-| **Un paquet par plugin, réexportés par un principal** (retenu) | frontières réelles, une seule installation | un paquet de cœur en plus ; les dépendances de tous les plugins officiels sont installées |
+| --- | --- | --- |
+| **Tout dans le principal, un dossier par plugin** (proposé) | une installation, un paquet, une version | frontières tenues par une règle, moins strictes qu'entre paquets ; un seul `package.json` pour tous les plugins officiels |
+| Cœur dans le principal, un paquet par plugin installé à part | frontières entre paquets | l'application installe plusieurs paquets et accorde leurs versions |
+| Cœur à part, plugins en paquets réexportés (codé aujourd'hui) | une installation et des frontières entre paquets | un paquet de cœur à publier en plus |
 
-**Ce qui ferait changer d'avis** : un plugin dont les dépendances pèsent lourd. Il sortirait du paquet principal et s'installerait à part, comme un plugin externe.
+On ne peut pas avoir à la fois le cœur dans le principal et des paquets de plugins que le principal réexporte : chacun dépendrait de l'autre.
 
-Un prestataire de paiement qui amène le SDK d'un service tiers n'est donc pas réexporté.
+**Ce qui ferait changer d'avis** : un plugin dont les dépendances pèsent lourd, comme le SDK d'un prestataire de paiement. Il aurait son paquet, comme un plugin externe.
 
-### 2. Pourquoi un paquet pour le cœur
-Le principal dépend des plugins. Un plugin officiel ne peut donc pas dépendre du principal : la boucle serait fermée. Le code actuel part dans `packages/core` ; les chemins que l'application importe ne changent pas.
+### 2. Qui garde les frontières
+**Les outils déjà là** (proposé) : une règle Biome, et `exports` pour les plugins externes. Si Biome ne sait pas l'exprimer sur des chemins relatifs, un test lira les imports.
 
-### 3. Où vivent les adaptateurs
+## Ce que les tests devront prouver
+`packages/installation` empaquette le principal et les deux témoins, puis les installe dans des projets à part.
 
-**Dans le cœur** (retenu), plutôt que dans un paquet par ORM : les tests du cœur les éprouvent ensemble, et un seul adaptateur par ORM existe. Les sortir plus tard ne changera pas les imports de l'application. Ce qui ferait changer d'avis : un adaptateur qui suit son propre rythme de versions.
-
-### 4. Qui garde les frontières
-
-**Les outils déjà là** (retenu) : `exports`, TypeScript et Biome. Un outil de frontières en plus n'apporte rien tant que ces quatre refus suffisent.
-
-## Ce que les tests prouvent
-`packages/installation` empaquette le cœur, le paquet principal et les deux témoins, puis les installe dans des projets à part.
-
-- Les deux témoins se composent et répondent, sur PostgreSQL en mémoire.
-- Le projet n'a qu'**une** copie du cœur.
-- Une application Prisma charge les paquets sans que Drizzle soit installé.
+- Une application qui installe le principal compose les deux témoins et reçoit leurs réponses.
+- Un plugin externe et l'application partagent une seule copie du cœur.
+- Une application Prisma charge le paquet sans que Drizzle soit installé.
 - Importer un contrat ne charge pas le code du plugin.
-- La déclaration `Register` de Prisma, écrite sur `@2nm-studio/better-billing`, atteint les types des plugins.
-- Les quatre imports interdits sont refusés.
-- Aucune archive ne livre de source ni de test.
-- Chaque paquet est verrouillé sur le registre local, et se déclare sans effet au chargement.
-
-Les tests produisent les archives sur place, sans dépendre d'un registre.
-
-## Depuis le registre local
-Vérifié à la main le 23/12, après publication :
-
-- Les paquets s'installent dans un projet vide : mêmes réponses, une seule copie du cœur.
-- Le registre ne cherche jamais un nom `@2nm-studio/*` sur npmjs. Essayé sur une copie du registre dont npmjs était injoignable.
+- La déclaration `Register` de Prisma atteint les types des plugins.
+- Les imports interdits sont refusés.
+- L'archive ne livre ni source ni test, et elle est verrouillée sur le registre local.
