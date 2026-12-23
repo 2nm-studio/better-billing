@@ -1,9 +1,13 @@
 ---
 id: BB-1.13
 title: DA-03 — Atomicité
-status: Backlog
+status: Specified
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
+updated_date: '2026-12-23T07:40:34Z'
+field_updated_at:
+  status: '2026-12-23T07:17:34.083Z'
+  content: '2026-12-23T07:40:34.462Z'
 labels:
   - phase-0
 dependencies:
@@ -14,6 +18,13 @@ ordinal: 14000
 workflow_history:
   - at: '2026-12-23T01:44:07Z'
     status: Backlog
+  - at: '2026-12-23T06:35:11Z'
+    from: Backlog
+    status: Verification
+    checked: {ac: [1, 2]}
+  - at: '2026-12-23T07:17:34Z'
+    from: Verification
+    status: Specified
 ---
 
 ## Description
@@ -24,6 +35,13 @@ workflow_history:
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Tests de concurrence
-- [ ] #2 Test d'atomicité entre état et événement
+- [x] #1 Tests de concurrence
+- [x] #2 Test d'atomicité entre état et événement
+- [ ] #3 Les transactions d'un même plugin passent une à la fois (tour par plugin), avec les deux ORM sur PostgreSQL, MySQL et SQLite
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Tour par plugin codé le 23/12 (src/database/turns.ts, table billing_turns). Prouvé avec Drizzle et Prisma sur PostgreSQL ; MySQL et SQLite non exécutés (périmètre actuel : PostgreSQL), AC 3 reste ouvert.
+<!-- SECTION:NOTES:END -->

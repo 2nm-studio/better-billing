@@ -2,7 +2,7 @@
 id: doc-2
 title: 'Signaux à surveiller : base de données'
 created_date: '2026-12-23T03:59:09Z'
-updated_date: '2026-12-23T05:34:08Z'
+updated_date: '2026-12-23T07:40:47Z'
 labels:
   - architecture
 ---
@@ -59,3 +59,13 @@ Ce qui nous ferait revoir le choix d'un moteur réutilisé : un besoin de verrou
 | `returns` relit une ligne par élément d'une liste, faute de jointure dans le port | des listes longues qui deviennent lentes |
 | La fonction d'un plugin doit garder le type de ses options pour que les champs de l'hôte soient typés | un plugin écrit sans ce générique : champs acceptés à l'exécution, absents des types |
 | Un champ de l'hôte obligatoire et sans valeur par défaut fait échouer les `ctx.use` d'autres plugins | un premier cas réel entre deux plugins |
+
+## Traitement des événements (codé le 12-23)
+
+| Signal | Ce qui le déclencherait |
+|---|---|
+| `list` du port n'a pas de tri : les échecs d'un plugin sont lus 1000 à la fois | un plugin avec plus de 1000 échecs en attente |
+| Positions et tours sont des entiers 32 bits, jamais remis à zéro | un plugin à plusieurs dizaines de transactions par seconde, en continu |
+| Un écouteur de plus de 30 s peut être relancé par un autre serveur | un envoi ou un calcul long dans un écouteur |
+| Le tour n'est éprouvé à l'exécution que sur PostgreSQL | avant d'annoncer MySQL ou SQLite |
+| Une commande appelée par `ctx.use` depuis un écouteur publie sans `causationid` | un besoin de remonter toute la chaîne |

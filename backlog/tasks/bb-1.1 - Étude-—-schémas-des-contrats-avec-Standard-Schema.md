@@ -4,9 +4,9 @@ title: Étude — schémas des contrats avec Standard Schema
 status: Backlog
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T02:20:40Z'
+updated_date: '2026-12-23T06:35:11Z'
 field_updated_at:
-  content: '2026-12-23T02:20:40.967Z'
+  content: '2026-12-23T06:35:11.208Z'
 labels:
   - phase-0
 dependencies: []
@@ -36,4 +36,6 @@ Retenu : le cœur n'impose aucune bibliothèque et accepte tout schéma conforme
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-23 : Mahmoud valide Zod 4 pour les plugins officiels.
+
+Décision du 23/12 : un schéma de contrat suit Standard Schema et Standard JSON Schema ; codé avec l'enregistrement des événements (SCHEMA_UNDOCUMENTABLE).
 <!-- SECTION:NOTES:END -->
