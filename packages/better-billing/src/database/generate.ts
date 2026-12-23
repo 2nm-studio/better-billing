@@ -35,8 +35,10 @@ const columnsOf = (
   cased: (name: string) => string,
 ): readonly SchemaColumn[] => {
   const taken = new Set<string>()
-  return Object.keys(table.fields).map((name) => {
+  // Les champs du plugin dans leur ordre, puis les champs ajoutés.
+  return [...Object.keys(table.fields), ...Object.keys(description.added)].map((name) => {
     const described = description.fields[name]
+    const value = described?.defaultValue
     const fieldName = described?.column ?? name
     const columnName = checked(cased(fieldName))
     if (taken.has(columnName)) {
@@ -46,6 +48,7 @@ const columnsOf = (
     // `id` n'est pas dans la description : la bibliothèque le remplit, sans renommage.
     return {
       columnName,
+      defaultValue: typeof value === 'function' || value === null ? undefined : value,
       fieldName: checked(fieldName),
       required: described?.required ?? true,
       type: described?.type ?? 'id',

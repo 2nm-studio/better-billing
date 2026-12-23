@@ -16,3 +16,13 @@ export const ledger_lines = pgTable('ledger_lines', {
   quantity: integer('quantity'),
   urgent: boolean('urgent'),
 })
+
+export const shop_orders = pgTable('shop_orders', {
+  id: text('id').primaryKey(),
+  reference: text('reference').notNull(),
+  channel: text('channel').notNull().default('web'),
+  terminal: text('terminal'),
+  internalRef: text('internal_ref'),
+  source: text('source').notNull().default('app'),
+  stamp: text('stamp'),
+})

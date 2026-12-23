@@ -43,11 +43,12 @@ const idAttributes = (generateId: GenerateId | undefined, provider: Provider): s
 }
 
 const attributesOf = (
-  { columnName, fieldName, type }: SchemaColumn,
+  { columnName, defaultValue, fieldName, type }: SchemaColumn,
   generateId: GenerateId | undefined,
   provider: Provider,
 ): string[] => {
-  const attributes = type === 'id' ? idAttributes(generateId, provider) : []
+  const fallback = defaultValue === undefined ? [] : [`default(${JSON.stringify(defaultValue)})`]
+  const attributes = type === 'id' ? idAttributes(generateId, provider) : fallback
   return fieldName === columnName ? attributes : [...attributes, `map("${columnName}")`]
 }
 

@@ -1,4 +1,5 @@
-import type { Fields, Table } from './database/table.js'
+import type { Extension, Field, Fields, Table } from './database/table.js'
+import { field } from './database/table.js'
 import type { InferInput, InferOutput, StandardSchema } from './schema.js'
 
 export type OperationKind = 'command' | 'query'
@@ -14,13 +15,19 @@ export interface Operation<
   Kind extends OperationKind = OperationKind,
   Name extends string = string,
   Io extends Schemas = Schemas,
+  Writes extends string = string,
+  Returns extends string = string,
 > {
   readonly input: Io['input']
   readonly kind: Kind
   readonly name: Name
   readonly output: Io['output']
   readonly plugin: Plugin
+  /** La table dont l'opération rend les lignes. */
+  readonly returns?: Table<Returns> | undefined
   readonly version: Version
+  /** La table dont l'opération crée les lignes. */
+  readonly writes?: Table<Writes> | undefined
 }
 
 export interface EventDefinition<
@@ -94,6 +101,14 @@ export interface Contract<
   readonly version: Version
 }
 
+export interface Returning<Returns extends string> {
+  readonly returns?: Table<Returns> | undefined
+}
+
+export interface Writing<Writes extends string> {
+  readonly writes?: Table<Writes> | undefined
+}
+
 export const contract = <const Id extends string, const Version extends number>(
   id: Id,
   version: Version,
@@ -101,15 +116,22 @@ export const contract = <const Id extends string, const Version extends number>(
   const owner = { plugin: id, version }
 
   return {
-    command: <const Name extends string, Io extends Schemas>(
+    command: <
+      const Name extends string,
+      Io extends Schemas,
+      Writes extends string = never,
+      Returns extends string = never,
+    >(
       name: Name,
-      schemas: Io,
-    ): Operation<Id, Version, 'command', Name, Io> => ({
+      schemas: Io & Returning<Returns> & Writing<Writes>,
+    ): Operation<Id, Version, 'command', Name, Io, Writes, Returns> => ({
       ...owner,
       input: schemas.input,
       kind: 'command',
       name,
       output: schemas.output,
+      returns: schemas.returns,
+      writes: schemas.writes,
     }),
 
     define: <const Pieces extends readonly Piece[]>(
@@ -128,15 +150,27 @@ export const contract = <const Id extends string, const Version extends number>(
       type: definition.type,
     }),
 
-    query: <const Name extends string, Io extends Schemas>(
+    extend: <const Name extends string, F extends Fields>(
+      table: Table<Name>,
+      fields: F,
+    ): Extension<Name, F & Readonly<{ id: Field<string, true> }>> => ({
+      base: table,
+      fields: { ...fields, id: field.id() },
+      kind: 'extension',
+      name: table.name,
+      plugin: id,
+    }),
+
+    query: <const Name extends string, Io extends Schemas, Returns extends string = never>(
       name: Name,
-      schemas: Io,
-    ): Operation<Id, Version, 'query', Name, Io> => ({
+      schemas: Io & Returning<Returns>,
+    ): Operation<Id, Version, 'query', Name, Io, never, Returns> => ({
       ...owner,
       input: schemas.input,
       kind: 'query',
       name,
       output: schemas.output,
+      returns: schemas.returns,
     }),
 
     table: <const Name extends string, F extends Fields & { readonly id: unknown }>(

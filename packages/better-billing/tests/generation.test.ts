@@ -12,7 +12,7 @@ import {
 import { afterAll, describe, expect, it } from 'vitest'
 import { drizzleSchema } from '../src/adapters/drizzle.js'
 import { prismaSchema } from '../src/adapters/prisma.js'
-import type { CompositionCode, Plugin, Renames } from '../src/index.js'
+import type { CompositionCode, Plugin, SchemaOptions } from '../src/index.js'
 import { contract, definePlugin, field } from '../src/index.js'
 import { payments, prismaDiff, suiteOptions } from './database-fixtures.js'
 
@@ -35,7 +35,7 @@ const refusal = (code: CompositionCode) => expect.objectContaining({ code })
 const notes = (
   name: string,
   extra: readonly string[] = [],
-  schema?: Renames,
+  schema?: SchemaOptions,
   disableMigration?: boolean,
 ): Plugin => {
   const api = contract('notes', 1)
@@ -207,6 +207,12 @@ describe('the other databases', () => {
     )
 
     expect(statements.join('\n')).toContain('CREATE TABLE `billing_payments`')
+  })
+
+  it('gives MySQL a text column it accepts a default on', () => {
+    expect(drizzleSchema(suiteOptions, { provider: 'mysql' })).toContain(
+      "channel: varchar('channel', { length: 255 }).notNull().default('web')",
+    )
   })
 })
 

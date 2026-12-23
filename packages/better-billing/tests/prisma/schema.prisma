@@ -41,3 +41,15 @@ model Ledger_lines {
 
   @@map("ledger_lines")
 }
+
+model Shop_orders {
+  id          String  @id
+  reference   String
+  channel     String  @default("web")
+  terminal    String?
+  internalRef String? @map("internal_ref")
+  source      String  @default("app")
+  stamp       String?
+
+  @@map("shop_orders")
+}

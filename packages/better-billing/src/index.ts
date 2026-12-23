@@ -21,7 +21,20 @@ export type {
   GenerateId,
 } from './database/options.js'
 export type { DatabaseAdapter } from './database/port.js'
-export type { Change, Field, NewRow, Renames, Row, Table, Where } from './database/table.js'
+export type {
+  AdditionalField,
+  AdditionalType,
+  Change,
+  Declared,
+  Extension,
+  Field,
+  FieldOptions,
+  NewRow,
+  Row,
+  SchemaOptions,
+  Table,
+  Where,
+} from './database/table.js'
 export { field } from './database/table.js'
 export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'

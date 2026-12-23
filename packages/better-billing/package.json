@@ -24,9 +24,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma",
-    "lint": "biome check src tests vitest.config.ts",
+    "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
+    "test:postgres": "pnpm run generate && vitest run --config vitest.postgres.config.ts",
     "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
   },
   "dependencies": {
@@ -43,12 +44,14 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@tanstack/oracles": "0.0.7",
+    "@types/pg": "8.23.1",
     "allure": "3.34.1",
     "allure-js-commons": "3.16.0",
     "allure-vitest": "3.16.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "fast-check": "4.11.1",
+    "pg": "8.23.1",
     "prisma": "7.10.1",
     "vitest": "5.1.2"
   },

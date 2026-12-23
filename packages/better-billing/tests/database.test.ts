@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CompositionCode, DatabaseCode, Renames } from '../src/index.js'
+import type { CompositionCode, DatabaseCode, SchemaOptions } from '../src/index.js'
 import { CompositionError, contract, createBilling, definePlugin, field } from '../src/index.js'
 import type { TestDatabase } from './database-fixtures.js'
 import {
@@ -20,7 +20,7 @@ describe.each(databases)('with $name', ({ open }) => {
     database = await open()
   }, 30_000)
   beforeEach(async () => {
-    await database.client.exec(
+    await database.exec(
       'delete from billing_payments; delete from transactions; delete from ledger_lines;',
     )
   })
@@ -211,7 +211,7 @@ describe.each(databases)('with $name', ({ open }) => {
   })
 
   describe('what is refused at startup', () => {
-    const compose = (schema?: Renames) => () =>
+    const compose = (schema?: SchemaOptions) => () =>
       createBilling({ database: database.adapter, plugins: [payments({ schema })] })
 
     it('needs a database as soon as a plugin has tables', () => {

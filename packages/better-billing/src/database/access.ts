@@ -1,19 +1,19 @@
 /** Ce qu'un traitement voit de la base : les tables de son plugin, et elles seules. */
 import { DatabaseError } from './errors.js'
 import type { Store, StoredRow, StoreReader, StoreWriter, Values } from './port.js'
-import type { Change, Fields, NewRow, Row, Table, Value, Where } from './table.js'
+import type { Change, Declared, Fields, NewRow, Row, Table, Value, Where } from './table.js'
 
 export interface DbReader {
   readonly count: <F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     where?: NoInfer<Where<F>>,
   ) => Promise<number>
   readonly find: <F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     where: NoInfer<Where<F>>,
   ) => Promise<Row<F> | null>
   readonly list: <F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     query: { readonly limit: number; readonly where?: NoInfer<Where<F>> },
   ) => Promise<readonly Row<F>[]>
 }
@@ -28,7 +28,7 @@ export interface DbWriter extends DbReader {
     where: NoInfer<Where<F>>,
   ) => Promise<number>
   readonly updateMany: <F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     change: { readonly set: NoInfer<Change<F>>; readonly where: NoInfer<Where<F>> },
   ) => Promise<number>
 }
@@ -54,56 +54,94 @@ const required = (where: Readonly<Record<string, Value | undefined>>): Values =>
   return values
 }
 
-type Model = (table: Table) => string
+type Model = (table: Declared) => string
 
 type Loose = Readonly<Record<string, Value | undefined>>
 
+/** Un plugin ne nomme que les champs qu'il a déclarés. */
+const declared = (table: Declared, values: Loose): Loose => {
+  for (const name of Object.keys(values)) {
+    if (!Object.hasOwn(table.fields, name)) {
+      throw new DatabaseError('FIELD_UNDECLARED', `${table.name}.${name}`)
+    }
+  }
+  return values
+}
+
+/** La ligne réduite aux champs déclarés : les autres ne sont pas à ce plugin. */
+const visible = (table: Declared, row: StoredRow): StoredRow =>
+  Object.fromEntries(Object.keys(table.fields).map((name) => [name, row[name] ?? null]))
+
+/** Une extension ne crée ni ne supprime la ligne qu'elle complète. */
+const owned = (table: Declared): void => {
+  if (table.kind === 'extension') {
+    throw new DatabaseError('TABLE_NOT_OWNED', `${table.plugin} only extends ${table.name}`)
+  }
+}
+
 const readerOf = (model: Model, store: () => StoreReader): DbReader => {
   async function find<F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     where: Where<F>,
   ): Promise<Row<F> | null>
-  async function find(table: Table, where: Loose): Promise<StoredRow | null> {
-    return await store().find(model(table), required(where))
+  async function find(table: Declared, where: Loose): Promise<StoredRow | null> {
+    const row = await store().find(model(table), required(declared(table, where)))
+    return row && visible(table, row)
   }
 
   async function list<F extends Fields>(
-    table: Table<string, F>,
+    table: Declared<string, F>,
     query: { readonly limit: number; readonly where?: Where<F> },
   ): Promise<readonly Row<F>[]>
   async function list(
-    table: Table,
+    table: Declared,
     query: { readonly limit: number; readonly where?: Loose },
   ): Promise<readonly StoredRow[]> {
     // Sans ce refus, une limite de 0 serait remplacée par celle de l'adaptateur.
     if (!Number.isInteger(query.limit) || query.limit < 1) {
       throw new DatabaseError('LIMIT_INVALID', `${query.limit} is not a positive integer`)
     }
-    return await store().list(model(table), conditions(query.where ?? {}), query.limit)
+    const where = conditions(declared(table, query.where ?? {}))
+    const rows = await store().list(model(table), where, query.limit)
+    return rows.map((row) => visible(table, row))
   }
 
   return {
-    count: async (table, where) => await store().count(model(table), conditions(where ?? {})),
+    count: async (table, where) =>
+      await store().count(model(table), conditions(declared(table, where ?? {}))),
     find,
     list,
   }
 }
 
-const writerOf = (model: Model, store: StoreWriter): DbWriter => {
+/** Les champs ajoutés que cet appel écrit avec la ligne, par table. */
+export type Pending = ReadonlyMap<string, Values>
+
+const writerOf = (model: Model, store: StoreWriter, pending: Pending): DbWriter => {
   async function create<F extends Fields>(
     table: Table<string, F>,
     values: NewRow<F>,
   ): Promise<Row<F>>
   async function create(table: Table, values: Values): Promise<StoredRow> {
-    return await store.create(model(table), values)
+    owned(table)
+    declared(table, values)
+    const row = await store.create(model(table), { ...values, ...pending.get(table.name) })
+    return visible(table, row)
   }
 
   return {
     ...readerOf(model, () => store),
     create,
-    deleteMany: async (table, where) => await store.deleteMany(model(table), required(where)),
+    deleteMany: async (table, where) => {
+      owned(table)
+      return await store.deleteMany(model(table), required(declared(table, where)))
+    },
     updateMany: async (table, { set, where }) =>
-      await store.updateMany(model(table), required(where), conditions(set)),
+      await store.updateMany(
+        model(table),
+        required(declared(table, where)),
+        conditions(declared(table, set)),
+      ),
   }
 }
 
@@ -120,15 +158,16 @@ export interface DatabaseScope {
  */
 export const databaseOf = (
   plugin: string,
-  tables: ReadonlySet<Table>,
+  tables: ReadonlySet<Declared>,
   store: Store | undefined,
+  pending: Pending,
 ): DatabaseScope => {
   let open = false
   const model: Model = (table) => {
     if (!tables.has(table)) {
       throw new DatabaseError('TABLE_UNDECLARED', `${plugin} uses ${table.name}`)
     }
-    return table.name
+    return table.kind === 'extension' ? table.base.name : table.name
   }
   const present = (): Store => {
     if (!store) {
@@ -153,7 +192,7 @@ export const databaseOf = (
       const base = present()
       open = true
       try {
-        return await base.transaction(async (tx) => await run(writerOf(model, tx)))
+        return await base.transaction(async (tx) => await run(writerOf(model, tx, pending)))
       } finally {
         open = false
       }

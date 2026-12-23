@@ -1,15 +1,19 @@
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
+import { drizzle as drizzleNode } from 'drizzle-orm/node-postgres'
 import { pgTable, text } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
+import { Client, Pool } from 'pg'
 import { drizzleAdapter } from '../src/adapters/drizzle.js'
 import { prismaAdapter } from '../src/adapters/prisma.js'
-import type { Context, DatabaseAdapter, Filler, Renames } from '../src/index.js'
+import type { Context, DatabaseAdapter, Filler, SchemaOptions } from '../src/index.js'
 import { contract, createBilling, definePlugin, field } from '../src/index.js'
+import { hostFields, orders, pos } from './additions-fixtures.js'
 import { amount, text as string } from './fixtures.js'
 import { PrismaClient } from './prisma/generated/client.js'
 import * as generated from './schemas/billing.js'
@@ -32,7 +36,7 @@ const paymentsContract = paymentsApi.define([createPayment, readStatus, provider
 
 export const payments = (options: {
   providers?: Filler<'payments', 'provider'>[]
-  schema?: Renames | undefined
+  schema?: SchemaOptions | undefined
 }) =>
   definePlugin(paymentsContract, {
     commands: {
@@ -104,7 +108,9 @@ export const inLedger = async (
 }
 
 /** Les options dont tests/schemas/billing.ts et tests/prisma/schema.prisma sont générés. */
-export const suiteOptions = { plugins: [ledger(() => Promise.resolve()), payments({})] }
+export const suiteOptions = {
+  plugins: [ledger(() => Promise.resolve()), payments({}), orders(hostFields), pos()],
+}
 
 /** Une table qui existait avant Better Billing, avec ses propres noms. */
 export const transactions = pgTable('transactions', {
@@ -130,28 +136,85 @@ export const prismaDiff = (...sources: string[]): string => {
   return sql
 }
 
-const openPglite = async (createTables: string) => {
+type Tables = 'billing_payments' | 'shop_orders' | 'transactions'
+
+/** Une base de test : PGlite, ou un vrai serveur si `POSTGRES_URL` est donné. */
+interface Server {
+  readonly close: () => Promise<void>
+  readonly exec: (sql: string) => Promise<unknown>
+  readonly orm: () => Parameters<typeof drizzleAdapter>[0]
+  readonly rows: (table: Tables) => Promise<unknown[]>
+  /** De quoi ouvrir une connexion PostgreSQL ordinaire, pour Prisma. */
+  readonly wire: () => Promise<{ connectionString: string; max: number }>
+}
+
+const openPglite = (): Server => {
   const client = new PGlite()
-  await client.exec(createTables)
+  let socket: PGLiteSocketServer | undefined
   return {
-    client,
-    rows: async (table: 'billing_payments' | 'transactions') => {
+    close: async () => {
+      await socket?.stop()
+      await client.close()
+    },
+    exec: async (sql) => await client.exec(sql),
+    orm: () => drizzle(client),
+    rows: async (table) => {
       const result = await client.query(`select * from ${table}`)
       return result.rows
     },
+    // PGlite n'a qu'une connexion : la concurrence ne s'y prouve pas.
+    wire: async () => {
+      socket = new PGLiteSocketServer({ db: client, host: '127.0.0.1', port: 0 })
+      await socket.start()
+      return {
+        connectionString: `postgresql://postgres@${socket.getServerConn()}/postgres`,
+        max: 1,
+      }
+    },
   }
+}
+
+/** Une base neuve par fichier de test, supprimée ensuite : rien d'autre n'est touché. */
+const openPostgres = async (url: string): Promise<Server> => {
+  const name = `bb_test_${randomUUID().replaceAll('-', '')}`
+  const admin = new Client({ connectionString: url })
+  await admin.connect()
+  await admin.query(`create database ${name}`)
+  const target = new URL(url)
+  target.pathname = `/${name}`
+  const pool = new Pool({ connectionString: target.href, max: 10 })
+  return {
+    close: async () => {
+      await pool.end()
+      // PostgreSQL attend lui-même que les connexions fermées aient disparu.
+      await admin.query(`drop database ${name}`)
+      await admin.end()
+    },
+    exec: async (sql) => await pool.query(sql),
+    orm: () => drizzleNode(pool),
+    rows: async (table) => {
+      const result = await pool.query(`select * from ${table}`)
+      return result.rows
+    },
+    wire: () => Promise.resolve({ connectionString: target.href, max: 10 }),
+  }
+}
+
+const openServer = async (createTables: string): Promise<Server> => {
+  const url = process.env.POSTGRES_URL
+  const server = url ? await openPostgres(url) : openPglite()
+  await server.exec(createTables)
+  return server
 }
 
 const openDrizzle = async () => {
   const schema = { ...generated, transactions }
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema))
-  const { client, rows } = await openPglite(statements.join('\n'))
+  const { close, exec, orm, rows } = await openServer(statements.join('\n'))
   return {
-    adapter: drizzleAdapter(drizzle(client), { provider: 'pg', schema }),
-    client,
-    close: async () => {
-      await client.close()
-    },
+    adapter: drizzleAdapter(orm(), { provider: 'pg', schema }),
+    close,
+    exec,
     /** Le nom de la table existante dans le schéma de l'ORM. */
     existing: 'transactions',
     knowsRequired: true,
@@ -159,27 +222,18 @@ const openDrizzle = async () => {
   }
 }
 
-/** Prisma parle à PGlite par une connexion PostgreSQL ordinaire. */
 const openPrisma = async () => {
-  const { client, rows } = await openPglite(
+  const { close, exec, rows, wire } = await openServer(
     prismaDiff('--from-empty', '--to-schema', 'tests/prisma'),
   )
-  const server = new PGLiteSocketServer({ db: client, host: '127.0.0.1', port: 0 })
-  await server.start()
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: `postgresql://postgres:postgres@${server.getServerConn()}/postgres`,
-      max: 1,
-    }),
-  })
+  const prisma = new PrismaClient({ adapter: new PrismaPg(await wire()) })
   return {
     adapter: prismaAdapter(prisma, { provider: 'postgresql' }),
-    client,
     close: async () => {
       await prisma.$disconnect()
-      await server.stop()
-      await client.close()
+      await close()
     },
+    exec,
     existing: 'Transaction',
     /** Le client Prisma ne dit pas quelles colonnes sont obligatoires. */
     knowsRequired: false,

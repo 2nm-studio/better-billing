@@ -1,0 +1,12 @@
+import { defineConfig } from 'vitest/config'
+
+/** La suite de la base sur un vrai PostgreSQL : `pnpm db:postgres` le démarre. */
+export default defineConfig({
+  test: {
+    env: {
+      POSTGRES_URL:
+        process.env.POSTGRES_URL ?? 'postgresql://postgres:postgres@127.0.0.1:6434/postgres',
+    },
+    include: ['tests/additions.test.ts', 'tests/database.test.ts', 'tests/concurrency.postgres.ts'],
+  },
+})

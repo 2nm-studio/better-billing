@@ -119,9 +119,14 @@ export const optionsOf = (
           name,
           {
             fields: Object.fromEntries(
-              Object.entries(fields).map(([logical, { column, required, type }]) => [
+              Object.entries(fields).map(([logical, { column, defaultValue, required, type }]) => [
                 logical,
-                { fieldName: column, required, type: TYPES[type] },
+                {
+                  fieldName: column,
+                  required,
+                  type: TYPES[type],
+                  ...(defaultValue === undefined ? {} : { defaultValue }),
+                },
               ]),
             ),
             modelName,

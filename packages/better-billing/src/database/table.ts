@@ -2,12 +2,29 @@ export type Value = boolean | number | string | null
 
 export type FieldType = 'boolean' | 'enum' | 'id' | 'integer' | 'string'
 
-export interface Field<Stored extends Value = Value, Required extends boolean = boolean> {
-  readonly optional: () => Field<Stored, false>
+/** Ce que la valeur par défaut, l'appelant et la réponse font d'un champ. */
+export interface FieldOptions<Stored extends Value = Value> {
+  /** Mise à la création quand rien n'est donné. */
+  readonly defaultValue?: Stored | (() => Stored) | undefined
+  /** `false` : l'appelant ne peut pas fournir le champ ajouté. */
+  readonly input?: boolean | undefined
+  /** `false` : le champ ajouté n'est pas rendu dans les réponses. */
+  readonly returned?: boolean | undefined
+}
+
+export interface Field<
+  Stored extends Value = Value,
+  Required extends boolean = boolean,
+  Options extends FieldOptions = FieldOptions,
+> {
+  readonly optional: () => Field<Stored, false, Options>
+  readonly options?: Options | undefined
   readonly required: Required
   /** Type seulement : ce que la colonne contient. */
   readonly stored?: Stored
   readonly type: FieldType
+  /** Les valeurs acceptées d'un `enum`. */
+  readonly values?: readonly string[] | undefined
 }
 
 export type Fields = Readonly<Record<string, Field>>
@@ -22,29 +39,64 @@ export interface Table<Name extends string = string, F extends Fields = Fields> 
   readonly plugin: string
 }
 
-const make = <Stored extends Value, Required extends boolean>(
+/** Des champs qu'un plugin ajoute à la table d'un autre : `id` et les siens. */
+export interface Extension<Name extends string = string, F extends Fields = Fields> {
+  readonly base: Table
+  readonly fields: F
+  readonly kind: 'extension'
+  /** Le nom de la table complétée. */
+  readonly name: Name
+  /** Le plugin qui ajoute. */
+  readonly plugin: string
+}
+
+/** Ce qu'un plugin peut lire et modifier : sa table, ou ses champs ajoutés. */
+export type Declared<Name extends string = string, F extends Fields = Fields> =
+  Extension<Name, F> | Table<Name, F>
+
+type NoOptions = Record<never, never>
+
+const make = <Stored extends Value, Required extends boolean, Options extends FieldOptions>(
   type: FieldType,
   required: Required,
-): Field<Stored, Required> => ({
-  optional: () => make<Stored, false>(type, false),
+  options: Options | undefined,
+  values?: readonly string[],
+): Field<Stored, Required, Options> => ({
+  optional: () => make<Stored, false, Options>(type, false, options, values),
+  options,
   required,
   type,
+  values,
 })
 
 export const field = {
-  boolean: () => make<boolean, true>('boolean', true),
-  enum: <const Values extends readonly string[]>(_values: Values) =>
-    make<Values[number], true>('enum', true),
-  id: () => make<string, true>('id', true),
-  integer: () => make<number, true>('integer', true),
-  string: () => make<string, true>('string', true),
+  boolean: <const Options extends FieldOptions<boolean> = NoOptions>(options?: Options) =>
+    make<boolean, true, Options>('boolean', true, options),
+  enum: <
+    const Values extends readonly string[],
+    const Options extends FieldOptions<Values[number]> = NoOptions,
+  >(
+    values: Values,
+    options?: Options,
+  ) => make<Values[number], true, Options>('enum', true, options, values),
+  id: () => make<string, true, NoOptions>('id', true, undefined),
+  integer: <const Options extends FieldOptions<number> = NoOptions>(options?: Options) =>
+    make<number, true, Options>('integer', true, options),
+  string: <const Options extends FieldOptions<string> = NoOptions>(options?: Options) =>
+    make<string, true, Options>('string', true, options),
 }
 
-type StoredBy<X> = X extends Field<infer Stored> ? Stored : never
+/** Les types acceptés par `additionalFields`. */
+export type AdditionalType = 'boolean' | 'number' | 'string' | readonly string[]
 
-type RequiredNames<F> = {
-  [Name in keyof F]: F[Name] extends Field<Value, true> ? Name : never
-}[keyof F]
+/** Un champ que l'application ajoute à une table de la bibliothèque. */
+export interface AdditionalField extends FieldOptions<Exclude<Value, null>> {
+  /** @default true */
+  readonly required?: boolean | undefined
+  readonly type: AdditionalType
+}
+
+export type StoredBy<X> = X extends Field<infer Stored> ? Stored : never
 
 /** Une ligne lue. Un champ facultatif sans valeur vaut `null`. */
 export type Row<F> = {
@@ -53,11 +105,23 @@ export type Row<F> = {
     : StoredBy<F[Name]> | null
 }
 
+export type OptionsOf<X> = X extends Field<Value, boolean, infer Options> ? Options : never
+
+export type HasDefault<X> = OptionsOf<X> extends { readonly defaultValue: unknown } ? true : false
+
+type NeededNames<F> = {
+  [Name in keyof F]: F[Name] extends Field<Value, true>
+    ? HasDefault<F[Name]> extends true
+      ? never
+      : Name
+    : never
+}[keyof F]
+
 /** Ce qu'il faut pour créer une ligne : l'`id` est rempli par la bibliothèque. */
 export type NewRow<F> = {
-  readonly [Name in Exclude<RequiredNames<F>, 'id'>]: StoredBy<F[Name]>
+  readonly [Name in Exclude<NeededNames<F>, 'id'>]: StoredBy<F[Name]>
 } & {
-  readonly [Name in Exclude<keyof F, RequiredNames<F> | 'id'>]?: StoredBy<F[Name]> | null
+  readonly [Name in Exclude<keyof F, NeededNames<F> | 'id'>]?: StoredBy<F[Name]> | null
 }
 
 /** Conditions d'égalité, toutes exigées. */
@@ -65,11 +129,14 @@ export type Where<F> = Partial<Row<F>>
 
 export type Change<F> = Partial<Omit<Row<F>, 'id'>>
 
-/** Noms du schéma ORM, quand ils diffèrent de ceux du plugin. */
-export type Renames = Readonly<
+/** Ce que l'application dit des tables d'un plugin. */
+export type SchemaOptions = Readonly<
   Record<
     string,
     {
+      /** Des colonnes de plus, propres à l'application. */
+      readonly additionalFields?: Readonly<Record<string, AdditionalField>>
+      /** Nom de chaque champ dans le schéma ORM, quand il diffère. */
       readonly fields?: Readonly<Record<string, string>>
       readonly modelName?: string
     }

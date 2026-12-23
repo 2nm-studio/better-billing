@@ -5,14 +5,29 @@
 import type { DatabaseSettings } from './options.js'
 import type { FieldType, Value } from './table.js'
 
+export interface AddedField {
+  /** L'appelant peut fournir le champ. */
+  readonly input: boolean
+  /** Le champ est rendu dans les réponses. */
+  readonly returned: boolean
+  readonly values?: readonly string[] | undefined
+}
+
 export interface TableDescription {
+  /** Ceux des `fields` qu'un autre plugin ou l'application a ajoutés. */
+  readonly added: Readonly<Record<string, AddedField>>
   /** La table n'est ni générée ni vérifiée. */
   readonly disableMigration: boolean
   /** Nom de chaque champ dans le schéma ORM, rangé par nom logique. `id` exclu. */
   readonly fields: Readonly<
     Record<
       string,
-      { readonly column: string; readonly required: boolean; readonly type: FieldType }
+      {
+        readonly column: string
+        readonly defaultValue?: Value | (() => Value) | undefined
+        readonly required: boolean
+        readonly type: FieldType
+      }
     >
   >
   /** Nom de la table dans le schéma ORM. */
@@ -24,6 +39,8 @@ export interface TableDescription {
 /** Une colonne à écrire : son nom en base et son nom dans le code. */
 export interface SchemaColumn {
   readonly columnName: string
+  /** Une valeur fixe seulement : une fonction reste dans le code. */
+  readonly defaultValue?: Exclude<Value, null> | undefined
   readonly fieldName: string
   readonly required: boolean
   readonly type: FieldType

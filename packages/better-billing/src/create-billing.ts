@@ -8,12 +8,14 @@ import type {
   SlotDefinition,
   SlotHandler,
 } from './contract.js'
+import type { Pending } from './database/access.js'
 import { databaseOf } from './database/access.js'
+import { takeAdded, withReturned } from './database/additions.js'
 import { describeTables } from './database/describe.js'
 import { DatabaseError } from './database/errors.js'
 import type { AdvancedOptions, BillingOptions } from './database/options.js'
 import type { DatabaseAdapter, Store, TableDescription } from './database/port.js'
-import type { Table } from './database/table.js'
+import type { Declared } from './database/table.js'
 import { CompositionError } from './errors.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { validate } from './validation.js'
@@ -35,12 +37,15 @@ export interface Registry {
 
 type PiecesOf<P> = P extends Plugin<string, number, infer Pieces> ? Pieces : never
 
-type Api<Pieces> = {
-  readonly [X in Extract<Pieces, Operation> as X['name']]: Call<X>
+type Api<Pieces, Added> = {
+  readonly [X in Extract<Pieces, Operation> as X['name']]: Call<X, Added>
 }
 
+/** Ce que tous les plugins composés ajoutent aux tables. */
+type AdditionsOf<Plugins extends readonly Plugin[]> = NonNullable<Plugins[number]['additions']>
+
 export type Billing<Plugins extends readonly Plugin[]> = {
-  readonly [P in Plugins[number] as P['contract']['id']]: Api<PiecesOf<P>>
+  readonly [P in Plugins[number] as P['contract']['id']]: Api<PiecesOf<P>, AdditionsOf<Plugins>>
 } & { readonly $registry: Registry }
 
 type KeyOf<P> = P extends Plugin ? `${P['contract']['id']}@${P['contract']['version']}` : never
@@ -52,16 +57,31 @@ type Missing<Plugins extends readonly Plugin[]> = Exclude<
 
 type Invoke = (input: unknown) => Promise<unknown>
 
+/** La table qu'une opération remplit, et celle qu'elle rend. */
+interface Rows {
+  readonly returns?: TableDescription | undefined
+  readonly store?: Store | undefined
+  readonly writes?: TableDescription | undefined
+}
+
 const invoke =
-  (name: string, schemas: Schemas, run: SlotHandler | ((input: unknown) => unknown)): Invoke =>
+  (
+    name: string,
+    schemas: Schemas,
+    run: SlotHandler | ((input: unknown, pending: Pending) => unknown),
+    { returns, store, writes }: Rows = {},
+  ): Invoke =>
   async (input) => {
-    const value = await validate(schemas.input, input, 'INPUT_INVALID', name)
-    return await validate(
+    const taken = writes ? takeAdded(name, writes, input) : undefined
+    const value = await validate(schemas.input, taken ? taken.rest : input, 'INPUT_INVALID', name)
+    const pending: Pending = new Map(writes && taken ? [[writes.name, taken.values]] : [])
+    const output = await validate(
       schemas.output,
-      await Reflect.apply(run, undefined, [value]),
+      await Reflect.apply(run, undefined, [value, pending]),
       'OUTPUT_INVALID',
       name,
     )
+    return returns && store ? await withReturned(name, returns, output, store) : output
   }
 
 const operationsOf = (plugin: Plugin): readonly Operation[] =>
@@ -130,7 +150,7 @@ const contextFor = (
 ) => {
   const { id } = plugin.contract
   const slots = slotsOf(plugin, taken)
-  const tables = new Set<Table>(plugin.tables)
+  const tables = new Set<Declared>(plugin.tables)
   const declared = new Set(
     [...plugin.requires, ...plugin.optional].map((piece) => `${piece.plugin}.${piece.name}`),
   )
@@ -143,8 +163,8 @@ const contextFor = (
   }
 
   /** Un contexte neuf par appel. */
-  return () => {
-    const database = databaseOf(id, tables, store)
+  return (pending: Pending = new Map()) => {
+    const database = databaseOf(id, tables, store, pending)
     const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
@@ -218,7 +238,8 @@ export function createBilling(
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
   const contexts = new Map<string, ReturnType<typeof contextFor>>()
-  const tables = [...describeTables(plugins).values()]
+  const described = describeTables(plugins)
+  const tables = [...described.values()]
   if (tables.length > 0 && !options.database) {
     throw new CompositionError('DATABASE_MISSING', tables.map(({ name }) => name).join(', '))
   }
@@ -237,8 +258,16 @@ export function createBilling(
         throw new CompositionError('OPERATION_NAME_CONFLICT', name)
       }
       const handler = handlerOf(plugin, operation)
-      const call = invoke(name, operation, (input: unknown) =>
-        Reflect.apply(handler, undefined, [context()[operation.kind], input]),
+      const call = invoke(
+        name,
+        operation,
+        (input: unknown, pending: Pending) =>
+          Reflect.apply(handler, undefined, [context(pending)[operation.kind], input]),
+        {
+          returns: operation.returns && described.get(operation.returns),
+          store,
+          writes: operation.writes && described.get(operation.writes),
+        },
       )
       operations.set(name, operation)
       calls.set(name, call)

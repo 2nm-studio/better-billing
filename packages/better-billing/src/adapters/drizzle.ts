@@ -21,6 +21,8 @@ interface Spec {
 }
 
 interface Dialect {
+  /** Les types qui changent quand la colonne a une valeur par défaut. */
+  readonly defaulted?: Dialect['types']
   readonly id: { readonly serial: Spec; readonly text: Spec; readonly uuid?: Spec }
   readonly module: string
   readonly table: string
@@ -32,6 +34,13 @@ const PRIMARY = '.primaryKey()'
 
 const DIALECTS: Readonly<Record<Provider, Dialect>> = {
   mysql: {
+    // MySQL refuse une valeur par défaut sur une colonne `text`.
+    defaulted: {
+      boolean: { builder: 'boolean' },
+      enum: { builder: 'varchar', config: '{ length: 255 }' },
+      integer: { builder: 'int' },
+      string: { builder: 'varchar', config: '{ length: 255 }' },
+    },
     id: {
       serial: { builder: 'int', chain: `.autoincrement()${PRIMARY}` },
       text: { builder: 'varchar', chain: PRIMARY, config: '{ length: 36 }' },
@@ -92,6 +101,11 @@ const columnLine = ({ columnName, fieldName }: SchemaColumn, spec: Spec): string
   return `  ${fieldName}: ${spec.builder}('${columnName}'${config})${spec.chain ?? ''},\n`
 }
 
+const literal = (value: boolean | number | string): string =>
+  typeof value === 'string'
+    ? `'${JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'")}'`
+    : String(value)
+
 const HEADER = '// Généré par Better Billing : une nouvelle génération réécrit ce fichier.\n'
 
 /**
@@ -109,10 +123,17 @@ export const drizzleSchema = (
   const dialect = DIALECTS[provider]
   const id = idOf(dialect, options.advanced?.database?.generateId)
   const builders = new Set([dialect.table])
-  const specOf = ({ required, type }: SchemaColumn): Spec => {
-    const spec = type === 'id' ? id : dialect.types[type]
+  const specOf = ({ defaultValue, required, type }: SchemaColumn): Spec => {
+    if (type === 'id') {
+      builders.add(id.builder)
+      return id
+    }
+    const types = defaultValue === undefined ? undefined : dialect.defaulted
+    const spec = (types ?? dialect.types)[type]
     builders.add(spec.builder)
-    return type === 'id' || !required ? spec : { ...spec, chain: '.notNull()' }
+    const notNull = required ? '.notNull()' : ''
+    const fallback = defaultValue === undefined ? '' : `.default(${literal(defaultValue)})`
+    return { ...spec, chain: `${notNull}${fallback}` }
   }
   const blocks = tables.map(({ columns, modelName, tableName }: SchemaTable) => {
     const lines = columns.map((column) => columnLine(column, specOf(column))).join('')

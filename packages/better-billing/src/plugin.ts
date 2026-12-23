@@ -4,17 +4,30 @@ import type {
   EventDefinition,
   Filler,
   Operation,
+  OperationKind,
   Piece,
+  Schemas,
   SlotDefinition,
 } from './contract.js'
 import type { DbReader, Transaction } from './database/access.js'
-import type { Renames, Table } from './database/table.js'
+import type {
+  AddedInput,
+  AddedOutput,
+  Addition,
+  FromSchema,
+  FromTables,
+  WithAdded,
+} from './database/additions.js'
+import type { Declared, SchemaOptions } from './database/table.js'
 import type { InferInput, InferOutput } from './schema.js'
 
-/** Fonction appelable tirée d'une opération. */
-export type Call<X> = X extends Operation
-  ? (input: InferInput<X['input']>) => Promise<InferOutput<X['output']>>
-  : never
+/** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
+export type Call<X, A = never> =
+  X extends Operation<string, number, OperationKind, string, Schemas, infer Writes, infer Returns>
+    ? (
+        input: InferInput<X['input']> & AddedInput<A, Writes>,
+      ) => Promise<WithAdded<InferOutput<X['output']>, AddedOutput<A, Returns>>>
+    : never
 
 type Handle<X, Received> = X extends Operation
   ? (
@@ -77,7 +90,10 @@ export interface Plugin<
   Version extends number = number,
   Pieces extends Piece = Piece,
   Needs extends string = string,
+  Added extends Addition = Addition,
 > {
+  /** Type seulement : les champs que ce plugin ajoute à des tables. */
+  readonly additions?: Added
   readonly commands: Handlers
   readonly contract: Contract<Id, Version, Pieces>
   /** Type seulement : ce que `createBilling` doit trouver dans la liste. */
@@ -86,9 +102,9 @@ export interface Plugin<
   readonly optional: readonly Dependency[]
   readonly queries: Handlers
   readonly requires: readonly Dependency[]
-  readonly schema: Renames
+  readonly schema: SchemaOptions
   readonly slots: Readonly<Record<string, readonly Filler[] | undefined>>
-  readonly tables: readonly Table[]
+  readonly tables: readonly Declared[]
 }
 
 type HandlersOf<Pieces, Kind extends Operation['kind'], Received> = {
@@ -111,15 +127,17 @@ export const definePlugin = <
   Pieces extends Piece,
   const Required extends readonly Dependency[] = readonly [],
   const Optional extends readonly Dependency[] = readonly [],
+  const Tables extends readonly Declared[] = readonly [],
+  const Schema extends SchemaOptions = Record<never, never>,
 >(
   contract: Contract<Id, Version, Pieces>,
   definition: {
     readonly on?: readonly Listener<Context<Required[number], Optional[number]>>[]
     readonly optional?: Optional
     readonly requires?: Required
-    /** Les noms du schéma ORM de l'application, quand ils diffèrent. */
-    readonly schema?: Renames | undefined
-    readonly tables?: readonly Table<string>[]
+    /** Ce que l'application dit des tables : noms et champs de plus. */
+    readonly schema?: Schema | undefined
+    readonly tables?: Tables
     readonly slots?: Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
     'commands',
@@ -129,7 +147,13 @@ export const definePlugin = <
       'queries',
       HandlersOf<Pieces, 'query', QueryContext<Required[number], Optional[number]>>
     >,
-): Plugin<Id, Version, Pieces, NeedOf<Required[number]>> => ({
+): Plugin<
+  Id,
+  Version,
+  Pieces,
+  NeedOf<Required[number]>,
+  FromSchema<Schema> | FromTables<Tables[number]>
+> => ({
   commands: definition.commands ?? {},
   contract,
   on: definition.on ?? [],
