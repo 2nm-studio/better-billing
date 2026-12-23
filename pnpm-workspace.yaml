@@ -11,4 +11,8 @@ registries:
     serverType: pnpr
 
 # Scripts de build autorisés explicitement (pnpm 12 bloque les autres par défaut).
-allowBuilds: {}
+allowBuilds:
+  "@prisma/client": false
+  "@prisma/engines": false
+  prisma: false
+  esbuild: false

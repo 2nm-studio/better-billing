@@ -7,7 +7,9 @@ describe('@2nm-studio/better-billing — entry point', () => {
       'CompositionError',
       'contract',
       'createBilling',
+      'DatabaseError',
       'definePlugin',
+      'field',
       'on',
       'ValidationError',
     ])

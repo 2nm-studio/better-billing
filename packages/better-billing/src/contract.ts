@@ -1,3 +1,4 @@
+import type { Fields, Table } from './database/table.js'
 import type { InferInput, InferOutput, StandardSchema } from './schema.js'
 
 export type OperationKind = 'command' | 'query'
@@ -136,6 +137,18 @@ export const contract = <const Id extends string, const Version extends number>(
       kind: 'query',
       name,
       output: schemas.output,
+    }),
+
+    table: <const Name extends string, F extends Fields & { readonly id: unknown }>(
+      name: Name,
+      fields: F,
+      options: { readonly disableMigration?: boolean | undefined } = {},
+    ): Table<Name, F> => ({
+      disableMigration: options.disableMigration ?? false,
+      fields,
+      kind: 'table',
+      name,
+      plugin: id,
     }),
 
     slot: <const Name extends string, Operations extends SlotOperations>(

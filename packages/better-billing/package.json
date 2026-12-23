@@ -8,6 +8,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./adapters/drizzle": {
+      "types": "./dist/adapters/drizzle.d.ts",
+      "import": "./dist/adapters/drizzle.js"
+    },
+    "./adapters/prisma": {
+      "types": "./dist/adapters/prisma.d.ts",
+      "import": "./dist/adapters/prisma.js"
     }
   },
   "files": [
@@ -15,18 +23,45 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma",
     "lint": "biome check src tests vitest.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
-    "test": "node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
-    "typecheck": "tsc -p tsconfig.test.json"
+    "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
+    "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@better-auth/core": "1.7.31",
+    "@better-auth/drizzle-adapter": "1.7.31",
+    "@better-auth/prisma-adapter": "1.7.31",
+    "@better-auth/utils": "0.5.3",
+    "@mrleebo/prisma-ast": "0.16.0"
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@tanstack/oracles": "0.0.7",
     "allure": "3.34.1",
     "allure-js-commons": "3.16.0",
     "allure-vitest": "3.16.0",
+    "drizzle-kit": "0.31.11",
+    "drizzle-orm": "0.45.4",
     "fast-check": "4.11.1",
+    "prisma": "7.10.1",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@prisma/client": "^7.10.1",
+    "drizzle-orm": "^0.45.4"
+  },
+  "peerDependenciesMeta": {
+    "@prisma/client": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    }
   }
 }

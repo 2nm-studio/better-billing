@@ -1,0 +1,43 @@
+// Le schéma d'une application Prisma avant Better Billing. La génération le complète dans prisma/schema.prisma.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Une table qui existait avant Better Billing, avec ses propres noms.
+model Transaction {
+  amountMinor  String  @map("amount")
+  id           String  @id
+  internalNote String? @map("internal_note")
+  note         String?
+  orderRef     String  @map("order_ref")
+  status       String
+
+  @@map("transactions")
+}
+
+model Billing_payments {
+  amountMinor String  @map("amount_minor")
+  id          String  @id
+  note        String?
+  orderId     String  @map("order_id")
+  status      String
+
+  @@map("billing_payments")
+}
+
+model Ledger_lines {
+  id       String   @id
+  note     String?
+  orderId  String   @map("order_id")
+  quantity Int?
+  urgent   Boolean?
+
+  @@map("ledger_lines")
+}

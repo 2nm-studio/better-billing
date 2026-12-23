@@ -11,9 +11,21 @@ export type {
 export { contract } from './contract.js'
 export type { Billing, Registry } from './create-billing.js'
 export { createBilling } from './create-billing.js'
+export type { DbReader, DbWriter, Transaction } from './database/access.js'
+export type { DatabaseCode } from './database/errors.js'
+export { DatabaseError } from './database/errors.js'
+export type {
+  AdvancedOptions,
+  BillingOptions,
+  DatabaseSettings,
+  GenerateId,
+} from './database/options.js'
+export type { DatabaseAdapter } from './database/port.js'
+export type { Change, Field, NewRow, Renames, Row, Table, Where } from './database/table.js'
+export { field } from './database/table.js'
 export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'
-export type { Context, Listener, Plugin } from './plugin.js'
+export type { Context, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type { InferInput, InferOutput, StandardSchema } from './schema.js'
 export type { ValidationCode } from './validation.js'

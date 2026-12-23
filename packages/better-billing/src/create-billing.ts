@@ -8,6 +8,12 @@ import type {
   SlotDefinition,
   SlotHandler,
 } from './contract.js'
+import { databaseOf } from './database/access.js'
+import { describeTables } from './database/describe.js'
+import { DatabaseError } from './database/errors.js'
+import type { AdvancedOptions, BillingOptions } from './database/options.js'
+import type { DatabaseAdapter, Store, TableDescription } from './database/port.js'
+import type { Table } from './database/table.js'
 import { CompositionError } from './errors.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { validate } from './validation.js'
@@ -23,6 +29,8 @@ export interface Registry {
   readonly operations: ReadonlyMap<string, Operation>
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
+  /** Les tables par nom logique, avec les noms du schéma ORM. */
+  readonly tables: ReadonlyMap<string, TableDescription>
 }
 
 type PiecesOf<P> = P extends Plugin<string, number, infer Pieces> ? Pieces : never
@@ -114,28 +122,48 @@ const slotsOf = (plugin: Plugin, taken: Set<string>) => {
 }
 
 /** Ce qu'un traitement reçoit : uniquement ce que son plugin a déclaré. */
-const contextFor = (plugin: Plugin, calls: ReadonlyMap<string, Invoke>, taken: Set<string>) => {
+const contextFor = (
+  plugin: Plugin,
+  calls: ReadonlyMap<string, Invoke>,
+  taken: Set<string>,
+  store: Store | undefined,
+) => {
   const { id } = plugin.contract
   const slots = slotsOf(plugin, taken)
+  const tables = new Set<Table>(plugin.tables)
   const declared = new Set(
     [...plugin.requires, ...plugin.optional].map((piece) => `${piece.plugin}.${piece.name}`),
   )
+  const slot = (wanted: SlotDefinition) => {
+    const instances = wanted.plugin === id ? slots.get(wanted.name) : undefined
+    if (!instances) {
+      throw new CompositionError('DEPENDENCY_UNDECLARED', `${id} uses slot ${wanted.name}`)
+    }
+    return instances
+  }
 
-  return {
-    slot: (slot: SlotDefinition) => {
-      const instances = slot.plugin === id ? slots.get(slot.name) : undefined
-      if (!instances) {
-        throw new CompositionError('DEPENDENCY_UNDECLARED', `${id} uses slot ${slot.name}`)
-      }
-      return instances
-    },
-    use: (operation: Operation) => {
+  /** Un contexte neuf par appel. */
+  return () => {
+    const database = databaseOf(id, tables, store)
+    const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
         throw new CompositionError('DEPENDENCY_UNDECLARED', `${id} uses ${name}`)
       }
-      return calls.get(name)
-    },
+      const call = calls.get(name)
+      if (!call) {
+        return
+      }
+      return async (input) => {
+        // L'autre plugin a sa propre transaction : une annulation ne la déferait pas.
+        if (database.isOpen()) {
+          throw new DatabaseError('CALL_IN_TRANSACTION', name)
+        }
+        return await call(input)
+      }
+    }
+    const query = { db: database.db, slot, use }
+    return { command: { ...query, transaction: database.transaction }, query }
   }
 }
 
@@ -158,7 +186,7 @@ const registerEvents = (plugins: readonly Plugin[]): ReadonlyMap<string, EventDe
 const registerListeners = (
   plugins: readonly Plugin[],
   present: ReadonlyMap<string, Plugin>,
-  contexts: ReadonlyMap<string, object>,
+  contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
 ): Registry['listeners'] =>
   plugins.flatMap((plugin) =>
     plugin.on
@@ -166,27 +194,42 @@ const registerListeners = (
       .map((listener) => ({
         event: eventKey(listener.event),
         handler: (event: CloudEvent) =>
-          Reflect.apply(listener.handler, undefined, [contexts.get(plugin.contract.id), event]),
+          Reflect.apply(listener.handler, undefined, [
+            contexts.get(plugin.contract.id)?.().command,
+            event,
+          ]),
         plugin: plugin.contract.id,
       })),
   )
 
 export function createBilling<const Plugins extends readonly Plugin[]>(
-  options: { readonly plugins: Plugins } & ([Missing<Plugins>] extends [never]
-    ? unknown
-    : { readonly missingPlugin: Missing<Plugins> }),
+  options: {
+    readonly advanced?: AdvancedOptions | undefined
+    readonly database?: DatabaseAdapter
+    readonly plugins: Plugins
+  } & ([Missing<Plugins>] extends [never] ? unknown : { readonly missingPlugin: Missing<Plugins> }),
 ): Billing<Plugins>
-export function createBilling(options: { readonly plugins: readonly Plugin[] }): object {
+export function createBilling(
+  options: BillingOptions & { readonly database?: DatabaseAdapter },
+): object {
   const byId = indexPlugins(options.plugins)
   const plugins = sortByDependencies(byId)
   const taken = new Set(byId.keys())
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
-  const contexts = new Map<string, object>()
+  const contexts = new Map<string, ReturnType<typeof contextFor>>()
+  const tables = [...describeTables(plugins).values()]
+  if (tables.length > 0 && !options.database) {
+    throw new CompositionError('DATABASE_MISSING', tables.map(({ name }) => name).join(', '))
+  }
+  const store =
+    tables.length > 0
+      ? options.database?.connect(tables, options.advanced?.database ?? {})
+      : undefined
 
   const api = plugins.map((plugin) => {
     const { id } = plugin.contract
-    const context = contextFor(plugin, calls, taken)
+    const context = contextFor(plugin, calls, taken, store)
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation) => {
       const name = `${id}.${operation.name}`
@@ -195,7 +238,7 @@ export function createBilling(options: { readonly plugins: readonly Plugin[] }):
       }
       const handler = handlerOf(plugin, operation)
       const call = invoke(name, operation, (input: unknown) =>
-        Reflect.apply(handler, undefined, [context, input]),
+        Reflect.apply(handler, undefined, [context()[operation.kind], input]),
       )
       operations.set(name, operation)
       calls.set(name, call)
@@ -209,6 +252,7 @@ export function createBilling(options: { readonly plugins: readonly Plugin[] }):
     listeners: Object.freeze(registerListeners(plugins, byId, contexts)),
     operations,
     plugins: Object.freeze(plugins.map((plugin) => plugin.contract.id)),
+    tables: new Map(tables.map((table) => [table.name, table])),
   })
 
   return Object.freeze({ ...Object.fromEntries(api), $registry })

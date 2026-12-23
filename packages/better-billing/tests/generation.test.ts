@@ -1,0 +1,240 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  generateDrizzleJson,
+  generateMigration,
+  generateMySQLDrizzleJson,
+  generateMySQLMigration,
+  generateSQLiteDrizzleJson,
+  generateSQLiteMigration,
+} from 'drizzle-kit/api'
+import { afterAll, describe, expect, it } from 'vitest'
+import { drizzleSchema } from '../src/adapters/drizzle.js'
+import { prismaSchema } from '../src/adapters/prisma.js'
+import type { CompositionCode, Plugin, Renames } from '../src/index.js'
+import { contract, definePlugin, field } from '../src/index.js'
+import { payments, prismaDiff, suiteOptions } from './database-fixtures.js'
+
+const workspace = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))
+afterAll(() => {
+  rmSync(workspace, { force: true, recursive: true })
+})
+
+const written = (name: string, content: string): string => {
+  const path = join(workspace, name)
+  writeFileSync(path, content)
+  return path
+}
+
+const expected = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+const refusal = (code: CompositionCode) => expect.objectContaining({ code })
+
+/** Un plugin d'une seule table, pour faire varier sa description. */
+const notes = (
+  name: string,
+  extra: readonly string[] = [],
+  schema?: Renames,
+  disableMigration?: boolean,
+): Plugin => {
+  const api = contract('notes', 1)
+  const fields = Object.fromEntries(extra.map((column) => [column, field.string().optional()]))
+  return definePlugin(api.define([]), {
+    schema,
+    tables: [api.table(name, { ...fields, id: field.id() }, { disableMigration })],
+  })
+}
+
+const pg = { provider: 'pg' } as const
+const postgres = { provider: 'postgresql' } as const
+const hostSchema = expected('./host.prisma')
+const only = (plugin: Plugin, generateId?: 'serial' | 'uuid') => ({
+  advanced: { database: generateId ? { generateId } : {} },
+  plugins: [plugin],
+})
+
+const RENAMED = /model Attempts \{[^}]*orderRef +String +@map\("order_ref"\)/u
+const ADDED = /model Transaction \{[^}]*orderId +String +@map\("order_id"\)/u
+const KEPT = /amountMinor +String +@map\("amount"\)/u
+const BLOCK_MAP = /@@map/gu
+const SERIAL = /id +Int +@id @default\(autoincrement\(\)\)/u
+const PG_UUID =
+  /id +String +@id @default\(dbgenerated\("pg_catalog\.gen_random_uuid\(\)"\)\) @db\.Uuid/u
+const PLAIN_ID = /id +String +@id\n/u
+const LAYOUT = /--.*\n|\n/gu
+const SPACES = / +/gu
+
+const header = '// Généré par Better Billing : une nouvelle génération réécrit ce fichier.\n'
+
+describe('the generated schema', () => {
+  it('is the file the Drizzle suite runs on', () => {
+    expect(drizzleSchema(suiteOptions, pg)).toBe(expected('./schemas/billing.ts'))
+  })
+
+  it('completes the schema the Prisma suite runs on', () => {
+    expect(prismaSchema(suiteOptions, { ...postgres, schema: hostSchema })).toBe(
+      expected('./prisma/schema.prisma'),
+    )
+  })
+
+  it('returns a Prisma schema untouched when nothing is missing', () => {
+    const complete = expected('./prisma/schema.prisma')
+
+    expect(prismaSchema(suiteOptions, { ...postgres, schema: complete })).toBe(complete)
+  })
+
+  it('adds only the missing fields to a model the application already has', () => {
+    const schema = prismaSchema(
+      { plugins: [payments({ schema: { billing_payments: { modelName: 'transaction' } } })] },
+      { ...postgres, schema: hostSchema },
+    )
+
+    expect(schema).toMatch(ADDED)
+    expect(schema).toMatch(KEPT)
+    expect(schema).not.toContain('billing_payments')
+    expect(schema.match(BLOCK_MAP)).toHaveLength(1)
+  })
+
+  it('keeps the documentation of the application attached to its model', () => {
+    const schema = prismaSchema(only(notes('notes')), { ...postgres, schema: hostSchema })
+
+    expect(schema).toContain('propres noms.\nmodel Transaction {')
+  })
+
+  it('writes a whole Prisma file when there is none', () => {
+    const schema = prismaSchema(only(notes('notes')), postgres)
+
+    expect(schema).toContain('generator client {')
+    expect(schema).toContain('provider = "postgresql"')
+    expect(schema).toContain('model Notes {')
+    expect(schema).toContain('@@map("notes")')
+  })
+
+  it('carries renames to the database', () => {
+    const renamed = {
+      plugins: [
+        payments({
+          schema: {
+            billing_payments: { fields: { orderId: 'orderRef' }, modelName: 'attempts' },
+          },
+        }),
+      ],
+    }
+
+    expect(drizzleSchema(renamed, pg)).toContain("export const attempts = pgTable('attempts', {")
+    expect(drizzleSchema(renamed, pg)).toContain("orderRef: text('order_ref').notNull(),")
+    expect(prismaSchema(renamed, postgres)).toMatch(RENAMED)
+    expect(prismaSchema(renamed, postgres)).toContain('@@map("attempts")')
+  })
+
+  it('writes table and column names in snake_case', () => {
+    const options = only(notes('auditTrail', ['vatIDNumber']))
+
+    expect(drizzleSchema(options, pg)).toContain("pgTable('audit_trail', {")
+    expect(drizzleSchema(options, pg)).toContain("vatIDNumber: text('vat_id_number'),")
+    expect(prismaSchema(options, postgres)).toContain('@@map("audit_trail")')
+  })
+
+  it('keeps names as they are for Drizzle when asked', () => {
+    const schema = drizzleSchema(only(notes('auditTrail', ['vatIDNumber'])), {
+      ...pg,
+      camelCase: true,
+    })
+
+    expect(schema).toContain("pgTable('auditTrail', {")
+    expect(schema).toContain("vatIDNumber: text('vatIDNumber'),")
+  })
+
+  it('leaves out a table its plugin keeps out of migrations', () => {
+    const options = only(notes('notes', [], undefined, true))
+
+    expect(drizzleSchema(options, pg)).toBe(header)
+    expect(prismaSchema(options, { ...postgres, schema: hostSchema })).toBe(hostSchema)
+  })
+
+  it.each([
+    ['pg', 'uuid', "uuid('id').default(sql`pg_catalog.gen_random_uuid()`).primaryKey()"],
+    ['pg', 'serial', "integer('id').generatedByDefaultAsIdentity().primaryKey()"],
+    ['mysql', undefined, "varchar('id', { length: 36 }).primaryKey()"],
+    ['mysql', 'serial', "int('id').autoincrement().primaryKey()"],
+    ['sqlite', 'serial', "integer('id', { mode: 'number' }).primaryKey({ autoIncrement: true })"],
+    ['sqlite', 'uuid', "text('id').primaryKey()"],
+  ] as const)('writes the %s identifier for %s', (provider, generateId, column) => {
+    expect(drizzleSchema(only(notes('notes'), generateId), { provider })).toContain(column)
+  })
+
+  it('writes the Prisma identifier each database expects', () => {
+    expect(prismaSchema(only(notes('notes'), 'serial'), postgres)).toMatch(SERIAL)
+    expect(prismaSchema(only(notes('notes'), 'uuid'), postgres)).toMatch(PG_UUID)
+    expect(prismaSchema(only(notes('notes'), 'uuid'), { provider: 'mysql' })).toMatch(PLAIN_ID)
+  })
+
+  it.each([
+    ['IDENTIFIER_TOO_LONG', notes('n'.repeat(64))],
+    ['IDENTIFIER_TOO_LONG', notes('notes', ['c'.repeat(64)])],
+    ['IDENTIFIER_INVALID', notes('notes', [], { notes: { modelName: 'my-notes' } })],
+    ['IDENTIFIER_INVALID', notes("notes'); drop")],
+    ['COLUMN_DUPLICATE', notes('notes', ['orderId', 'order_id'])],
+    ['TABLE_RESERVED', notes('account')],
+  ] as const)('refuses what would write a broken file: %s', (code, plugin) => {
+    expect(() => drizzleSchema(only(plugin), pg)).toThrow(refusal(code))
+    expect(() => prismaSchema(only(plugin), postgres)).toThrow(refusal(code))
+  })
+})
+
+const load = async (name: string, content: string) =>
+  await import(pathToFileURL(written(name, content)).href)
+
+describe('the other databases', () => {
+  const options = { plugins: suiteOptions.plugins }
+
+  it('gets a SQLite file Drizzle can migrate', async () => {
+    const schema = await load('lite.ts', drizzleSchema(options, { provider: 'sqlite' }))
+    const statements = await generateSQLiteMigration(
+      await generateSQLiteDrizzleJson({}),
+      await generateSQLiteDrizzleJson(schema),
+    )
+
+    expect(statements.join('\n')).toContain('CREATE TABLE `billing_payments`')
+  })
+
+  it('gets a MySQL file Drizzle can migrate', async () => {
+    const schema = await load('my.ts', drizzleSchema(options, { provider: 'mysql' }))
+    const statements = await generateMySQLMigration(
+      await generateMySQLDrizzleJson({}),
+      await generateMySQLDrizzleJson(schema),
+    )
+
+    expect(statements.join('\n')).toContain('CREATE TABLE `billing_payments`')
+  })
+})
+
+describe('a field added later', () => {
+  const before = only(notes('notes'))
+  const after = only(notes('notes', ['author']))
+
+  it('is the only change of the Drizzle migration', async () => {
+    const snapshot = async (name: string, options: typeof before) =>
+      generateDrizzleJson(await load(name, drizzleSchema(options, pg)))
+
+    await expect(
+      generateMigration(await snapshot('before.ts', before), await snapshot('after.ts', after)),
+    ).resolves.toEqual(['ALTER TABLE "notes" ADD COLUMN "author" text;'])
+  })
+
+  it('is the only change of the Prisma migration', () => {
+    const first = prismaSchema(before, postgres)
+
+    const sql = prismaDiff(
+      '--from-schema',
+      written('before.prisma', first),
+      '--to-schema',
+      written('after.prisma', prismaSchema(after, { ...postgres, schema: first })),
+    )
+
+    expect(sql.replaceAll(LAYOUT, '').replaceAll(SPACES, ' ')).toBe(
+      'ALTER TABLE "notes" ADD COLUMN "author" TEXT;',
+    )
+  })
+})

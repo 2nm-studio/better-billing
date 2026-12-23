@@ -21,7 +21,9 @@ describeFeature(feature, ({ Scenario }) => {
         'CompositionError',
         'contract',
         'createBilling',
+        'DatabaseError',
         'definePlugin',
+        'field',
         'on',
         'ValidationError',
       ])

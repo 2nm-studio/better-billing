@@ -6,6 +6,8 @@ build/
 .turbo/
 coverage/
 *.tsbuildinfo
+# Client Prisma généré pour les tests
+**/prisma/generated/
 
 # Environnements et secrets
 .env
@@ -33,3 +35,6 @@ e2e-report/
 
 # E2E reports (Malea RH Suite pattern)
 .e2e/
+
+# Fichiers temporaires des tests de génération
+**/.generated-*/

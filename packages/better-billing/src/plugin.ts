@@ -7,6 +7,8 @@ import type {
   Piece,
   SlotDefinition,
 } from './contract.js'
+import type { DbReader, Transaction } from './database/access.js'
+import type { Renames, Table } from './database/table.js'
 import type { InferInput, InferOutput } from './schema.js'
 
 /** Fonction appelable tirée d'une opération. */
@@ -31,12 +33,20 @@ export type SlotCalls<S extends SlotDefinition> = {
  * `in` : un traitement qui attend plus que ce que son plugin déclare est refusé
  * à la compilation.
  */
-export interface Context<in Required = never, in Optional = never> {
+export interface QueryContext<in Required = never, in Optional = never> {
+  /** Lecture des tables du plugin. */
+  readonly db: DbReader
   readonly slot: <S extends SlotDefinition>(slot: S) => ReadonlyMap<string, SlotCalls<S>>
   readonly use: {
     <X extends Extract<Required, Operation>>(operation: X): Call<X>
     <X extends Extract<Optional, Operation>>(operation: X): Call<X> | undefined
   }
+}
+
+/** Le contexte d'une commande ou d'un écouteur : lui seul peut écrire. */
+export interface Context<in Required = never, in Optional = never>
+  extends QueryContext<Required, Optional> {
+  readonly transaction: Transaction
 }
 
 export type Dependency = Operation | EventDefinition
@@ -76,7 +86,9 @@ export interface Plugin<
   readonly optional: readonly Dependency[]
   readonly queries: Handlers
   readonly requires: readonly Dependency[]
+  readonly schema: Renames
   readonly slots: Readonly<Record<string, readonly Filler[] | undefined>>
+  readonly tables: readonly Table[]
 }
 
 type HandlersOf<Pieces, Kind extends Operation['kind'], Received> = {
@@ -105,12 +117,18 @@ export const definePlugin = <
     readonly on?: readonly Listener<Context<Required[number], Optional[number]>>[]
     readonly optional?: Optional
     readonly requires?: Required
+    /** Les noms du schéma ORM de l'application, quand ils diffèrent. */
+    readonly schema?: Renames | undefined
+    readonly tables?: readonly Table<string>[]
     readonly slots?: Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
     'commands',
     HandlersOf<Pieces, 'command', Context<Required[number], Optional[number]>>
   > &
-    Section<'queries', HandlersOf<Pieces, 'query', Context<Required[number], Optional[number]>>>,
+    Section<
+      'queries',
+      HandlersOf<Pieces, 'query', QueryContext<Required[number], Optional[number]>>
+    >,
 ): Plugin<Id, Version, Pieces, NeedOf<Required[number]>> => ({
   commands: definition.commands ?? {},
   contract,
@@ -118,5 +136,7 @@ export const definePlugin = <
   optional: definition.optional ?? [],
   queries: definition.queries ?? {},
   requires: definition.requires ?? [],
+  schema: definition.schema ?? {},
+  tables: definition.tables ?? [],
   slots: definition.slots ?? {},
 })
