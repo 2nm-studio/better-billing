@@ -191,6 +191,14 @@ button:disabled {
   opacity: 0.5;
 }
 
+.pager {
+  margin-top: 0.75rem;
+}
+
+.pager button:disabled {
+  cursor: default;
+}
+
 .result {
   display: block;
   margin-top: 0.75rem;

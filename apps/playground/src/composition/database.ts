@@ -63,6 +63,7 @@ const demoDebts = pgTable('demo_debts', {
   amount: integer('amount').notNull(),
   client: text('client').notNull(),
   id: text('id').primaryKey(),
+  reference: text('reference').notNull(),
   status: text('status').notNull(),
 })
 
@@ -128,6 +129,7 @@ await client.exec(`
     amount integer not null,
     client text not null,
     id text primary key,
+    reference text not null,
     status text not null
   );
   create table digest_entries (

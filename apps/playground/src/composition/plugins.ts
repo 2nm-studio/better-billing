@@ -166,6 +166,7 @@ const debtLines = debtsApi.table('demo_debts', {
   id: field.id(),
   amount: field.integer(),
   client: field.string(),
+  reference: field.string(),
   status: field.enum(['open', 'paid']),
 })
 const totals = z.array(z.object({ client: z.string(), total: z.number().int() }))
@@ -192,16 +193,43 @@ export const drizzleDebts = debtsRepository.drizzle(({ db, tables, columns }) =>
 
 /** Les factures d'un mois, en centimes. */
 const MONTH = [
-  { amount: 2400, client: 'Boulangerie Martin', status: 'open' },
-  { amount: 1200, client: 'Boulangerie Martin', status: 'open' },
-  { amount: 4900, client: 'Garage Petit', status: 'open' },
-  { amount: 4900, client: 'Garage Petit', status: 'paid' },
-  { amount: 900, client: 'Cabinet Roux', status: 'open' },
+  { amount: 2400, client: 'Boulangerie Martin', reference: 'WEB-001', status: 'open' },
+  { amount: 1200, client: 'Boulangerie Martin', reference: 'MAIL-002', status: 'open' },
+  { amount: 4900, client: 'Garage Petit', reference: 'WEB-003', status: 'open' },
+  { amount: 4900, client: 'Garage Petit', reference: 'WEB-004', status: 'paid' },
+  { amount: 900, client: 'Cabinet Roux', reference: 'DNS-005', status: 'open' },
 ] as const
 
 const billMonth = debtsApi.command('billMonth', { input: nothing, output: z.number() })
 const whoOwes = debtsApi.query('whoOwes', { input: nothing, output: totals })
-const debtsContract = debtsApi.define([billMonth, whoOwes, debtsRepository])
+
+/** Ce qu'une liste publique ouvre : ses filtres, ses tris, et une limite bornée. */
+const invoicesAsked = z.object({
+  limit: z.number().int().min(1).max(100).default(100),
+  offset: z.number().int().min(0).default(0),
+  search: z.string().optional(),
+  sortBy: z.enum(['amount', 'client', 'reference']).default('reference'),
+  sortDirection: z.enum(['asc', 'desc']).default('asc'),
+  status: z.enum(['open', 'paid']).optional(),
+})
+const listInvoices = debtsApi.query('list', {
+  input: invoicesAsked,
+  output: z.object({
+    invoices: z.array(
+      z.object({
+        amount: z.number().int(),
+        client: z.string(),
+        id: z.string(),
+        reference: z.string(),
+        status: z.enum(['open', 'paid']),
+      }),
+    ),
+    limit: z.number().int(),
+    offset: z.number().int(),
+    total: z.number().int(),
+  }),
+})
+const debtsContract = debtsApi.define([billMonth, whoOwes, listInvoices, debtsRepository])
 
 export const debts = (repository: RepositorySettings<typeof debtsRepository>) =>
   definePlugin(debtsContract, {
@@ -213,7 +241,35 @@ export const debts = (repository: RepositorySettings<typeof debtsRepository>) =>
         },
       },
     },
-    queries: { whoOwes: { handler: (ctx) => ctx.repository.openByClient({}) } },
+    queries: {
+      list: {
+        handler: async (ctx, { limit, offset, search, sortBy, sortDirection, status }) => {
+          // Une condition absente ne s'écrit pas.
+          const where = {
+            ...(status && { status }),
+            ...(search && {
+              OR: [
+                { client: { contains: search, mode: 'insensitive' as const } },
+                { reference: { contains: search, mode: 'insensitive' as const } },
+              ],
+            }),
+          }
+          const invoices = await ctx.db.list(debtLines, {
+            limit,
+            offset,
+            sortBy: { direction: sortDirection, field: sortBy },
+            where,
+          })
+          return {
+            invoices: [...invoices],
+            limit,
+            offset,
+            total: await ctx.db.count(debtLines, where),
+          }
+        },
+      },
+      whoOwes: { handler: (ctx) => ctx.repository.openByClient({}) },
+    },
     repository,
     tables: [debtLines],
   })

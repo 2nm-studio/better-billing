@@ -162,6 +162,161 @@ export const Debts = ({ billing }: { readonly billing: Billing }) => {
   )
 }
 
+const PAGE = 2
+const SORTS = ['reference', 'client', 'amount'] as const
+const SORT_LABELS = { amount: 'montant', client: 'client', reference: 'référence' }
+const STATUS_LABELS = { open: 'due', paid: 'payée' }
+
+interface Asked {
+  readonly offset: number
+  readonly search: string
+  readonly sortBy: (typeof SORTS)[number]
+  readonly sortDirection: 'asc' | 'desc'
+  readonly status: '' | 'open' | 'paid'
+}
+
+const FIRST: Asked = {
+  offset: 0,
+  search: '',
+  sortBy: 'reference',
+  sortDirection: 'asc',
+  status: '',
+}
+
+/** Où l'on est dans la liste. */
+const summaryOf = (found: Awaited<ReturnType<Billing['debts']['list']>> | undefined) => {
+  if (!found) {
+    return 'Pas encore cherché. Facturez d’abord le mois, ci-dessus.'
+  }
+  if (found.invoices.length === 0) {
+    return 'Aucune facture ne correspond.'
+  }
+  const last = found.offset + found.invoices.length
+  return `Factures ${found.offset + 1} à ${last}, sur ${found.total}.`
+}
+
+export const Invoices = ({ billing }: { readonly billing: Billing }) => {
+  const [asked, setAsked] = useState(FIRST)
+  const [found, setFound] = useState<Awaited<ReturnType<Billing['debts']['list']>>>()
+
+  const show = async (next: Asked) => {
+    setAsked(next)
+    const { status, ...rest } = next
+    setFound(await billing.debts.list({ ...rest, limit: PAGE, ...(status && { status }) }))
+  }
+  // Changer un filtre ou le tri revient à la première page.
+  const change = (part: Partial<Asked>) => setAsked({ ...asked, ...part, offset: 0 })
+
+  return (
+    <section aria-labelledby="invoices-title">
+      <h2 id="invoices-title">Les factures, page par page</h2>
+      <p>
+        Filtrer, chercher dans deux champs, trier et paginer ne demandent pas de repository :{' '}
+        <code>ctx.db.list</code> suffit, et <code>ctx.db.count</code> donne le total avec les mêmes
+        conditions.
+      </p>
+      <pre>
+        <code>{'{ status, OR: [{ client: { contains } }, { reference: { contains } }] }'}</code>
+      </pre>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault()
+          await show({ ...asked, offset: 0 })
+        }}
+      >
+        <label>
+          Client ou référence
+          <input
+            onChange={(event) => change({ search: event.target.value })}
+            type="text"
+            value={asked.search}
+          />
+        </label>
+        <label>
+          Statut
+          <select
+            onChange={(event) => change({ status: event.target.value as Asked['status'] })}
+            value={asked.status}
+          >
+            <option value="">toutes</option>
+            <option value="open">dues</option>
+            <option value="paid">payées</option>
+          </select>
+        </label>
+        <label>
+          Trier par
+          <select
+            onChange={(event) => change({ sortBy: event.target.value as Asked['sortBy'] })}
+            value={asked.sortBy}
+          >
+            {SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                {SORT_LABELS[sort]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Sens
+          <select
+            onChange={(event) =>
+              change({ sortDirection: event.target.value as Asked['sortDirection'] })
+            }
+            value={asked.sortDirection}
+          >
+            <option value="asc">croissant</option>
+            <option value="desc">décroissant</option>
+          </select>
+        </label>
+        <button type="submit">Chercher</button>
+      </form>
+      {found && found.invoices.length > 0 ? (
+        <div className="events">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">référence</th>
+                <th scope="col">client</th>
+                <th scope="col">montant</th>
+                <th scope="col">statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.invoices.map((invoice) => (
+                <tr key={invoice.id}>
+                  <td>{invoice.reference}</td>
+                  <td>{invoice.client}</td>
+                  <td>{euros(invoice.amount)}</td>
+                  <td>{STATUS_LABELS[invoice.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <output className="result muted">{summaryOf(found)}</output>
+      {found && found.total > PAGE ? (
+        <form className="pager">
+          <button
+            disabled={found.offset === 0}
+            onClick={async () => await show({ ...asked, offset: found.offset - PAGE })}
+            type="button"
+          >
+            Page précédente
+          </button>
+          <button
+            disabled={found.offset + PAGE >= found.total}
+            onClick={async () => await show({ ...asked, offset: found.offset + PAGE })}
+            type="button"
+          >
+            Page suivante
+          </button>
+        </form>
+      ) : null}
+    </section>
+  )
+}
+
 const CALLERS = [
   { label: 'Votre serveur', value: 'server' },
   { label: 'Awa, destinataire', value: 'awa' },
