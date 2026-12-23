@@ -1,17 +1,16 @@
 import { useState } from 'react'
 import { compose } from './compose.js'
-import { Access, AddNote, EventLog, Http, Listener, Summary } from './exercises.js'
+import { Access, AddNote, Debts, EventLog, Http, Listener, Summary } from './exercises.js'
 import { RegistryPanel } from './registry-panel.js'
 
 export const CompositionPage = () => {
-  const [{ composition, run, withoutNotes }, setState] = useState(() => ({
-    composition: compose(false),
-    run: 0,
-    withoutNotes: false,
-  }))
+  const [{ composition, removed, run }, setState] = useState(() => {
+    const nothing = { drizzle: false, notes: false }
+    return { composition: compose(nothing), removed: nothing, run: 0 }
+  })
 
-  const recompose = (without: boolean) => {
-    setState({ composition: compose(without), run: run + 1, withoutNotes: without })
+  const recompose = (next: typeof removed) => {
+    setState({ composition: compose(next), removed: next, run: run + 1 })
   }
 
   return (
@@ -20,11 +19,19 @@ export const CompositionPage = () => {
         <h2>Ce qui est composé</h2>
         <label className="switch">
           <input
-            checked={withoutNotes}
-            onChange={(event) => recompose(event.target.checked)}
+            checked={removed.notes}
+            onChange={(event) => recompose({ ...removed, notes: event.target.checked })}
             type="checkbox"
           />
           Retirer le plugin notes
+        </label>
+        <label className="switch">
+          <input
+            checked={removed.drizzle}
+            onChange={(event) => recompose({ ...removed, drizzle: event.target.checked })}
+            type="checkbox"
+          />
+          Retirer le code Drizzle de debts
         </label>
         <output className={composition.billing ? 'result' : 'result result-error'}>
           {composition.refusal ?? "Démarrage réussi : l'application est composée."}
@@ -35,15 +42,16 @@ export const CompositionPage = () => {
       <div>
         <h1>Composition des plugins</h1>
         <p>
-          Trois plugins témoins : <code>notes</code>, <code>digest</code> qui en dépend, et{' '}
-          <code>bills</code> qui a un propriétaire par facture. Tout ce qui suit s'exécute
-          réellement avec la bibliothèque, dans votre navigateur, sur une base PostgreSQL en mémoire
-          : recharger la page l'efface.
+          Quatre plugins témoins : <code>notes</code>, <code>digest</code> qui en dépend,{' '}
+          <code>bills</code> qui a un propriétaire par facture, et <code>debts</code> qui a son
+          repository. Tout ce qui suit s'exécute réellement avec la bibliothèque, dans votre
+          navigateur, sur une base PostgreSQL en mémoire : recharger la page l'efface.
         </p>
         {composition.billing ? (
           <div key={run}>
             <AddNote billing={composition.billing} />
             <Summary billing={composition.billing} />
+            <Debts billing={composition.billing} />
             <Access billing={composition.billing} />
             <Http billing={composition.billing} />
             <EventLog />
@@ -51,8 +59,8 @@ export const CompositionPage = () => {
           </div>
         ) : (
           <p>
-            L'application ne démarre pas : <code>digest</code> a besoin de <code>notes</code>.
-            Remettez le plugin pour continuer.
+            L'application ne démarre pas : le refus est affiché sous « Ce qui est composé ».
+            Décochez la case pour continuer.
           </p>
         )}
       </div>

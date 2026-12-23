@@ -1,6 +1,8 @@
-// Des plugins témoins, sans métier : `digest` dépend de `notes`, `bills` montre l'autorisation.
-import type { QueryContext } from '@2nm-studio/better-billing'
+// Des plugins témoins : `digest` dépend de `notes`, `bills` montre l'autorisation, `debts` son repository.
+import type { QueryContext, RepositorySettings } from '@2nm-studio/better-billing'
 import { contract, definePlugin, field, on } from '@2nm-studio/better-billing'
+import type {} from '@2nm-studio/better-billing/adapters/drizzle'
+import { desc, eq, sum } from 'drizzle-orm'
 import { z } from 'zod'
 
 const notesApi = contract('notes', 1)
@@ -157,4 +159,61 @@ export const bills = () =>
       },
     },
     tables: [demoBills],
+  })
+
+const debtsApi = contract('debts', 1)
+const debtLines = debtsApi.table('demo_debts', {
+  id: field.id(),
+  amount: field.integer(),
+  client: field.string(),
+  status: field.enum(['open', 'paid']),
+})
+const totals = z.array(z.object({ client: z.string(), total: z.number().int() }))
+
+/** L'interface : ce que `ctx.db` ne sait pas faire, ici une somme par client. */
+export const debtsRepository = debtsApi.repository(
+  { openByClient: { input: nothing, output: totals } },
+  { debts: debtLines },
+)
+
+/** Son code pour Drizzle. */
+export const drizzleDebts = debtsRepository.drizzle(({ db, tables, columns }) => ({
+  openByClient: async () => {
+    const { amount, client, status } = columns.debts
+    const rows = await db
+      .select({ client, total: sum(amount) })
+      .from(tables.debts)
+      .where(eq(status, 'open'))
+      .groupBy(client)
+      .orderBy(desc(sum(amount)))
+    return rows.map((row) => ({ client: String(row.client), total: Number(row.total) }))
+  },
+}))
+
+/** Les factures d'un mois, en centimes. */
+const MONTH = [
+  { amount: 2400, client: 'Boulangerie Martin', status: 'open' },
+  { amount: 1200, client: 'Boulangerie Martin', status: 'open' },
+  { amount: 4900, client: 'Garage Petit', status: 'open' },
+  { amount: 4900, client: 'Garage Petit', status: 'paid' },
+  { amount: 900, client: 'Cabinet Roux', status: 'open' },
+] as const
+
+const billMonth = debtsApi.command('billMonth', { input: nothing, output: z.number() })
+const whoOwes = debtsApi.query('whoOwes', { input: nothing, output: totals })
+const debtsContract = debtsApi.define([billMonth, whoOwes, debtsRepository])
+
+export const debts = (repository: RepositorySettings<typeof debtsRepository>) =>
+  definePlugin(debtsContract, {
+    commands: {
+      billMonth: {
+        handler: async (ctx) => {
+          const created = await ctx.transaction((tx) => tx.createMany(debtLines, MONTH))
+          return created.length
+        },
+      },
+    },
+    queries: { whoOwes: { handler: (ctx) => ctx.repository.openByClient({}) } },
+    repository,
+    tables: [debtLines],
   })

@@ -59,6 +59,13 @@ const demoBills = pgTable('demo_bills', {
   status: text('status').notNull(),
 })
 
+const demoDebts = pgTable('demo_debts', {
+  amount: integer('amount').notNull(),
+  client: text('client').notNull(),
+  id: text('id').primaryKey(),
+  status: text('status').notNull(),
+})
+
 const schema = {
   billing_event_counters: billingEventCounters,
   billing_event_cursors: billingEventCursors,
@@ -66,6 +73,7 @@ const schema = {
   billing_events: billingEvents,
   billing_turns: billingTurns,
   demo_bills: demoBills,
+  demo_debts: demoDebts,
   digest_entries: digestEntries,
 }
 
@@ -114,6 +122,12 @@ await client.exec(`
   create table demo_bills (
     id text primary key,
     recipient_id text not null,
+    status text not null
+  );
+  create table demo_debts (
+    amount integer not null,
+    client text not null,
+    id text primary key,
     status text not null
   );
   create table digest_entries (

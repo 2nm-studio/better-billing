@@ -98,6 +98,70 @@ export const Summary = ({ billing }: { readonly billing: Billing }) => {
   )
 }
 
+const euros = (cents: number) =>
+  (cents / 100).toLocaleString('fr', { currency: 'EUR', style: 'currency' })
+
+export const Debts = ({ billing }: { readonly billing: Billing }) => {
+  const [created, billMonth, writing] = useActionState(
+    async () => await billing.debts.billMonth({}),
+    0,
+  )
+  const [totals, read, reading] = useActionState(
+    async () => await billing.debts.whoOwes({}),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="debts-title">
+      <h2 id="debts-title">Qui me doit combien ?</h2>
+      <p>
+        <code>ctx.db</code> écrit les factures du mois d'un coup, mais ne sait pas additionner par
+        client. Le plugin <code>debts</code> le demande à son repository, écrit ici pour Drizzle.
+      </p>
+      <pre>
+        <code>
+          await tx.createMany(debtLines, month){'\n'}await ctx.repository.openByClient({'{}'})
+        </code>
+      </pre>
+      <form>
+        <button disabled={writing} formAction={billMonth} type="submit">
+          Facturer le mois
+        </button>
+        <button disabled={reading} formAction={read} type="submit">
+          Voir les sommes dues
+        </button>
+      </form>
+      <output className={created ? 'result' : 'result muted'}>
+        {created ? `${created} factures créées en une fois.` : 'Rien encore facturé.'}
+      </output>
+      {totals && totals.length > 0 ? (
+        <div className="events">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">client</th>
+                <th scope="col">reste dû</th>
+              </tr>
+            </thead>
+            <tbody>
+              {totals.map(({ client, total }) => (
+                <tr key={client}>
+                  <td>{client}</td>
+                  <td>{euros(total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="result muted">
+          {totals ? 'Personne ne doit rien.' : 'Sommes pas encore lues.'}
+        </p>
+      )}
+    </section>
+  )
+}
+
 const CALLERS = [
   { label: 'Votre serveur', value: 'server' },
   { label: 'Awa, destinataire', value: 'awa' },

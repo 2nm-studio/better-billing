@@ -1,7 +1,8 @@
-import type { Authorize } from '@2nm-studio/better-billing'
+import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
 import { database } from './database.js'
-import { bills, digest, notes } from './plugins.js'
+import type { debtsRepository } from './plugins.js'
+import { bills, debts, digest, drizzleDebts, notes } from './plugins.js'
 
 /** La règle de l'application : Claire fait tout, un client lit ses factures. */
 const authorize: Authorize = ({ action, caller, concerned }) =>
@@ -9,8 +10,8 @@ const authorize: Authorize = ({ action, caller, concerned }) =>
   (action === 'bills.read' &&
     concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id))
 
-const composeAll = () =>
-  createBilling({ authorize, database, plugins: [digest(), notes(), bills()] })
+const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
+  createBilling({ authorize, database, plugins: [digest(), notes(), bills(), debts(code)] })
 
 const composeWithoutNotes = () =>
   // @ts-expect-error TypeScript refuse déjà cette liste : `digest` a besoin de `notes`.
@@ -22,12 +23,17 @@ export type Composition =
   | { readonly billing: Billing; readonly refusal?: undefined }
   | { readonly billing?: undefined; readonly refusal: string }
 
-export const compose = (withoutNotes: boolean): Composition => {
+export interface Removed {
+  readonly drizzle: boolean
+  readonly notes: boolean
+}
+
+export const compose = (removed: Removed): Composition => {
   try {
-    if (withoutNotes) {
+    if (removed.notes) {
       composeWithoutNotes()
     }
-    return { billing: composeAll() }
+    return { billing: composeAll(removed.drizzle ? {} : undefined) }
   } catch (error) {
     if (error instanceof CompositionError) {
       return { refusal: error.message }
