@@ -2,6 +2,7 @@
   "title": "Architecture",
   "pages": [
     "composition",
+    "plugin-packages",
     "database",
     "field-types",
     "read-write",

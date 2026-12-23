@@ -264,7 +264,7 @@ Un appel entre plugins ouvre **sa propre transaction** : il est refusé depuis u
 | Un texte : `'payments'` | léger | aucune vérification de version ni de type |
 | Les seules `peerDependencies` | rien à écrire | deux copies d'un paquet passent sans bruit |
 
-Importer une pièce réduit ce que le code **connaît**, pas ce que l'application **installe** : le plugin qui la possède est composé en entier. On n'importe jamais son code. La règle qui fera échouer la vérification sur un import autre que `contract` reste à ajouter, avec le premier paquet de plugin.
+Importer une pièce réduit ce que le code **connaît**, pas ce que l'application **installe** : le plugin qui la possède est composé en entier. On n'importe jamais son code. La règle qui fera échouer la vérification sur un import autre que `contract` reste à ajouter, avec le premier paquet de plugin : voir [les paquets](/docs/architecture/plugin-packages).
 
 - `requires` : indispensable au démarrage.
 - `optional` : utilisé si le plugin est installé.
