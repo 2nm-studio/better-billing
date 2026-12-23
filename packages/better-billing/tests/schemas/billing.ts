@@ -2,6 +2,12 @@
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { boolean, index, integer, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 
+export const shop_invoices = pgTable('shop_invoices', {
+  id: text('id').primaryKey(),
+  recipientId: text('recipient_id').notNull(),
+  status: text('status').notNull(),
+})
+
 export const shop_journal = pgTable('shop_journal', {
   id: text('id').primaryKey(),
   saleId: text('sale_id').notNull(),
@@ -85,6 +91,8 @@ export const billing_event_counters = pgTable('billing_event_counters', {
 export const billing_events = pgTable(
   'billing_events',
   {
+    authId: text('auth_id'),
+    authType: text('auth_type'),
     causationId: text('causation_id'),
     data: text('data').notNull(),
     id: text('id').primaryKey(),

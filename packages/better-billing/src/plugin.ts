@@ -1,3 +1,4 @@
+import type { AccessRule } from './access.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
   Contract,
@@ -83,7 +84,12 @@ export const on = <E extends EventDefinition, Received = Context>(
   handler: (context: Received, event: CloudEvent<InferOutput<E['data']>>) => void | Promise<void>,
 ): Listener<Received> => ({ event, handler })
 
-export type Handlers = Readonly<Record<string, { readonly handler: Handler }>>
+export type Handlers = Readonly<
+  Record<
+    string,
+    { readonly access?: AccessRule<never, never> | undefined; readonly handler: Handler }
+  >
+>
 
 export interface Plugin<
   Id extends string = string,
@@ -107,10 +113,16 @@ export interface Plugin<
   readonly tables: readonly Declared[]
 }
 
-type HandlersOf<Pieces, Kind extends Operation['kind'], Received> = {
+type Access<X, Reading> = X extends Operation ? AccessRule<Reading, InferOutput<X['input']>> : never
+
+type HandlersOf<Pieces, Kind extends Operation['kind'], Received, Reading> = {
   readonly [X in Extract<Pieces, { readonly kind: Kind }> as X extends Operation
     ? X['name']
-    : never]: { readonly handler: Handle<X, Received> }
+    : never]: {
+    /** Sans règle, seule l'application peut appeler. */
+    readonly access?: Access<X, Reading> | undefined
+    readonly handler: Handle<X, Received>
+  }
 }
 
 type Section<Key extends string, Entries> = keyof Entries extends never
@@ -141,11 +153,21 @@ export const definePlugin = <
     readonly slots?: Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
     'commands',
-    HandlersOf<Pieces, 'command', Context<Required[number], Optional[number]>>
+    HandlersOf<
+      Pieces,
+      'command',
+      Context<Required[number], Optional[number]>,
+      QueryContext<Required[number], Optional[number]>
+    >
   > &
     Section<
       'queries',
-      HandlersOf<Pieces, 'query', QueryContext<Required[number], Optional[number]>>
+      HandlersOf<
+        Pieces,
+        'query',
+        QueryContext<Required[number], Optional[number]>,
+        QueryContext<Required[number], Optional[number]>
+      >
     >,
 ): Plugin<
   Id,

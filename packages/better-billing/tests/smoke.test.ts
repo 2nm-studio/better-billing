@@ -4,6 +4,7 @@ import * as billing from '../src/index.js'
 describe('@2nm-studio/better-billing — entry point', () => {
   it('exposes the composition API only', () => {
     expect(Object.keys(billing).sort((a, b) => a.localeCompare(b))).toEqual([
+      'AccessError',
       'CompositionError',
       'contract',
       'createBilling',

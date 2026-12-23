@@ -1,4 +1,5 @@
 /** Ce qu'un traitement voit de la base : les tables de son plugin, et elles seules. */
+import type { Ref } from '../access.js'
 import type { Publish } from '../events/publish.js'
 import { outboxOf } from '../events/publish.js'
 import type { Plugin } from '../plugin.js'
@@ -174,6 +175,12 @@ export interface Listening {
   completed: boolean
 }
 
+/** D'où vient un appel : de l'application, de quelqu'un, ou d'un événement. */
+export interface Origin {
+  readonly author?: Ref | undefined
+  readonly listening?: Listening | undefined
+}
+
 export interface DatabaseScope {
   readonly db: DbReader
   /** Une transaction de cet appel est-elle ouverte ? */
@@ -190,7 +197,7 @@ export const databaseOf = (
   store: Store | undefined,
   pending: Pending,
   guard: Guard,
-  listening?: Listening,
+  { author, listening }: Origin = {},
 ): DatabaseScope => {
   const plugin = owner.contract.id
   const tables = new Set<Declared>(owner.tables)
@@ -229,7 +236,7 @@ export const databaseOf = (
       }
       const base = present()
       open = true
-      const outbox = outboxOf(owner, listening?.causationId)
+      const outbox = outboxOf(owner, { author, causationId: listening?.causationId })
       try {
         await guard.prepare()
         let written = 0

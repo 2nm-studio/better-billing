@@ -8,6 +8,7 @@ import type { Listening } from '../database/access.js'
 import { DatabaseError } from '../database/errors.js'
 import type { Store, StoredRow, StoreWriter } from '../database/port.js'
 import { createOnce, onceEach } from '../database/rows.js'
+import { CompositionError } from '../errors.js'
 import { validate } from '../validation.js'
 import { COUNTER, COUNTERS, CURSORS, EVENTS, FAILURES } from './tables.js'
 
@@ -15,8 +16,8 @@ import { COUNTER, COUNTERS, CURSORS, EVENTS, FAILURES } from './tables.js'
 const BUDGET = 100
 /** Le temps pendant lequel un serveur garde un plugin pour lui. */
 const LEASE = 30_000
-const DELAYS = [10_000, 60_000, 600_000]
-const LONGEST_DELAY = 3_600_000
+/** 10 s, puis 1, 5, 10, 15, 20, 30 et 45 min, puis toutes les 30 min. */
+const DEFAULT_DELAYS = [10, 60, 300, 600, 900, 1200, 1800, 2700, 1800]
 /** Les échecs examinés à chaque pas. */
 const FAILURES_READ = 1000
 
@@ -67,8 +68,6 @@ interface Lease {
 
 const at = (delay = 0): string => new Date(Date.now() + delay).toISOString()
 
-const retryAt = (attempts: number): string => at(DELAYS[attempts - 1] ?? LONGEST_DELAY)
-
 const moved = (consumer: string): DatabaseError =>
   new DatabaseError('CURSOR_MOVED', `${consumer}: another server took over`)
 
@@ -90,6 +89,8 @@ const cloudEvent = (row: StoredRow, data: unknown): CloudEvent => {
     type: String(row.type),
     ...(subject === undefined ? {} : { subject }),
     ...(typeof row.causationId === 'string' ? { causationid: row.causationId } : {}),
+    ...(typeof row.authId === 'string' ? { authid: row.authId } : {}),
+    ...(typeof row.authType === 'string' ? { authtype: row.authType } : {}),
   }
 }
 
@@ -127,11 +128,26 @@ const attempt = async (
   }
 }
 
+/** Les attentes de l'application, ou celles par défaut ; refusées au démarrage si impossibles. */
+export const retryDelaysOf = (delays: readonly number[] = DEFAULT_DELAYS): readonly number[] => {
+  if (delays.length === 0 || !delays.every((delay) => Number.isFinite(delay) && delay > 0)) {
+    throw new CompositionError(
+      'RETRY_DELAYS_INVALID',
+      'retryDelays takes at least one number of seconds above zero',
+    )
+  }
+  return delays
+}
+
 export const processorOf = (
   store: Store,
   consumers: readonly Consumer[],
   ensureCounter: () => Promise<void>,
+  delays: readonly number[],
 ): Processor => {
+  const retryAt = (attempts: number): string =>
+    at(Number(delays[Math.min(attempts, delays.length) - 1]) * 1000)
+
   const lastPosition = async (): Promise<number> => {
     const counter = await store.find(COUNTERS, { name: COUNTER })
     return Number(counter?.value ?? 0)

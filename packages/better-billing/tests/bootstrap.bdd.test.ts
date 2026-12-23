@@ -18,6 +18,7 @@ describeFeature(feature, ({ Scenario }) => {
     })
     Then('it exports the composition API only', () => {
       expect(Object.keys(loaded ?? {}).sort((a, b) => a.localeCompare(b))).toEqual([
+        'AccessError',
         'CompositionError',
         'contract',
         'createBilling',

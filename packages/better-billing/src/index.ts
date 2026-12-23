@@ -1,3 +1,5 @@
+export type { AccessRequest, AccessRule, Authorize, Concerned, Ref } from './access.js'
+export { AccessError } from './access.js'
 export { isUniqueViolation } from './adapters/unique.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {

@@ -9,6 +9,7 @@ export default defineConfig({
     },
     include: [
       'tests/additions.test.ts',
+      'tests/authorization.test.ts',
       'tests/constraints.test.ts',
       'tests/database.test.ts',
       'tests/publish.test.ts',

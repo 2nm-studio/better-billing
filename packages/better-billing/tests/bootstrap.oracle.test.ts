@@ -16,6 +16,7 @@ oracleProperty({
   histories: { enumerated: [{ scenario: 'bootstrap' }] },
   label: () => 'entry point exports the composition API only',
   model: (): string[] => [
+    'AccessError',
     'CompositionError',
     'contract',
     'createBilling',

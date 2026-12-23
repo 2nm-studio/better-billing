@@ -1,5 +1,8 @@
 /** Un événement : l'enveloppe CloudEvents 1.0, commune à tous, et ses `data`. */
 export interface CloudEvent<Data = unknown> {
+  /** Au nom de qui le fait a eu lieu : la référence de l'appelant. */
+  readonly authid?: string
+  readonly authtype?: string
   /** L'événement qui a provoqué celui-ci. */
   readonly causationid?: string
   readonly data: Data

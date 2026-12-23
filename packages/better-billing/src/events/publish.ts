@@ -2,6 +2,7 @@
  * La publication : l'événement attend la fin de la transaction, puis reçoit son
  * numéro et s'écrit avec les données.
  */
+import type { Ref } from '../access.js'
 import { isUniqueViolation } from '../adapters/unique.js'
 import type { EventDefinition } from '../contract.js'
 import { DatabaseError } from '../database/errors.js'
@@ -23,6 +24,8 @@ export type Publish = <Data extends StandardSchema<unknown, unknown>>(
 ) => Promise<void>
 
 interface Recorded {
+  readonly authId?: string
+  readonly authType?: string
   readonly causationId?: string
   readonly data: string
   readonly source: string
@@ -121,8 +124,20 @@ const write = async (tx: StoreWriter, events: readonly Recorded[]): Promise<void
 
 const ignore = (): void => undefined
 
-/** Les publications d'une transaction de ce plugin ; `causationId` les provoque. */
-export const outboxOf = ({ contract }: Plugin, causationId?: string) => {
+/** D'où vient une publication : au nom de qui, ou quel événement la provoque. */
+export interface Cause {
+  readonly author?: Ref | undefined
+  readonly causationId?: string | undefined
+}
+
+const causeOf = ({ author, causationId }: Cause) => ({
+  ...(author ? { authId: author.id, authType: author.type } : {}),
+  ...(causationId === undefined ? {} : { causationId }),
+})
+
+/** Les publications d'une transaction de ce plugin. */
+export const outboxOf = ({ contract }: Plugin, cause: Cause = {}) => {
+  const origin = causeOf(cause)
   const queued: Promise<Recorded>[] = []
   let closed = false
 
@@ -134,9 +149,7 @@ export const outboxOf = ({ contract }: Plugin, causationId?: string) => {
     const recorded = contract.pieces.includes(event)
       ? record(event, data, options?.subject, new Date().toISOString())
       : Promise.reject(new DatabaseError('EVENT_NOT_OWNED', `${contract.id} publishes ${name}`))
-    queued.push(
-      causationId === undefined ? recorded : recorded.then((entry) => ({ ...entry, causationId })),
-    )
+    queued.push(recorded.then((entry) => ({ ...entry, ...origin })))
     const answer = recorded.then(() => undefined)
     // Un refus non attendu par le plugin ne fait pas tomber le processus : la
     // transaction échoue à sa fin, avec la même erreur.

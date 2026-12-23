@@ -22,6 +22,14 @@ model Transaction {
   @@map("transactions")
 }
 
+model Shop_invoices {
+  id          String @id
+  recipientId String @map("recipient_id")
+  status      String
+
+  @@map("shop_invoices")
+}
+
 model Shop_journal {
   id     String @id
   saleId String @map("sale_id")
@@ -110,6 +118,8 @@ model Billing_event_counters {
 }
 
 model Billing_events {
+  authId      String? @map("auth_id")
+  authType    String? @map("auth_type")
   causationId String? @map("causation_id")
   data        String
   id          String  @id

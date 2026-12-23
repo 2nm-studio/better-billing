@@ -17,6 +17,8 @@ export const FAILURES = 'billing_event_failures'
 export const COUNTER = 'events'
 
 const eventsTable = api.table(EVENTS, {
+  authId: field.string().optional(),
+  authType: field.string().optional(),
   causationId: field.string().optional(),
   data: field.string(),
   id: field.id(),

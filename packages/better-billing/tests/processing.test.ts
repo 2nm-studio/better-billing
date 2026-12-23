@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it as test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it as test, vi } from 'vitest'
 import type { CloudEvent, DatabaseAdapter } from '../src/index.js'
 import { contract, createBilling, definePlugin, on } from '../src/index.js'
 import type { TestDatabase } from './database-fixtures.js'
@@ -46,9 +46,10 @@ describe.each(databases)('processing events with $name', ({ open }) => {
   })
 
   /** Un serveur dont la commande publie la vente qu'on lui donne. */
-  const server = (react?: React) => {
+  const server = (react?: React, retryDelays?: readonly number[]) => {
     let next: Sale = { saleId: '' }
     const billing = createBilling({
+      advanced: { events: { retryDelays } },
       database: database.adapter,
       plugins: [
         sales(async (ctx) => {
@@ -206,6 +207,39 @@ describe.each(databases)('processing events with $name', ({ open }) => {
       processed: 0,
     })
     await expect(failures()).resolves.toMatchObject([{ attempts: 2 }])
+  })
+
+  /** Fait échouer une vente autant de fois que voulu et rend chaque attente, en secondes. */
+  const waits = async (failuresWanted: number, retryDelays?: readonly number[]) => {
+    const start = Date.parse('2026-01-01T00:00:00.000Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    try {
+      const { billing, sell } = server(refused, retryDelays)
+      await sell('s1')
+      // Chaque essai attend le précédent : la suite se lit un échec après l'autre.
+      const next = async (seconds: readonly number[]): Promise<readonly number[]> => {
+        if (seconds.length === failuresWanted) {
+          return seconds
+        }
+        const [{ retry_at: retryAt } = {}] = await failures()
+        await due()
+        await billing.$processEvents()
+        return await next([...seconds, (Date.parse(String(retryAt)) - start) / 1000])
+      }
+      return await next([])
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  test('waits longer after each failure, then every thirty minutes', async () => {
+    const minutes = [1, 5, 10, 15, 20, 30, 45, 30, 30]
+
+    await expect(waits(10)).resolves.toStrictEqual([10, ...minutes.map((value) => value * 60)])
+  })
+
+  test('follows the delays of the application and keeps the last one', async () => {
+    await expect(waits(3, [5, 20])).resolves.toStrictEqual([5, 20, 20])
   })
 
   test('keeps the cause of what a listener publishes, and handles it in the same run', async () => {

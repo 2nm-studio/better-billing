@@ -53,7 +53,7 @@ describe('composition', () => {
   it('calls a typed function under its plugin, without HTTP', async () => {
     const billing = createBilling({ database: noDatabase, plugins: [payments()] })
     await expect(billing.payments.create(5)).resolves.toBe('paid 5')
-    expect(Object.keys(billing)).toEqual(['payments', '$processEvents', '$registry'])
+    expect(Object.keys(billing)).toEqual(['payments', '$as', '$processEvents', '$registry'])
     expect(billing).not.toHaveProperty('create')
   })
 
@@ -224,6 +224,15 @@ describe('startup refusals', () => {
       refusal('LISTENER_DUPLICATE'),
     )
   })
+
+  it.each([[[]], [[0]], [[10, -1]], [[Number.POSITIVE_INFINITY]]])(
+    'RETRY_DELAYS_INVALID for %j',
+    (retryDelays) => {
+      expect(() => createBilling({ advanced: { events: { retryDelays } }, plugins: [] })).toThrow(
+        refusal('RETRY_DELAYS_INVALID'),
+      )
+    },
+  )
 
   it('OPERATION_NAME_CONFLICT', () => {
     const api = contract('clash', 1)

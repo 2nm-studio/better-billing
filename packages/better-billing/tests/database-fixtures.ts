@@ -14,6 +14,7 @@ import { prismaAdapter } from '../src/adapters/prisma.js'
 import type { Context, DatabaseAdapter, Filler, SchemaOptions } from '../src/index.js'
 import { contract, createBilling, definePlugin, field } from '../src/index.js'
 import { hostFields, orders, pos } from './additions-fixtures.js'
+import { invoicing } from './authorization-fixtures.js'
 import { receipts } from './constraints-fixtures.js'
 import { journal, sales } from './events-fixtures.js'
 import { amount, text as string } from './fixtures.js'
@@ -119,6 +120,7 @@ export const suiteOptions = {
     receipts(),
     sales(),
     journal(),
+    invoicing(),
   ],
 }
 
@@ -151,6 +153,7 @@ type Tables =
   | 'billing_event_cursors'
   | 'billing_event_failures'
   | 'shop_journal'
+  | 'shop_invoices'
   | 'billing_event_counters'
   | 'billing_events'
   | 'shop_sales'
