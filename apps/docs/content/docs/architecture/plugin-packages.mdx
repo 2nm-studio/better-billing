@@ -33,8 +33,9 @@ packages/
   invoicing/         …/better-billing-invoicing
     src/contract/    public : pièces et schémas
     src/internal/    privé : code libre
-    src/drizzle/     repository Drizzle
-    src/prisma/      repository Prisma
+    src/repository/  son code par ORM
+      drizzle/
+      prisma/
     src/index.ts     invoicing(options)
   notes/  digest/    plugins témoins, les modèles
 ```
@@ -88,8 +89,8 @@ Chaque chemin de plugin est une réexportation d'une ligne dans le paquet princi
   "exports": {
     "./contract": "./dist/contract/index.js",
     ".": "./dist/index.js",
-    "./drizzle": "./dist/drizzle/index.js",
-    "./prisma": "./dist/prisma/index.js"
+    "./drizzle": "./dist/repository/drizzle/index.js",
+    "./prisma": "./dist/repository/prisma/index.js"
   },
   "files": ["dist"],
   "dependencies": { "zod": "4.6.7" },
