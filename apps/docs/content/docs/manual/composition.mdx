@@ -1,0 +1,269 @@
+---
+title: Composer des plugins
+description: Écrire un plugin, l'assembler avec d'autres et appeler ses fonctions.
+---
+
+<Callout type="warn">
+Better Billing est en développement et **n'est pas encore publié**. La composition fonctionne ; la base de données est en cours, la livraison des événements et HTTP n'existent pas encore. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
+</Callout>
+
+Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
+
+Ce manuel écrit deux plugins, `payments` et `orders`. **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod ; tout schéma conforme à [Standard Schema](https://standardschema.dev) convient. La bibliothèque est en modules ESM.
+
+## 1. Écrire un contrat
+
+Un contrat a un identifiant et une version. Il déclare ses pièces une par une :
+
+- une **commande** change des données ;
+- une **requête** lit, sans effet ;
+- un **événement** annonce un fait passé ;
+- un **emplacement** est une place que d'autres peuvent remplir.
+
+Les noms d'événements commencent par une majuscule, les autres par une minuscule.
+
+```ts title="payments/contract.ts"
+import { type CloudEvent, contract } from '@2nm-studio/better-billing'
+import { z } from 'zod'
+
+const api = contract('payments', 1)
+
+export const createPayment = api.command('create', {
+  input: z.object({
+    orderId: z.string().min(1),
+    amountMinor: z.string().regex(/^\d+$/),
+    currency: z.string().length(3),
+    provider: z.string(),
+  }),
+  output: z.object({ paymentId: z.string() }),
+})
+
+export const getPayment = api.query('get', {
+  input: z.object({ paymentId: z.string() }),
+  output: z.object({ paymentId: z.string(), orderId: z.string() }),
+})
+
+export const PaymentConfirmedData = z.object({ paymentId: z.string(), orderId: z.string() })
+export type PaymentConfirmedData = z.infer<typeof PaymentConfirmedData>
+
+export const PaymentConfirmed = api.event('PaymentConfirmed', {
+  type: 'billing.payment.confirmed',
+  version: 1,
+  data: PaymentConfirmedData,
+})
+export type PaymentConfirmed = CloudEvent<PaymentConfirmedData>
+
+export const paymentProvider = api.slot('provider', {
+  collect: {
+    input: z.object({ amountMinor: z.string(), currency: z.string() }),
+    output: z.object({ reference: z.string() }),
+  },
+})
+
+export const paymentsContract = api.define([
+  createPayment,
+  getPayment,
+  PaymentConfirmed,
+  paymentProvider,
+])
+```
+
+Exportez chaque pièce séparément : un autre plugin n'importe que celles qu'il utilise.
+
+## 2. Écrire le plugin
+
+`definePlugin` demande une fonction pour chaque commande et chaque requête du contrat. S'il en manque une, ou s'il y en a une en trop, le code ne compile pas.
+
+```ts title="payments/plugin.ts"
+import { definePlugin, type Filler } from '@2nm-studio/better-billing'
+import { paymentProvider, paymentsContract } from './contract.js'
+
+export const payments = (options: { providers: Filler<'payments', 'provider'>[] }) => {
+  // En mémoire pour l'exemple : la base de données n'est pas encore là.
+  const saved = new Map<string, string>()
+
+  return definePlugin(paymentsContract, {
+    commands: {
+      create: {
+        handler: async (ctx, input) => {
+          const provider = ctx.slot(paymentProvider).get(input.provider)
+          if (!provider) {
+            throw new Error(`unknown provider: ${input.provider}`)
+          }
+          const { reference } = await provider.collect(input)
+          saved.set(reference, input.orderId)
+          return { paymentId: reference }
+        },
+      },
+    },
+    queries: {
+      get: {
+        handler: (_ctx, { paymentId }) => {
+          const orderId = saved.get(paymentId)
+          if (!orderId) {
+            throw new Error(`unknown payment: ${paymentId}`)
+          }
+          return { paymentId, orderId }
+        },
+      },
+    },
+    slots: { provider: options.providers },
+  })
+}
+```
+
+- `input` est déjà vérifié et typé : une entrée invalide n'arrive jamais jusqu'à vous.
+- La réponse est vérifiée aussi : si elle ne respecte pas `output`, l'appel échoue.
+- `ctx.slot(…)` rend ce qui remplit l'emplacement, rangé par identifiant.
+
+## 3. Remplir un emplacement
+
+Un fournisseur donne les fonctions que l'emplacement demande. En oublier une ne compile pas.
+
+```ts title="payments/manual-provider.ts"
+import { paymentProvider } from './contract.js'
+
+export const manualProvider = paymentProvider.fill('manual', {
+  collect: ({ amountMinor, currency }) => ({ reference: `manual-${amountMinor}-${currency}` }),
+})
+```
+
+Il n'apparaît pas sur `billing` : seul `payments` l'appelle. Pour l'instant il n'apporte que ses fonctions, sans données ni événements à lui.
+
+## 4. Appeler un autre plugin
+
+`orders` utilise `payments`. Il déclare ce dont il a besoin dans `requires`, puis l'appelle avec `ctx.use`.
+
+```ts title="orders/contract.ts"
+import { contract } from '@2nm-studio/better-billing'
+import { z } from 'zod'
+
+const api = contract('orders', 1)
+
+export const checkout = api.command('checkout', {
+  input: z.object({ orderId: z.string().min(1), amountMinor: z.string() }),
+  output: z.object({ orderId: z.string(), paymentId: z.string() }),
+})
+
+export const ordersContract = api.define([checkout])
+```
+
+```ts title="orders/plugin.ts"
+import { type Context, definePlugin, on } from '@2nm-studio/better-billing'
+import { createPayment, PaymentConfirmed } from '../payments/contract.js'
+import { ordersContract } from './contract.js'
+
+const markPaid = async (_ctx: Context, event: PaymentConfirmed) => {
+  // event.data.orderId : la commande à marquer payée, une seule fois par event.id.
+}
+
+export const orders = () =>
+  definePlugin(ordersContract, {
+    requires: [createPayment],
+    commands: {
+      checkout: {
+        handler: async (ctx, { orderId, amountMinor }) => {
+          const { paymentId } = await ctx.use(createPayment)({
+            orderId,
+            amountMinor,
+            currency: 'XAF',
+            provider: 'manual',
+          })
+          return { orderId, paymentId }
+        },
+      },
+    },
+    on: [on(PaymentConfirmed, markPaid)],
+  })
+```
+
+- `ctx.use` n'accepte que les pièces déclarées. Une autre ne compile pas.
+- Pour une dépendance **facultative**, déclarez-la dans `optional`. `ctx.use` peut alors rendre `undefined` : `await ctx.use(createPayment)?.(input)`.
+- Si `payments` change de version majeure, déclaré par `contract('payments', 2)`, `orders` est refusé tant qu'il n'est pas adapté.
+
+## 5. Écouter un événement
+
+`on(PaymentConfirmed, markPaid)` abonne `orders` aux paiements confirmés. L'écouteur reçoit le contexte de son plugin, puis l'événement entier, au format [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) : `event.id`, `event.time`, `event.source`, et vos données dans `event.data`.
+
+Écrit directement dans `on(…)`, `event` est déduit. Pour appeler une autre fonction depuis un écouteur, son contexte nomme ce qu'il appelle : `ctx: Context<typeof createPayment>`.
+
+<Callout type="warn">
+**Les événements ne sont pas encore livrés.** Il n'existe pas de fonction pour en annoncer un, et aucun écouteur n'est appelé. Déclarer et écouter prépare la suite.
+</Callout>
+
+## 6. Assembler et appeler
+
+```ts title="billing.ts"
+import { createBilling } from '@2nm-studio/better-billing'
+import { orders } from './orders/plugin.js'
+import { manualProvider } from './payments/manual-provider.js'
+import { payments } from './payments/plugin.js'
+
+export const billing = createBilling({
+  plugins: [orders(), payments({ providers: [manualProvider] })],
+})
+```
+
+L'ordre de la liste ne compte pas. Chaque fonction est rangée sous son plugin :
+
+```ts
+await billing.orders.checkout({ orderId: 'order-1', amountMinor: '30000' });
+// { orderId: 'order-1', paymentId: 'manual-30000-XAF' }
+
+await billing.payments.get({ paymentId: 'manual-30000-XAF' });
+// { paymentId: 'manual-30000-XAF', orderId: 'order-1' }
+```
+
+`billing.$registry` dit ce qui a été composé :
+
+| Champ | Contenu |
+|---|---|
+| `plugins` | les identifiants, dépendances d'abord : `['payments', 'orders']` |
+| `operations` | les commandes et requêtes par nom complet : `payments.create` |
+| `events` | les événements par type et version : `billing.payment.confirmed@1` |
+| `listeners` | qui écoute quoi |
+
+Écrivez la liste des plugins directement dans `createBilling`. Si elle est construite à l'exécution (`push`, filtre), les types ne disent plus ce qui est vraiment là.
+
+## 7. Traiter les erreurs
+
+### Pendant un appel
+
+```ts
+import { ValidationError } from '@2nm-studio/better-billing';
+
+try {
+  await billing.orders.checkout({ orderId: '', amountMinor: '30000' });
+} catch (error) {
+  if (error instanceof ValidationError) {
+    error.code; // 'INPUT_INVALID' ou 'OUTPUT_INVALID'
+    error.message; // 'INPUT_INVALID: orders.checkout'
+    error.issues; // le détail donné par votre schéma
+  }
+}
+```
+
+Une erreur que vous lancez vous-même dans une fonction arrive telle quelle à l'appelant.
+
+### Au démarrage
+
+Une composition incorrecte lance une `CompositionError` : l'application ne démarre pas. TypeScript en refuse une partie avant cela, comme un plugin requis absent de la liste.
+
+| Code | Que faire |
+|---|---|
+| `DEPENDENCY_MISSING` | ajouter à la liste le plugin demandé |
+| `DEPENDENCY_VERSION_MISMATCH` | composer la version majeure attendue |
+| `DEPENDENCY_CYCLE` | deux plugins dépendent l'un de l'autre : n'appeler et n'écouter que dans un sens |
+| `PLUGIN_ID_DUPLICATE`, `SLOT_INSTANCE_DUPLICATE` | renommer l'un des deux |
+
+La liste complète est dans [Refus au démarrage](/docs/architecture/composition#refus-au-démarrage).
+
+## Ce qui n'est pas encore là
+
+- La base de données dans ce manuel : les exemples gardent tout en mémoire. La [première version](/docs/architecture/database) marche avec Drizzle.
+- L'annonce et la livraison des événements.
+- L'autorisation : toute fonction peut être appelée par votre code.
+- HTTP, le SDK client, OpenAPI et AsyncAPI.
+- Les plugins officiels et la publication du paquet.
+
+Pour comprendre les choix derrière ces règles : [architecture de la composition](/docs/architecture/composition).
