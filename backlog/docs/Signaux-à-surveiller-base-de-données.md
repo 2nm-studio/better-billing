@@ -2,7 +2,7 @@
 id: doc-2
 title: 'Signaux à surveiller : base de données'
 created_date: '2026-12-23T03:59:09Z'
-updated_date: '2026-12-23T11:11:10Z'
+updated_date: '2026-12-23T11:50:02Z'
 labels:
   - architecture
 ---
@@ -36,7 +36,7 @@ Le modèle de la base n'est pas clos (Mahmoud, 2026-12-23) : on l'éprouve et on
 | 12-23 | MySQL et SQLite : la génération est testée, pas l'exécution (SQL SQLite essayé une fois à la main) | à éprouver avant de les annoncer |
 | 12-23 | Sur MySQL, `text` ne peut pas porter un index unique | à traiter avec les index (Better Auth passe en `varchar`) |
 
-Moteur : écrit par nous depuis le 23/12 (dépendance refusée). À surveiller : un écart entre bases non couvert (MySQL jamais exécuté).
+Moteur : écrit par nous depuis le 23/12 (dépendance refusée). À surveiller : un écart entre bases non couvert (MySQL 8.4 éprouvé avec Drizzle le 23/12, pas avec Prisma). `generation.test` « index added later » approche la limite de 5 s quand la machine est chargée.
 
 ## Écarts restants avec Better Auth
 
