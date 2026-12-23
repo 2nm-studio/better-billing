@@ -299,7 +299,7 @@ importers:
     dependencies:
       '@2nm-studio/better-billing':
         specifier: workspace:*
-        version: link:../../packages/better-billing
+        version: link:../../packages/core
       '@electric-sql/pglite':
         specifier: 0.6.3
         version: 0.6.3
@@ -335,7 +335,7 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  packages/better-billing:
+  packages/core:
     dependencies:
       '@mrleebo/prisma-ast':
         specifier: 0.16.0
