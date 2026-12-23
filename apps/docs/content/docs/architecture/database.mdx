@@ -4,7 +4,7 @@ description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, v
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests ; MySQL et SQLite ouverts) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) et la [génération du schéma](#génération-du-schéma). **Pas encore :** la commande `better-billing generate`, les colonnes ajoutées (`extend`, `additionalFields`), les types `bigint`, `timestamp`, `json` et `ref`, et les clés étrangères.
+Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests ; MySQL et SQLite ouverts) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`, et les clés étrangères.
 </Callout>
 
 ## Ce que fait cette partie
@@ -34,6 +34,10 @@ Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renom
 | Transaction | `ctx.transaction` | des écritures réussies ou annulées ensemble | un appel à un autre plugin |
 | Champ ajouté | `api.extend` | champ d'un plugin sur la table d'un autre | un champ de l'hôte |
 | Champ de l'hôte | `additionalFields` | champ de l'application sur une table de la bibliothèque | un champ ajouté par un plugin |
+| Reçu | `input` | le champ peut venir de l'appelant | un champ obligatoire |
+| Rendu | `returned` | le champ figure dans les réponses | un champ lisible par le plugin propriétaire |
+| Valeur par défaut | `defaultValue` | la valeur mise à la création quand rien n'est donné | une valeur qui corrige les lignes existantes |
+| Table remplie, rendue | `writes`, `returns` | la table dont une opération crée les lignes, ou les renvoie | une autorisation |
 | `Ref` | `field.ref` | désigne ce que la bibliothèque ne connaît pas : `{ type, id }` | une clé étrangère |
 
 ## Un exemple
@@ -151,6 +155,127 @@ Avec Prisma, le client généré ne dit pas quelles colonnes sont obligatoires :
 
 `validateSchema: false` la coupe. Elle lit la description de votre ORM, pas la base elle-même : elle ne dit rien d'une migration oubliée.
 
+## Les colonnes ajoutées
+
+Deux personnes ajoutent des colonnes à une table qui n'est pas la leur : **un plugin** (un canal de vente sur un paiement) et **votre application** (votre référence interne).
+
+### Un plugin, sur la table d'un autre
+
+```ts
+// pos : un autre plugin
+export const paymentChannel = api.extend(paymentsTable, {
+  channel: field.enum(['web', 'shop'], { defaultValue: 'web' }),
+  terminal: field.string({ returned: false }).optional(),
+});
+
+definePlugin(posContract, {
+  requires: [createPayment], // payments est donc composé
+  tables: [paymentChannel],
+});
+```
+
+```ts
+await ctx.transaction((tx) =>
+  tx.updateMany(paymentChannel, { where: { id }, set: { channel: 'shop' } })
+);
+```
+
+`paymentChannel` ne montre que `id` et **ses** champs : le plugin ne lit ni n'écrit le reste du paiement, et il ne peut ni créer ni supprimer la ligne.
+
+### Votre application, sur une table de la bibliothèque
+
+```ts
+payments({
+  schema: {
+    billing_payments: {
+      additionalFields: {
+        internalRef: { type: 'string', required: false },
+        source: { type: ['app', 'import'], defaultValue: 'app', input: false },
+      },
+    },
+  },
+});
+```
+
+| Option | Effet | Par défaut |
+|---|---|---|
+| `type` | `'string'`, `'number'` (entier), `'boolean'` ou la liste des valeurs | requis |
+| `required` | la colonne est obligatoire | `true` |
+| `defaultValue` | valeur ou fonction, mise à la création ; une valeur fixe est aussi écrite dans le schéma généré | aucune |
+| `input` | l'appelant peut fournir le champ | `true` |
+| `returned` | le champ est rendu dans les réponses | `true` |
+
+Pour que les appels soient typés avec ces champs, la fonction du plugin garde le type de ses options :
+
+```ts
+const payments = <const S extends SchemaOptions = Record<never, never>>(
+  options?: { schema?: S }
+) => definePlugin(paymentsContract, { schema: options?.schema, tables: [paymentsTable] });
+```
+
+<Callout type="warn">
+`input` vaut `true` par défaut : un champ que seul le serveur doit remplir (un rôle, un statut) doit porter `input: false`, sinon l'appelant le choisit.
+</Callout>
+
+### Comment les champs entrent et sortent
+
+L'auteur d'un plugin dit quelle table une opération remplit ou rend. Il n'écrit rien d'autre.
+
+```ts
+create: api.command('create', { input, output, writes: paymentsTable, returns: paymentsTable });
+get: api.query('get', { input, output, returns: paymentsTable });
+```
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Appelant
+  participant L as Bibliothèque
+  participant P as payments.create
+  participant B as Base
+  A->>L: entrée + champs « input »
+  L->>L: vérifie leur type, met les defaultValue
+  L->>P: entrée du plugin seulement
+  P->>B: tx.create : une seule écriture, avec les champs ajoutés
+  P-->>L: réponse
+  L-->>A: réponse + champs « returned »`}
+/>
+
+Les champs ajoutés partent dans **la même écriture** que la ligne : pas de ligne à moitié remplie.
+
+- `writes` : les champs `input` sont acceptés en entrée, et le plugin ne les reçoit pas.
+- `returns` : la réponse est une ligne, ou une liste de lignes, avec un `id`. La bibliothèque relit chaque ligne pour y ajouter les champs `returned`.
+
+### Choix
+
+| | **Colonne sur la table** (retenu) | Table à part, reliée par `id` | Colonne préfixée par le plugin |
+|---|---|---|---|
+| Écriture avec la ligne | en une fois | deux écritures | en une fois |
+| Lecture | directe | une seconde requête : pas de jointure dans le port | directe |
+| Vos requêtes à vous | la donnée est là | il faut joindre | noms plus longs |
+| Deux plugins, même nom de champ | refusé au démarrage : l'un des deux change de nom | impossible | impossible |
+
+Toute table peut recevoir des colonnes : son auteur n'a rien à déclarer.
+
+### Cas limites
+
+| Cas | Ce qui se passe |
+|---|---|
+| Deux champs de même nom, ou sur la même colonne | démarrage refusé (`COLUMN_DUPLICATE`) ; pour la colonne, `fields` la renomme |
+| Un plugin ajoute à la table d'un plugin qu'il ne requiert pas | démarrage refusé (`DEPENDENCY_UNDECLARED`) |
+| Champ `input: false` donné par l'appelant, ou valeur refusée | `INPUT_INVALID`, rien n'est écrit |
+| `writes` sur une opération dont l'entrée n'est pas un objet | `INPUT_INVALID` à l'appel |
+| Champ obligatoire sans `defaultValue`, que rien ne peut remplir (`input: false`, ou aucune opération `writes`) | démarrage refusé (`FIELD_UNFILLABLE`) |
+| Champ obligatoire sans `defaultValue`, et un autre plugin appelle l'opération avec `ctx.use` | son appel est refusé : il ne connaît pas ce champ. Donnez une valeur par défaut |
+| Un plugin filtre ou écrit un champ qu'il n'a pas déclaré | `FIELD_UNDECLARED` |
+| Un plugin crée ou supprime la ligne qu'il complète | refusé à la compilation (`TABLE_NOT_OWNED` en JavaScript) |
+| Vous retirez le plugin | sa colonne reste et est ignorée ; obligatoire sans valeur par défaut en base, la vérification la signale |
+| Table existante de votre application | la colonne est à ajouter, la vérification la nomme |
+| Filtrer une liste | chacun filtre sur les champs qu'il voit |
+
+Sur MySQL, un texte avec une valeur par défaut est généré en `varchar(255)` : `text` n'en accepte pas.
+
+Pas dans cette étape : `unique`, `index`, `references`, et la validation par un schéma.
+
 ## Les opérations
 
 | Où | Opérations | Pour qui |
@@ -225,27 +350,7 @@ Essayé avec Drizzle et Prisma sur une base locale : table existante, colonne en
 
 **Vous, avec votre ORM.** La bibliothèque génère le schéma ; `drizzle-kit` ou Prisma Migrate créent et appliquent les migrations. La bibliothèque n'en lance jamais, ni au démarrage ni par une commande.
 
-### 6. Ajouter des colonnes
-
-```ts
-// un plugin, sur la table d'un autre
-export const channel = api.extend(paymentsTable, {
-  channel: field.string().optional(),
-});
-```
-
-Vos propres champs passent par `additionalFields`. Les commandes les acceptent en entrée et les rendent en réponse. La commande dit quelle table elle remplit :
-
-```ts
-create: api.command('create', { input, output, writes: paymentsTable });
-```
-
-Deux garde-fous contre les erreurs silencieuses :
-
-- un nom de colonne déjà pris est **refusé**, jamais écrasé ;
-- un plugin **n'écrit que ses colonnes** sur la table d'un autre : il ne peut pas confirmer un paiement sans passer par `payments`.
-
-### 7. Liens entre tables
+### 6. Liens entre tables
 
 Une clé étrangère (`references`) vise une table du plugin ou d'un plugin **requis**. Ce que la bibliothèque ne connaît pas, vos clients ou vos produits, reste une `Ref`.
 
@@ -375,7 +480,9 @@ writeFileSync(file, prismaSchema(options, { provider: 'postgresql', schema }));
     name
     type
     required
-    default
+    defaultValue
+    input
+    returned
     unique
     index
     references
@@ -445,6 +552,7 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 
 ## Prouvé par les tests
 
+- Sur un vrai PostgreSQL 17, avec les deux ORM : dix transactions qui se chevauchent, une seule mise à jour conditionnelle gagne ; on ne distribue jamais plus d'unités qu'il n'y en a ; une écriture n'est vue des autres qu'après validation.
 - Sur Drizzle et Prisma : lecture, écriture, mise à jour sous condition, suppression.
 - Une erreur dans une transaction n'écrit rien.
 - La tentative de paiement est enregistrée avant l'appel au fournisseur.
@@ -454,8 +562,10 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 - Un modèle Prisma existant ne reçoit que les champs qui lui manquent.
 - Les identifiants `uuid`, `serial`, créés par la base ou par votre fonction.
 - La vérification liste tous les écarts, et se coupe.
+- Les champs ajoutés par un plugin et par l'application, avec les deux ORM et sur PostgreSQL : écrits avec la ligne, rendus, refusés quand l'appelant n'y a pas droit.
 
 ## Ce qu'il faudra prouver
 
+PGlite n'a qu'une connexion : la concurrence se teste à part, avec `pnpm db:postgres` puis `pnpm --filter @2nm-studio/better-billing test:postgres`.
+
 - MySQL et SQLite à l'exécution.
-- Deux écritures concurrentes : une seule gagne. **PGlite n'ayant qu'une connexion, il faut un vrai serveur PostgreSQL.**
