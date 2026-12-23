@@ -4,7 +4,7 @@ description: Écrire un plugin, l'assembler avec d'autres et appeler ses fonctio
 ---
 
 <Callout type="warn">
-Better Billing est en développement et **n'est pas encore publié**. La composition, les événements, leur traitement et l'autorisation fonctionnent ; la base de données est en cours, HTTP n'existe pas encore. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
+Better Billing est en développement et **n'est pas encore publié**. La composition, les événements, leur traitement, l'autorisation et HTTP fonctionnent ; la base de données est en cours. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
 </Callout>
 
 Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
@@ -327,7 +327,71 @@ Trois choses à savoir :
 
 Les choix derrière ces règles : [architecture de l'autorisation](/docs/architecture/authorization).
 
-## 8. Traiter les erreurs
+## 8. Appeler par HTTP
+Un navigateur ou un autre produit passe par le réseau. **Le plugin** ouvre les fonctions une à une avec `http`, à côté de leur règle d'accès :
+
+```ts title="payments/plugin.ts"
+queries: {
+  get: {
+    access: readPayment,
+    http: { path: ':paymentId' },
+    handler: …,
+  },
+},
+```
+```http
+GET /api/billing/payments/pay_12
+```
+
+- `http: true` : `GET` pour une requête, `POST` pour une commande, et le nom de la fonction comme chemin (`getStatus` donne `/api/billing/payments/get-status`).
+- `http: { method, path }` : `GET`, `POST`, `PUT`, `PATCH` ou `DELETE` ; `:paymentId` remplit ce champ de l'entrée.
+- Sans `http`, la fonction n'a pas d'adresse. Une fonction ouverte doit avoir une règle `access`.
+- `GET` et `DELETE` lisent l'entrée dans l'adresse, les autres dans un corps JSON. Le texte de l'adresse est converti selon votre schéma : `?limit=20` donne le nombre 20.
+- Gardez `GET` pour ce qui ne modifie rien : un simple lien sur un autre site peut le déclencher avec la session de la personne.
+
+**Votre application** pose une route et dit qui appelle. Avec Hono :
+
+```ts title="server.ts"
+app.use('/api/billing/*', async (c, next) => {
+  const session = await auth.getSession(c.req.raw); // votre système de connexion
+  c.set('caller', session ? { type: 'user', id: session.userId } : null);
+  await next();
+});
+
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+```
+Toute fonction qui reçoit une requête web standard convient. Ne lisez pas le corps avant elle : il ne se lit qu'une fois.
+
+Une requête HTTP suit les règles de `billing.$as` : votre `authorize` décide. Deux options de `createBilling` s'y ajoutent :
+
+| Option | Rôle | Sans elle |
+| --- | --- | --- |
+| `basePath` | le début des adresses | `/api/billing` |
+| `trustedOrigins` | les autres sites dont le navigateur peut appeler | le même site seulement |
+
+Les réponses d'erreur ont la forme `{ code, message }` :
+
+| Statut | Quand |
+| --- | --- |
+| 400 | entrée illisible ou refusée par le schéma, détail dans `issues` |
+| 401 | aucun appelant |
+| 403 | le navigateur vient d'un site inconnu |
+| 404 | accès refusé, objet ou adresse inconnus |
+| 415 | un `POST`, `PUT` ou `PATCH` non annoncé en JSON |
+| 422 | refus métier du plugin |
+| 500 | tout le reste ; le détail est dans vos journaux |
+
+Pour qu'un plugin dise « non » avec un message lisible par l'appelant :
+
+```ts
+import { BillingError } from '@2nm-studio/better-billing';
+
+throw new BillingError('PAYMENT_ALREADY_CAPTURED', 'Le paiement est déjà encaissé.');
+```
+
+Les choix derrière ces règles : [architecture HTTP](/docs/architecture/http).
+
+## 9. Traiter les erreurs
 
 ### Pendant un appel
 
@@ -360,13 +424,18 @@ Une composition incorrecte lance une `CompositionError` : l'application ne déma
 | `DEPENDENCY_CYCLE` | deux plugins s'appellent l'un l'autre : n'appeler que dans un sens (écouter est libre) |
 | `LISTENER_DUPLICATE` | garder un seul écouteur par événement dans un plugin |
 | `PLUGIN_ID_DUPLICATE`, `SLOT_INSTANCE_DUPLICATE` | renommer l'un des deux |
+| `HTTP_ACCESS_MISSING` | donner une règle `access` à la fonction ouverte |
+| `HTTP_INPUT_INVALID` | l'entrée n'est pas un objet, le chemin nomme un champ absent, ou un objet passe par `GET` ou `DELETE` |
+| `HTTP_ROUTE_INVALID`, `HTTP_ADDRESS_CONFLICT` | corriger le chemin, ou en changer un |
+| `TRUSTED_ORIGIN_INVALID` | écrire une adresse complète, comme `https://admin.example.com` |
 
 La liste complète est dans [Refus au démarrage](/docs/architecture/composition#refus-au-démarrage).
 
 ## Ce qui n'est pas encore là
 
 - La base de données dans ce manuel : les exemples gardent tout en mémoire. La [première version](/docs/architecture/database) marche avec Drizzle.
-- HTTP, le SDK client, OpenAPI et AsyncAPI.
+- Le SDK client, OpenAPI et AsyncAPI.
+- Les webhooks des prestataires de paiement.
 - Les plugins officiels et la publication du paquet.
 
 Pour comprendre les choix derrière ces règles : [architecture de la composition](/docs/architecture/composition).

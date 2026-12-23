@@ -1,0 +1,315 @@
+---
+title: HTTP
+description: Appeler les fonctions depuis un navigateur ou un autre produit.
+---
+
+## Ce que fait cette partie
+
+Le navigateur d'Awa et le serveur de Payflow ne tiennent pas `billing` : ils passent par le réseau. La bibliothèque répond elle-même, avec les fonctions que vos plugins **ouvrent** par `http: true`.
+
+| Demande | Réponse |
+| --- | --- |
+| Awa, connectée, lit sa facture `inv_12` | 200, la facture |
+| Bruno lit `inv_12` | 404, introuvable |
+| Personne n'est connecté | 401 |
+| Payflow, avec sa clé, vérifie un droit | 200, si `authorize` l'accepte |
+| Un autre site fait poster le navigateur d'Awa | 403 |
+| Votre propre serveur | n'utilise pas HTTP : `billing.*` |
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Fonction ouverte | `http: true` | une commande ou une requête qui a une adresse | un droit d'appeler |
+| Adresse | `http: { method, path }` | la méthode et le chemin d'une fonction ouverte | une route à écrire dans votre application |
+| Point d'entrée | `billing.$handler(request, { caller })` | la fonction qui reçoit une requête web et rend une réponse | un serveur |
+| Appelant | `caller` | qui envoie la requête, trouvé par **votre** middleware | une connexion gérée par la bibliothèque |
+| Chemin de base | `basePath` | le début de toutes les adresses, `/api/billing` | un nom de domaine |
+| Origine de confiance | `trustedOrigins` | un site dont le navigateur peut appeler | une autorisation de l'appelant |
+| Refus métier | `BillingError` | le « non » d'un plugin, avec un code : facture déjà payée | un refus d'accès, ou une panne |
+
+## Côté plugin : ouvrir une fonction
+
+Aucune route à écrire. Le plugin marque les fonctions qui ont une adresse, à côté de leur règle d'accès :
+
+```ts
+commands: {
+  // « cancel » : annuler une facture ; elle répond avec la facture annulée.
+  cancel: { access: cancelRule, handler: cancelInvoice }, // votre serveur seulement
+  createMonthly: { handler: createMonthly }, // votre serveur seulement
+},
+queries: {
+  get: { access: readRule, http: true, handler: getInvoice }, // GET …/invoicing/get
+},
+```
+
+| Fonction | `billing.*` | `billing.$as(awa)` | Navigateur |
+| --- | --- | --- | --- |
+| `get` | oui | selon la règle | selon la **même** règle |
+| `cancel` | oui | selon la règle | introuvable |
+| `createMonthly` | oui | introuvable | introuvable |
+
+- Sans `http: true`, rien n'est exposé.
+- `access` dit **qui a le droit**, `http: true` dit **par où l'on peut arriver**. La règle est la même par HTTP et par `$as`.
+- `http: true` sans `access` : l'application ne démarre pas.
+
+### Choisir la méthode et le chemin
+
+`http: true` suffit dans le cas courant : une requête répond en `GET`, une commande en `POST`, et le chemin est le nom de la fonction en minuscules avec des tirets (`getDocument` donne `get-document`). Le plugin peut choisir l'un, l'autre, ou les deux :
+
+```ts
+get: { access: readRule, http: true, handler },
+// GET    /api/billing/invoicing/get?invoiceId=inv_12
+
+get: { access: readRule, http: { path: 'invoices/:invoiceId' }, handler },
+// GET    /api/billing/invoicing/invoices/inv_12
+
+cancel: { access: cancelRule, http: { method: 'DELETE', path: 'invoices/:invoiceId' }, handler },
+// DELETE /api/billing/invoicing/invoices/inv_12
+
+search: { access: listRule, http: { method: 'POST' }, handler },
+// POST   /api/billing/invoicing/search   (filtres dans le corps)
+```
+
+- Méthodes : `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- Le début, `/api/billing/invoicing/`, reste fixe : deux plugins ne peuvent pas prendre la même adresse.
+- `:invoiceId` remplit le champ `invoiceId` de l'entrée. Un autre `invoiceId` envoyé à côté est refusé (400).
+- Un morceau fixe l'emporte sur un morceau variable : `invoices/overdue` avant `invoices/:invoiceId`.
+- Deux fonctions avec la même méthode et la même forme d'adresse : l'application ne démarre pas.
+
+## Côté application : votre middleware
+
+La bibliothèque n'identifie personne. Savoir qui envoie la requête est le travail habituel d'un middleware : vous le posez sur la route de `billing`, comme sur vos autres routes, puis vous **donnez** l'appelant à la bibliothèque.
+
+Avec Hono :
+
+```ts
+app.use('/api/billing/*', async (c, next) => {
+  const session = await auth.getSession(c.req.raw); // votre système de connexion
+  c.set('caller', session ? { type: 'user', id: session.userId } : null);
+  await next();
+});
+
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+```
+
+Avec TanStack Start, dans `src/routes/api/billing/$.ts` :
+
+```ts
+const identified = createMiddleware().server(async ({ next, request }) => {
+  const session = await auth.getSession(request);
+  return next({ context: { caller: session ? { type: 'user', id: session.userId } : null } });
+});
+
+export const Route = createFileRoute('/api/billing/$')({
+  server: {
+    middleware: [identified],
+    handlers: {
+      // Ajoutez PUT, PATCH et DELETE si un plugin les utilise.
+      GET: ({ request, context }) => billing.$handler(request, { caller: context.caller }),
+      POST: ({ request, context }) => billing.$handler(request, { caller: context.caller }),
+    },
+  },
+});
+```
+
+Payflow, qui envoie une clé au lieu d'un cookie, se reconnaît au même endroit : votre middleware rend `{ type: 'application', id: 'payflow' }`.
+
+Aucun paquet à installer : les deux savent déjà manier une requête web standard.
+
+### Et les droits ?
+
+Votre middleware dit **qui**. Il ne peut pas dire **s'il a le droit** : pour `inv_12`, il faut d'abord lire à qui est la facture. La bibliothèque le lit, puis appelle votre fonction `authorize` avec ces informations :
+
+```ts
+authorize: ({ caller, action, concerned }) => …
+// caller    { type: 'user', id: 'bruno' }
+// action    'invoicing.read'
+// concerned [{ as: 'recipient', ref: { type: 'user', id: 'awa' } }]
+```
+
+Elle est donnée une fois, à `createBilling`, et sert aussi à `billing.$as` : une fonction serveur et une requête HTTP suivent la même règle, et aucune route ne peut l'oublier.
+
+## Une requête
+
+```http
+GET /api/billing/invoicing/get?invoiceId=inv_12
+```
+
+```http
+200 OK
+Content-Type: application/json
+
+{ "id": "inv_12", "amountMinor": "30000", "currency": "XAF" }
+```
+
+## Composer l'entrée
+
+Hono et TanStack Start remettent la requête telle quelle : c'est la bibliothèque qui en tire **un seul objet**, l'entrée de la fonction. Prenons une liste :
+
+```ts
+// Le contrat : ce qui entre et ce qui sort.
+const list = invoicingApi.query('list', {
+  input: z.object({
+    customerId: z.string(),
+    status: z.array(z.enum(['open', 'paid'])),
+    limit: z.number().int().optional(),
+  }),
+  output: invoices,
+});
+
+// L'implémentation : qui a le droit, par où, comment.
+queries: {
+  list: {
+    access: listRule,
+    http: { path: 'customers/:customerId/invoices' },
+    handler: listInvoices,
+  },
+},
+```
+
+La bibliothèque réunit les deux au démarrage, par le nom de la fonction.
+
+`GET /api/billing/invoicing/customers/user_awa/invoices?status=open&limit=20`
+
+| Étape | Ce que la bibliothèque fait | Ce qu'elle obtient |
+| --- | --- | --- |
+| 1. Adresse | trouve la fonction par la méthode et le chemin | `invoicing.list`, `customerId: "user_awa"` |
+| 2. Assemblage | ajoute les paramètres (`GET`, `DELETE`) ou le corps JSON (`POST`, `PUT`, `PATCH`) | `{ customerId: "user_awa", status: "open", limit: "20" }` |
+| 3. Conversion | convertit le texte de l'adresse selon le type annoncé par le schéma | `{ customerId: "user_awa", status: ["open"], limit: 20 }` |
+| 4. Vérification | passe l'objet au schéma d'entrée | l'entrée, ou 400 qui nomme le champ |
+| 5. Accès | `concerns`, puis `authorize` | oui, ou 404 |
+| 6. Exécution | lance la fonction et vérifie sa sortie | la réponse JSON |
+
+Les étapes 4 à 6 sont celles de `billing.$as` : il n'y a qu'**une** vérification et qu'**une** règle d'accès, quel que soit le chemin d'arrivée. Une information manquante est donc toujours vue à l'étape 4.
+
+- Un champ donné deux fois, par le chemin et par les paramètres ou le corps : 400.
+- Le corps doit être un objet JSON.
+- La conversion ne touche que les nombres, les booléens et les listes annoncés sans ambiguïté. Sinon le texte reste du texte, et le schéma juge : `limit=beaucoup` est refusé.
+- La bibliothèque lit le corps : votre middleware ne doit pas le lire avant elle, une requête web ne se lit qu'une fois.
+
+Chaque schéma sait déjà se décrire (le cœur l'exige au démarrage). La bibliothèque peut donc refuser de démarrer, plutôt que d'échouer à la première requête, quand une fonction ouverte a :
+
+- un `:invoiceId` dans son chemin mais aucun champ `invoiceId` ;
+- une entrée qui n'est pas un objet ;
+- un champ objet alors qu'elle répond en `GET` ou `DELETE` : une adresse ne sait pas l'écrire, elle doit choisir `POST`.
+
+La réponse est la sortie, telle que son schéma la décrit. Une fonction sans sortie répond `null`.
+
+## Ce qui se passe
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant Nav as Navigateur d'Awa
+  participant Core as Cœur
+  participant App as Votre application
+  participant Plugin as invoicing
+  Nav->>App: GET /api/billing/invoicing/get?invoiceId=inv_12
+  App->>App: middleware : c'est awa
+  App->>Core: $handler(requête, awa)
+  Core->>Core: origine et adresse
+  Core->>Core: assemble l'entrée et convertit
+  Core->>Core: entrée vérifiée par son schéma
+  Core->>Plugin: concerns : à qui est inv_12 ?
+  Core->>App: authorize(awa, invoicing.read, ...)
+  App-->>Core: oui
+  Core->>Plugin: traitement
+  Plugin-->>Nav: 200, la facture`}
+/>
+
+Une requête HTTP est un appel `billing.$as(…)` : [mêmes règles](/docs/architecture/authorization), même auteur sur les événements. Aucun en-tête ne rend un appel « de confiance ».
+
+## Les réponses
+
+| Statut | `code` | Quand |
+| --- | --- | --- |
+| 200 | | la sortie |
+| 400 | `INPUT_INVALID` | entrée illisible ou refusée par le schéma, avec le détail dans `issues` |
+| 401 | `UNAUTHENTICATED` | l'appelant donné est `null` |
+| 403 | `ORIGIN_REFUSED` | le navigateur vient d'un site inconnu |
+| 404 | `ACCESS_DENIED` | refusé, objet inexistant, adresse inconnue ou fonction non ouverte |
+| 415 | `CONTENT_TYPE_UNSUPPORTED` | un `POST`, `PUT` ou `PATCH` non annoncé en `application/json` |
+| 422 | celui du plugin | refus métier |
+| 500 | `INTERNAL_ERROR` | tout le reste ; le détail va dans vos journaux, jamais dans la réponse |
+
+Une réponse en erreur a toujours la même forme :
+
+```json
+{ "code": "INVOICE_ALREADY_PAID", "message": "La facture est déjà payée." }
+```
+
+Le 400 ne porte que sur ce que l'appelant a envoyé : une entrée invalide entre deux plugins est une erreur de programme, donc un 500.
+
+## Refus métier
+
+Une erreur quelconque devient un 500 sans explication. Un plugin qui veut dire « non » lance une erreur que l'appelant a le droit de lire :
+
+```ts
+if (invoice.status === 'paid') {
+  throw new BillingError('INVOICE_ALREADY_PAID', 'La facture est déjà payée.');
+}
+```
+
+Elle arrive telle quelle à `billing.*` comme à `$as`, et en 422 par HTTP. Son message est lu par l'appelant : pas de détail interne.
+
+## Protection contre les autres sites
+
+Un autre site peut faire envoyer au navigateur d'Awa une requête qui porte sa session.
+
+- `POST`, `PUT` et `PATCH` exigent `application/json` : un formulaire ne peut pas en envoyer.
+- Une réponse à un `GET` ne peut pas être lue par un autre site.
+- Les réponses portent `Cache-Control: no-store` : ni le navigateur ni un proxy ne les garde.
+- Une requête avec un en-tête `Origin` doit venir du même site, ou d'une origine listée dans `trustedOrigins`.
+- La bibliothèque n'ajoute aucun en-tête CORS. Pour appeler depuis un autre domaine, c'est à votre serveur de l'autoriser, et à `trustedOrigins` de le nommer.
+- Un serveur, comme Payflow, n'envoie pas d'`Origin` : il est accepté, et votre middleware vérifie sa clé.
+
+Derrière un proxy, l'adresse vue par votre serveur peut différer de l'adresse publique : mettez l'adresse publique dans `trustedOrigins`.
+
+<Callout type="warn">
+Une **commande** ouverte en `GET` peut être déclenchée par un simple lien sur un autre site, avec la session d'Awa : le navigateur n'envoie alors pas d'`Origin`. Gardez `GET` pour ce qui ne modifie rien.
+</Callout>
+
+## Données
+
+Aucune table. La bibliothèque ne garde ni session ni clé.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Ce qui a une adresse | les fonctions marquées `http: true` | toutes celles qui ont une règle d'accès | un droit d'appeler n'est pas une ouverture sur internet | presque toutes les fonctions finissent ouvertes |
+| Monter le serveur | une fonction, `$handler(request)` | un paquet par serveur | Hono et TanStack Start parlent déjà la requête web standard | un serveur qui ne la parle pas |
+| Méthode | `GET` pour une requête, `POST` pour une commande, modifiable | `POST` partout | les habitudes du web, et chaque plugin garde la main | les identifiants dans les journaux posent problème |
+| Chemin | le nom de la fonction, modifiable sous `/api/billing/<plugin>/` | un chemin entièrement libre | deux plugins ne se gênent jamais | une ancienne adresse à conserver |
+| Entrée en `GET` | des champs lisibles dans l'adresse | un seul paramètre contenant du JSON | n'importe quel outil sait l'écrire | beaucoup de requêtes avec des nombres ou des listes |
+| Qui appelle | votre middleware, qui donne `caller` | une fonction `identify` donnée à la bibliothèque | vous avez déjà vos middlewares, avec vos cookies et vos clés | des applications qui oublient de transmettre l'appelant |
+| Qui a le droit | `authorize`, une fois pour tout | une vérification dans chaque middleware | il faut lire l'objet avant de décider, et `$as` doit suivre la même règle | un droit qui ne dépend que de l'adresse |
+| Appelant absent | 401, avant de chercher la fonction | le même 404 que les refus | un écran sait qu'il doit reconnecter, sans rien apprendre des objets | une page publique à servir sans connexion |
+| Clés des autres produits | vérifiées par votre middleware | gérées par la bibliothèque | vous les stockez et les révoquez comme vos autres secrets | chaque intégration réécrit la même chose |
+| Refus métier | un code libre, statut 422 | codes déclarés dans le contrat | le plus court pour commencer | le document OpenAPI doit les lister |
+
+## Limites
+
+- Une commande renvoyée après une coupure réseau s'exécute deux fois si le plugin ne l'empêche pas (par une [valeur unique](/docs/architecture/database)).
+- En `GET`, les identifiants comme `inv_12` apparaissent dans les journaux de votre serveur et des proxys.
+- La taille des corps et le nombre de requêtes par minute se limitent sur votre serveur.
+- Une page publique, sans connexion, n'est pas encore possible.
+
+## Ce que les tests prouvent
+
+- Awa lit sa facture ; Bruno reçoit le même 404 que pour un numéro inconnu.
+- Sans appelant : 401, et rien n'est lu.
+- Sans `http: true`, une fonction est introuvable, même avec une règle d'accès.
+- `http: true` sans `access` empêche le démarrage.
+- La méthode et le chemin déclarés sont respectés ; deux adresses identiques empêchent le démarrage.
+- Chemin, paramètres et corps donnent le même objet que `billing.$as` ; un champ en double est refusé.
+- Un chemin ou un champ que l'adresse ne sait pas écrire empêche le démarrage.
+- Un autre site reçoit 403 ; un formulaire reçoit 415 ; rien n'est écrit.
+- Un refus métier donne 422 avec son code ; une panne donne 500 sans détail.
+- Le tout avec Drizzle et Prisma, et monté dans Hono. TanStack Start sera prouvé dans Malea RH Suite.
+
+## Pas dans cette étape
+
+- **Le SDK client** : des appels typés depuis le navigateur. La méthode et le chemin étant libres, sa page dira comment il les connaît.
+- **Les webhooks des prestataires de paiement** : ils demandent le corps brut et une signature, sans appelant. Ils seront conçus avec le premier prestataire, ce qui ajoutera une pièce au cœur ; l'adresse `/api/billing/webhooks/…` leur est réservée.
+- **OpenAPI** et les portails.

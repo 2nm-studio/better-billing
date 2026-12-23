@@ -31,7 +31,7 @@ La bibliothèque ne sait pas qui est comptable chez vous. Le partage est donc le
 | Référence | `Ref` `{ type, id }` | ce qui désigne une personne, une entreprise ou une application de chez vous | un compte géré par la bibliothèque |
 | Appelant | `caller` | la référence de celui au nom de qui l'appel est fait | le client de la facture |
 | Règle d'accès | `access` | ce qu'un plugin dit d'une commande ou d'une requête | un rôle |
-| Action | `action` | le nom du droit demandé, `invoicing.void` | le nom d'un rôle |
+| Action | `action` | le nom du droit demandé, `invoicing.cancel` | le nom d'un rôle |
 | Concerné | `concerned` `{ as, ref }` | à qui appartient l'objet, et à quel titre (`recipient`, `issuer`) | l'appelant |
 | Décision | `authorize` | votre fonction, qui répond oui ou non | une liste de rôles dans le plugin |
 | Appel de confiance | `billing.*` | votre code agit pour lui-même | un appel d'utilisateur |
@@ -44,16 +44,16 @@ Côté plugin, à côté du traitement :
 ```ts
 definePlugin(invoicingContract, {
   commands: {
-    void: {
+    cancel: {
       access: {
-        action: 'invoicing.void',
+        action: 'invoicing.cancel',
         concerns: async (ctx, { invoiceId }) => {
           const invoice = await ctx.db.find(invoices, { id: invoiceId });
           // Pas de facture : `null`, et la réponse est « introuvable ».
           return invoice && [{ as: 'recipient', ref: recipientOf(invoice) }];
         },
       },
-      handler: voidInvoice,
+      handler: cancelInvoice,
     },
   },
 });
@@ -132,7 +132,7 @@ Un événement publié pendant un appel fait par `$as` retient son auteur, avec 
 
 ```text
 type                          authtype   authid
-billing.invoice.voided.v1     user       claire
+billing.invoice.cancelled.v1     user       claire
 ```
 
 - L'auteur suit les appels `ctx.use` : c'est la même demande.
@@ -169,4 +169,4 @@ billing.invoice.voided.v1     user       claire
 
 ## Pas dans cette étape
 
-HTTP, et `identify`, la fonction qui dira qui appelle à partir d'une requête web ; les clés des applications clientes (Payflow, Docboard) ; la signature des webhooks des prestataires. La page HTTP les décrira : elle appellera `$as`.
+HTTP, et la façon dont votre middleware transmet l'appelant ; les clés des applications clientes (Payflow, Docboard) ; la signature des webhooks des prestataires. La [page HTTP](/docs/architecture/http) les décrit : elle passe par `$as`.
