@@ -55,6 +55,29 @@ await ctx.transaction(async (tx) => {
 
 Toutes les opérations, et quand les employer : [Lire et écrire les données](/docs/architecture/read-write).
 
+### Filtrer, trier, paginer
+
+```ts
+const where = {
+  status: 'open',
+  // Le client OU la référence, sans tenir compte des majuscules.
+  OR: [
+    { client: { contains: search, mode: 'insensitive' } },
+    { reference: { contains: search, mode: 'insensitive' } },
+  ],
+}
+
+const rows = await ctx.db.list(invoices, {
+  where,
+  sortBy: { field: 'amount', direction: 'desc' },
+  limit: 20,
+  offset: 40, // la troisième page
+})
+const total = await ctx.db.count(invoices, where)
+```
+
+`limit` est obligatoire. Les vides sont rangés à la fin. Une condition sans valeur (`undefined`) est refusée : ne l'écrivez pas. Les [opérateurs et les cas limites](/docs/architecture/read-write#listes-triées-filtrées-et-paginées).
+
 ## 4. Brancher un repository
 
 Certains plugins ont des lectures que `ctx.db` ne sait pas faire, une somme par client par exemple. Ils fournissent alors leur code pour un ORM, que **vous branchez** :

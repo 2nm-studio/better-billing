@@ -3,8 +3,8 @@ title: Lire et écrire les données
 description: Les opérations de ctx.db, quand les employer, et les listes triées et paginées.
 ---
 
-<Callout type="warn">
-Validé le 23/12. **Codé :** `find`, `list` (égalité et `limit`), `count`, `create`, `createMany`, `updateMany`, `deleteMany` et `publish`, éprouvés avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL. **À valider, rien n'est codé :** les [listes triées, filtrées et paginées](#listes-triées-filtrées-et-paginées-à-valider).
+<Callout type="info">
+Validé et codé le 23/12 : `find`, `list`, `count`, `create`, `createMany`, `updateMany`, `deleteMany`, `publish` et les [listes triées, filtrées et paginées](#listes-triées-filtrées-et-paginées). Éprouvé avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL. **Pas encore éprouvé :** Prisma sur MySQL, et SQLite.
 </Callout>
 
 ## Ce que fait cette partie
@@ -32,7 +32,7 @@ Tous les exemples sont ceux d'un hébergeur web qui facture 800 clients chaque m
 | Valeurs à écrire | `set` | les champs que `updateMany` remplace | la ligne entière |
 | Limite | `limit` | le nombre maximal de lignes rendues | un numéro de page |
 
-Pour les listes, mots proposés avec elles :
+Pour les listes :
 
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
@@ -86,7 +86,7 @@ const open = await ctx.db.list(invoices, {
 
 - **Quand :** vous affichez ou traitez un nombre de lignes borné. `limit` est obligatoire.
 - **À éviter :** pour compter (`count`) ou additionner (repository).
-- **Aujourd'hui :** égalité seulement, sans tri ni page. La suite est [proposée plus bas](#listes-triées-filtrées-et-paginées-à-valider).
+- Comparaisons, `OR`, tri et pages : voir les [listes](#listes-triées-filtrées-et-paginées).
 
 ### `count` : combien
 
@@ -173,11 +173,13 @@ await tx.publish(InvoiceIssued, { invoiceId: invoice.id });
 | ouvrir une seconde transaction pendant la première | `TRANSACTION_OPEN` |
 | employer une table ou un champ que le plugin n'a pas déclaré | `TABLE_UNDECLARED`, `FIELD_UNDECLARED` |
 | une `limit` qui n'est pas un entier à partir de 1 | `LIMIT_INVALID` |
+| un `offset` négatif ou à virgule | `OFFSET_INVALID` |
+| un opérateur qui n'existe pas pour ce champ, ou avec une valeur du mauvais genre | `OPERATOR_INVALID` |
 | `updateMany` ou `deleteMany` sans condition | `WHERE_EMPTY` |
 
 Un plugin ne crée ni ne supprime de ligne dans une table qu'il ne fait qu'étendre.
 
-## Listes triées, filtrées et paginées (à valider)
+## Listes triées, filtrées et paginées
 
 L'hébergeur vend des hébergements et des licences. Un client au téléphone demande « la licence » : la comptable tape *lic*. Elle veut les offres actives dont le nom **ou** la référence contient ces lettres, de la moins chère à la plus chère, 20 par page, avec le nombre total.
 
@@ -270,7 +272,7 @@ Les deux premières offres coûtent le même prix : `of_2f` passe avant `of_9c` 
 - Un `OR` ne contient pas d'autre `OR`.
 - Un champ peut porter deux opérateurs : `{ price: { gte: 40000, lt: 100000 } }`.
 - Le texte cherché est pris tel quel : `%` et `_` n'ont aucun pouvoir spécial.
-- `mode: 'insensitive'` ignore les majuscules, sur toutes les bases. **Sans lui, la base compare à sa façon** : PostgreSQL les distingue, MySQL avec ses réglages habituels ne les distingue pas.
+- `mode: 'insensitive'` ignore les majuscules. **Sans lui, la base compare à sa façon** : PostgreSQL les distingue, MySQL avec ses réglages habituels ne les distingue pas.
 - `{ price: null }` garde les offres sans prix, `{ price: { ne: null } }` celles qui en ont un.
 - Une valeur vide ne répond à aucune autre comparaison : `{ price: { ne: 45000 } }` ne rend **pas** *Licence Équipe*.
 
@@ -347,7 +349,7 @@ const offers = api.table('offers', {
   reference: field.string({ unique: true }),
   name: field.string({ index: true }),
   status: field.enum(['draft', 'active']),
-  price: field.integer({ required: false, index: true }),
+  price: field.integer({ index: true }).optional(),
 });
 ```
 
@@ -362,20 +364,24 @@ const offers = api.table('offers', {
 | `{ status: { not_in: [] } }` | toutes les lignes en lecture ; **refusé** dans `updateMany` et `deleteMany` |
 | `contains` sur un nombre | refusé, `OPERATOR_INVALID` |
 | `OR: []`, ou `{}` dans un `OR` | refusé, `WHERE_EMPTY` : les ORM ne l'entendent pas tous pareil |
-| champ inconnu dans `where` ou `sortBy` | refusé |
+| champ inconnu dans `where` ou `sortBy` | refusé, `FIELD_UNDECLARED` |
+| `{ name: {} }`, ou `mode` sans comparaison | refusé, `WHERE_EMPTY` |
 
-### Ce qu'il faudra prouver
+### Ce qui est prouvé
 
-- Les mêmes lignes dans le même ordre avec Drizzle et Prisma, sur PostgreSQL et MySQL, puis sur SQLite.
-- Les vides à la fin, en croissant comme en décroissant.
-- Des pages successives sans doublon quand plusieurs lignes sont à égalité.
-- `mode: 'insensitive'` sur chaque base, et `%` cherché comme un caractère.
-- `OR` avec d'autres conditions : mêmes lignes partout, dans `list` comme dans `count`.
-- En `GET`, `limit` et `offset` deviennent des nombres, valeurs par défaut comprises.
+Avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL :
+
+- les vides à la fin, en croissant comme en décroissant, et l'identifiant pour départager ;
+- des pages successives sans doublon ;
+- `mode: 'insensitive'`, et `%`, `_`, `\` cherchés comme des caractères ;
+- `OR` avec d'autres conditions, dans `list` comme dans `count` ;
+- en `GET`, `limit` et `offset` écrits dans l'adresse deviennent des nombres.
+
+**Ce qui reste :** Prisma sur MySQL, où `mode: 'insensitive'` dépend du classement de la colonne (le réglage habituel ignore les majuscules), et SQLite, où `%` et `_` gardent leur pouvoir avec Prisma.
 
 ## Choix d'architecture
 
-Les choix ci-dessous portent sur la proposition des listes.
+Les choix ci-dessous portent sur les listes.
 
 ### 1. La forme des conditions
 
