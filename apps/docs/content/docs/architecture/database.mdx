@@ -416,11 +416,14 @@ Pas dans cette étape : les `relations()` de Drizzle, les jointures, le tri, les
 
 ## Les opérations
 
+Quand employer chacune : [Lire et écrire les données](/docs/architecture/read-write).
+
 | Où | Opérations | Pour qui |
 |---|---|---|
 | `ctx.db` | `find`, `list`, `count` | commandes, requêtes, écouteurs |
-| `tx` dans `ctx.transaction` | les mêmes, plus `create`, `updateMany`, `deleteMany` | commandes et écouteurs |
+| `tx` dans `ctx.transaction` | les mêmes, plus `create`, `createMany`, `updateMany`, `deleteMany` | commandes et écouteurs |
 
+- `createMany` crée plusieurs lignes et les rend dans l'ordre reçu ; une liste vide ne fait rien. Il marche avec MySQL aussi.
 - `updateMany` et `deleteMany` rendent le nombre de lignes touchées : `0` veut dire que quelqu'un est passé avant. Une condition vide ou sans valeur est refusée.
 - `list` exige une `limit` positive. Le tri n'existe pas encore.
 - Pendant qu'une transaction est ouverte, `ctx.use` et `ctx.db` sont refusés, et une seconde transaction aussi.

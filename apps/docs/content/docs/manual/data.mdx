@@ -1,0 +1,144 @@
+---
+title: Les données d'un plugin
+description: Déclarer des tables, lire, écrire, et brancher le repository d'un plugin.
+---
+
+<Callout type="warn">
+Better Billing **n'est pas encore publié**. Ce qui est décrit ici fonctionne avec Drizzle et Prisma ; les tables s'écrivent encore à la main dans votre schéma, avec l'aide de la [génération](/docs/architecture/database#génération-du-schéma).
+</Callout>
+
+## 1. Déclarer une table
+
+Une table se déclare dans le contrat, puis dans le plugin (`tables: [invoices]`). Un plugin ne touche qu'aux tables qu'il a déclarées.
+
+```ts title="invoicing/contract.ts"
+import { contract, field } from '@2nm-studio/better-billing'
+
+const api = contract('invoicing', 1)
+
+export const invoices = api.table('invoices', {
+  id: field.id(),
+  customerId: field.string({ index: true }),
+  amount: field.integer(), // en centimes
+  status: field.enum(['open', 'paid']),
+})
+```
+
+## 2. Donner sa base à l'application
+
+```ts
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+
+createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [invoicing()],
+})
+```
+
+Avec Prisma : `prismaAdapter(prisma, { provider: 'postgresql' })` depuis `…/adapters/prisma`.
+
+## 3. Lire et écrire
+
+`ctx.db` lit. Toute écriture passe par une transaction.
+
+```ts
+const open = await ctx.db.list(invoices, { where: { status: 'open' }, limit: 100 })
+
+await ctx.transaction(async (tx) => {
+  // Une facture, ou 600 : `createMany` les rend dans l'ordre reçu.
+  await tx.createMany(
+    invoices,
+    month.map((line) => ({ ...line, status: 'open' })),
+  )
+})
+```
+
+Toutes les opérations, et quand les employer : [Lire et écrire les données](/docs/architecture/read-write).
+
+## 4. Brancher un repository
+
+Certains plugins ont des lectures que `ctx.db` ne sait pas faire, une somme par client par exemple. Ils fournissent alors leur code pour un ORM, que **vous branchez** :
+
+```ts
+import { drizzleInvoicing } from '…/invoicing/drizzle'
+
+invoicing({ repository: { drizzle: drizzleInvoicing } })
+```
+
+Sans code pour votre ORM, l'application s'arrête au démarrage avec `REPOSITORY_UNSUPPORTED`.
+
+### Réécrire une fonction
+
+```ts
+const faster = drizzleInvoicing.extend(({ db }) => ({
+  sumByCustomer: (input) => sumFromView(db, input),
+}))
+```
+
+Les fonctions que vous ne réécrivez pas restent celles du plugin.
+
+### Écrire le code d'un ORM absent
+
+Le plugin ne fournit rien pour Prisma ? Déclarez une fois le type de votre client, pour que `db` soit typé :
+
+```ts title="better-billing.d.ts"
+import type { Prisma } from './generated/prisma/client'
+
+declare module '@2nm-studio/better-billing' {
+  interface Register {
+    readonly prisma: Prisma.TransactionClient
+  }
+}
+```
+
+Avec Drizzle sur MySQL, déclarez de la même façon `readonly drizzle: 'mysql'`.
+
+Puis importez le contrat du plugin et écrivez toutes les fonctions :
+
+```ts
+import { invoicingRepository } from '…/invoicing/contract'
+
+export const myPrismaInvoicing = invoicingRepository.prisma(({ db }) => ({
+  sumByCustomer: async ({ status }) => {
+    const rows = await db.invoices.groupBy({
+      by: ['customerId'],
+      where: { status },
+      _sum: { amount: true },
+    })
+    return rows.map((row) => ({ customerId: row.customerId, total: row._sum.amount ?? 0 }))
+  },
+}))
+```
+
+Il vous manque une fonction : TypeScript le dit, et le démarrage aussi.
+
+## 5. Déclarer un repository (auteurs de plugins)
+
+L'interface se déclare avec des schémas, puis les tables employées. Ajoutez-la au contrat avec `api.define`.
+
+```ts title="invoicing/contract.ts"
+export const invoicingRepository = api.repository(
+  { sumByCustomer: { input: byStatus, output: totals } },
+  { invoices },
+)
+```
+
+```ts title="invoicing/drizzle.ts"
+import type {} from '@2nm-studio/better-billing/adapters/drizzle' // les types Drizzle
+
+export const drizzleInvoicing = invoicingRepository.drizzle(
+  ({ db, tables, columns }) => ({
+    sumByCustomer: async ({ status }) => {
+      const { customerId, amount } = columns.invoices
+      const rows = await db
+        .select({ customerId, total: sum(amount) })
+        .from(tables.invoices)
+        .where(eq(columns.invoices.status, status))
+        .groupBy(customerId)
+      return rows.map((row) => ({ customerId: String(row.customerId), total: Number(row.total) }))
+    },
+  }),
+)
+```
+
+Dans un traitement, `ctx.repository.sumByCustomer(input)` ; dans une transaction, `tx.repository`. **Le repository lit, `ctx.db` écrit.** Les raisons de ces choix : [Le repository d'un plugin](/docs/architecture/plugin-repository).

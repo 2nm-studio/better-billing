@@ -3,6 +3,8 @@
   "pages": [
     "composition",
     "database",
+    "read-write",
+    "plugin-repository",
     "events",
     "delivery",
     "authorization",

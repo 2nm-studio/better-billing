@@ -3,16 +3,21 @@ title: HTTP
 description: Appeler les fonctions depuis un navigateur ou un autre produit.
 ---
 
+<Callout type="info">
+Validé et codé le 23/12, éprouvé par les tests. Le SDK client, OpenAPI et AsyncAPI ont leur propre étape.
+</Callout>
+
+
 ## Ce que fait cette partie
 
-Le navigateur d'Awa et le serveur de Payflow ne tiennent pas `billing` : ils passent par le réseau. La bibliothèque répond elle-même, avec les fonctions que vos plugins **ouvrent** par `http: true`.
+Le navigateur d'Awa et le serveur de votre boutique en ligne ne tiennent pas `billing` : ils passent par le réseau. La bibliothèque répond elle-même, avec les fonctions que vos plugins **ouvrent** par `http: true`.
 
 | Demande | Réponse |
 | --- | --- |
 | Awa, connectée, lit sa facture `inv_12` | 200, la facture |
 | Bruno lit `inv_12` | 404, introuvable |
 | Personne n'est connecté | 401 |
-| Payflow, avec sa clé, vérifie un droit | 200, si `authorize` l'accepte |
+| Votre boutique en ligne, avec sa clé, vérifie qu'un client a payé | 200, si `authorize` l'accepte |
 | Un autre site fait poster le navigateur d'Awa | 403 |
 | Votre propre serveur | n'utilise pas HTTP : `billing.*` |
 
@@ -113,7 +118,7 @@ export const Route = createFileRoute('/api/billing/$')({
 });
 ```
 
-Payflow, qui envoie une clé au lieu d'un cookie, se reconnaît au même endroit : votre middleware rend `{ type: 'application', id: 'payflow' }`.
+Votre boutique en ligne, qui envoie une clé au lieu d'un cookie, se reconnaît au même endroit : votre middleware rend `{ type: 'application', id: 'boutique' }`.
 
 Aucun paquet à installer : les deux savent déjà manier une requête web standard.
 
@@ -261,7 +266,7 @@ Un autre site peut faire envoyer au navigateur d'Awa une requête qui porte sa s
 - Les réponses portent `Cache-Control: no-store` : ni le navigateur ni un proxy ne les garde.
 - Une requête avec un en-tête `Origin` doit venir du même site, ou d'une origine listée dans `trustedOrigins`.
 - La bibliothèque n'ajoute aucun en-tête CORS. Pour appeler depuis un autre domaine, c'est à votre serveur de l'autoriser, et à `trustedOrigins` de le nommer.
-- Un serveur, comme Payflow, n'envoie pas d'`Origin` : il est accepté, et votre middleware vérifie sa clé.
+- Un serveur n'envoie pas d'`Origin` : il est accepté, et votre middleware vérifie sa clé.
 
 Derrière un proxy, l'adresse vue par votre serveur peut différer de l'adresse publique : mettez l'adresse publique dans `trustedOrigins`.
 
@@ -306,7 +311,7 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 - Un chemin ou un champ que l'adresse ne sait pas écrire empêche le démarrage.
 - Un autre site reçoit 403 ; un formulaire reçoit 415 ; rien n'est écrit.
 - Un refus métier donne 422 avec son code ; une panne donne 500 sans détail.
-- Le tout avec Drizzle et Prisma, et monté dans Hono. TanStack Start sera prouvé dans Malea RH Suite.
+- Le tout avec Drizzle et Prisma, et monté dans Hono. TanStack Start n'est pas encore éprouvé.
 
 ## Pas dans cette étape
 

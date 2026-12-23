@@ -1,0 +1,335 @@
+---
+title: Le repository d'un plugin
+description: Le plugin fixe l'interface de son accès à la base ; elle s'implémente par ORM, par lui ou par votre application.
+---
+
+<Callout type="info">
+Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL.
+</Callout>
+
+## Le besoin
+
+Un hébergeur web facture chaque mois 800 clients. Le lundi matin, sa comptable ouvre l'écran « **Qui me doit combien ?** » : une ligne par client, avec la somme de ses factures ouvertes. Les fonctions communes (`ctx.db`) savent lire une table, pas additionner par client.
+
+## La règle pour écrire un plugin
+
+1. **`ctx.db` d'abord** : écrit une fois, il marche avec tous les ORM.
+2. **Un repository quand `ctx.db` ne sait pas lire** ce qu'il faut : jointure, somme, lecture à optimiser.
+3. **Le repository lit, `ctx.db` écrit.**
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+|---|---|---|---|
+| Repository | `api.repository`, `ctx.repository` | **l'interface** des fonctions de base propres au plugin : le port | du code d'ORM |
+| Implémentation | `invoicingRepository.drizzle`, `.prisma` | cette interface écrite pour un ORM : l'adaptateur | l'adaptateur de base (`drizzleAdapter`) |
+| Extension | `extend` | une implémentation existante, dont on réécrit quelques fonctions | un changement de l'interface |
+
+## 1. Le plugin fixe l'interface
+
+Elle se déclare dans le contrat avec `api`, et ses entrées et sorties sont des **schémas**, comme pour les commandes et les queries. **Personne d'autre ne la change.**
+
+```ts
+const api = contract('invoicing', 1);
+
+const byStatus = z.object({ status: z.enum(['open', 'paid']) });
+const totals = z.array(z.object({ customerId: z.string(), total: z.number().int() }));
+
+// Une seule interface, puis les tables qu'elle emploie.
+export const invoicingRepository = api.repository(
+  {
+    sumByCustomer: { input: byStatus, output: totals },
+    topDebtors: { input: z.object({ limit: z.number().int().positive() }), output: totals },
+  },
+  { invoices },
+);
+
+export const invoicingContract = api.define([totalByCustomer, invoicingRepository]);
+```
+
+Les types TypeScript sont déduits de ces schémas : rien n'est écrit deux fois. Les tables doivent être parmi celles que le plugin déclare.
+
+## 2. Elle s'implémente par ORM
+
+À gauche, ce que fournit le plugin. À droite, supposons qu'il ne fournisse pas Prisma : **votre application importe le contrat et écrit la sienne**.
+
+<div className="grid gap-4 lg:grid-cols-2">
+<div className="min-w-0">
+
+```ts title="Drizzle, dans le plugin"
+import { eq, sum } from 'drizzle-orm';
+// Charge les types Drizzle.
+import type {} from '@2nm-studio/better-billing/adapters/drizzle';
+
+export const drizzleInvoicing =
+  invoicingRepository.drizzle(
+    ({ db, tables, columns }) => ({
+      sumByCustomer: async ({ status }) => {
+        const invoices = columns.invoices;
+        const rows = await db
+          .select({
+            customerId: invoices.customerId,
+            total: sum(invoices.amount),
+          })
+          .from(tables.invoices)
+          .where(eq(invoices.status, status))
+          .groupBy(invoices.customerId);
+        return rows.map((row) => ({
+          customerId: String(row.customerId),
+          total: Number(row.total),
+        }));
+      },
+      topDebtors: async ({ limit }) => {
+        // …
+      },
+    }),
+  );
+```
+
+</div>
+<div className="min-w-0">
+
+```ts title="Prisma, dans votre application"
+import {
+  invoicingRepository,
+} from '…/invoicing/contract';
+
+export const myPrismaInvoicing =
+  invoicingRepository.prisma(
+    ({ db }) => ({
+    sumByCustomer: async ({ status }) => {
+      // Votre modèle, vos noms.
+      const rows = await db.invoice.groupBy({
+        by: ['customerId'],
+        where: { status },
+        _sum: { amount: true },
+      });
+      // La somme peut être vide.
+      return rows.map((row) => ({
+        customerId: row.customerId,
+        total: row._sum.amount ?? 0,
+      }));
+    },
+    topDebtors: async ({ limit }) => {
+      // …
+    },
+  }));
+```
+
+</div>
+</div>
+
+**Les deux s'écrivent pareil, sans annotation.** Les types viennent d'ailleurs :
+
+- **Drizzle :** de l'import de l'adaptateur. Ce sont ceux de PostgreSQL ; une application MySQL le déclare une fois.
+- **Prisma :** de votre client, que vous déclarez une fois.
+
+```ts title="better-billing.d.ts, dans votre application"
+import type { Prisma } from './generated/prisma/client';
+
+declare module '@2nm-studio/better-billing' {
+  interface Register {
+    readonly prisma: Prisma.TransactionClient;
+    // readonly drizzle: 'mysql';
+  }
+}
+```
+
+Sans déclaration Prisma, employer `db` ne compile pas. Un auteur de plugin peut donner le type sur place, `.prisma<LeurClient>(…)`, pour ne pas entrer en conflit avec la déclaration de l'application.
+
+D'où viennent les paramètres du code Drizzle :
+
+| Paramètre | Ce que c'est |
+|---|---|
+| `db` | la base donnée à `drizzleAdapter`, ou la transaction en cours |
+| `tables` | vos tables, pour `from` et les jointures |
+| `columns` | vos colonnes, rangées sous **les noms du plugin** |
+
+Si vous avez renommé `status` en `state`, `columns.invoices.status` désigne votre colonne `state`. Le code que **vous** écrivez n'en a pas besoin : vous connaissez vos noms, `db` suffit.
+
+Le plugin ne connaît pas votre schéma : les valeurs lues sont `unknown`, il les convertit, et le schéma de sortie les vérifie. **Rien n'est généré.**
+
+TypeScript refuse une implémentation à laquelle il manque une fonction. Au démarrage, la bibliothèque refuse aussi une fonction en trop.
+
+## 3. Le plugin l'emploie
+
+```ts
+export const invoicing = (options: InvoicingOptions = {}) =>
+  definePlugin(invoicingContract, {
+    repository: options.repository, // branché par l'application
+    queries: {
+      totalByCustomer: {
+        access: {
+          action: 'invoicing.totalByCustomer',
+          concerns: async () => [], // lister tout : personne en particulier
+        },
+        handler: (ctx, input) => ctx.repository.sumByCustomer(input),
+      },
+    },
+  });
+```
+
+La query ne sait pas quel ORM tourne : **c'est l'adaptateur de l'instance qui choisit**.
+
+## 4. Dans l'application
+
+L'application importe **l'implémentation de son ORM** et la branche.
+
+<div className="grid gap-4 lg:grid-cols-2">
+<div className="min-w-0">
+
+```ts title="Une application Drizzle"
+import { invoicing } from '…/invoicing';
+import {
+  drizzleInvoicing,
+} from '…/invoicing/drizzle';
+
+createBilling({
+  database: drizzleAdapter(db, {
+    provider: 'pg',
+    schema,
+  }),
+  plugins: [
+    invoicing({
+      repository: { drizzle: drizzleInvoicing },
+    }),
+  ],
+});
+```
+
+</div>
+<div className="min-w-0">
+
+```ts title="Une application Prisma"
+import { invoicing } from '…/invoicing';
+import {
+  myPrismaInvoicing,
+} from './invoicing.prisma';
+
+createBilling({
+  database: prismaAdapter(prisma, {
+    provider: 'postgresql',
+  }),
+  plugins: [
+    invoicing({
+      repository: { prisma: myPrismaInvoicing },
+    }),
+  ],
+});
+```
+
+</div>
+</div>
+
+### Étendre une implémentation
+
+Vous partez de celle du plugin et réécrivez seulement ce qui vous gêne. `base` est l'implémentation d'origine.
+
+```ts
+import { drizzleInvoicing } from '…/invoicing/drizzle';
+
+export const myDrizzleInvoicing = drizzleInvoicing.extend(({ db, base }) => ({
+  // Trop lente chez vous : lire une vue SQL à la place.
+  sumByCustomer: (input) => sumFromView(db, input),
+  // Garder celle du plugin, sans le compte de démonstration.
+  topDebtors: async (input) =>
+    (await base.topDebtors(input)).filter((row) => row.customerId !== 'demo'),
+}));
+
+invoicing({ repository: { drizzle: myDrizzleInvoicing } });
+```
+
+`repository` accepte les deux ORM à la fois ; seul celui de l'instance sert.
+
+## Si aucune implémentation ne convient
+
+L'application s'arrête au démarrage, et le message dit quoi brancher :
+
+```text
+REPOSITORY_UNSUPPORTED: invoicing has no repository for drizzle
+```
+
+| Refus | Cause |
+|---|---|
+| `REPOSITORY_UNSUPPORTED` | aucune implémentation pour l'ORM de l'instance |
+| `REPOSITORY_INVALID` | une fonction en trop ou en moins, un code écrit pour un autre ORM, ou une table que le plugin ne déclare pas |
+
+## Règles
+
+- Seul **son** plugin appelle un repository : ni l'application, ni un autre plugin. Ils passent par les queries et les commandes.
+- Dans `ctx.transaction`, `tx.repository` suit la transaction.
+- L'entrée et la sortie de chaque fonction sont vérifiées par leurs schémas, y compris pour le code écrit par votre application.
+- Il touche à **ses** tables. C'est une règle, pas une barrière : votre ORM donne accès à toute la base.
+- Il **lit** seulement. Les écritures passent par `ctx.db` : identifiants, valeurs par défaut, doublons et champs ajoutés y sont gérés.
+
+## Écrire dans plusieurs tables
+
+Une facture et ses 600 lignes, ensemble ou pas du tout. `createMany` crée plusieurs lignes d'un coup et les rend **dans l'ordre reçu** :
+
+```ts
+await ctx.transaction(async (tx) => {
+  const invoice = await tx.create(invoices, { customerId, status: 'open' });
+  await tx.createMany(
+    invoiceLines,
+    input.lines.map((line) => ({ ...line, invoiceId: invoice.id })),
+  );
+});
+```
+
+Une instruction `INSERT` vise une table. SQL a des raccourcis (PostgreSQL enchaîne plusieurs écritures dans un `WITH`, MySQL modifie plusieurs tables par un seul `UPDATE`), mais une transaction donne le même résultat.
+
+## Les champs ajoutés par un autre plugin
+
+- **Lecture** : la query déclare `returns: invoices` ; la bibliothèque relit chaque ligne par son `id` et ajoute les champs, quel que soit le code qui l'a trouvée.
+- **Écriture** : la commande déclare `writes: invoices` ; `ctx.db` écrit les champs ajoutés avec la ligne.
+
+## Les paquets
+
+| Import | Contenu | ORM requis |
+|---|---|---|
+| `…/invoicing/contract` | contrat et interface du repository | aucun |
+| `…/invoicing` | le plugin | aucun |
+| `…/invoicing/drizzle` | l'implémentation Drizzle | `drizzle-orm`, facultatif |
+
+Aucun module n'agit à l'import, et le paquet le déclare (`"sideEffects": false`) : le **tree shaking** retire ce que vous n'utilisez pas. Une application Prisma n'importe jamais Drizzle.
+
+## Modèle de données
+
+Aucune table ni colonne nouvelle.
+
+## Choix d'architecture
+
+### 1. Par où un plugin accède à la base
+
+| Option | Pour | Contre |
+|---|---|---|
+| **`ctx.db`, puis repository** (retenu) | le courant s'écrit une fois ; rien n'est impossible | deux façons de lire |
+| Repository seul | une seule façon | tout s'écrit une fois par ORM |
+| `ctx.db` seul | un plugin s'écrit une fois | refait peu à peu un ORM |
+
+### 2. La forme du repository
+
+**Des schémas** (retenu), plutôt qu'une interface TypeScript seule : la même écriture que les commandes et les queries, et une implémentation qui rend des données fausses est arrêtée. Contre : chaque appel est vérifié. Ce qui ferait changer d'avis : une vérification trop lente sur de longues listes.
+
+### 3. D'où viennent les types
+
+**Une déclaration unique** (retenu) : l'import de l'adaptateur pour Drizzle, `Register` pour Prisma. Les deux ORM s'écrivent pareil, et rien n'est généré pour chaque plugin. Contre : une déclaration vaut pour tout le projet, donc un seul client Prisma et un seul dialecte. Écartés : annoter chaque implémentation, plus verbeux et différent d'un ORM à l'autre ; un schéma de référence généré par plugin, à tenir à jour.
+
+### 4. Comment arrive l'implémentation
+
+**Un import à part, branché par l'application** (retenu), plutôt qu'incluse dans `invoicing()` : sans import séparé, aucun outil ne peut retirer Drizzle. Contre : une ligne de plus.
+
+## Ce qu'il reste à concevoir
+
+- Les types SQLite du code Drizzle.
+- Un code Drizzle écrit une fois est typé comme PostgreSQL : une fonction propre à PostgreSQL passe la compilation et échoue sur MySQL. Seuls les tests sur MySQL l'attrapent.
+
+## Ce que les tests prouvent
+
+- La même sortie avec les deux ORM sur les mêmes lignes.
+- Une implémentation étendue.
+- Les refus au démarrage.
+- Des colonnes renommées, lues par le code Drizzle du plugin.
+- La lecture dans une transaction en cours, jamais autour d'elle.
+
+Reste à prouver, avec les paquets par plugin : une application Prisma construite sans une ligne de Drizzle.

@@ -1,0 +1,419 @@
+---
+title: Lire et écrire les données
+description: Les opérations de ctx.db, quand les employer, et les listes triées et paginées.
+---
+
+<Callout type="warn">
+Validé le 23/12. **Codé :** `find`, `list` (égalité et `limit`), `count`, `create`, `createMany`, `updateMany`, `deleteMany` et `publish`, éprouvés avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL. **À valider, rien n'est codé :** les [listes triées, filtrées et paginées](#listes-triées-filtrées-et-paginées-à-valider).
+</Callout>
+
+## Ce que fait cette partie
+
+Un plugin range ses données dans ses tables. Il les lit avec `ctx.db` et les écrit dans une transaction, avec les mêmes mots quel que soit l'ORM de l'application.
+
+Tous les exemples sont ceux d'un hébergeur web qui facture 800 clients chaque mois.
+
+| Vous voulez | Employez |
+| --- | --- |
+| lire ou écrire **les tables de votre plugin** | `ctx.db` pour lire, `tx` pour écrire |
+| additionner, joindre ou accélérer une lecture | le [repository](/docs/architecture/plugin-repository) du plugin |
+| les données d'un **autre** plugin | sa query ou sa commande, par `ctx.use` |
+
+`ctx.db` s'écrit une fois et marche avec tous les ORM : commencez par lui.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Lecture | `ctx.db`, `tx` | une opération qui ne change rien | |
+| Écriture | `tx` | une opération qui change les données | un appel à `ctx.db` |
+| Transaction | `ctx.transaction` | des écritures qui réussissent toutes, ou aucune | une file d'attente |
+| Condition | `where` | ce que chaque ligne doit remplir | du SQL |
+| Valeurs à écrire | `set` | les champs que `updateMany` remplace | la ligne entière |
+| Limite | `limit` | le nombre maximal de lignes rendues | un numéro de page |
+
+Pour les listes, mots proposés avec elles :
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Choix | `OR` | des conditions dont **au moins une** doit être remplie | un second filtre à part |
+| Opérateur | `eq`, `gte`, `contains`… | la comparaison appliquée à un champ | une fonction à vous |
+| Tri | `sortBy` | le champ qui ordonne la liste, avec son sens | le choix des lignes |
+| Sens | `direction`, `sortDirection` en HTTP | `asc` (croissant) ou `desc` (décroissant) | |
+| Décalage | `offset` | le nombre de lignes sautées avant la première rendue | un identifiant |
+| Total | `total`, `ctx.db.count` | le nombre de lignes qui répondent au filtre | le nombre de lignes rendues |
+| Départage | ajouté par la bibliothèque | l'identifiant, pour ordonner deux lignes à égalité | un ordre de création |
+
+## Les opérations
+
+| Opération | Rend | Où |
+|---|---|---|
+| `find` | une ligne, ou `null` | partout |
+| `list` | des lignes | partout |
+| `count` | un nombre | partout |
+| `create` | la ligne créée | dans une transaction |
+| `createMany` | les lignes créées | dans une transaction |
+| `updateMany` | le nombre de lignes modifiées | dans une transaction |
+| `deleteMany` | le nombre de lignes supprimées | dans une transaction |
+| `publish` | rien | dans une transaction |
+
+**Partout** : avec `ctx.db` dans une commande, une query ou un écouteur, et avec `tx` pendant une transaction. Une query n'écrit jamais.
+
+## Lire
+
+### `find` : une ligne précise
+
+Le client ouvre la facture `inv_12`.
+
+```ts
+const invoice = await ctx.db.find(invoices, { id: 'inv_12' });
+// la ligne, ou null
+```
+
+- **Quand :** vous cherchez par identifiant ou par valeur unique, comme un numéro de facture.
+- **À éviter :** plusieurs lignes peuvent répondre. `find` en rend une, sans ordre garanti.
+
+### `list` : quelques lignes
+
+Les factures ouvertes d'un client.
+
+```ts
+const open = await ctx.db.list(invoices, {
+  where: { customerId, status: 'open' },
+  limit: 100,
+});
+```
+
+- **Quand :** vous affichez ou traitez un nombre de lignes borné. `limit` est obligatoire.
+- **À éviter :** pour compter (`count`) ou additionner (repository).
+- **Aujourd'hui :** égalité seulement, sans tri ni page. La suite est [proposée plus bas](#listes-triées-filtrées-et-paginées-à-valider).
+
+### `count` : combien
+
+```ts
+const unpaid = await ctx.db.count(invoices, { customerId, status: 'open' });
+```
+
+- **Quand :** un badge, ou refuser de fermer un compte qui doit encore de l'argent.
+- **À éviter :** si vous lisez ensuite la ligne. `find` suffit.
+
+## Écrire
+
+Toute écriture passe par `ctx.transaction` : tout réussit, ou rien n'est écrit.
+
+### `create` : une ligne
+
+```ts
+const invoice = await ctx.transaction((tx) =>
+  tx.create(invoices, { customerId, status: 'open' }),
+);
+```
+
+- L'identifiant est créé pour vous ; celui que vous donneriez est ignoré.
+- Les valeurs par défaut sont posées.
+- **À éviter :** pour plusieurs lignes d'une même table (`createMany`).
+
+### `createMany` : plusieurs lignes d'un coup
+
+Les 600 lignes d'une facture.
+
+```ts
+await ctx.transaction(async (tx) => {
+  const invoice = await tx.create(invoices, { customerId, status: 'open' });
+  await tx.createMany(
+    invoiceLines,
+    input.lines.map((line) => ({ ...line, invoiceId: invoice.id })),
+  );
+});
+```
+
+- **Quand :** le nombre de lignes dépend des données.
+- Les lignes sont rendues **dans l'ordre reçu** ; une liste vide ne fait rien.
+- Pour des tables différentes, enchaînez les appels dans la même transaction.
+
+### `updateMany` : modifier sous condition
+
+Marquer la facture payée, seulement si elle est encore ouverte.
+
+```ts
+const changed = await tx.updateMany(invoices, {
+  where: { id: 'inv_12', status: 'open' },
+  set: { status: 'paid' },
+});
+// 0 : quelqu'un est passé avant
+```
+
+- **Quand :** vous changez une ou plusieurs lignes. La condition protège, le nombre rendu dit ce qui s'est passé.
+- Une condition vide est refusée : on ne modifie pas toute une table par oubli.
+- Pour un montant cumulé, lisez puis écrivez **dans la même transaction** : elles passent une à la fois par plugin.
+
+### `deleteMany` : supprimer sous condition
+
+```ts
+await tx.deleteMany(invoiceLines, { invoiceId: 'inv_12' });
+```
+
+- **Quand :** un brouillon abandonné.
+- **À éviter :** pour une facture émise ou un paiement. On les annule par un statut.
+
+### `publish` : prévenir
+
+```ts
+await tx.publish(InvoiceIssued, { invoiceId: invoice.id });
+```
+
+- **Quand :** un autre plugin ou votre application doit réagir. L'événement est écrit avec les données, ou pas du tout.
+- **À éviter :** si vous attendez une réponse (`ctx.use`).
+
+## Ce qui est refusé
+
+| Vous faites | Refus |
+| --- | --- |
+| `ctx.db` ou `ctx.use` pendant une transaction : employez `tx` | `DB_IN_TRANSACTION` |
+| ouvrir une seconde transaction pendant la première | `TRANSACTION_OPEN` |
+| employer une table ou un champ que le plugin n'a pas déclaré | `TABLE_UNDECLARED`, `FIELD_UNDECLARED` |
+| une `limit` qui n'est pas un entier à partir de 1 | `LIMIT_INVALID` |
+| `updateMany` ou `deleteMany` sans condition | `WHERE_EMPTY` |
+
+Un plugin ne crée ni ne supprime de ligne dans une table qu'il ne fait qu'étendre.
+
+## Listes triées, filtrées et paginées (à valider)
+
+L'hébergeur vend des hébergements et des licences. Un client au téléphone demande « la licence » : la comptable tape *lic*. Elle veut les offres actives dont le nom **ou** la référence contient ces lettres, de la moins chère à la plus chère, 20 par page, avec le nombre total.
+
+- **Filtrer** avec des comparaisons, pas seulement l'égalité.
+- **Trier** sur un champ.
+- **Parcourir** par pages avec `limit` et `offset`.
+- **Compter** les lignes qui répondent au même filtre.
+
+### Un exemple
+
+Sa table d'offres (un exemple : ce n'est pas encore le modèle du plugin catalogue) :
+
+| `id` | `reference` | `name` | `status` | `price` |
+|---|---|---|---|---|
+| `of_2f` | WEB-01 | Hébergement web | `active` | 45000 |
+| `of_9c` | MAI-01 | Hébergement mail | `active` | 45000 |
+| `of_b4` | LIC-01 | Licence Pro | `active` | 120000 |
+| `of_e1` | LIC-02 | Licence Équipe | `draft` | *(vide)* |
+
+Le plugin déclare ce qu'il accepte en entrée, puis traduit cette entrée en liste :
+
+```ts
+const list = catalogApi.query('list', {
+  input: z.object({
+    search: z.string().optional(),
+    status: z.array(z.enum(['draft', 'active'])).optional(),
+    sortBy: z.enum(['name', 'price']).default('name'),
+    sortDirection: z.enum(['asc', 'desc']).default('asc'),
+    limit: z.number().int().min(1).max(100).default(100),
+    offset: z.number().int().min(0).default(0),
+  }),
+  output: offerPage,
+});
+
+const listOffers = async (ctx, { search, status, sortBy, sortDirection, limit, offset }) => {
+  // Une condition absente n'est pas écrite : `undefined` est refusé dans un filtre.
+  const where = {
+    ...(status && { status: { in: status } }),
+    // Le nom OU la référence.
+    ...(search && {
+      OR: [
+        { name: { contains: search, mode: 'insensitive' } },
+        { reference: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
+  };
+
+  return {
+    offers: await ctx.db.list(offers, {
+      where,
+      sortBy: { field: sortBy, direction: sortDirection },
+      limit,
+      offset,
+    }),
+    total: await ctx.db.count(offers, where),
+    limit,
+    offset,
+  };
+};
+```
+
+`GET /api/billing/catalog/offers?status=active&sortBy=price&limit=2`
+
+```json
+{
+  "offers": [
+    { "id": "of_2f", "reference": "WEB-01", "name": "Hébergement web", "status": "active", "price": 45000 },
+    { "id": "of_9c", "reference": "MAI-01", "name": "Hébergement mail", "status": "active", "price": 45000 }
+  ],
+  "total": 3,
+  "limit": 2,
+  "offset": 0
+}
+```
+
+Les deux premières offres coûtent le même prix : `of_2f` passe avant `of_9c` grâce au départage par identifiant.
+
+### Les conditions
+
+| Opérateur | Exemple | Ce qui est gardé | Types |
+|---|---|---|---|
+| `eq`, ou la valeur seule | `{ status: 'active' }` | égal | tous |
+| `ne` | `{ status: { ne: 'draft' } }` | différent | tous |
+| `lt`, `lte`, `gt`, `gte` | `{ price: { gte: 50000 } }` | plus petit, plus grand | nombre, texte |
+| `in`, `not_in` | `{ status: { in: ['draft'] } }` | dans la liste, hors de la liste | tous sauf booléen |
+| `contains`, `starts_with`, `ends_with` | `{ name: { contains: 'Pro' } }` | le texte contient, commence par, finit par | texte |
+
+- Toutes les conditions doivent être vraies (`ET`).
+- `OR` porte une liste dont **au moins une** condition doit être vraie. Elle s'ajoute aux autres : « actives, et (nom ou référence) ».
+- Un `OR` ne contient pas d'autre `OR`.
+- Un champ peut porter deux opérateurs : `{ price: { gte: 40000, lt: 100000 } }`.
+- Le texte cherché est pris tel quel : `%` et `_` n'ont aucun pouvoir spécial.
+- `mode: 'insensitive'` ignore les majuscules, sur toutes les bases. **Sans lui, la base compare à sa façon** : PostgreSQL les distingue, MySQL avec ses réglages habituels ne les distingue pas.
+- `{ price: null }` garde les offres sans prix, `{ price: { ne: null } }` celles qui en ont un.
+- Une valeur vide ne répond à aucune autre comparaison : `{ price: { ne: 45000 } }` ne rend **pas** *Licence Équipe*.
+
+Les mêmes conditions valent partout où un filtre est demandé : `find`, `count`, `updateMany`, `deleteMany`.
+
+### Le tri
+
+```ts
+sortBy: { field: 'price', direction: 'desc' }
+```
+
+- **Un seul champ**, déclaré dans la table.
+- La bibliothèque ajoute **l'identifiant** en second : l'ordre est toujours complet, deux pages ne se chevauchent pas.
+- Sans `sortBy`, les lignes sont rangées par identifiant. Ce n'est pas l'ordre de création.
+- Les valeurs **vides sont à la fin**, dans les deux sens.
+- L'ordre des textes (accents, majuscules) est celui de votre base.
+
+### La pagination
+
+- `limit` est obligatoire pour un plugin : un entier à partir de 1.
+- `offset` vaut 0 si vous ne le donnez pas.
+- `list` et `count` sont **deux lectures** : si une offre est créée entre les deux, `total` peut différer d'une unité.
+
+```text
+tri par prix    Web      Mail        Licence Pro   Licence Équipe (vide)
+offset 0        [--------------------]
+offset 2                              [----------------------------]
+```
+
+Si une offre moins chère apparaît pendant que quelqu'un lit la première page, *Hébergement mail* glisse sur la seconde et il la voit deux fois. C'est la limite connue du décalage.
+
+### Une liste ouverte en HTTP
+
+Les plugins officiels emploient les mêmes noms :
+
+| Entrée | Sortie |
+|---|---|
+| `limit` (100 au plus, 100 par défaut) | `limit` |
+| `offset` (0 par défaut) | `offset` |
+| `sortBy`, `sortDirection` | `total` |
+| les filtres du plugin : `search`, `status`… | les lignes, sous leur nom : `offers`, `invoices` |
+
+Un appelant **n'écrit jamais de filtre lui-même**. Le plugin énumère les champs triables et les filtres ouverts : sans cela, trier sur un champ caché suffirait à deviner sa valeur.
+
+### Fonctionnement d'une liste
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Appelant
+  participant L as Bibliothèque
+  participant P as catalog.list
+  participant O as Adaptateur
+  participant B as Base
+  A->>L: ?status=active&sortBy=price&limit=2
+  L->>L: vérifie l'entrée et l'accès
+  L->>P: entrée typée
+  P->>O: list(where, sortBy, limit, offset)
+  O->>B: requête de votre ORM
+  P->>O: count(where)
+  O->>B: requête de votre ORM
+  P-->>L: offers, total, limit, offset
+  L-->>A: JSON`}
+/>
+
+### Les index
+
+**Aucune table ni colonne nouvelle.** Une liste lit les tables que les plugins décrivent déjà.
+
+Un champ que l'on trie ou filtre souvent mérite un [index](/docs/architecture/database#les-contraintes-et-les-liens) :
+
+```ts
+const offers = api.table('offers', {
+  id: field.id(),
+  reference: field.string({ unique: true }),
+  name: field.string({ index: true }),
+  status: field.enum(['draft', 'active']),
+  price: field.integer({ required: false, index: true }),
+});
+```
+
+### Cas limites
+
+| Situation | Résultat |
+|---|---|
+| `limit: 0` | refusé, `LIMIT_INVALID` |
+| `offset: -1` | refusé, `OFFSET_INVALID` |
+| `offset` après la dernière ligne | liste vide, `total` inchangé |
+| `{ status: { in: [] } }` | aucune ligne |
+| `{ status: { not_in: [] } }` | toutes les lignes en lecture ; **refusé** dans `updateMany` et `deleteMany` |
+| `contains` sur un nombre | refusé, `OPERATOR_INVALID` |
+| `OR: []`, ou `{}` dans un `OR` | refusé, `WHERE_EMPTY` : les ORM ne l'entendent pas tous pareil |
+| champ inconnu dans `where` ou `sortBy` | refusé |
+
+### Ce qu'il faudra prouver
+
+- Les mêmes lignes dans le même ordre avec Drizzle et Prisma, sur PostgreSQL et MySQL, puis sur SQLite.
+- Les vides à la fin, en croissant comme en décroissant.
+- Des pages successives sans doublon quand plusieurs lignes sont à égalité.
+- `mode: 'insensitive'` sur chaque base, et `%` cherché comme un caractère.
+- `OR` avec d'autres conditions : mêmes lignes partout, dans `list` comme dans `count`.
+- En `GET`, `limit` et `offset` deviennent des nombres, valeurs par défaut comprises.
+
+## Choix d'architecture
+
+Les choix ci-dessous portent sur la proposition des listes.
+
+### 1. La forme des conditions
+
+| Option | Écriture | Pour | Contre |
+|---|---|---|---|
+| **A. Un objet par champ, plus `OR`** (retenue) | `{ status: 'active', OR: [{ price: { lt: 1000 } }] }` | les appels actuels restent valables ; la valeur est typée selon le champ | un seul niveau de `OU` |
+| B. Une liste de clauses | `[{ field: 'price', operator: 'gte', value: 1000, connector: 'OR' }]` | écriture uniforme | plus long à écrire ; une seconde écriture à côté de la première |
+
+Ce qui ferait changer d'avis : un filtre qui demande des groupes imbriqués, « (A et B) ou C ».
+
+### 2. La pagination
+
+| Option | Pour | Contre |
+|---|---|---|
+| **A. Décalage** : `limit`, `offset` (retenue) | simple ; on saute à la page 5 ; convient à un écran d'administration | une ligne peut être vue deux fois ou manquée pendant des écritures ; lent loin dans une grande liste |
+| B. Curseur : « après cette ligne » | stable et rapide, quelle que soit la profondeur | pas de saut à une page ; un curseur à fabriquer et à vérifier |
+
+Ce qui ferait changer d'avis : des listes de plusieurs dizaines de milliers de lignes, un export complet, un défilement infini sur des données qui changent sans cesse. Le curseur s'ajouterait alors **à côté** du décalage.
+
+### 3. Le nombre de tris
+
+**Un seul champ** (retenu), ou plusieurs. Un seul suffit aux écrans prévus et garde une écriture simple. Ce qui ferait changer d'avis : « par statut, puis par prix ».
+
+### 4. Les valeurs vides
+
+| Option | Pour | Contre |
+|---|---|---|
+| **A. Toujours à la fin** (retenue) | le même ordre sur toutes les bases | la bibliothèque l'impose à chaque adaptateur |
+| B. Laisser la base décider | moins de code | PostgreSQL les met à la fin en croissant, MySQL et SQLite au début : un même écran change selon la base |
+
+### 5. La borne de `limit`
+
+**Dans le schéma d'entrée du plugin** (retenue), ou dans le cœur. Le cœur ne sait pas ce qu'est une liste raisonnable : un export interne peut vouloir 5 000 lignes, un écran 100. Ce qui ferait changer d'avis : des plugins tiers qui ouvrent des listes sans borne.
+
+## Pas dans cette étape
+
+- Les jointures, les sommes et les regroupements : c'est le rôle du [repository](/docs/architecture/plugin-repository).
+- « Créer ou modifier » en une seule opération.
+- Les groupes imbriqués, le curseur, plusieurs tris.
+- Le choix des colonnes rendues.
+- **Trier ou filtrer par date** : le type `timestamp` n'existe pas encore. Il fait l'objet de son propre travail, avec `bigint` et `json`.

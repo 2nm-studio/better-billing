@@ -3,9 +3,14 @@ title: Autorisation
 description: Qui a le droit d'appeler quoi, et sur quoi.
 ---
 
+<Callout type="info">
+Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL. La façon dont une requête web transmet l'appelant est sur la page [HTTP](/docs/architecture/http).
+</Callout>
+
+
 ## Ce que fait cette partie
 
-Malea RH Suite a deux clients, Awa et Bruno, et une comptable, Claire.
+Un logiciel de paie a deux clients, Awa et Bruno, et une comptable, Claire.
 
 | Demande | Réponse attendue |
 | --- | --- |
@@ -80,7 +85,7 @@ const billing = createBilling({
   },
 });
 
-// Dans une fonction serveur de Malea RH Suite, pour la personne connectée :
+// Dans une fonction serveur de votre application, pour la personne connectée :
 const awa = { type: 'user', id: session.userId };
 await billing.$as(awa).invoicing.get({ invoiceId: 'inv_12' });
 ```
@@ -169,4 +174,4 @@ billing.invoice.cancelled.v1     user       claire
 
 ## Pas dans cette étape
 
-HTTP, et la façon dont votre middleware transmet l'appelant ; les clés des applications clientes (Payflow, Docboard) ; la signature des webhooks des prestataires. La [page HTTP](/docs/architecture/http) les décrit : elle passe par `$as`.
+HTTP, et la façon dont votre middleware transmet l'appelant ; les clés des applications clientes ; la signature des webhooks des prestataires. La [page HTTP](/docs/architecture/http) les décrit : elle passe par `$as`.
