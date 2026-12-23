@@ -1,0 +1,436 @@
+---
+title: Composition des plugins
+description: Comment le cœur assemble les plugins, ce qu'il garantit et ce qu'il refuse.
+---
+
+<Callout type="warn">
+Conception validée le 23/12 (tickets BB-1.4 et BB-1.5). La composition est implémentée et testée, **non publiée**. Pas encore là : la base de données (`database`, `schema`), la transaction, la livraison des événements, HTTP, le SDK client, OpenAPI et AsyncAPI. La page les montre pour situer la composition.
+</Callout>
+
+## Ce que fait la composition
+
+Better Billing est un cœur et des plugins. La composition est le moment où le cœur reçoit la liste des plugins et en fait une seule instance, `billing`.
+
+- Elle vérifie que la liste tient debout : dépendances présentes, aucun cycle, aucun nom en double.
+- Elle construit un registre de ce que les plugins déclarent : commandes et requêtes avec leurs schémas d'entrée et de sortie, événements avec leur schéma de données, écouteurs.
+- Elle expose chaque fonction **sous son plugin** : `billing.invoicing.createInvoice`, jamais à plat.
+
+Le cœur ne connaît ni facture, ni paiement, ni plan. Il ne lit rien sur le réseau ni dans la base au démarrage.
+
+## Vocabulaire du cœur
+
+Ces mots sont les seuls employés dans le code, l'API et la documentation.
+
+| Terme (code) | En français | Définition | Ce que ce n'est pas |
+|---|---|---|---|
+| `core` | cœur | le socle qui compose les plugins et exécute leurs opérations | un plugin : il ne connaît aucun métier |
+| `plugin` | plugin | un domaine avec son contrat, son code et ses données | un simple module d'un autre plugin |
+| `contract` | contrat | la face publique d'un plugin : opérations, événements et emplacements, exportés un par un | son code |
+| `piece` | pièce | une opération, un événement ou un emplacement d'un contrat, exporté seul | un contrat entier |
+| `operation` | opération | une `command` ou une `query` | un événement |
+| `command` | commande | demande qui change des données | une lecture |
+| `query` | requête | lecture, sans effet | une requête SQL |
+| `CloudEvent` | événement | un fait arrivé, annoncé par un plugin, au format CloudEvents : l'enveloppe et ses `data` | un ordre ; ses seules données |
+| `data` | données de l'événement | le contenu de l'événement, décrit par un schéma | l'événement |
+| `listener` | écouteur | réaction d'un plugin à l'événement d'un autre (`on`) | un appel direct |
+| `requires` / `optional` | dépendance | pièce d'un autre plugin qu'on utilise, indispensable ou facultative | une dépendance vers son code |
+| `slot` | emplacement | place qu'un contrat ouvre à d'autres plugins | un second système de plugins |
+| `filler` | remplissage | un identifiant et les fonctions qui remplissent un emplacement (`slot.fill`) | un plugin |
+| `provider` | fournisseur | plugin qui remplit l'emplacement de paiement | le plugin `payments` lui-même |
+| `registry` | registre | tout ce que les plugins composés déclarent | une base de données |
+| `host` | application hôte | votre application, qui compose `billing` | un plugin |
+
+Les noms d'un événement et de ses données commencent par une majuscule : `PaymentConfirmed`, `PaymentConfirmedData`. Les commandes et les requêtes commencent par une minuscule.
+
+## Vue d'ensemble
+
+<Mermaid
+  chart={`flowchart LR
+  P1[invoicing] --> C{createBilling}
+  P2[payments] --> C
+  P3[provider manuel] --> P2
+  C -->|refus| E[Erreur au démarrage]
+  C -->|accepté| R[Registre]
+  R --> S[SDK serveur : billing.*]
+  R --> H[HTTP et SDK client]
+  R --> V[Événements et consumers]
+  R --> D[OpenAPI et AsyncAPI]`}
+/>
+
+## Un exemple
+
+Un plugin déclare autant de commandes et de requêtes qu'il en a besoin, et a deux moitiés. Le **contrat** dit ce qu'il offre, pièce par pièce, et s'importe sans son code. Le **plugin** fournit le code.
+
+```ts
+// payments/contract : ce que payments offre
+const api = contract('payments', 1);
+
+export const createPayment = api.command('create', { input: createPaymentInput, output: paymentOutput });
+export const PaymentConfirmed = api.event('PaymentConfirmed', {
+  type: 'billing.payment.confirmed',
+  version: 1,
+  data: PaymentConfirmedData,
+});
+
+export const paymentsContract = api.define([createPayment, PaymentConfirmed]);
+```
+
+`invoicing` écoute un fait de `payments`, et n'importe que lui :
+
+```ts
+// invoicing : le code
+import { PaymentConfirmed } from '@2nm-studio/better-billing/payments/contract';
+
+export const invoicing = () =>
+  definePlugin(invoicingContract, {
+    commands: {
+      createInvoice: { handler: createInvoice },
+      void: { handler: voidInvoice },
+      recordAdvance: { handler: recordAdvance },
+    },
+    queries: {
+      get: { handler: getInvoice },
+      list: { handler: listInvoices },
+      getDocument: { handler: getDocument },
+    },
+    on: [on(PaymentConfirmed, allocatePayment)],
+  });
+```
+
+- `PaymentConfirmed` est l'événement : **`payments`** le déclare et l'annonce.
+- `allocatePayment` est une fonction d'**`invoicing`**, qu'il écrit lui-même : elle impute ce paiement sur la facture.
+
+Ce que `allocatePayment` reçoit est décrit dans [Les événements](#les-événements).
+
+```ts
+// l'application
+export const billing = createBilling({
+  database: drizzleAdapter(db), // pas encore là
+  plugins: [invoicing(), payments({ providers: [manualProvider] })],
+});
+
+const invoice = await billing.invoicing.createInvoice(input);
+```
+
+## Les événements
+
+<Callout type="warn">
+Validé le 23/12. Le type `CloudEvent` et la signature de l'écouteur sont codés. **La livraison ne l'est pas encore** : l'écouteur est enregistré, mais rien ne l'appelle et le cœur ne fabrique pas encore d'enveloppe. La livraison aura sa page.
+</Callout>
+
+Un événement **est** un CloudEvent, au format [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md). `data` n'est que son contenu. Ce sont deux choses, avec deux noms :
+
+- `PaymentConfirmed` : l'événement entier, enveloppe comprise ;
+- `PaymentConfirmedData` : ses données, rangées dans `data`.
+
+### Le type de base
+
+```ts
+// cœur
+export interface CloudEvent<Data = unknown> {
+  readonly specversion: '1.0'; // version de la norme CloudEvents, pas de l'événement
+  readonly id: string; // unique : sert à ne pas traiter deux fois le même fait
+  readonly source: string; // le plugin qui annonce
+  readonly type: string; // genre et version
+  readonly subject?: string; // ce que le fait concerne
+  readonly time: string;
+  readonly datacontenttype: 'application/json';
+  readonly data: Data;
+}
+```
+
+Sans précision, `data` est `unknown`. Chaque événement hérite de ce type en précisant ses données.
+
+### Un exemple complet
+
+Dans le contrat de `payments` (les champs sont des exemples, ils seront fixés avec `payments`) :
+
+```ts
+// les données
+export const PaymentConfirmedData = z.object({
+  paymentId: z.string(),
+  target: z.object({ type: z.string(), id: z.string() }),
+  amount: z.object({ amountMinor: z.string(), currency: z.string() }),
+});
+export type PaymentConfirmedData = z.infer<typeof PaymentConfirmedData>;
+
+// l'événement
+export const PaymentConfirmed = api.event('PaymentConfirmed', {
+  type: 'billing.payment.confirmed',
+  version: 1,
+  data: PaymentConfirmedData,
+});
+export type PaymentConfirmed = CloudEvent<PaymentConfirmedData>;
+```
+
+Chaque nom désigne à la fois l'objet et son type, comme on le fait avec Zod.
+
+Un `PaymentConfirmed` :
+
+```ts
+{
+  specversion: '1.0',
+  id: 'evt-123',
+  source: '/better-billing/payments',
+  type: 'billing.payment.confirmed.v1',
+  subject: 'payment/pay-123',
+  time: '2026-12-23T10:00:00Z',
+  datacontenttype: 'application/json',
+  data: {
+    paymentId: 'pay-123',
+    target: { type: 'invoice', id: 'inv-9' },
+    amount: { amountMinor: '30000', currency: 'XAF' },
+  },
+}
+```
+
+L'écouteur, dans `invoicing`, reçoit le contexte puis l'événement :
+
+```ts
+const allocatePayment = async (ctx: Context, event: PaymentConfirmed) => {
+  if (event.data.target.type !== 'invoice') return;
+  // imputer event.data.amount sur la facture event.data.target.id,
+  // une seule fois par event.id
+};
+
+on(PaymentConfirmed, allocatePayment);
+```
+
+`event` est déduit quand la fonction est écrite dans `on(...)`. Pour appeler une autre fonction, le contexte nomme ce qu'il appelle : `ctx: Context<typeof createPayment>`, ou `Context<never, typeof createPayment>` si la dépendance est facultative. Exiger une fonction que le plugin n'a pas déclarée ne compile pas.
+
+Le nom déclaré commence par une majuscule (`'PaymentConfirmed'`), sinon le code ne compile pas. Le `type` de l'enveloppe reste en minuscules avec des points.
+
+CloudEvents n'a **aucun champ pour la version d'un événement** (`specversion` est celle de la norme). Le cœur l'ajoute à la fin de `type` (`.v1`), ce que la norme admet. Un changement incompatible de `data` donne une version 2, donc `.v2`.
+
+## Choix d'architecture
+
+### 1. Comment un plugin se déclare
+
+| Option | Pour | Contre |
+|---|---|---|
+| **Contrat séparé du code** (choisi) | un autre plugin et le SDK client importent le contrat seul ; documents et types viennent d'une source | le nom d'une fonction apparaît deux fois (TypeScript vérifie la correspondance) |
+| Tout dans un seul objet | plus court | importer le contrat importe le code, donc la base et les secrets avec lui |
+| Classes et décorateurs | familier pour certains | types inférés plus faibles, dépendance à une transpilation |
+
+**Ce qui ferait changer** : si les contrats ne sont jamais importés seuls. Le SDK client, à venir, en a besoin : peu probable.
+
+### 2. Comment l'instance est typée
+
+| Option | Pour | Contre |
+|---|---|---|
+| **Liste de plugins** (choisi) | la forme la plus simple ; types déduits de la liste | avec une liste construite à l'exécution (`push`, filtre), les types ne disent plus ce qui est vraiment composé ; seule la vérification au démarrage reste |
+| Objet `{ invoicing: invoicing() }` | types faciles | chaque nom écrit deux fois |
+| Chaîne `.use(invoicing())` | types cumulés pas à pas | l'ordre compte ; types lourds avec beaucoup de plugins |
+
+Un essai jetable avec TypeScript 7.1.2 confirme que la liste suffit : fonctions typées par plugin, fonction d'un autre plugin refusée, dépendance absente refusée à la compilation. Un second essai confirme l'import pièce par pièce : une opération non déclarée est refusée, une opération facultative doit être testée.
+
+**Ce qui ferait changer** : une compilation trop lente avec une vingtaine de plugins (à mesurer avec les plugins témoins).
+
+### 3. Comment un plugin appelle un autre
+
+| Option | Pour | Contre |
+|---|---|---|
+| **`ctx.use(opération)`** (choisi) | on lit à l'appel ce qui est utilisé ; seul ce qui est déclaré passe ; typé | une écriture différente de celle de l'application |
+| `ctx.billing.payments`, limité aux dépendances | même écriture que dans l'application, mêmes garanties | un handler écrit à part doit déclarer le type de son `ctx` ; on croit avoir tout `billing` |
+| `ctx.billing` complet | direct | non typé dans le plugin, dépendances cachées, plantage si le plugin n'est pas installé |
+| Événements seulement | découplage maximal | impossible d'obtenir une réponse (numéro de facture, identifiant) |
+
+```ts
+// orders : un plugin au-dessus de payments
+import { createPayment } from '@2nm-studio/better-billing/payments/contract';
+
+definePlugin(ordersContract, {
+  requires: [createPayment],
+  commands: {
+    checkout: {
+      handler: async (ctx, input) => {
+        const payment = await ctx.use(createPayment)(input.payment);
+      },
+    },
+  },
+});
+```
+
+Si l'opération est dans `optional`, `ctx.use` peut rendre `undefined` : `await ctx.use(createPayment)?.(input)`.
+
+Avec les transactions (à venir), un appel entre plugins sera une **autre transaction**, protégée par une clé d'idempotence. Pour réagir à un fait, on écoute un événement.
+
+### 4. Ce qu'un plugin importe d'un autre
+
+| Option | Pour | Contre |
+|---|---|---|
+| **La pièce utilisée**, avec la version majeure du plugin (choisi) | on voit exactement ce qu'un plugin touche ; le reste peut changer sans le concerner | une ligne par pièce |
+| Le contrat entier | une seule ligne | on dépend de tout, même de ce qu'on n'utilise pas |
+| Un texte : `'payments'` | léger | aucune vérification de version ni de type |
+| Les seules `peerDependencies` | rien à écrire | deux copies d'un paquet passent sans bruit |
+
+Importer une pièce réduit ce que le code **connaît**, pas ce que l'application **installe** : le plugin qui la possède est composé en entier. On n'importe jamais son code. La règle qui fera échouer la vérification sur un import autre que `contract` reste à ajouter, avec le premier paquet de plugin.
+
+- `requires` : indispensable au démarrage.
+- `optional` : utilisé si le plugin est installé.
+- `on` : écouter un événement suffit à le déclarer ; si le plugin est absent, rien n'arrive. S'il est indispensable, on ajoute aussi l'événement à `requires`.
+
+L'ordre de la liste des plugins ne compte pas.
+
+### 5. Quand les vérifications ont lieu
+
+| Option | Pour | Contre |
+|---|---|---|
+| **`createBilling` synchrone** (choisi) | une erreur de composition empêche l'application de démarrer | rien d'asynchrone au montage |
+| Asynchrone | pourrait lire la base | chaque hôte doit attendre l'instance |
+
+Vérifier que la base est à jour appartient aux migrations, pas à la composition.
+
+### 6. Comment les valeurs sont vérifiées
+
+| Option | Pour | Contre |
+|---|---|---|
+| **Entrée et sortie, avant de valider la transaction** (choisi) | un bug de plugin annule l'écriture | un coût à chaque appel |
+| Entrée seulement | plus rapide | une réponse fausse part vers le client |
+| Sortie vérifiée après écriture | simple | annonce un échec pour une action déjà faite |
+
+Les schémas sont tout schéma conforme à Standard Schema.
+
+### 7. Les emplacements
+
+Il n'y a qu'un système de plugins. Un contrat peut ouvrir un **emplacement** ; son propriétaire reçoit dans ses options ce qui le remplit. La conception prévoit qu'un provider soit un plugin comme les autres (identifiant, dépendances, schéma, événements). **Aujourd'hui, seul le remplissage existe** : un identifiant et des fonctions, dont les entrées et les sorties sont vérifiées.
+
+```ts
+// payments/contract : ce qu'un provider doit savoir faire
+export const paymentProvider = api.slot('provider', {
+  collect: { input: collectInput, output: collectOutput },
+});
+
+// l'emplacement fait partie du contrat : api.define([createPayment, PaymentConfirmed, paymentProvider])
+
+// un provider : oublier `collect` est une erreur de compilation
+export const manualProvider = paymentProvider.fill('manual', { collect });
+
+// dans un traitement de payments
+const provider = ctx.slot(paymentProvider).get('manual');
+```
+
+Un provider n'est pas exposé sur `billing` : seul le propriétaire de l'emplacement l'appelle. Ses dépendances, ses événements et ses données ne sont pas encore pris en charge : le cœur devra évoluer avant le premier provider qui en a besoin.
+
+<Mermaid
+  chart={`flowchart TD
+  PAY[payments ouvre l'emplacement provider]
+  M[manualProvider] -->|remplit| PAY
+  N[notchPayProvider] -->|remplit| PAY
+  PAY --> C[Composition : tous vérifiés de la même façon]`}
+/>
+
+### 8. Ce que reçoit un écouteur
+
+| Option | Pour | Contre |
+|---|---|---|
+| **`(ctx, event)`, l'événement entier** (choisi) | `id`, `time` et `source` disponibles ; même ordre qu'une commande `(ctx, input)` | on écrit `event.data` |
+| `(ctx, data)` | plus court | perd `id`, donc la protection contre le double traitement |
+| `(event, ctx)` | l'événement se lit en premier | ordre inverse des commandes |
+
+## Fonctionnement
+
+### Au démarrage
+
+<Mermaid
+  chart={`flowchart TB
+  subgraph un[" "]
+    direction LR
+    A[Liste des<br/>plugins] --> B[Identifiants valides<br/>et uniques] --> C[Dépendances<br/>et versions] --> D[Aucun<br/>cycle]
+  end
+  subgraph deux[" "]
+    direction LR
+    E[Ordre de<br/>démarrage] --> F[Emplacements<br/>remplis] --> G[Tout a<br/>son code] --> H[Registre<br/>figé]
+  end
+  un --> deux`}
+/>
+
+### Pendant un appel
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant App
+  participant Coeur as Cœur
+  participant Plugin
+  App->>Coeur: billing.invoicing.createInvoice(entrée)
+  Coeur->>Coeur: vérifier l'entrée
+  Coeur->>Plugin: handler dans une transaction
+  Plugin-->>Coeur: résultat et événements
+  Coeur->>Coeur: vérifier la sortie
+  Coeur->>Coeur: valider la transaction
+  Coeur-->>App: résultat`}
+/>
+
+Aujourd'hui, le cœur vérifie l'entrée, exécute le traitement et vérifie la sortie. La transaction et les événements du schéma ne sont pas encore là : l'autorisation, la transaction, l'idempotence et la livraison des événements auront chacune leur page.
+
+## Modèle de données
+
+La composition n'a **aucune table**. Son modèle vit en mémoire et ne change plus après le démarrage.
+
+<Mermaid
+  chart={`classDiagram
+  direction LR
+  Contract "1" --> "*" Operation : déclare
+  Contract "1" --> "*" EventDefinition : déclare
+  Contract "1" --> "*" Slot : ouvre
+  Plugin "1" --> "1" Contract : réalise
+  Plugin "*" --> "*" Operation : appelle
+  Plugin "*" --> "*" EventDefinition : écoute
+  Plugin "1" --> "*" Filler : reçoit
+  Filler "*" --> "1" Slot : remplit
+  Registry "1" --> "*" Plugin : contient`}
+/>
+
+| Objet | Champs | Rôle |
+|---|---|---|
+| `Contract` | `id`, `version`, liste de ses pièces | la face publique d'un plugin |
+| `Operation` | `plugin`, `version`, nom, `kind` (command ou query), `input`, `output` | une fonction appelable ; son nom complet est `plugin.nom` |
+| `EventDefinition` | `plugin`, `version` (du contrat), nom, `type`, `eventVersion`, `data` | la déclaration d'un événement (`api.event`) |
+| `Slot` | `plugin`, `version`, nom, `operations` | une place à remplir |
+| `Filler` | `id`, `plugin`, `slot`, `handlers` | ce qui remplit un emplacement |
+| `Plugin` | `contract`, `commands`, `queries`, `requires`, `optional`, `on`, `slots` (`schema` à venir) | le contrat réalisé |
+| `Registry` | plugins dans l'ordre de démarrage, opérations par nom complet, événements par `type@eventVersion`, écouteurs | ce que liront le SDK, HTTP, les consumers et les documents |
+
+## Refus au démarrage
+
+| Code | Cause |
+|---|---|
+| `PLUGIN_ID_INVALID` | identifiant de plugin ou de remplissage qui n'est pas en `camelCase` |
+| `PLUGIN_ID_DUPLICATE` | deux plugins de même identifiant, ou un remplissage qui reprend un identifiant déjà pris |
+| `DEPENDENCY_MISSING` | une pièce de `requires` dont le plugin n'est pas composé |
+| `DEPENDENCY_VERSION_MISMATCH` | plugin composé dans une autre version majeure que la pièce utilisée |
+| `DEPENDENCY_CYCLE` | deux plugins dépendent l'un de l'autre, directement ou non ; écouter un événement compte comme une dépendance |
+| `OPERATION_NAME_CONFLICT` | deux fonctions de même nom dans un plugin |
+| `OPERATION_HANDLER_MISSING` | une fonction du contrat sans code |
+| `EVENT_TYPE_DUPLICATE` | deux plugins annoncent le même `type` et la même version |
+| `SLOT_FILLER_INVALID` | un remplissage incomplet ou destiné à un autre emplacement, ou un emplacement que le contrat n'ouvre pas |
+| `SLOT_INSTANCE_DUPLICATE` | deux remplissages de même identifiant dans un emplacement |
+
+Pendant un appel :
+
+| Code | Cause |
+|---|---|
+| `INPUT_INVALID` | l'entrée ne respecte pas son schéma ; le traitement ne s'exécute pas |
+| `OUTPUT_INVALID` | la réponse du traitement ne respecte pas son schéma |
+| `DEPENDENCY_UNDECLARED` | `ctx.use` ou `ctx.slot` de quelque chose que le plugin n'a pas déclaré |
+
+Tout membre du cœur posé sur `billing` commencera par `$` : un plugin ne peut donc jamais entrer en conflit avec lui.
+
+## Ce que les tests prouvent
+
+- Un plugin composé offre une fonction typée, appelée sans HTTP.
+- Une fonction n'existe que sous son plugin.
+- Chaque ligne du tableau des refus au démarrage produit son code.
+- L'ordre de la liste ne change rien.
+- `ctx.use` d'une opération non déclarée est refusé ; d'une opération facultative absente, il rend `undefined`.
+- Une entrée invalide est refusée avant le traitement ; une sortie invalide est refusée.
+- Un écouteur reçoit le contexte de son plugin, puis l'événement entier.
+- Un traitement qui exige une dépendance que son plugin ne déclare pas ne compile pas.
+- Un nom d'événement sans majuscule ne compile pas.
+
+Pas encore prouvé :
+
+- La livraison d'un événement à ses écouteurs.
+
+- Une entrée ou une sortie invalide n'écrit rien (il faut la base et la transaction).
+- Un contrat s'importe sans charger le code du plugin (il faut un premier paquet de plugin).
