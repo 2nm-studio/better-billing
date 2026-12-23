@@ -1,12 +1,13 @@
 ---
 id: BB-1.11
 title: DA-01.1 — Persistance
-status: Backlog
+status: In Progress
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
-updated_date: '2026-12-23T01:57:40Z'
+updated_date: '2026-12-23T03:59:09Z'
 field_updated_at:
-  content: '2026-12-23T01:57:40.144Z'
+  content: '2026-12-23T03:59:09.732Z'
+  status: '2026-12-23T03:59:09.732Z'
 labels:
   - phase-0
 dependencies:
@@ -19,6 +20,9 @@ ordinal: 12000
 workflow_history:
   - at: '2026-12-23T01:44:07Z'
     status: Backlog
+  - at: '2026-12-23T03:59:09Z'
+    from: Backlog
+    status: In Progress
 ---
 
 ## Description
@@ -33,3 +37,13 @@ Le métier ne dépend d'aucun ORM, et le port ne doit pas prendre la forme de Dr
 - [ ] #2 Aucun type, requête ou SQL d'un ORM dans le cœur ni dans les plugins
 - [ ] #3 Chaque opération du port a une réalisation démontrée avec Drizzle et avec Prisma
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Page d'architecture « Base de données » proposée (apps/docs, architecture/database), en attente de validation. Rien n'est codé.
+
+Mahmoud a choisi le modèle Better Auth (description commune, génération, renommages, tables existantes). Page réécrite, en attente de validation.
+
+Page validée. Première tranche codée en TDD : table, ctx.db, ctx.transaction, renommages, adaptateur Drizzle (45 tests). Reste : Prisma (BB-1.23), génération, colonnes ajoutées, bigint/timestamp/json/ref, références, tri.
+<!-- SECTION:NOTES:END -->
