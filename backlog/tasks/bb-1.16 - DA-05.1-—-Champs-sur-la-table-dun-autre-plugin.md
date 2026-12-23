@@ -1,12 +1,13 @@
 ---
 id: BB-1.16
 title: DA-05.1 — Champs sur la table d'un autre plugin
-status: Backlog
+status: In Progress
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T02:11:35Z'
+updated_date: '2026-12-23T05:34:08Z'
 field_updated_at:
-  content: '2026-12-23T02:11:35.779Z'
+  status: '2026-12-23T05:34:08.849Z'
+  content: '2026-12-23T05:34:08.987Z'
 labels:
   - phase-0
 dependencies:
@@ -19,6 +20,11 @@ ordinal: 17000
 workflow_history:
   - at: '2026-12-23T01:44:08Z'
     status: Backlog
+  - at: '2026-12-23T05:34:08Z'
+    from: Backlog
+    status: In Progress
+  - at: '2026-12-23T05:34:08Z'
+    checked: {ac: [1, 2, 3, 4, 5, 6]}
 ---
 
 ## Description
@@ -29,9 +35,10 @@ Un plugin doit pouvoir compléter un objet qu'il ne possède pas. Capacité DA-0
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Champs préfixés ajoutés à une table déclarée extensible
-- [ ] #2 Lecture des colonnes visibles, écriture de ses seules colonnes
-- [ ] #3 Conflit refusé au démarrage
-- [ ] #4 Conforme à l'étude sur les champs ajoutés
-- [ ] #5 L'application hôte ajoute ses champs à toute table de la bibliothèque
+- [x] #1 Un plugin ajoute des champs à la table d'un plugin qu'il requiert, sans préfixe ni déclaration d'extensibilité
+- [x] #2 Le plugin lit et écrit ses seuls champs ; il ne crée ni ne supprime la ligne
+- [x] #3 Un conflit de nom ou de colonne est refusé au démarrage
+- [x] #4 L'application hôte ajoute ses champs (additionalFields) à toute table de la bibliothèque, typés
+- [x] #5 Les champs ajoutés sont écrits avec la ligne (writes) et rendus dans les réponses (returns)
+- [x] #6 Prouvé avec Drizzle et Prisma, sur PostgreSQL
 <!-- AC:END -->

@@ -1,12 +1,13 @@
 ---
 id: BB-1.2
 title: Étude — champs ajoutés aux tables d'un autre plugin
-status: Backlog
+status: Verification
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T02:20:41Z'
+updated_date: '2026-12-23T05:34:09Z'
 field_updated_at:
-  content: '2026-12-23T02:20:41.168Z'
+  content: '2026-12-23T05:34:09.116Z'
+  status: '2026-12-23T05:34:09.115Z'
 labels:
   - phase-0
 dependencies: []
@@ -16,6 +17,10 @@ ordinal: 3000
 workflow_history:
   - at: '2026-12-23T01:44:06Z'
     status: Backlog
+  - at: '2026-12-23T05:34:09Z'
+    from: Backlog
+    status: Verification
+    checked: {ac: [1, 2, 3, 4, 5, 6, 7]}
 ---
 
 ## Description
@@ -26,13 +31,13 @@ Chaque plugin possède son schéma, mais un plugin doit pouvoir ajouter un champ
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Options comparées, dont table à part et colonnes préfixées sur table extensible
-- [ ] #2 Lecture des colonnes déclarées visibles et écriture de ses seules colonnes, typées
-- [ ] #3 Les champs ajoutés peuvent être renvoyés par les réponses du propriétaire
-- [ ] #4 Cas traités : écriture atomique avec la ligne du propriétaire, filtre de liste, conflit de nom, désinstallation, champs de l'hôte
-- [ ] #5 Prototype jetable sur Drizzle et sur Prisma à partir du même schéma neutre, sur PostgreSQL
-- [ ] #6 Mahmoud valide la proposition
-- [ ] #7 L'application hôte ajoute ses champs à toute table de la bibliothèque, typés et sans écrasement silencieux
+- [x] #1 Options comparées, dont table à part et colonnes préfixées sur table extensible
+- [x] #2 Lecture des colonnes déclarées visibles et écriture de ses seules colonnes, typées
+- [x] #3 Les champs ajoutés peuvent être renvoyés par les réponses du propriétaire
+- [x] #4 Cas traités : écriture atomique avec la ligne du propriétaire, filtre de liste, conflit de nom, désinstallation, champs de l'hôte
+- [x] #5 Prototype jetable sur Drizzle et sur Prisma à partir du même schéma neutre, sur PostgreSQL
+- [x] #6 Mahmoud valide la proposition
+- [x] #7 L'application hôte ajoute ses champs à toute table de la bibliothèque, typés et sans écrasement silencieux
 <!-- AC:END -->
 
 ## Implementation Notes
