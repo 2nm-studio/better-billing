@@ -149,10 +149,13 @@ export const outboxOf = ({ contract }: Plugin, cause: Cause = {}) => {
     const recorded = contract.pieces.includes(event)
       ? record(event, data, options?.subject, new Date().toISOString())
       : Promise.reject(new DatabaseError('EVENT_NOT_OWNED', `${contract.id} publishes ${name}`))
-    queued.push(recorded.then((entry) => ({ ...entry, ...origin })))
+    const entry = recorded.then((value) => ({ ...value, ...origin }))
+    queued.push(entry)
     const answer = recorded.then(() => undefined)
     // Un refus non attendu par le plugin ne fait pas tomber le processus : la
-    // transaction échoue à sa fin, avec la même erreur.
+    // transaction échoue à sa fin, avec la même erreur. La file n'est pas lue
+    // quand elle échoue plus tôt, elle a donc aussi son écouteur.
+    entry.catch(ignore)
     answer.catch(ignore)
     return answer
   }
