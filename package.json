@@ -14,6 +14,7 @@
     "commitlint": "turbo run commitlint:run --",
     "commitlint:run": "commitlint",
     "db:dev": "turbo run db:server",
+    "db:mysql": "docker run --rm --name better-billing-mysql -e MYSQL_ROOT_PASSWORD=mysql -e MYSQL_DATABASE=billing -p 127.0.0.1:6435:3306 mysql:8.4",
     "db:postgres": "docker run --rm --name better-billing-postgres -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:6434:5432 postgres:17-alpine",
     "db:server": "pglite-server --db=.pglite/dev --host=127.0.0.1 --port=6433 --max-connections=10",
     "dev": "turbo run dev db:server backlog:web",
@@ -40,6 +41,7 @@
     "@types/node": "26.6.12",
     "backlog.md": "2.0.0",
     "e2e": "0.26.1",
+    "mysql2": "3.27.0",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "ultracite": "8.4.0"

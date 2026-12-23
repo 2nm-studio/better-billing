@@ -4,7 +4,7 @@ description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, v
 ---
 
 <Callout type="warn">
-Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests ; MySQL et SQLite ouverts) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`.
+Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL éprouvé par les tests, MySQL avec Drizzle ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. **Pas encore :** la commande `better-billing generate`, les types `bigint`, `timestamp`, `json` et `ref`.
 </Callout>
 
 ## Ce que fait cette partie
@@ -718,7 +718,7 @@ Pendant un appel, une `DatabaseError` : `TABLE_UNDECLARED`, `WHERE_EMPTY`, `DB_I
 
 ## Drizzle et Prisma
 
-Les deux adaptateurs passent la même suite de tests, sur PostgreSQL. Sur SQLite, les lectures et écritures du port sont testées, pas les autres suites. Sur MySQL, la génération est vérifiée, mais l'exécution n'est **pas encore éprouvée**. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
+Les deux adaptateurs passent la même suite de tests, sur PostgreSQL. Sur SQLite, les lectures et écritures du port sont testées, pas les autres suites. Sur MySQL 8.4, les suites de la base passent avec Drizzle ; Prisma n'y est **pas encore éprouvé**. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
 
 ```ts
 import { prismaAdapter } from '@2nm-studio/better-billing/adapters/prisma';
@@ -754,5 +754,5 @@ On commence avec **Prisma 7**. La version 8 a une autre interface ; elle viendra
 
 PGlite n'a qu'une connexion : la concurrence se teste à part, avec `pnpm db:postgres` puis `pnpm --filter @2nm-studio/better-billing test:postgres`.
 
-- MySQL et SQLite à l'exécution.
-- [Le tour par plugin](#un-tour-par-plugin) à travers les deux ORM sur les trois bases. Essayé jusqu'ici : Drizzle et Prisma sur PostgreSQL, et les mêmes opérations en SQL sur MySQL, MariaDB et SQLite.
+- MySQL avec Prisma, MariaDB, et le reste de SQLite à l'exécution.
+- [Le tour par plugin](#un-tour-par-plugin) à travers les deux ORM sur les trois bases. Essayé jusqu'ici : Drizzle et Prisma sur PostgreSQL, Drizzle sur MySQL, et les mêmes opérations en SQL sur MariaDB et SQLite.

@@ -19,7 +19,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "env": ["POSTGRES_URL"],
+      "env": ["MYSQL_URL", "POSTGRES_URL"],
       "outputs": ["allure-results/**"],
       "cache": false
     },

@@ -18,6 +18,7 @@ import { invoicing } from './authorization-fixtures.js'
 import { receipts } from './constraints-fixtures.js'
 import { journal, sales } from './events-fixtures.js'
 import { amount, text as string } from './fixtures.js'
+import { openMysql } from './mysql-fixtures.js'
 import { PrismaClient } from './prisma/generated/client.js'
 import * as generated from './schemas/billing.js'
 
@@ -266,9 +267,18 @@ const openPrisma = async () => {
   }
 }
 
-export const databases = [
-  { name: 'Drizzle', open: openDrizzle },
-  { name: 'Prisma', open: openPrisma },
-]
+const openDrizzleOnMysql: typeof openDrizzle = async () => ({
+  ...(await openMysql(suiteOptions, true)),
+  existing: 'transactions',
+  knowsRequired: true,
+})
 
-export type TestDatabase = Awaited<ReturnType<(typeof databases)[number]['open']>>
+/** `MYSQL_URL` fait passer les mêmes suites sur MySQL, avec Drizzle seul. */
+export const databases = process.env.MYSQL_URL
+  ? [{ name: 'Drizzle on MySQL', open: openDrizzleOnMysql }]
+  : [
+      { name: 'Drizzle', open: openDrizzle },
+      { name: 'Prisma', open: openPrisma },
+    ]
+
+export type TestDatabase = Awaited<ReturnType<typeof openDrizzle>>

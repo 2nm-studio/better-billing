@@ -27,6 +27,7 @@
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
+    "test:mysql": "pnpm run generate && vitest run --config vitest.mysql.config.ts",
     "test:postgres": "pnpm run generate && vitest run --config vitest.postgres.config.ts",
     "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
   },
@@ -48,6 +49,7 @@
     "drizzle-orm": "0.45.4",
     "fast-check": "4.11.1",
     "hono": "5.0.5",
+    "mysql2": "3.27.0",
     "pg": "8.23.1",
     "prisma": "7.10.1",
     "vitest": "5.1.2",
