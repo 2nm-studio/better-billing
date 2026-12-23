@@ -1,11 +1,12 @@
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
+import { database } from './database.js'
 import { digest, notes } from './plugins.js'
 
-const composeAll = () => createBilling({ plugins: [digest(), notes()] })
+const composeAll = () => createBilling({ database, plugins: [digest(), notes()] })
 
 const composeWithoutNotes = () =>
   // @ts-expect-error TypeScript refuse déjà cette liste : `digest` a besoin de `notes`.
-  createBilling({ plugins: [digest()] })
+  createBilling({ database, plugins: [digest()] })
 
 export type Billing = ReturnType<typeof composeAll>
 

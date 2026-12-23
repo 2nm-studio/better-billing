@@ -12,7 +12,11 @@ export default defineConfig({
   targets: [
     {
       name: 'moli-layout',
-      engine: web({ browser: moli({ layout: true, loadResources: true }) }),
+      // Sans --realtime, Moli ne calcule la mise en page qu'à la demande : ce qui
+      // apparaît ensuite reste de taille nulle (lexmount/moli#1080).
+      engine: web({
+        browser: moli({ args: ['--realtime'], layout: true, loadResources: true }),
+      }),
       app,
     },
   ],

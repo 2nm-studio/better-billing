@@ -1,6 +1,8 @@
 import { ValidationError } from '@2nm-studio/better-billing'
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import type { Billing } from './compose.js'
+import { listenerState, recordedEvents } from './database.js'
+import { outages } from './plugins.js'
 
 type Result = { readonly failed: boolean; readonly text: string } | undefined
 
@@ -89,6 +91,124 @@ export const Summary = ({ billing }: { readonly billing: Billing }) => {
         </button>
       </form>
       <Outcome result={result} />
+    </section>
+  )
+}
+
+export const EventLog = () => {
+  const [events, submit, pending] = useActionState(recordedEvents, [])
+
+  return (
+    <section aria-labelledby="events-title">
+      <h2 id="events-title">Les événements enregistrés</h2>
+      <p>
+        Chaque note ajoutée publie <code>NoteAdded</code>. Une entrée refusée n'enregistre rien.
+        L'application lit sa table, numérotée dans l'ordre des publications.
+      </p>
+      <pre>
+        <code>await tx.publish(NoteAdded, {'{ text: note }'})</code>
+      </pre>
+      <form action={submit}>
+        <button disabled={pending} type="submit">
+          Lire la table
+        </button>
+      </form>
+      {events.length === 0 ? (
+        <p className="result muted">Aucun événement lu.</p>
+      ) : (
+        <div className="events">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">position</th>
+                <th scope="col">type</th>
+                <th scope="col">source</th>
+                <th scope="col">data</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.id}>
+                  <td>{event.position}</td>
+                  <td>{event.type}</td>
+                  <td>{event.source}</td>
+                  <td>{event.data}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export const Listener = ({ billing }: { readonly billing: Billing }) => {
+  const [broken, setBroken] = useState(() => outages.has('digest'))
+  const [state, submit, pending] = useActionState(async () => {
+    const report = await billing.$processEvents()
+    return { ...(await listenerState()), report }
+  }, undefined)
+
+  return (
+    <section aria-labelledby="listener-title">
+      <h2 id="listener-title">Un plugin écoute</h2>
+      <p>
+        <code>digest</code> traite chaque <code>NoteAdded</code> dès la fin de l'ajout. En panne,
+        l'ajout réussit quand même : l'événement est mis de côté, puis réessayé après 10 secondes.
+      </p>
+      <label className="switch">
+        <input
+          checked={broken}
+          onChange={(event) => {
+            if (event.target.checked) {
+              outages.add('digest')
+            } else {
+              outages.delete('digest')
+            }
+            setBroken(event.target.checked)
+          }}
+          type="checkbox"
+        />
+        Mettre l'écouteur en panne
+      </label>
+      <form action={submit}>
+        <button disabled={pending} type="submit">
+          Traiter et voir
+        </button>
+      </form>
+      {state ? (
+        <output className="result">
+          Traités à l'instant : {state.report.processed}. Écrits par <code>digest</code> :{' '}
+          {state.written.length === 0 ? 'rien' : state.written.map(({ note }) => note).join(' · ')}.
+        </output>
+      ) : (
+        <p className="result muted">Rien encore lu.</p>
+      )}
+      {state && state.failures.length > 0 ? (
+        <div className="events">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">position</th>
+                <th scope="col">essais</th>
+                <th scope="col">erreur</th>
+                <th scope="col">prochain essai</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.failures.map((failure) => (
+                <tr key={failure.id}>
+                  <td>{failure.position}</td>
+                  <td>{failure.attempts}</td>
+                  <td>{failure.error}</td>
+                  <td>{new Date(failure.retryAt).toLocaleTimeString('fr')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   )
 }

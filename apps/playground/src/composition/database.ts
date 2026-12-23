@@ -1,0 +1,123 @@
+// La base de l'application : un PostgreSQL en mémoire, avec ses tables écrites à la main.
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { PGlite } from '@electric-sql/pglite'
+import { asc } from 'drizzle-orm'
+import { integer, pgTable, text } from 'drizzle-orm/pg-core'
+import { drizzle } from 'drizzle-orm/pglite'
+
+const billingTurns = pgTable('billing_turns', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+const billingEvents = pgTable('billing_events', {
+  causationId: text('causation_id'),
+  data: text('data').notNull(),
+  id: text('id').primaryKey(),
+  position: integer('position').notNull().unique(),
+  source: text('source').notNull(),
+  subject: text('subject'),
+  time: text('time').notNull(),
+  type: text('type').notNull(),
+})
+
+const billingEventCounters = pgTable('billing_event_counters', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+const billingEventCursors = pgTable('billing_event_cursors', {
+  consumer: text('consumer').notNull().unique(),
+  id: text('id').primaryKey(),
+  lockedUntil: text('locked_until').notNull(),
+  position: integer('position').notNull(),
+})
+
+const billingEventFailures = pgTable('billing_event_failures', {
+  attempts: integer('attempts').notNull(),
+  consumer: text('consumer').notNull(),
+  error: text('error').notNull(),
+  eventId: text('event_id').notNull(),
+  id: text('id').primaryKey(),
+  position: integer('position').notNull(),
+  retryAt: text('retry_at').notNull(),
+  subject: text('subject'),
+})
+
+const digestEntries = pgTable('digest_entries', {
+  id: text('id').primaryKey(),
+  note: text('note').notNull(),
+})
+
+const schema = {
+  billing_event_counters: billingEventCounters,
+  billing_event_cursors: billingEventCursors,
+  billing_event_failures: billingEventFailures,
+  billing_events: billingEvents,
+  billing_turns: billingTurns,
+  digest_entries: digestEntries,
+}
+
+const client = new PGlite('memory://')
+await client.exec(`
+  create table billing_turns (
+    id text primary key,
+    name text not null unique,
+    value integer not null
+  );
+  create table billing_events (
+    causation_id text,
+    data text not null,
+    id text primary key,
+    position integer not null unique,
+    source text not null,
+    subject text,
+    time text not null,
+    type text not null
+  );
+  create index billing_events_type_index on billing_events (type);
+  create table billing_event_counters (
+    id text primary key,
+    name text not null unique,
+    value integer not null
+  );
+  create table billing_event_cursors (
+    consumer text not null unique,
+    id text primary key,
+    locked_until text not null,
+    position integer not null
+  );
+  create table billing_event_failures (
+    attempts integer not null,
+    consumer text not null,
+    error text not null,
+    event_id text not null,
+    id text primary key,
+    position integer not null,
+    retry_at text not null,
+    subject text,
+    unique (consumer, event_id)
+  );
+  create table digest_entries (
+    id text primary key,
+    note text not null
+  );
+`)
+const orm = drizzle(client, { schema })
+
+export const database = drizzleAdapter(orm, { provider: 'pg', schema })
+
+/** Lecture par l'application elle-même : aucun plugin ne voit ces tables. */
+export const recordedEvents = async () =>
+  await orm.select().from(billingEvents).orderBy(asc(billingEvents.position))
+
+/** Ce que l'écouteur a écrit, et les événements qu'il n'a pas pu traiter. */
+export const listenerState = async () => ({
+  failures: await orm
+    .select()
+    .from(billingEventFailures)
+    .orderBy(asc(billingEventFailures.position)),
+  written: await orm.select().from(digestEntries),
+})

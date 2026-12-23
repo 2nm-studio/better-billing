@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { compose } from './compose.js'
-import { AddNote, Summary } from './exercises.js'
+import { AddNote, EventLog, Listener, Summary } from './exercises.js'
 import { RegistryPanel } from './registry-panel.js'
 
 export const CompositionPage = () => {
@@ -36,12 +36,15 @@ export const CompositionPage = () => {
         <h1>Composition des plugins</h1>
         <p>
           Deux plugins témoins : <code>notes</code>, et <code>digest</code> qui en dépend. Tout ce
-          qui suit s'exécute réellement avec la bibliothèque, dans votre navigateur.
+          qui suit s'exécute réellement avec la bibliothèque, dans votre navigateur, sur une base
+          PostgreSQL en mémoire : recharger la page l'efface.
         </p>
         {composition.billing ? (
           <div key={run}>
             <AddNote billing={composition.billing} />
             <Summary billing={composition.billing} />
+            <EventLog />
+            <Listener billing={composition.billing} />
           </div>
         ) : (
           <p>
