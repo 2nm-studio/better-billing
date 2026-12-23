@@ -2,6 +2,10 @@ export type CompositionCode =
   | 'COLUMN_DUPLICATE'
   | 'DATABASE_MISSING'
   | 'FIELD_UNFILLABLE'
+  | 'HTTP_ACCESS_MISSING'
+  | 'HTTP_ADDRESS_CONFLICT'
+  | 'HTTP_INPUT_INVALID'
+  | 'HTTP_ROUTE_INVALID'
   | 'IDENTIFIER_INVALID'
   | 'INDEX_INVALID'
   | 'IDENTIFIER_TOO_LONG'
@@ -12,7 +16,6 @@ export type CompositionCode =
   | 'TABLE_DUPLICATE'
   | 'TABLE_MISSING'
   | 'TABLE_NOT_OWNED'
-  | 'TABLE_RESERVED'
   | 'DEPENDENCY_CYCLE'
   | 'DEPENDENCY_MISSING'
   | 'DEPENDENCY_UNDECLARED'
@@ -26,6 +29,7 @@ export type CompositionCode =
   | 'PLUGIN_ID_INVALID'
   | 'SLOT_FILLER_INVALID'
   | 'SLOT_INSTANCE_DUPLICATE'
+  | 'TRUSTED_ORIGIN_INVALID'
 
 export class CompositionError extends Error {
   override readonly name = 'CompositionError'

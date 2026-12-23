@@ -189,7 +189,6 @@ describe('the generated schema', () => {
     ['IDENTIFIER_INVALID', notes('notes', [], { notes: { modelName: 'my-notes' } })],
     ['IDENTIFIER_INVALID', notes("notes'); drop")],
     ['COLUMN_DUPLICATE', notes('notes', ['orderId', 'order_id'])],
-    ['TABLE_RESERVED', notes('account')],
   ] as const)('refuses what would write a broken file: %s', (code, plugin) => {
     expect(() => drizzleSchema(only(plugin), pg)).toThrow(refusal(code))
     expect(() => prismaSchema(only(plugin), postgres)).toThrow(refusal(code))

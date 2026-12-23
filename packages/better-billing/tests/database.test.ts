@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CompositionCode, DatabaseCode, SchemaOptions } from '../src/index.js'
-import { CompositionError, contract, createBilling, definePlugin, field } from '../src/index.js'
+import { contract, createBilling, definePlugin, field } from '../src/index.js'
 import type { TestDatabase } from './database-fixtures.js'
 import {
   createPayment,
@@ -277,7 +277,7 @@ describe.each(databases)('with $name', ({ open }) => {
       )
     })
 
-    it('refuses two tables with one name, and names the adapter keeps for itself', () => {
+    it('refuses two tables with one name', () => {
       const plugin = (id: string, name: string) => {
         const api = contract(id, 1)
         return definePlugin(api.define([]), {
@@ -290,10 +290,6 @@ describe.each(databases)('with $name', ({ open }) => {
           plugins: [plugin('one', 'billing_payments'), plugin('two', 'billing_payments')],
         }),
       ).toThrow(refusal('TABLE_DUPLICATE'))
-      expect(() =>
-        createBilling({ database: database.adapter, plugins: [plugin('one', 'account')] }),
-      ).toThrow(refusal('TABLE_RESERVED'))
-      expect(new CompositionError('TABLE_RESERVED', 'x').message).toBe('TABLE_RESERVED: x')
     })
   })
 })

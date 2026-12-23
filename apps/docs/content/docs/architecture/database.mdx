@@ -502,14 +502,14 @@ Un plugin ne dépend **jamais** d'un ORM. Il dépend du port, qui appartient au 
 
 Changer d'ORM, ou changer l'intérieur d'un adaptateur, ne touche aucun plugin.
 
-**Nous n'écrivons pas le moteur de lecture et d'écriture.** Les adaptateurs s'appuient sur des adaptateurs existants et éprouvés, à version épinglée. Restent à nous le port, la description des tables et la génération du schéma.
+**Le moteur de lecture et d'écriture est le nôtre.** Aucune bibliothèque tierce ne s'interpose entre le port et votre ORM. La traduction des noms, les identifiants et les valeurs par défaut sont écrits une fois ; chaque ORM a ensuite un petit pilote.
 
-| On y gagne | On y perd |
-|---|---|
-| pas de moteur à maintenir pour chaque ORM | pas de verrou de ligne : la mise à jour conditionnelle le remplace |
-| les noms et les renommages sont déjà gérés | une dépendance tierce et les siennes |
+| Choix | Pour | Contre |
+|---|---|---|
+| **Notre moteur** (retenu) | rien de plus à installer chez vous, aucune version à aligner, le port évolue quand il faut | les écarts entre PostgreSQL, MySQL et SQLite sont à notre charge |
+| Réutiliser les adaptateurs d'une autre bibliothèque | moins de code | ses dépendances dans votre application, ses parties internes peuvent changer |
 
-Essayé avec Drizzle et Prisma sur une base locale : table existante, colonne en plus, mise à jour conditionnelle et annulation de transaction. Les transactions, désactivées par défaut dans ces adaptateurs, sont activées par la bibliothèque.
+Ce qui ferait changer d'avis : la prise en charge de nombreux autres ORM ou bases.
 
 ### 3. Comment un plugin atteint la base
 
@@ -708,7 +708,6 @@ Au démarrage, une `CompositionError` :
 | `DATABASE_MISSING` | des tables et aucune base |
 | `TABLE_DUPLICATE` | deux tables de même nom |
 | `TABLE_NOT_OWNED` | un plugin déclare la table d'un autre |
-| `TABLE_RESERVED` | l'adaptateur garde ce nom : `user`, `session`, `account`, `verification` |
 | `RENAME_UNKNOWN` | un renommage vise une table ou un champ inexistant |
 | `COLUMN_DUPLICATE` | deux champs sur la même colonne |
 | `INDEX_INVALID` | un [index](#les-contraintes-et-les-liens) que la base ne tiendrait pas |
@@ -719,7 +718,7 @@ Pendant un appel, une `DatabaseError` : `TABLE_UNDECLARED`, `WHERE_EMPTY`, `DB_I
 
 ## Drizzle et Prisma
 
-Les deux adaptateurs passent la même suite de tests, sur PostgreSQL. Pour MySQL et SQLite, la génération est vérifiée, mais l'exécution n'est **pas encore éprouvée**. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
+Les deux adaptateurs passent la même suite de tests, sur PostgreSQL. Sur SQLite, les lectures et écritures du port sont testées, pas les autres suites. Sur MySQL, la génération est vérifiée, mais l'exécution n'est **pas encore éprouvée**. Les plugins officiels sont testés avec Drizzle ; avec Prisma, seul le cœur est couvert pour le moment.
 
 ```ts
 import { prismaAdapter } from '@2nm-studio/better-billing/adapters/prisma';

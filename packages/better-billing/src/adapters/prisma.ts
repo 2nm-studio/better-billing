@@ -1,17 +1,15 @@
-/**
- * Réalise le port avec Prisma. La lecture et l'écriture sont confiées à un
- * adaptateur existant ; aucun de ses types ne sort de ce dossier.
- */
-import { prismaAdapter as engine } from '@better-auth/prisma-adapter'
+/** Réalise le port avec Prisma, et complète le schéma. */
 import { produceSchema } from '@mrleebo/prisma-ast'
 import type { BillingOptions, GenerateId } from '../database/options.js'
 import type { DatabaseAdapter, SchemaColumn } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
 import { CompositionError } from '../errors.js'
 import type { OrmColumns } from './engine.js'
-import { checkSchema, optionsOf, readerOf, tablesToWrite, writerOf } from './engine.js'
+import { checkSchema, tablesToWrite } from './engine.js'
 import type { Builder, Target } from './prisma-constraints.js'
 import { addIndexes, addRelations } from './prisma-constraints.js'
+import { clientName, isClient, prismaDriver } from './prisma-driver.js'
+import { storeOf } from './store.js'
 
 type Provider = 'mysql' | 'postgresql' | 'sqlite'
 
@@ -134,9 +132,6 @@ const isObject = (value: unknown): value is object => typeof value === 'object' 
 const property = (value: unknown, key: string): unknown =>
   isObject(value) ? Reflect.get(value, key) : undefined
 
-/** Le client expose le modèle `Transaction` sous `transaction`. */
-const clientName = (model: string): string => model.charAt(0).toLowerCase() + model.slice(1)
-
 /**
  * Un champ dont le client ne dit pas s'il est obligatoire est tenu pour
  * facultatif : on signale alors un manque, jamais une colonne en trop.
@@ -170,16 +165,14 @@ const modelsOf = (client: unknown): ReadonlyMap<string, OrmColumns> => {
 }
 
 export const prismaAdapter = (
-  client: Parameters<typeof engine>[0],
+  client: object,
   { provider }: { readonly provider: Provider },
 ): DatabaseAdapter => ({
   connect: (tables, settings) => {
     checkSchema(tables, (model) => modelsOf(client).get(clientName(model)), settings)
-    const adapter = engine(client, { provider, transaction: true })(optionsOf(tables, settings))
-
-    return {
-      ...readerOf(adapter),
-      transaction: async (run) => await adapter.transaction(async (tx) => await run(writerOf(tx))),
+    if (!isClient(client)) {
+      throw new CompositionError('SCHEMA_MISMATCH', 'the object given is not a Prisma client')
     }
+    return storeOf(tables, settings, prismaDriver(client, client, provider === 'postgresql'))
   },
 })

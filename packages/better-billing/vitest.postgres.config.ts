@@ -12,6 +12,8 @@ export default defineConfig({
       'tests/authorization.test.ts',
       'tests/constraints.test.ts',
       'tests/database.test.ts',
+      'tests/http.test.ts',
+      'tests/port.test.ts',
       'tests/publish.test.ts',
       'tests/processing.test.ts',
       'tests/concurrency.postgres.ts',

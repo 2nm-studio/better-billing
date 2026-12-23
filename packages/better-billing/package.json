@@ -31,10 +31,6 @@
     "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.31",
-    "@better-auth/drizzle-adapter": "1.7.31",
-    "@better-auth/prisma-adapter": "1.7.31",
-    "@better-auth/utils": "0.5.3",
     "@mrleebo/prisma-ast": "0.16.0"
   },
   "devDependencies": {
@@ -51,9 +47,11 @@
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "fast-check": "4.11.1",
+    "hono": "5.0.5",
     "pg": "8.23.1",
     "prisma": "7.10.1",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",

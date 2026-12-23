@@ -1,17 +1,15 @@
-/**
- * Réalise le port avec Drizzle. La lecture et l'écriture sont confiées à un
- * adaptateur existant ; aucun de ses types ne sort de ce dossier.
- */
-import { drizzleAdapter as engine } from '@better-auth/drizzle-adapter'
+/** Réalise le port avec Drizzle, et écrit le fichier de schéma. */
 import type { Table as DrizzleTable } from 'drizzle-orm'
 import { getTableColumns } from 'drizzle-orm'
 import type { BillingOptions, GenerateId } from '../database/options.js'
 import type { DatabaseAdapter, SchemaColumn, SchemaTable } from '../database/port.js'
 import type { FieldType } from '../database/table.js'
+import { CompositionError } from '../errors.js'
+import type { Provider } from './drizzle-driver.js'
+import { drizzleDriver, isDatabase } from './drizzle-driver.js'
 import type { OrmColumns } from './engine.js'
-import { checkSchema, optionsOf, readerOf, tablesToWrite, writerOf } from './engine.js'
-
-type Provider = 'mysql' | 'pg' | 'sqlite'
+import { checkSchema, tablesToWrite } from './engine.js'
+import { storeOf } from './store.js'
 
 /** Comment s'écrit une colonne : `builder('nom', config)chain`. */
 interface Spec {
@@ -241,20 +239,14 @@ const columnsIn = (schema: Schema, model: string): OrmColumns | undefined => {
 }
 
 export const drizzleAdapter = (
-  db: Parameters<typeof engine>[0],
+  db: object,
   { provider, schema }: { readonly provider: Provider; readonly schema: Schema },
 ): DatabaseAdapter => ({
   connect: (tables, settings) => {
     checkSchema(tables, (model) => columnsIn(schema, model), settings)
-    const adapter = engine(db, {
-      provider,
-      schema: { ...schema },
-      transaction: true,
-    })(optionsOf(tables, settings))
-
-    return {
-      ...readerOf(adapter),
-      transaction: async (run) => await adapter.transaction(async (tx) => await run(writerOf(tx))),
+    if (!isDatabase(db)) {
+      throw new CompositionError('SCHEMA_MISMATCH', 'the object given is not a Drizzle database')
     }
+    return storeOf(tables, settings, drizzleDriver(db, provider, schema))
   },
 })
