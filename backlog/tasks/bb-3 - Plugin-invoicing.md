@@ -4,10 +4,10 @@ title: Plugin invoicing
 status: In Progress
 assignee: []
 created_date: '2026-12-24T01:25:30Z'
-updated_date: '2026-12-24T02:27:54Z'
+updated_date: '2026-12-24T02:59:32Z'
 field_updated_at:
   status: '2026-12-24T02:27:54.189Z'
-  content: '2026-12-24T02:27:54.190Z'
+  content: '2026-12-24T02:59:32.879Z'
 labels:
   - plugin
 dependencies: []
@@ -40,4 +40,6 @@ Plugin officiel de facturation. Mené dans sa propre conversation (Sonnet, effor
 
 <!-- SECTION:NOTES:BEGIN -->
 Page validée le 24/12. TDD : domaine de la facture d'abord.
+
+24/12 : factures, devis, avoirs, notes de débit, receivables, playground et manuel faits (branche feature/plugin-invoicing-2f9d56). Reste : paiements, acomptes, reçus, listSettlements, après le plugin payments.
 <!-- SECTION:NOTES:END -->

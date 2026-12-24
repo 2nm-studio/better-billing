@@ -1,0 +1,131 @@
+---
+title: Facturer
+description: Installer le plugin invoicing, émettre des devis, des factures et des avoirs.
+---
+
+<Callout type="warn">
+Better Billing **n'est pas encore publié**. Le plugin `invoicing` sait faire les devis, les factures, les avoirs, les notes de débit et les sommes dues. **Les paiements, les acomptes et les reçus ne sont pas encore là.**
+</Callout>
+
+`invoicing` dit ce qui est dû. La [page d'architecture](/docs/architecture/invoicing) explique les choix ; celle-ci montre comment s'en servir.
+
+## 1. Installer
+
+`receivables` additionne par destinataire : vous donnez son code pour votre ORM, Drizzle ou Prisma.
+
+```ts title="billing.ts"
+import { createBilling } from '@2nm-studio/better-billing'
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { invoicing } from '@2nm-studio/better-billing/invoicing'
+import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [
+    invoicing({
+      repository: { drizzle: drizzleInvoicing },
+      currencies: ['XAF', 'EUR'],
+      defaultCurrency: 'XAF',
+      taxes: { vat: { label: 'TVA', rateBp: 1925 } },
+      defaultTaxes: { lines: ['vat'], document: [] },
+      issuer: {
+        ref: { type: 'company', id: 'akwa' },
+        details: { name: 'Clinique Akwa', taxId: 'M0123456789' },
+      },
+      numbering: ({ documentType, year }) => ({
+        sequenceId: `${documentType}-${year}`,
+        format: `${documentType}-${year}-{sequence:4}`,
+      }),
+      timeZone: 'Africa/Douala',
+    }),
+  ],
+})
+```
+
+Avec Prisma : `prismaInvoicing`, de `@2nm-studio/better-billing/invoicing/prisma`.
+
+Un réglage est une valeur ou une fonction appelée à chaque document. Une valeur fausse empêche le démarrage (`SETTINGS_INVALID`). `rateBp` est en centièmes de pour cent : 1925 vaut 19,25 %.
+
+Les tables se génèrent comme les autres : voir [Les données d'un plugin](/docs/manual/data).
+
+## 2. Émettre une facture
+
+Les montants sont des entiers dans la plus petite unité de la devise : 15000 XAF, ou 1999 pour 19,99 EUR.
+
+```ts
+const invoice = await billing.invoicing.issue({
+  idempotencyKey: 'sejour-812',
+  recipient: { ref: { type: 'patient', id: 'p-42' }, details: { name: 'Awa Ndiaye' } },
+  discount: { rateBp: 500 },
+  lines: [
+    { description: 'Chambre, nuit', quantity: 2, unitAmountMinor: 15_000, discount: { rateBp: 1000 } },
+    { description: 'Analyses', quantity: 1, unitAmountMinor: 10_000 },
+  ],
+})
+// totalMinor 41917, taxMinor 6767, dueMinor 41917
+```
+
+- La **clé d'idempotence** protège d'un double envoi : la même clé rend le même document.
+- `taxes: []` sur une ligne l'exonère ; sans `taxes`, les taxes par défaut s'appliquent.
+- À l'émission, les lignes, les noms, les montants et le numéro ne changent plus.
+
+Pour préparer avant d'émettre : `createDraft`, `updateDraft`, `discardDraft`, puis `issue({ invoiceId, idempotencyKey })`. Un brouillon n'a pas de numéro.
+
+## 3. Devis
+
+```ts
+const quote = await billing.invoicing.issueQuote({
+  idempotencyKey: 'devis-9',
+  recipient,
+  lines,
+  validUntil: '2027-01-31',
+})
+
+const invoice = await billing.invoicing.convertQuote({
+  idempotencyKey: 'devis-9-facture',
+  quoteId: quote.quoteId,
+})
+```
+
+La facture reprend les lignes, les prix et les taux du devis. Un devis ne devient facture qu'une fois, et plus après `validUntil` (`QUOTE_EXPIRED`). Aussi : `createQuoteDraft`, `updateQuoteDraft`, `discardQuote`, `cancelQuote`.
+
+## 4. Corriger
+
+| Vous voulez | Fonction | Condition |
+| --- | --- | --- |
+| Annuler | `void({ invoiceId })` | ni argent reçu, ni correction |
+| Refaire | `replace({ invoiceId, ...facture })` | la même |
+| Diminuer ce qui est dû | `issueCreditNote({ invoiceId, lines, reason })` | pas plus que le total |
+| L'augmenter | `issueDebitNote({ invoiceId, lines, reason })` | facture émise |
+
+Un avoir garde la devise et les taux de la facture. Il ne rembourse rien : l'argent à rendre apparaît dans `overpaidMinor`.
+
+## 5. Lire
+
+```ts
+await billing.invoicing.get({ invoiceId })
+await billing.invoicing.list({ limit: 20, status: 'open' })
+await billing.invoicing.listQuotes({ limit: 20 })
+await billing.invoicing.receivables({ limit: 20 })
+// [{ recipient: { type: 'patient', id: 'p-42' }, currency: 'XAF', dueMinor: 41917, invoices: 1 }]
+```
+
+## Les refus
+
+Un refus métier est une `BillingError` avec un `code`.
+
+| Code | Raison |
+| --- | --- |
+| `CURRENCY_UNSUPPORTED` | devise hors de `currencies` |
+| `TAX_UNKNOWN` | taxe non définie |
+| `DISCOUNT_TOO_LARGE` | réduction plus grande que son montant |
+| `ISSUER_MISSING`, `RECIPIENT_DETAILS_MISSING` | ni donné, ni réglé |
+| `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_EMPTY` | l'état de la facture ne le permet pas |
+| `INVOICE_HAS_SETTLEMENT`, `INVOICE_HAS_ADJUSTMENT` | déjà payée ou corrigée |
+| `CREDIT_TOO_LARGE` | avoirs supérieurs au dû |
+| `QUOTE_NOT_DRAFT`, `QUOTE_NOT_OPEN`, `QUOTE_EXPIRED` | l'état du devis ne le permet pas |
+| `IDEMPOTENCY_CONFLICT` | clé déjà prise par une autre commande |
+
+## Événements
+
+`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued`. Voir [Événements](/docs/architecture/events) pour les écouter.
