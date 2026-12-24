@@ -38,6 +38,18 @@ Trois documents au départ : la **facture**, le **reçu** et le **devis**, chacu
 
 Un brouillon n'a pas de document. Une facture annulée **garde** son fichier : l'annulation est un état, qu'on lit par l'API. Un règlement sans reçu (`number: null`) n'a pas de document.
 
+## Une version par état de la facture
+
+Une facture payée ne doit plus dire « à payer », et un PDF rangé ne se réécrit pas. Chaque changement d'état produit donc une **nouvelle version** du document, avec son contenu figé, son PDF et ses deux empreintes. Les anciennes restent.
+
+| État | Produite à | Le PDF dit | Bouton et adresse de paiement |
+| --- | --- | --- | --- |
+| `open` | émission | « 41 917 FCFA à payer », échéance | oui, si `paymentUrl` |
+| `paid` | `billing.invoice.settled` | « Facture payée », date | non |
+| `voided` | `billing.invoice.voided`, `.replaced` | « Facture annulée », date | non |
+
+Une facture soldée dès l'émission (acompte) n'a que la version `paid`. Un paiement partiel ne produit pas de version : le reçu le montre. `getDocument` rend la dernière version ; `version: 1` rend l'original. Reçu et devis n'ont qu'une version.
+
 ## Comment ça se passe
 
 ```mermaid
@@ -113,22 +125,24 @@ Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX 
 - Changer de gabarit ou de moteur ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
 - La clé contient l'empreinte (`invoice/<id>/<fileHash>.pdf`) : un PDF rangé n'est jamais écrasé.
 
-## Couleurs et lien de paiement
+## Logo, couleurs et lien de paiement
 
 ```ts
 invoicing({
   colors: { primary: '#4338CA' }, // secondary, facultative, est tirée de primary
-  paymentUrl: ({ invoiceId }) => `https://pay.example.com/f/${invoiceId}`,
+  paymentUrl: async ({ invoiceId }) => await links.forInvoice(invoiceId), // votre base, par exemple
+  issuer: { ref, details: { name: 'Clinique', logo: 'data:image/png;base64,…' } },
 })
 ```
 
 | Réglage | Sert à | Sans lui |
 | --- | --- | --- |
-| `colors.primary` | la marque en haut, le bouton « Payer en ligne » ; le texte posé dessus passe en clair ou en foncé tout seul | quasi noir |
+| `issuer.details.logo` | le logo de l'entreprise émettrice, en haut à droite (PNG ou JPEG, 50 Ko au plus) | rien à cet endroit |
+| `colors.primary` | le bouton « Payer en ligne » ; le texte posé dessus passe en clair ou en foncé tout seul | quasi noir |
 | `colors.secondary` | le fond du bloc du montant | une teinte très claire de `primary` |
 | `paymentUrl` | sur la facture, un bouton « Payer en ligne » et l'adresse écrite en clair, pour l'impression | ni bouton ni adresse |
 
-Les deux sont **figés avec le contenu** : changer de couleur ne réécrit aucun PDF. Le lien reste dans le fichier même une fois la facture payée ou annulée : la page qu'il ouvre doit donc afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
+Tout est **figé avec le contenu** : changer de logo ou de couleur ne réécrit aucun PDF. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
 
 ## Empreintes
 
@@ -169,7 +183,7 @@ Une page de paiement affiche le **montant à payer** depuis `get` (il change), e
 
 ```mermaid
 erDiagram
-  billing_invoices ||--o| billing_documents : "a"
+  billing_invoices ||--o{ billing_documents : "a une version par état"
   billing_quotes ||--o| billing_documents : "a"
   billing_settlements ||--o| billing_documents : "a"
   billing_documents ||--o| billing_document_files : "donne"
@@ -177,7 +191,7 @@ erDiagram
 
 | Table | Colonne | Contenu |
 | --- | --- | --- |
-| `billing_documents` | `documentType`, `documentId` (uniques ensemble) | `invoice`, `receipt` ou `quote`, et la facture, le règlement ou le devis |
+| `billing_documents` | `documentType`, `documentId`, `version` (uniques ensemble), `state` | `invoice`, `receipt` ou `quote`, et la facture, le règlement ou le devis |
 | | `content`, `contentHash` | contenu figé et son empreinte |
 | `billing_document_files` | `documentId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
 | | `storageKey`, `fileName`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
