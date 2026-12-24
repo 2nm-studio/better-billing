@@ -31,7 +31,9 @@ Le [portail client](/docs/architecture/composition) (historique, factures, profi
 | --- | --- | --- | --- |
 | Session de paiement | `CheckoutSession` | une demande de paiement ouverte à un payeur, avec une échéance | un paiement : il naît au premier essai |
 | Lien de paiement | `url` | l'adresse qui porte le jeton de la session | un identifiant public |
-| Moyen de paiement | `CheckoutMethod` | un choix affiché sur la page, fourni par un prestataire | le prestataire lui-même |
+| Moyen de paiement | `CheckoutMethod` | ce que le payeur choisit : Orange Money Cameroun | le prestataire qui encaisse |
+| Famille | `family` | le regroupement à l'écran : argent mobile, carte, virement, espèces | une catégorie de statut |
+| Tranche | `installment` | une partie du montant, fixée à la création | une échéance datée |
 | Cible | `target` | ce qui est payé : une facture, une commande de boutique | forcément une facture |
 
 ## Fonctionnement
@@ -101,11 +103,47 @@ const { url } = await billing.checkout.createSession({
 
 ## La facture et le reçu
 
-- La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant.
+- La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant. `invoiceTarget(invoiceId)` écrit la cible pour vous : le mot ne se tape pas à la main.
+- Pour une facture, le montant à payer est son **reste dû**, relu à chaque affichage. Sinon, c'est celui de la session.
 - Avant un essai, il revérifie le reste dû. Une facture déjà payée ferme la session ; un montant supérieur au reste dû est refusé.
-- Le reçu n'est cherché qu'**après** un paiement réussi. Il manque une requête dans `invoicing` : le règlement d'un paiement donné.
-- Pas encore là : « reçu en préparation ». Après une minute, un bouton « Régénérer le reçu ».
+- Le reçu n'est cherché qu'**après** un paiement réussi, un reçu par paiement. Il manque une requête dans `invoicing` : le règlement d'un paiement donné.
+- Un document pas encore là : « en préparation ». Après une minute, un bouton « Régénérer », pour la facture comme pour chaque reçu.
 - Le PDF arrive par `getDocument`, qui le rend déjà en base64 : rien à changer dans le serveur HTTP.
+
+## Payer en plusieurs fois
+
+C'est **celui qui crée la session** qui le permet. Sans rien dire, tout se paie en une fois.
+
+| `partial` | Le payeur | Exemple sur 41 917 XAF |
+| --- | --- | --- |
+| absent | paie tout | 41 917 |
+| `{ mode: 'free' }` | choisit le montant | 5 000, puis le reste |
+| `{ mode: 'free', minimumMinor: 10_000 }` | choisit, au-dessus d'un plancher | 20 000, puis 21 917 |
+| `{ mode: 'installments', amountsMinor: [20_000, 21_917] }` | suit les tranches prévues | 20 000, puis 21 917 |
+
+- La session reste ouverte jusqu'au solde. La page liste ce qui est payé, avec un reçu par paiement.
+- Un reste inférieur au plancher se paie en entier.
+- Les tranches doivent faire le total à la création. Un encaissement au guichet entre-temps réduit les tranches restantes.
+- Pas de dates par tranche pour l'instant.
+
+## Depuis une autre application
+
+Payflow n'est pas le serveur de facturation. Il lui demande un lien, comme on demande une connexion à un fournisseur OIDC.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant F as Payflow
+  participant B as Votre backend de facturation
+  participant N as Navigateur
+  F->>B: je veux un lien (route et clé à vous)
+  B->>B: billing.checkout.createSession
+  B-->>F: url
+  F->>N: redirection vers url
+  N-->>F: retour sur returnUrl
+  F->>B: où en est la session ?`}
+/>
+
+Le retour sur `returnUrl` ne prouve rien : Payflow redemande l'état. Être prévenu sans demander viendra des webhooks sortants.
 
 ## Accès sans compte
 
@@ -119,14 +157,26 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 
 ## Les moyens de paiement
 
-Chaque prestataire apporte une petite pièce pour le portail : son identifiant, son nom, son logo, et ce qu'il faut faire quand on le choisit.
+Le payeur choisit un **moyen**, pas un prestataire. Notch Pay et Maviance peuvent tous deux encaisser Orange Money Cameroun : la page ne l'affiche qu'une fois.
+
+| À l'écran | Moyen | Qui peut l'encaisser |
+| --- | --- | --- |
+| Argent mobile : Orange Money | `orange_money_cm` | Notch Pay, Maviance |
+| Argent mobile : MTN MoMo | `mtn_momo_cm` | Notch Pay |
+| Virement | `bank_transfer` | manuel |
+
+- Chaque prestataire **déclare** les moyens qu'il sait encaisser, avec leurs pays, devises et limites. Les identifiants sont communs à tous.
+- La page ne garde que les moyens possibles pour ce montant et cette devise.
+- **Vous** choisissez qui sert un moyen : `routes: { orange_money_cm: ['notchpay', 'maviance'] }`. Sans réglage, l'ordre des prestataires compte.
+- Le second n'est **jamais** appelé tout seul après un échec : un payeur pourrait être débité deux fois. Il sert quand le premier est indisponible avant le lancement.
 
 | Réponse au choix | La page |
 | --- | --- |
 | des instructions | les affiche, avec un champ « référence du virement » |
-| une adresse | y envoie le payeur (Notch Pay, plus tard) |
+| une demande sur le téléphone | demande le numéro, puis attend |
+| une adresse | y envoie le payeur |
 
-La première est `manualCheckout()`. Le retour du navigateur ne prouve jamais un paiement : seul l'état dans `payments` compte. La forme exacte de cette pièce sera fixée par les tests.
+La première pièce est `manualCheckout()`. La forme exacte sera fixée par les tests, avec le manuel puis Notch Pay.
 
 ## Données
 
@@ -139,6 +189,8 @@ La première est `manualCheckout()`. Le retour du navigateur ne prouve jamais un
     string currency
     json payer
     json target
+    json partial
+    string returnUrl
     instant createdAt
     instant expiresAt
     instant cancelledAt
@@ -149,10 +201,10 @@ Aucune autre table : l'état du paiement reste dans `payments`, la facture et le
 
 ## L'écran
 
-Le plugin rend des **données**. La page se dessine en deux temps :
+Les trois portails sont écrits en **React avec React Router v8**. Deux temps :
 
 1. Le plugin et ses fonctions, essayés dans le playground.
-2. Un composant React prêt à poser sur une route, importé à part (`…/checkout/react`) : marque, couleurs, logo.
+2. Les pages du portail, livrées dans un import à part (`…/checkout/react`), avec votre marque et vos couleurs. React et React Router ne sont demandés qu'à qui l'utilise.
 
 ## Choix d'architecture
 
@@ -162,11 +214,12 @@ Le plugin rend des **données**. La page se dessine en deux temps :
 | Facture | facultative | obligatoire | le portail sert aussi une boutique | rien de prévu |
 | Sans compte | jeton de session | compte obligatoire | un patient n'en a pas | une application où tous ont un compte le saute |
 | État | lu dans `payments` | recopié dans la session | une seule vérité | des pages très consultées |
-| Écran | composant React à part | HTML envoyé par la bibliothèque | rien à changer dans le cœur | des applications sans React |
+| Écran | React et React Router v8, à part | HTML envoyé par la bibliothèque | rien à changer dans le cœur | des applications sans React |
+| Choix du payeur | le moyen | le prestataire | un même moyen existe chez plusieurs | le payeur tient à une enseigne |
 
 ## Limites
 
-- Un seul payeur et un seul montant par session : pas de paiement en plusieurs fois.
+- Un seul payeur par session.
 - Le lien vaut un accès : qui le reçoit peut lire la facture liée. D'où l'échéance et `cancelSession`.
 - Pas de limite du nombre d'essais : à poser dans votre serveur.
 
@@ -176,7 +229,9 @@ Le plugin rend des **données**. La page se dessine en deux temps :
 - Un jeton ne donne rien sur la session d'une autre personne.
 - Une facture payée au guichet ferme la session.
 - Sans `invoicing`, la page paie et n'affiche ni facture ni reçu.
+- Une facture payée en deux tranches donne deux reçus ; un montant sous le plancher est refusé.
+- Un moyen servi par deux prestataires n'apparaît qu'une fois.
 
 ## Pas dans cette étape
 
-Portail client et portail d'administration, Notch Pay, paiement partiel, codes de réduction, envoi du lien par e-mail.
+Portail client et portail d'administration, Notch Pay, dates d'échéance par tranche, coupons, webhooks sortants, envoi du lien par e-mail.
