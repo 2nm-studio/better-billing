@@ -233,7 +233,9 @@ Vos données écrites dans la même transaction et l'événement sont enregistr�
 
 Un « non » métier n'est pas un échec : la facture n'existe pas ? L'écouteur le constate, publie un événement s'il faut prévenir quelqu'un, et se termine.
 
-Écrivez dans **une seule** transaction : elle marque en même temps l'événement comme traité, donc il n'est jamais appliqué deux fois. Ce qui sort de la transaction (un envoi d'e-mail, un appel à un prestataire) peut être refait après un échec : passez `event.id` comme clé d'idempotence.
+Écrivez dans **une seule** transaction : elle marque en même temps l'événement comme traité, donc il n'est jamais appliqué deux fois. 
+
+**Une étape, une opération ; la suite part de l'événement qu'elle annonce.** Pour enregistrer puis envoyer un e-mail, écrivez deux écouteurs : le premier écrit et publie un événement, le second l'écoute et envoie. S'il échoue, il est rappelé seul. Il peut donc envoyer deux fois : passez `event.id` comme clé d'idempotence. Un appel placé **après** la transaction, dans le même écouteur, n'est jamais refait.
 
 Ajoutez une tâche planifiée, chaque minute, pour les nouvelles tentatives :
 

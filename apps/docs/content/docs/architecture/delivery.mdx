@@ -104,6 +104,8 @@ La transaction de l'écouteur **avance aussi le curseur**. L'imputation, la publ
 
 Un écouteur a donc **une seule transaction réussie par événement**, et c'est la dernière chose qu'il fait. Une seconde est refusée.
 
+**Une étape, une opération.** Enregistrer un document et envoyer un e-mail sont deux opérations, donc deux écouteurs : le premier écrit et publie un événement, le second l'écoute et envoie. Un appel extérieur placé **après** la transaction n'est jamais refait : l'événement est déjà traité.
+
 ## Quand un traitement plante
 
 L'événement est noté dans la liste des échecs et les autres passent. Il est réessayé, sans abandon :

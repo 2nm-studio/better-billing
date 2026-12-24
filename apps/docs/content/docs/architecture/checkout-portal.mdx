@@ -1,0 +1,182 @@
+---
+title: Portail de paiement
+description: Un lien, une page, un paiement. La facture et le reçu s'affichent quand invoicing est là.
+---
+
+<Callout type="info">
+**Proposition du 24/12, à valider.** Rien n'est encore codé. Aucun changement du cœur.
+</Callout>
+
+## Ce que fait cette partie
+
+La clinique veut qu'Awa paie 21 917 XAF sans créer de compte.
+
+1. Le serveur de la clinique ouvre une **session de paiement** et reçoit un lien.
+2. Awa ouvre le lien, lit le montant et choisit un moyen de payer.
+3. La page suit l'état : en attente, en vérification, payé.
+4. Si le montant vient d'une facture, la page montre la facture, puis le reçu.
+
+Le portail est un plugin à part. Il a besoin de `payments` seulement.
+
+| Installé | Ce que la page montre |
+| --- | --- |
+| `payments` | le montant, les moyens, l'état |
+| `payments` et `invoicing` | en plus : la facture et le reçu |
+
+Le [portail client](/docs/architecture/composition) (historique, factures, profil) est un autre plugin, pour plus tard.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Session de paiement | `CheckoutSession` | une demande de paiement ouverte à un payeur, avec une échéance | un paiement : il naît au premier essai |
+| Lien de paiement | `url` | l'adresse qui porte le jeton de la session | un identifiant public |
+| Moyen de paiement | `CheckoutMethod` | un choix affiché sur la page, fourni par un prestataire | le prestataire lui-même |
+| Cible | `target` | ce qui est payé : une facture, une commande de boutique | forcément une facture |
+
+## Fonctionnement
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Serveur de la clinique
+  participant C as checkout
+  participant P as payments
+  participant I as invoicing
+  A->>C: createSession(montant, payeur, cible)
+  C-->>A: lien
+  Note over C: Awa ouvre le lien
+  C->>I: la cible est une facture ? la lire
+  C->>P: Awa choisit un moyen : ouvrir un essai
+  C->>P: où en est le paiement ?
+  P-->>I: PaymentSucceeded : règlement et reçu
+  C->>I: le reçu de ce paiement ?`}
+/>
+
+Le portail **compose** : `payments` et `invoicing` ne le connaissent pas.
+
+## Les états d'une session
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> ouverte
+  ouverte --> en_verification: essai lancé
+  en_verification --> ouverte: essai refusé
+  en_verification --> payee: paiement réussi
+  ouverte --> payee: encaissé au guichet
+  ouverte --> expiree: échéance passée`}
+/>
+
+L'état n'est pas recopié : il est **lu** dans `payments` à chaque affichage. Une session dont un paiement est en cours ne peut pas expirer sous les yeux du payeur.
+
+## Ce que fournit le plugin
+
+| Fonction | Qui l'appelle | Ce qu'elle fait |
+| --- | --- | --- |
+| `checkout.createSession` | le serveur seulement | crée la session, rend le lien |
+| `checkout.cancelSession` | le serveur seulement | ferme le lien |
+| `checkout.get` | le payeur | montant, moyens, état, facture, reçu |
+| `checkout.pay` | le payeur | lance un essai avec le moyen choisi |
+| `checkout.regenerateReceipt` | le payeur | refait le PDF du reçu |
+
+`createSession` n'a pas d'adresse HTTP : un navigateur ne doit ni fixer un montant ni choisir une cible.
+
+```ts
+const billing = createBilling({
+  database,
+  plugins: [
+    payments({ providers: [manualProvider()] }),
+    invoicing(),
+    checkout({ methods: [manualCheckout()], url: 'https://clinique.example/payer' }),
+  ],
+});
+
+const { url } = await billing.checkout.createSession({
+  amountMinor: 21_917,
+  currency: 'XAF',
+  payer: { id: 'awa', type: 'patient' },
+  target: { id: invoiceId, type: 'invoice' },
+  expiresInDays: 7,
+});
+```
+
+## La facture et le reçu
+
+- La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant.
+- Avant un essai, il revérifie le reste dû. Une facture déjà payée ferme la session ; un montant supérieur au reste dû est refusé.
+- Le reçu n'est cherché qu'**après** un paiement réussi. Il manque une requête dans `invoicing` : le règlement d'un paiement donné.
+- Pas encore là : « reçu en préparation ». Après une minute, un bouton « Régénérer le reçu ».
+- Le PDF arrive par `getDocument`, qui le rend déjà en base64 : rien à changer dans le serveur HTTP.
+
+## Accès sans compte
+
+Awa n'a pas de compte. Le **jeton du lien** vaut pour cette session, et pour rien d'autre.
+
+- Jeton long, tiré au hasard. La base n'en garde que l'empreinte : une base lue ne donne aucun lien utilisable.
+- Votre middleware transforme le jeton en appelant `{ type: 'checkout-session', id }`, avec une fonction fournie par le plugin.
+- Votre fonction `authorize` laisse passer cet appelant sur les actions `checkout.*` de **sa** session.
+
+Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. Le portail lit la facture et le paiement **pour** Awa, après avoir vérifié la session : Awa ne reçoit aucun droit sur `invoicing` ni sur `payments`.
+
+## Les moyens de paiement
+
+Chaque prestataire apporte une petite pièce pour le portail : son identifiant, son nom, son logo, et ce qu'il faut faire quand on le choisit.
+
+| Réponse au choix | La page |
+| --- | --- |
+| des instructions | les affiche, avec un champ « référence du virement » |
+| une adresse | y envoie le payeur (Notch Pay, plus tard) |
+
+La première est `manualCheckout()`. Le retour du navigateur ne prouve jamais un paiement : seul l'état dans `payments` compte. La forme exacte de cette pièce sera fixée par les tests.
+
+## Données
+
+<Mermaid
+  chart={`erDiagram
+  billing_checkout_session {
+    string id PK
+    string tokenHash UK
+    int amountMinor
+    string currency
+    json payer
+    json target
+    instant createdAt
+    instant expiresAt
+    instant cancelledAt
+  }`}
+/>
+
+Aucune autre table : l'état du paiement reste dans `payments`, la facture et le reçu dans `invoicing`.
+
+## L'écran
+
+Le plugin rend des **données**. La page se dessine en deux temps :
+
+1. Le plugin et ses fonctions, essayés dans le playground.
+2. Un composant React prêt à poser sur une route, importé à part (`…/checkout/react`) : marque, couleurs, logo.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Point d'entrée | une session créée par le serveur | un lien vers un paiement | aucun paiement n'existe avant le premier essai | `payments` créerait un paiement sans essai |
+| Facture | facultative | obligatoire | le portail sert aussi une boutique | rien de prévu |
+| Sans compte | jeton de session | compte obligatoire | un patient n'en a pas | une application où tous ont un compte le saute |
+| État | lu dans `payments` | recopié dans la session | une seule vérité | des pages très consultées |
+| Écran | composant React à part | HTML envoyé par la bibliothèque | rien à changer dans le cœur | des applications sans React |
+
+## Limites
+
+- Un seul payeur et un seul montant par session : pas de paiement en plusieurs fois.
+- Le lien vaut un accès : qui le reçoit peut lire la facture liée. D'où l'échéance et `cancelSession`.
+- Pas de limite du nombre d'essais : à poser dans votre serveur.
+
+## Ce que les tests prouveront
+
+- Awa paie par virement depuis le lien, et lit sa facture puis son reçu.
+- Un jeton ne donne rien sur la session d'une autre personne.
+- Une facture payée au guichet ferme la session.
+- Sans `invoicing`, la page paie et n'affiche ni facture ni reçu.
+
+## Pas dans cette étape
+
+Portail client et portail d'administration, Notch Pay, paiement partiel, codes de réduction, envoi du lien par e-mail.

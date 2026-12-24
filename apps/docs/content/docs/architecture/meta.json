@@ -18,6 +18,7 @@
     "invoicing-documents",
     "notifications",
     "invoicing-delivery",
-    "payments"
+    "payments",
+    "checkout-portal"
   ]
 }
