@@ -4,7 +4,7 @@ description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste,
 ---
 
 <Callout>
-**Validé le 24/12**, implémentation en cours. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+**Validé le 24/12**, implémenté. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -187,16 +187,14 @@ Sans la règle 5, ajouter des places la veille de l'échéance coûterait presqu
 Au changement de plan, une capacité qui passe de `per-seat` à `per-seat-pooled` n'a rien à recalculer : l'usage est toujours compté par place, et le pot les additionne.
 
 ### Quand l'échéance se déplace
-<Callout>
-**À valider**, avec la règle [tout part de la confirmation](/docs/architecture/products-and-access/subscriptions#tout-part-de-la-confirmation).
-</Callout>
+Des places confirmées en retard repoussent l'échéance ([tout part de la confirmation](/docs/architecture/products-and-access/subscriptions#tout-part-de-la-confirmation)). Les droits en cours sont prolongés jusqu'à elle, sans remettre les compteurs à zéro. Les jours qui dépassent la fenêtre en cours forment une fenêtre courte, au prorata (règle 5). Acme, 20 000 crédits par place, abonnée du 1er avril au 1er mai : 10 places demandées le 21, confirmées le 26, l'échéance passe au 4 mai à 8 h.
 
-Des places confirmées en retard repoussent l'échéance. Les droits en cours sont prolongés jusqu'à elle, sans remettre les compteurs à zéro. Les jours qui dépassent la fenêtre en cours forment une fenêtre courte, au prorata (règle 5). Acme, 20 000 crédits par place, 10 places confirmées le 25, échéance reportée du 30 à 3 jours 8 h plus tard :
-
-| Places | Jusqu'au 30 | Du 30 à la nouvelle échéance |
+| Places | Jusqu'au 1er mai | Du 1er au 4 mai |
 | --- | --- | --- |
-| les 5 anciennes | leurs 20 000, inchangés | 2 222 chacune |
-| les 10 nouvelles | 3 333 chacune, à partir du 25 | 2 222 chacune |
+| les 5 anciennes | leurs 20 000, inchangés | 2 150 chacune (3 j 8 h sur les 31 de mai) |
+| les 10 nouvelles | 3 333 chacune, à partir du 26 | 2 150 chacune |
+
+Confirmées après l'échéance, plus rien ne court : toutes les places repartent de la confirmation, avec des crédits au prorata.
 
 ## Les places
 <Mermaid

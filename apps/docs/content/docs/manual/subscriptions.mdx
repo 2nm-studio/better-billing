@@ -71,6 +71,8 @@ La souscription est `pending` tant que la période n'est pas réglée. Trois fa�
 
 Avec un paiement ou une facture, la période s'active au traitement de l'événement.
 
+**Rien ne s'active ni ne se calcule avant ce règlement**, et la période commence ce jour-là. Seule exception : un renouvellement réglé à l'avance commence à l'échéance.
+
 ## 4. Renouveler
 Rien ne se renouvelle tout seul : votre tâche planifiée appelle `renew`, qui ouvre la période suivante, à encaisser.
 
@@ -81,10 +83,21 @@ const next = await billing.subscriptions.renew({ subscriptionId: subscription.id
 ## 5. Les places et le plan
 | Appel | Effet |
 | --- | --- |
-| `addSeats({ subscriptionId, quantity })` | rend une période au prorata du temps restant ; les places arrivent au règlement |
+| `addSeats({ subscriptionId, quantity })` | rend une période au prorata du temps restant ; les places arrivent au règlement, et un règlement tardif repousse l'échéance |
 | `removeSeats({ subscriptionId, quantity })` | prend effet au renouvellement |
-| `changePlan({ subscriptionId, planVersionId })` | rend une période à régler, le temps non utilisé déduit |
+| `changePlan({ subscriptionId, planVersionId })` | rend une période à régler, le temps non utilisé déduit ; le reste est recompté au règlement |
 | `cancel({ subscriptionId })` | plus de renouvellement ; les droits vont jusqu'au terme |
+
+### Quand le règlement tarde
+Au règlement, ce qui reste payé ce jour-là s'ajoute à l'argent reçu, et le tout devient des jours. Acme paie 5 places 100 000 XAF pour avril et en demande 10 de plus le 21 : 66 666 XAF.
+
+| Réglé | Échéance |
+| --- | --- |
+| le 21 | 1er mai, inchangée |
+| le 26 | 4 mai à 8 h |
+| le 10 mai | 16 mai à 16 h : les 66 666 XAF deviennent des jours à partir du règlement |
+
+Relisez `paidUntil` après le règlement, et annoncez la nouvelle date à votre client. Après un changement pour un plan moins cher, un reste supérieur au nouveau prix donne plus d'une période, sans rien à payer.
 
 ## 6. Changer un prix
 Un plan publié ne se modifie pas : on publie une nouvelle version.

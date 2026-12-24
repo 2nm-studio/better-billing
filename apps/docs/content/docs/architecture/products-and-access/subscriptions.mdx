@@ -4,7 +4,7 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 ---
 
 <Callout>
-**Validé le 24/12**, implémenté. Une règle ajoutée ensuite, [tout part de la confirmation](#tout-part-de-la-confirmation), est à valider. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+**Validé le 24/12**, implémenté, y compris la règle [tout part de la confirmation](#tout-part-de-la-confirmation). Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -206,10 +206,6 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un montant différent n'active rien et publie `SubscriptionPaymentUnmatched`.
 
 ## Tout part de la confirmation
-<Callout>
-**À valider**, pas encore codé. Aujourd'hui le prorata est figé au moment de la demande.
-</Callout>
-
 **Rien ne s'active et rien ne se calcule tant que le paiement n'est pas confirmé**, qu'il soit manuel ou automatique. La confirmation est la date de début effective : ni le vendeur ni le client ne perd de jours.
 
 | Ce qui est confirmé | Ce qui se passe à cet instant |
@@ -260,6 +256,8 @@ Le prix d'une période est celui d'**après** l'opération (nouveau nombre de pl
 | --- | --- |
 | jamais confirmé | rien ne change |
 | places confirmées après l'échéance | il ne reste rien de payé : 66 667 XAF donnent 6 jours 16 h à 15 places, à partir de la confirmation |
+| un renouvellement demandé après l'échéance, avant cette confirmation | le supplément est annulé : son paiement publie `SubscriptionPaymentUnmatched` |
+| passage à un plan gratuit | le reste payé est abandonné : un prix nul ne se convertit pas en jours |
 | le reste payé dépasse le prix du nouveau plan | rien à payer, et la durée dépasse une période : 45 000 de reste sur un plan à 30 000 donnent une période et demie |
 | un renouvellement est déjà payé d'avance | il fait partie du reste payé |
 | renouvellements suivants | ils partent de la nouvelle échéance |
@@ -280,14 +278,14 @@ Le statut est **calculé** avec `ctx.now()`. La résiliation (`cancelledAt`) est
 | crédit : 30 000 × 16 / 31, arrondi vers le bas | 15 483 |
 | à payer pour un plan à 60 000 | 44 517 |
 
-Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
+Le montant demandé n'est jamais négatif ; même monnaie obligatoire. Ces chiffres sont ceux de la demande : [à la confirmation](#tout-part-de-la-confirmation), le reste est recompté.
 
 ## Ce que les autres plugins lisent
 | Événement | Quand | Qui s'en sert |
 | --- | --- | --- |
 | `SubscriptionPeriodOpened` | une période est due | votre application : facturer, rappeler |
 | `SubscriptionPeriodActivated` | elle est réglée | `entitlements` : accorder les droits |
-| `SubscriptionSeatsAdded` | le supplément de places est réglé | `entitlements` : ajouter les places |
+| `SubscriptionSeatsAdded` | le supplément de places est réglé | `entitlements` : ajouter les places, prolonger les droits de `previousEndsAt` à `endsAt` |
 | `SubscriptionCancelled` | résiliation | arrêter les rappels |
 | `OfferCreated` | nouvelle offre | prévenir le souscripteur |
 | `SubscriptionPaymentUnmatched` | montant ou monnaie différents | l'administration |
@@ -316,7 +314,7 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `type`, `value`, `allocation`, `reset?` | **unique** `planVersionId` + les deux clés |
 | `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
 | `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `nextQuantity?`, `paidUntil?`, `anchorDay?`, `cancelledAt?`, `createdAt` | `anchorDay` : 31 janvier, 28 février, 31 mars |
-| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `kind` (`first`, `renewal`, `seats`, `change`), `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
+| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `kind` (`first`, `renewal`, `seats`, `change`), `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due ; `creditMinor` est estimé à la demande, compté à la confirmation |
 
 Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 

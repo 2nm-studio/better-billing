@@ -43,6 +43,8 @@ entitlements({
 ```
 `autoAssignSeat({ customer, beneficiary })` installe une personne arrivée plus tard.
 
+Des places ajoutées arrivent quand leur supplément est réglé. Réglé en retard, il repousse l'échéance : les droits en cours sont prolongés, sans remettre les compteurs à zéro.
+
 ## 3. Vérifier
 ```ts
 const { allowed, remaining } = await billing.entitlements.check({
