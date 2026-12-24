@@ -1,0 +1,92 @@
+---
+title: Tester un plugin
+description: Éprouver un plugin seul, avec une vraie base en mémoire et une horloge qu'on règle.
+---
+
+<Callout type="warn">
+Proposition du 24/12, à valider. Rien n'est codé.
+</Callout>
+
+La facture `inv_12` est due le 15 janvier. Le test doit vérifier qu'elle est en retard le 16, sans attendre trois semaines, et sans monter une base à la main.
+
+```ts
+const clock = testClock('2027-01-10T08:00:00Z');
+const kit = await testBilling({ plugins: [invoicing()], clock });
+
+await kit.billing.invoicing.issue({ id: 'inv_12', dueOn: '2027-01-15' });
+clock.set('2027-01-16T08:00:00Z');
+
+expect(await kit.billing.invoicing.isOverdue({ id: 'inv_12' })).toBe(true);
+expect(await kit.events()).toMatchObject([{ type: 'invoicing.invoice.issued.v1' }]);
+```
+
+`invoicing` n'existe pas encore : l'exemple montre la forme visée.
+
+## Vocabulaire
+
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Horloge | `clock` | la fonction qui donne l'instant présent au cœur et aux plugins | l'horloge de la base de données |
+| Horloge de test | `testClock` | une horloge qui ne bouge que sur demande | un minuteur : avancer ne déclenche rien tout seul |
+| Banc de test | `testBilling` | une application composée pour un test, avec sa base neuve | un simulateur : la base et le cœur sont les vrais |
+
+## Fonctionnement
+
+<Mermaid
+  chart={`
+sequenceDiagram
+  participant Test
+  participant Banc as testBilling
+  participant Cœur
+  participant Base as PostgreSQL en mémoire
+  Test->>Banc: plugins, horloge
+  Banc->>Base: créer les tables des plugins
+  Banc->>Cœur: createBilling
+  Test->>Cœur: issue inv_12
+  Cœur->>Base: facture et événement, datés par l'horloge
+  Test->>Test: clock.set au 16
+  Test->>Cœur: $processEvents
+  Cœur->>Cœur: reprise des écouteurs dus à cette date
+`}
+/>
+
+| Besoin | Comment |
+| --- | --- |
+| Régler le temps | une option du cœur, nouvelle : `advanced.clock` |
+| Fixer les identifiants | `advanced.database.generateId`, qui existe |
+| Jouer un appelant et ses droits | `billing.$as` et `authorize`, qui existent |
+| Lire les événements écrits | `kit.events()` |
+| Rejouer une reprise | avancer l'horloge puis `billing.$processEvents()` |
+| Frontières d'import | le test du dépôt, qui existe ; le banc ne s'en occupe pas |
+
+## Modèle de données
+
+Aucune table nouvelle. Le banc crée celles des plugins composés et celles du cœur.
+
+## Choix
+
+### L'horloge
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Option `advanced.clock`, et `ctx.now()` dans les plugins** (proposé) | le même temps pour le cœur et les plugins ; utile aussi hors test | un plugin qui écrit `new Date()` y échappe |
+| Fausses horloges de l'outil de test | rien à changer dans le cœur | dépend de l'outil ; gêne les pilotes de base |
+
+Une règle du linter refusera `new Date()` et `Date.now()` dans les plugins.
+
+### La base
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **PostgreSQL en mémoire (PGlite), banc gardé dans le dépôt** (proposé) | aucune dépendance nouvelle publiée ; comportement réel | un auteur extérieur ne l'a pas encore |
+| Sous-entrée publiée `/testing` | utilisable par tous | ajoute PGlite et `drizzle-kit` en dépendances facultatives |
+| Adaptateur en mémoire écrit par nous | léger | un adaptateur de plus, qui se comporterait autrement qu'une vraie base |
+
+**Ce qui ferait changer** : un premier auteur de plugin extérieur au dépôt ; le banc deviendrait alors `/testing`.
+
+## Ce qu'il faudra prouver
+
+- Deux plugins témoins éprouvés avec le banc.
+- Une date posée par le cœur suit l'horloge, y compris le prochain essai d'un écouteur en échec.
+- Deux bancs ne partagent aucune donnée.
+- Dans le playground, page « Événements » : avancer l'horloge fait passer la reprise.

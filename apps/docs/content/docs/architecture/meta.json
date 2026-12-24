@@ -3,6 +3,7 @@
   "pages": [
     "composition",
     "plugin-packages",
+    "plugin-testing",
     "database",
     "field-types",
     "read-write",
