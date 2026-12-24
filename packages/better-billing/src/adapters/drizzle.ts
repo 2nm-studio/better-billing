@@ -9,6 +9,7 @@ import type {
   PreparedQueryHKTBase,
 } from 'drizzle-orm/mysql-core'
 import type { PgColumn, PgDatabase, PgQueryResultHKT, PgTable } from 'drizzle-orm/pg-core'
+import { longForeignKeyName } from '../core/database/index-name.js'
 import type { BillingOptions, GenerateId } from '../core/database/options.js'
 import type { DatabaseAdapter, SchemaColumn, SchemaTable } from '../core/database/port.js'
 import type { Field, FieldOptions, FieldType, Value } from '../core/database/table.js'
@@ -185,19 +186,39 @@ const schemaFile = (
   const builders = new Set([dialect.table])
   const types = new Set<string>()
 
-  const referenceOf = (
-    { references, unique }: SchemaColumn,
-    { modelName, tableName }: SchemaTable,
-    position: number,
-    columnName: string,
-  ): string => {
+  /** Une clé au nom trop long se déclare avec la table, seul endroit où la nommer. */
+  const namedKeyOf = (
+    { columnName, fieldName, references }: SchemaColumn,
+    { tableName }: SchemaTable,
+  ): { readonly line: string } | undefined => {
+    const target = references && tables.find((table) => table.modelName === references.model)
+    if (!(references && target)) {
+      return
+    }
+    const name = longForeignKeyName(
+      { column: columnName, table: tableName },
+      { column: references.field, table: target.tableName },
+    )
+    if (!name) {
+      return
+    }
+    builders.add('foreignKey')
+    const columns = `columns: [table.${fieldName}], foreignColumns: [${references.model}.${references.field}]`
+    return {
+      line: `  foreignKey({ name: '${name}', ${columns} }).onDelete('${references.onDelete}'),\n`,
+    }
+  }
+
+  const referenceOf = (column: SchemaColumn, table: SchemaTable, position: number): string => {
+    const { columnName, references, unique } = column
+    const { modelName, tableName } = table
     const own =
       unique === `${tableName}_${columnName}_unique` ? '.unique()' : `.unique('${unique}')`
     const constraint = unique ? own : ''
-    if (!references) {
+    if (!references || namedKeyOf(column, table)) {
       return constraint
     }
-    const target = tables.findIndex((table) => table.modelName === references.model)
+    const target = tables.findIndex((other) => other.modelName === references.model)
     // Sans annonce, TypeScript ne sait pas typer deux tables qui se désignent.
     const annotated = references.model === modelName || target > position
     if (annotated) {
@@ -225,7 +246,7 @@ const schemaFile = (
       defaultValue === undefined
         ? ''
         : `.default(${defaultCode(type, defaultValue as boolean | number | string, provider)})`
-    const constraints = referenceOf(column, table, position, column.columnName)
+    const constraints = referenceOf(column, table, position)
     return { ...spec, chain: `${notNull}${fallback}${constraints}` }
   }
 
@@ -241,7 +262,11 @@ const schemaFile = (
     const lines = columns
       .map((column) => columnLine(column, specOf(column, table, position)))
       .join('')
-    const extra = indexes.length === 0 ? '' : `, (table) => [\n${indexes.map(indexLine).join('')}]`
+    const extras = [
+      ...columns.flatMap((column) => namedKeyOf(column, table)?.line ?? []),
+      ...indexes.map(indexLine),
+    ]
+    const extra = extras.length === 0 ? '' : `, (table) => [\n${extras.join('')}]`
     return `\nexport const ${modelName} = ${dialect.table}('${tableName}', {\n${lines}}${extra})\n`
   })
   const listed = (names: ReadonlySet<string>) =>

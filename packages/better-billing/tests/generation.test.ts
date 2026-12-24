@@ -16,6 +16,7 @@ import type { CompositionCode, Plugin, SchemaOptions } from '../src/core/index.j
 import { contract, definePlugin, field } from '../src/core/index.js'
 import { orders } from './additions-fixtures.js'
 import { payments, prismaDiff, suiteOptions } from './database-fixtures.js'
+import { suiteOptions as settlementOptions } from './payments-db/options.js'
 
 const workspace = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))
 afterAll(() => {
@@ -47,6 +48,7 @@ const notes = (
   })
 }
 
+const CONSTRAINT_NAME = /CONSTRAINT [`"](?<name>[^`"]+)[`"] FOREIGN KEY/gu
 const INDEX_NAME = /index\('(?<name>[^']+)'\)/u
 
 const pg = { provider: 'pg' } as const
@@ -285,6 +287,26 @@ describe('constraints', () => {
     expect(name).toHaveLength(63)
     expect(name.endsWith('_index')).toBe(true)
   })
+
+  it.each([
+    ['pg', 63, generateDrizzleJson, generateMigration],
+    ['mysql', 64, generateMySQLDrizzleJson, generateMySQLMigration],
+  ] as const)(
+    'names a long foreign key within what %s accepts',
+    async (provider, limit, toJson, migrate) => {
+      const file = drizzleSchema(settlementOptions, { provider })
+      const schema = await load(`fk-${provider}.ts`, file)
+      const statements = await migrate(await toJson({}), await toJson(schema))
+      const names = [...statements.join('\n').matchAll(CONSTRAINT_NAME)].map(
+        (found) => found.groups?.name ?? '',
+      )
+
+      expect(names).toHaveLength(2)
+      expect(names.filter((name) => name.length > limit)).toEqual([])
+      // Un nom qui tient reste celui que Drizzle donne : rien ne bouge en base.
+      expect(names).toContain('billing_payment_attempts_payment_id_billing_payments_id_fk')
+    },
+  )
 
   it('migrates an index added later to a column that exists', () => {
     const api = contract('notes', 1)

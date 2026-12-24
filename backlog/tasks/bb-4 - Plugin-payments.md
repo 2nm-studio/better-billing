@@ -4,10 +4,10 @@ title: Plugin payments
 status: Verification
 assignee: []
 created_date: '2026-12-24T01:25:30Z'
-updated_date: '2026-12-24T03:05:16Z'
+updated_date: '2026-12-24T03:08:00Z'
 field_updated_at:
   status: '2026-12-24T03:05:16.591Z'
-  content: '2026-12-24T03:05:16.591Z'
+  content: '2026-12-24T03:08:00.844Z'
 labels:
   - plugin
 dependencies: []
@@ -24,6 +24,8 @@ workflow_history:
     from: Specified
     status: Verification
     checked: {ac: [3, 4]}
+  - at: '2026-12-24T03:08:00Z'
+    checked: {ac: [2]}
 ---
 
 ## Description
@@ -35,7 +37,7 @@ Plugin officiel des paiements : plusieurs prestataires dans leurs propres paquet
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Page d'architecture FumaDocs validée par Mahmoud
-- [ ] #2 Tests écrits d'abord, puis plugin implémenté sur PostgreSQL et MySQL
+- [x] #2 Tests écrits d'abord, puis plugin implémenté sur PostgreSQL et MySQL
 - [x] #3 Parcours dans le playground
 - [x] #4 Page vérifiée contre le code et manuel utilisateur écrit
 <!-- AC:END -->
@@ -46,4 +48,6 @@ Plugin officiel des paiements : plusieurs prestataires dans leurs propres paquet
 Pages architecture/payments validées par Mahmoud le 24/12. Attend l'évolution du cœur (DRAFT-3).
 
 24/12 : payments et le règlement manuel codés. PostgreSQL (Drizzle, Prisma) et MySQL avec Prisma prouvés ; Drizzle sur MySQL bloqué par DRAFT-3, critère 2 non coché. Parcours playground et e2e, manuel écrit.
+
+24/12 : Drizzle sur MySQL débloqué (BB-8), critère 2 prouvé.
 <!-- SECTION:NOTES:END -->

@@ -104,6 +104,3 @@ on(PaymentSucceeded, async (ctx, event) => {
 
 ## Deux caisses
 `manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.
-
-## Limite connue
-Avec **Drizzle sur MySQL**, la création des tables échoue aujourd'hui : le nom d'une clé étrangère est trop long. PostgreSQL (Drizzle et Prisma) et MySQL avec Prisma fonctionnent.
