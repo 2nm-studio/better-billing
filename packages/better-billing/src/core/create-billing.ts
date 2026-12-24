@@ -10,7 +10,7 @@ import type {
   SlotDefinition,
   SlotHandler,
 } from './contract.js'
-import type { Guard, Origin, Pending } from './database/access.js'
+import type { DatabaseScope, Guard, Origin, Pending } from './database/access.js'
 import { databaseOf } from './database/access.js'
 import { takeAdded, withReturned } from './database/additions.js'
 import { describeTables } from './database/describe.js'
@@ -117,6 +117,8 @@ const openedOperation = (
   }
 }
 
+type Settle = DatabaseScope['settle']
+
 /** La table qu'une opération remplit, et celle qu'elle rend. */
 interface Rows {
   readonly returns?: TableDescription | undefined
@@ -132,7 +134,14 @@ const invoke =
   (
     name: string,
     schemas: Schemas,
-    run: SlotHandler | ((input: unknown, pending: Pending, author?: Ref) => unknown),
+    run:
+      | SlotHandler
+      | ((
+          input: unknown,
+          pending: Pending,
+          author?: Ref,
+          keep?: (settle: Settle) => void,
+        ) => unknown),
     { returns, store, writes }: Rows = {},
   ): Invoke =>
   async (input, { author, check } = {}) => {
@@ -140,12 +149,24 @@ const invoke =
     const value = await validate(schemas.input, taken ? taken.rest : input, 'INPUT_INVALID', name)
     const pending: Pending = new Map(writes && taken ? [[writes.name, taken.values]] : [])
     await check?.(value)
-    const output = await validate(
-      schemas.output,
-      await Reflect.apply(run, undefined, [value, pending, author]),
-      'OUTPUT_INVALID',
-      name,
-    )
+    let settle: Settle | undefined
+    const keep = (kept: Settle) => {
+      settle = kept
+    }
+    let output: unknown
+    try {
+      output = await validate(
+        schemas.output,
+        await Reflect.apply(run, undefined, [value, pending, author, keep]),
+        'OUTPUT_INVALID',
+        name,
+      )
+      // Une commande atomique ne valide ses écritures qu'une fois sa sortie acceptée.
+      await settle?.()
+    } catch (error) {
+      await settle?.({ error })
+      throw error
+    }
     return returns && store ? await withReturned(name, returns, output, store) : output
   }
 
@@ -236,8 +257,8 @@ const contextFor = (
   }
 
   /** Un contexte neuf par appel. */
-  return (pending: Pending = new Map(), origin: Origin = {}) => {
-    const database = databaseOf(plugin, store, pending, guard, origin, repository)
+  return (pending: Pending = new Map(), origin: Origin = {}, atomic = false) => {
+    const database = databaseOf(plugin, store, pending, guard, origin, repository, atomic)
     const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
@@ -257,7 +278,11 @@ const contextFor = (
       }
     }
     const query = { db: database.db, repository: database.repository, slot, use }
-    return { command: { ...query, transaction: database.transaction }, query }
+    return {
+      command: { ...query, transaction: database.transaction },
+      query,
+      settle: database.settle,
+    }
   }
 }
 
@@ -456,8 +481,11 @@ export function createBilling(
       const call = invoke(
         name,
         operation,
-        (input: unknown, pending: Pending, author?: Ref) =>
-          Reflect.apply(handler, undefined, [context(pending, { author })[operation.kind], input]),
+        (input: unknown, pending: Pending, author?: Ref, keep?: (settle: Settle) => void) => {
+          const scope = context(pending, { author }, operation.atomic === true)
+          keep?.(scope.settle)
+          return Reflect.apply(handler, undefined, [scope[operation.kind], input])
+        },
         {
           returns: operation.returns && described.get(operation.returns),
           store,

@@ -241,7 +241,24 @@ export interface DatabaseScope {
   readonly isOpen: () => boolean
   /** Les fonctions du repository du plugin, lues hors transaction. */
   readonly repository: object
+  /** Termine la transaction d'une commande atomique : validée, ou annulée avec `failure`. */
+  readonly settle: (failure?: Failure) => Promise<void>
   readonly transaction: Transaction
+}
+
+/** Une erreur, quelle qu'elle soit. */
+export interface Failure {
+  readonly error: unknown
+}
+
+/** Ce que reçoit le bloc d'une transaction. */
+type Writer = Parameters<Parameters<Transaction>[0]>[0]
+
+/** La transaction qu'une commande atomique garde ouverte. */
+interface Held {
+  readonly committed: Promise<void>
+  readonly decide: (failure?: Failure) => void
+  readonly writer: Promise<Writer>
 }
 
 /**
@@ -255,6 +272,7 @@ export const databaseOf = (
   guard: Guard,
   { author, listening }: Origin = {},
   resolved?: ResolvedRepository,
+  atomic = false,
 ): DatabaseScope => {
   const plugin = owner.contract.id
   const tables = new Set<Declared>(owner.tables)
@@ -281,49 +299,121 @@ export const databaseOf = (
   const repositoryOn = (reader: () => StoreReader): object =>
     resolved ? repositoryCalls(plugin, resolved, reader) : Object.freeze({})
 
+  /** Une transaction de la base, avec le tour du plugin et ses événements. */
+  const commit = async <T>(work: (writer: Writer) => Promise<T>): Promise<T> => {
+    const base = present()
+    const outbox = outboxOf(owner, { author, causationId: listening?.causationId })
+    try {
+      await guard.prepare()
+      let written = 0
+      const result = await base.transaction(async (tx) => {
+        await guard.begin(tx)
+        await listening?.complete(tx)
+        const writer = {
+          ...writerOf(model, tx, pending),
+          publish: outbox.publish,
+          repository: repositoryOn(() => tx),
+        }
+        const value = await work(writer)
+        written = await outbox.flush(tx)
+        return value
+      })
+      if (listening) {
+        listening.completed = true
+      }
+      if (written > 0) {
+        guard.published()
+      }
+      return result
+    } finally {
+      outbox.close()
+    }
+  }
+
+  let held: Held | undefined
+  let running = false
+  let doomed: Failure | undefined
+
+  const hold = (): Held => {
+    let decide: Held['decide'] = () => undefined
+    const decision = new Promise<void>((resolve, reject) => {
+      decide = (failure) => (failure ? reject(failure.error) : resolve())
+    })
+    let ready: (writer: Writer) => void = () => undefined
+    let refuse: (error: unknown) => void = () => undefined
+    const writer = new Promise<Writer>((resolve, reject) => {
+      ready = resolve
+      refuse = reject
+    })
+    const committed = commit(async (opened) => {
+      ready(opened)
+      await decision
+    })
+    // Si la base refuse d'ouvrir, l'appel qui attend le premier accès le sait.
+    committed.catch(refuse)
+    return { committed, decide, writer }
+  }
+
+  const atomicTransaction: Transaction = async (run) => {
+    if (running) {
+      throw new DatabaseError('TRANSACTION_OPEN', `${plugin}: one transaction at a time`)
+    }
+    running = true
+    open = true
+    held ??= hold()
+    try {
+      return await run(await held.writer)
+    } catch (error) {
+      // Un bloc en échec condamne toute la commande, même si elle rattrape l'erreur.
+      doomed ??= { error }
+      throw error
+    } finally {
+      running = false
+    }
+  }
+
+  const settle = async (failure?: Failure): Promise<void> => {
+    const current = held
+    if (!current) {
+      return
+    }
+    held = undefined
+    open = false
+    const reason = failure ?? doomed
+    current.decide(reason)
+    try {
+      await current.committed
+    } catch (error) {
+      // `failure` est déjà entre les mains de l'appelant.
+      if (!failure) {
+        throw error
+      }
+    }
+  }
+
+  const transaction: Transaction = async (run) => {
+    if (open) {
+      throw new DatabaseError('TRANSACTION_OPEN', `${plugin}: one transaction at a time`)
+    }
+    if (listening?.completed) {
+      throw new DatabaseError(
+        'LISTENER_TRANSACTION_REPEATED',
+        `${plugin}: one transaction per event`,
+      )
+    }
+    open = true
+    try {
+      return await commit(run)
+    } finally {
+      open = false
+    }
+  }
+
   return {
     db: readerOf(model, outside),
     repository: repositoryOn(outside),
     isOpen: () => open,
-    transaction: async (run) => {
-      if (open) {
-        throw new DatabaseError('TRANSACTION_OPEN', `${plugin}: one transaction at a time`)
-      }
-      if (listening?.completed) {
-        throw new DatabaseError(
-          'LISTENER_TRANSACTION_REPEATED',
-          `${plugin}: one transaction per event`,
-        )
-      }
-      const base = present()
-      open = true
-      const outbox = outboxOf(owner, { author, causationId: listening?.causationId })
-      try {
-        await guard.prepare()
-        let written = 0
-        const result = await base.transaction(async (tx) => {
-          await guard.begin(tx)
-          await listening?.complete(tx)
-          const writer = {
-            ...writerOf(model, tx, pending),
-            publish: outbox.publish,
-            repository: repositoryOn(() => tx),
-          }
-          const value = await run(writer)
-          written = await outbox.flush(tx)
-          return value
-        })
-        if (listening) {
-          listening.completed = true
-        }
-        if (written > 0) {
-          guard.published()
-        }
-        return result
-      } finally {
-        outbox.close()
-        open = false
-      }
-    },
+    settle,
+    transaction: atomic ? atomicTransaction : transaction,
   }
 }

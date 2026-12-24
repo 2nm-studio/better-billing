@@ -285,9 +285,25 @@ Vérifier que la base est à jour appartient aux migrations, pas à la compositi
 
 | Option | Pour | Contre |
 |---|---|---|
-| **Entrée et sortie, avant de valider la transaction** (choisi) | un bug de plugin annule l'écriture | un coût à chaque appel |
+| **Entrée et sortie ; avec `atomic`, avant de valider l'écriture** (choisi) | une commande atomique dont la réponse est refusée n'écrit rien | un coût à chaque appel ; `atomic` est à déclarer |
 | Entrée seulement | plus rapide | une réponse fausse part vers le client |
 | Sortie vérifiée après écriture | simple | annonce un échec pour une action déjà faite |
+
+#### Les commandes atomiques
+
+`add` écrit une note puis répond. Si sa réponse ne respecte pas le schéma de sortie, l'appelant reçoit `OUTPUT_INVALID`. Sans précaution, la note resterait en base.
+
+```ts
+const add = notes.command('add', { atomic: true, input: note, output: saved });
+```
+
+Avec `atomic: true`, tous les `ctx.transaction` de la commande ne font qu'une transaction, validée quand la sortie est acceptée. Sortie refusée, erreur du code, bloc en échec même rattrapé : rien n'est écrit, aucun événement ne part.
+
+- Lisez avec `ctx.db` avant le premier bloc ; après, lisez avec `tx`.
+- Le tour du plugin est gardé jusqu'à la fin de la commande, et `ctx.use` est refusé après le premier bloc.
+- **Ne la déclarez pas quand un fournisseur est appelé entre deux écritures** : la première doit être validée avant l'appel. Un paiement enregistré « en attente » avant d'appeler Orange Money doit survivre à un crash.
+
+C'est pour ce cas qu'`atomic` n'est pas le comportement par défaut : l'oublier laisse une écriture en trop après un bug ; l'appliquer à tort perdrait la trace d'un paiement.
 
 Les schémas sont tout schéma conforme à Standard Schema et à Standard JSON Schema : ils vérifient et [se décrivent](/docs/architecture/events#un-schéma-doit-pouvoir-se-décrire).
 
@@ -431,4 +447,4 @@ Tout membre du cœur posé sur `billing` commencera par `$` : un plugin ne peut 
 Pas encore prouvé :
 
 
-- Une entrée ou une sortie invalide n'écrit rien (il faut la base et la transaction).
+- Une entrée invalide n'écrit rien : elle est refusée avant le traitement, mais aucun test ne le vérifie sur la base.

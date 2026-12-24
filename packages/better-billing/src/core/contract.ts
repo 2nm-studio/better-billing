@@ -25,6 +25,8 @@ export interface Operation<
   Writes extends string = string,
   Returns extends string = string,
 > {
+  /** Commande dont les écritures ne sont validées qu'avec sa sortie. */
+  readonly atomic?: boolean | undefined
   readonly input: Io['input']
   readonly kind: Kind
   readonly name: Name
@@ -108,6 +110,15 @@ export interface Contract<
   readonly version: Version
 }
 
+/**
+ * Toutes les transactions de la commande n'en font qu'une, validée quand la
+ * sortie est acceptée. À laisser absent quand un fournisseur est appelé entre
+ * deux écritures.
+ */
+export interface Atomic {
+  readonly atomic?: boolean | undefined
+}
+
 export interface Returning<Returns extends string> {
   readonly returns?: Table<Returns> | undefined
 }
@@ -130,9 +141,10 @@ export const contract = <const Id extends string, const Version extends number>(
       Returns extends string = never,
     >(
       name: Name,
-      schemas: Io & Returning<Returns> & Writing<Writes>,
+      schemas: Io & Returning<Returns> & Writing<Writes> & Atomic,
     ): Operation<Id, Version, 'command', Name, Io, Writes, Returns> => ({
       ...owner,
+      atomic: schemas.atomic,
       input: schemas.input,
       kind: 'command',
       name,

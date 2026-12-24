@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CompositionCode, DatabaseCode, SchemaOptions } from '../src/core/index.js'
+import { z } from 'zod'
+import type { CompositionCode, Context, DatabaseCode, SchemaOptions } from '../src/core/index.js'
 import { contract, createBilling, definePlugin, field } from '../src/core/index.js'
 import type { TestDatabase } from './database-fixtures.js'
 import {
@@ -226,6 +227,64 @@ describe.each(databases)('with $name', ({ open }) => {
         ).rejects.toThrow('boom')
         await expect(ctx.db.count(lines)).resolves.toBe(before)
       })
+    })
+  })
+
+  describe('an atomic command', () => {
+    const api = contract('tally', 1)
+    const tallied = api.table('ledger_lines', { id: field.id(), orderId: field.string() })
+    const accepted = z.string().refine((answer) => answer !== 'refused')
+    const add = api.command('add', { atomic: true, input: z.string(), output: accepted })
+
+    const tally = (handler: (ctx: Context<typeof add>, answer: string) => Promise<string>) =>
+      createBilling({
+        database: database.adapter,
+        plugins: [
+          definePlugin(api.define([add]), { commands: { add: { handler } }, tables: [tallied] }),
+        ],
+      })
+
+    const written = () => database.rows('ledger_lines')
+
+    const twice = async (ctx: Context<typeof add>, answer: string) => {
+      await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
+      await ctx.transaction((tx) => tx.create(tallied, { orderId: 'second' }))
+      return answer
+    }
+
+    it('writes nothing when its output is refused', async () => {
+      await expect(tally(twice).tally.add('refused')).rejects.toMatchObject({
+        code: 'OUTPUT_INVALID',
+      })
+      await expect(written()).resolves.toHaveLength(0)
+    })
+
+    it('writes everything when its output is accepted', async () => {
+      await expect(tally(twice).tally.add('ok')).resolves.toBe('ok')
+      await expect(written()).resolves.toHaveLength(2)
+    })
+
+    it('stays undone when the handler catches a failed block', async () => {
+      const billing = tally(async (ctx, answer) => {
+        await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
+        await ctx.transaction(() => Promise.reject(new Error('boom'))).catch(() => 'swallowed')
+        return answer
+      })
+
+      await expect(billing.tally.add('ok')).rejects.toThrow('boom')
+      await expect(written()).resolves.toHaveLength(0)
+    })
+
+    it('reads with ctx.db before it writes, not after', async () => {
+      const billing = tally(async (ctx, answer) => {
+        await ctx.db.count(tallied)
+        await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
+        await ctx.db.count(tallied)
+        return answer
+      })
+
+      await expect(billing.tally.add('ok')).rejects.toMatchObject(refusedBy('DB_IN_TRANSACTION'))
+      await expect(written()).resolves.toHaveLength(0)
     })
   })
 
