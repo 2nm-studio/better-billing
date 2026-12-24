@@ -14,6 +14,7 @@ import type {
   Schemas,
   SlotDefinition,
   SlotHandler,
+  Tagged,
 } from './contract.js'
 import type { DatabaseScope, Guard, Origin, Pending } from './database/access.js'
 import { databaseOf } from './database/access.js'
@@ -34,15 +35,31 @@ import type { Clock } from './events/publish.js'
 import { counterFor } from './events/publish.js'
 import { publishes } from './events/tables.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
-import { httpHandler } from './http/handler.js'
-import type { HttpRoute } from './http/routes.js'
-import { routeOf } from './http/routes.js'
+import { basePathOf, httpHandler } from './http/handler.js'
+import type { HttpMethod, HttpRoute } from './http/routes.js'
+import { pageRouteOf, routeOf } from './http/routes.js'
+import type { PageRequest } from './pages.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { resolveRepository } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
 import type { Runnable, ScheduledTask, Scheduler, TaskReport } from './tasks.js'
 import { tasksOf } from './tasks.js'
 import { validate } from './validation.js'
+
+/** Une adresse ouverte, avec de quoi la décrire. */
+export interface PublishedRoute extends Tagged {
+  readonly input: Schemas['input']
+  /** Le prestataire, quand la fonction est la sienne. */
+  readonly instance?: string | undefined
+  readonly kind: OperationKind
+  readonly method: HttpMethod
+  /** `plugin.fonction`, ou `plugin.prestataire.fonction`. */
+  readonly operation: string
+  readonly output: Schemas['output']
+  /** Avec le préfixe, les champs écrits `{nom}`. */
+  readonly path: string
+  readonly plugin: string
+}
 
 /** Ce qu'un plugin dit de lui. */
 export interface ContractSummary {
@@ -65,6 +82,8 @@ export interface Registry {
   readonly operations: ReadonlyMap<string, Operation>
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
+  /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
+  readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
   readonly tables: ReadonlyMap<string, TableDescription>
 }
@@ -142,6 +161,34 @@ interface Exposed {
 }
 
 /** La fonction ouverte par HTTP : la même entrée que `$as`. */
+/** Les pages des plugins : calculées à la demande, après `authorize`. */
+const openedPages = (
+  plugins: readonly Plugin[],
+  authorize: Authorize | undefined,
+  request: () => PageRequest,
+): readonly OpenedOperation[] =>
+  plugins.flatMap((plugin) =>
+    Object.entries(plugin.pages).map(([name, { action, path = name, respond }]) => {
+      const { id } = plugin.contract
+      const check = admission({
+        authorize,
+        context: () => null,
+        operation: `${id}.${name}`,
+        rule: { action, concerns: () => [] },
+      })
+      return {
+        route: pageRouteOf(id, name, path),
+        run: async (_input: unknown, caller: Ref | null | undefined, accepted: () => void) => {
+          accepted()
+          await check(caller, null)
+          const { body, contentType } = respond(request())
+          const headers = { 'cache-control': 'no-store', 'content-type': contentType }
+          return new Response(body, { headers })
+        },
+      }
+    }),
+  )
+
 const openedOperation = (
   plugin: string,
   operation: Operation,
@@ -160,7 +207,9 @@ const openedOperation = (
     const name = [plugin, instance, operation.name].filter(Boolean).join('.')
     throw new CompositionError('HTTP_ACCESS_MISSING', name)
   }
+  const { description, input, kind, output, tag, title } = operation
   return {
+    listing: { description, input, instance, kind, output, plugin, tag, title },
     route: routeOf(plugin, operation, http, instance),
     run: (input, caller, accepted) =>
       call(input, {
@@ -727,6 +776,10 @@ export function createBilling(
     return { functions, id, instances }
   })
 
+  const basePath = basePathOf(options)
+  let finished: Registry
+  opened.push(...openedPages(plugins, authorize, () => ({ basePath, registry: finished })))
+
   /** L'API de tous les plugins, chaque opération ouverte comme `enter` le dit. */
   const facade = (enter: (operation: Exposed) => Invoke) => {
     const entered = (functions: readonly (readonly [string, Exposed])[]) =>
@@ -767,6 +820,14 @@ export function createBilling(
     processor = processorOf(store, consumers, ensureCounter, retryDelays, now)
   }
 
+  const routes = opened.flatMap(({ listing, route }): readonly PublishedRoute[] => {
+    if (!listing) {
+      return []
+    }
+    const path = route.segments.map(({ param, text }) => (param ? `{${text}}` : text)).join('/')
+    const { method, operation } = route
+    return [Object.freeze({ ...listing, method, operation, path: `${basePath}/${path}` })]
+  })
   const $registry: Registry = Object.freeze({
     contracts: new Map(
       plugins.map(({ contract: { id, pieces, ...about } }) => [id, Object.freeze(about)]),
@@ -775,8 +836,11 @@ export function createBilling(
     listeners: Object.freeze(registerListeners(plugins, byId, contexts)),
     operations,
     plugins: Object.freeze(plugins.map((plugin) => plugin.contract.id)),
+    routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
   })
+
+  finished = $registry
 
   const $processEvents = async () => await processor.run()
 

@@ -5,6 +5,7 @@
 import type { Ref } from '../access.js'
 import { AccessError, isRef } from '../access.js'
 import { BillingError } from '../billing-error.js'
+import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
 import { ValidationError } from '../validation.js'
 import { inputOf } from './input.js'
@@ -18,6 +19,8 @@ export type HttpHandler = (
 ) => Promise<Response>
 
 export interface OpenedOperation {
+  /** Ce que le registre en montre ; une page n'est pas une fonction. */
+  readonly listing?: Omit<PublishedRoute, 'method' | 'operation' | 'path'> | undefined
   readonly route: Route
   /** `accepted` est appelé quand l'entrée de l'appelant a passé son schéma. */
   readonly run: (input: unknown, caller: Ref, accepted: () => void) => Promise<unknown>
@@ -31,6 +34,10 @@ export interface HttpOptions {
 
 const DEFAULT_BASE_PATH = '/api/billing'
 const TRAILING_SLASHES = /\/+$/u
+
+/** Le préfixe des adresses, sans barre finale. */
+export const basePathOf = ({ basePath = DEFAULT_BASE_PATH }: HttpOptions): string =>
+  basePath.replace(TRAILING_SLASHES, '')
 
 const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body ?? null), {
@@ -79,11 +86,12 @@ const isJson = (request: Request): boolean => {
 
 export const httpHandler = (
   operations: readonly OpenedOperation[],
-  { basePath = DEFAULT_BASE_PATH, trustedOrigins = [] }: HttpOptions,
+  options: HttpOptions,
 ): HttpHandler => {
+  const { trustedOrigins = [] } = options
   const opened = ordered(operations)
   const trusted = new Set(trustedOrigins.map(originOf))
-  const prefix = `${basePath.replace(TRAILING_SLASHES, '')}/`
+  const prefix = `${basePathOf(options)}/`
 
   const find = (method: string, pathname: string) => {
     if (!pathname.startsWith(prefix)) {
@@ -118,12 +126,10 @@ export const httpHandler = (
     let accepted = false
     try {
       const input = await inputOf(request, url, route, params)
-      return reply(
-        200,
-        await run(input, caller, () => {
-          accepted = true
-        }),
-      )
+      const result = await run(input, caller, () => {
+        accepted = true
+      })
+      return result instanceof Response ? result : reply(200, result)
     } catch (error) {
       return answerTo(error, accepted, route.operation)
     }

@@ -22,6 +22,7 @@ import type {
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
 import type { HttpRoute } from './http/routes.js'
+import type { Pages } from './pages.js'
 import type {
   BoundRepository,
   RepositoryCalls,
@@ -127,6 +128,8 @@ export interface Plugin<
   readonly needs?: Needs
   readonly on: readonly Listener[]
   readonly optional: readonly Dependency[]
+  /** Ses pages en lecture, gardées par `authorize`. */
+  readonly pages: Pages
   readonly queries: Handlers
   /** Le code du repository, par ORM. */
   readonly repository: Readonly<Record<string, BoundRepository | undefined>>
@@ -199,6 +202,7 @@ export const definePlugin = <
   definition: {
     readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
+    readonly pages?: Pages | undefined
     /** Le code du repository du contrat, par ORM. */
     readonly repository?: RepositorySettings<RepositoryOf<Pieces>> | undefined
     readonly requires?: Required
@@ -249,6 +253,7 @@ export const definePlugin = <
   lends: definition.lends ?? {},
   on: definition.on ?? [],
   optional: definition.optional ?? [],
+  pages: definition.pages ?? {},
   queries: definition.queries ?? {},
   repository: definition.repository ?? {},
   requires: definition.requires ?? [],

@@ -18,7 +18,7 @@ export type {
   Tagged,
 } from './contract.js'
 export { contract } from './contract.js'
-export type { Billing, ContractSummary, Registry } from './create-billing.js'
+export type { Billing, ContractSummary, PublishedRoute, Registry } from './create-billing.js'
 export { createBilling } from './create-billing.js'
 export type { DbReader, DbWriter, Transaction, TransactionWriter } from './database/access.js'
 export type { DatabaseCode } from './database/errors.js'
@@ -55,6 +55,7 @@ export type { ProcessFailure, ProcessReport } from './events/process.js'
 export type { Publish, PublishOptions } from './events/publish.js'
 export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
+export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'
 export type { Context, Instance, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type {

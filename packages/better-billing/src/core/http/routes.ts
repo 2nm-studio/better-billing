@@ -164,6 +164,17 @@ export const routeOf = (
   }
 }
 
+/** L'adresse d'une page : toujours en lecture, sans champ. */
+export const pageRouteOf = (plugin: string, name: string, path: string): Route => {
+  const operation = `${plugin}.${name}`
+  if (plugin === RESERVED) {
+    throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${operation}: "${RESERVED}" is reserved`)
+  }
+  const pieces = path === '' ? [] : path.replace(LEADING_SLASH, '').split('/')
+  const segments = [plugin, ...pieces].map((piece) => segmentOf(piece, operation))
+  return { fields: new Map(), method: 'GET', operation, segments }
+}
+
 const shapeOf = ({ method, segments }: Route): string =>
   `${method} ${segments.map(({ param, text }) => (param ? ':' : text)).join('/')}`
 
