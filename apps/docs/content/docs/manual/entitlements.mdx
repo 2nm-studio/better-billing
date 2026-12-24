@@ -1,0 +1,125 @@
+---
+title: Les droits
+description: Attribuer les places, vérifier un droit, consommer, lire ce qui a été consommé.
+---
+
+<Callout type="warn">
+Better Billing **n'est pas encore publié**. Le plugin `entitlements` gère les droits, les places, les consommations et leur journal. Il ne facture pas à l'usage.
+</Callout>
+
+`entitlements` répond à « qui a droit à quoi, et combien il en reste ». La [page d'architecture](/docs/architecture/products-and-access/entitlements) explique les choix.
+
+## 1. Installer
+`entitlements` a besoin de `catalog`. Avec `subscriptions`, les droits suivent les périodes payées.
+
+```ts title="billing.ts"
+import { entitlements } from '@2nm-studio/better-billing/entitlements'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [catalog(), payments({ providers }), subscriptions(), entitlements()],
+})
+```
+
+## 2. Attribuer les places
+Payer 5 places ne les donne à personne.
+
+```ts
+const acme = { type: 'company', id: 'acme' }
+const bruno = { type: 'user', id: 'bruno' }
+
+const [pool] = await billing.entitlements.listSeatPools({ customer: acme })
+await billing.entitlements.assignSeat({ poolId: pool.id, beneficiary: bruno })
+await billing.entitlements.releaseSeat({ poolId: pool.id, beneficiary: bruno })
+```
+
+- Un plan `reassignment: 'period-end'` refuse de libérer avant la fin de la période (`SEAT_LOCKED`).
+- Un plan `assignment: 'automatic'` demande à votre application qui installer :
+
+```ts
+entitlements({
+  beneficiariesOf: async ({ customer, products }) => await membersOf(customer.id),
+})
+```
+`autoAssignSeat({ customer, beneficiary })` installe une personne arrivée plus tard.
+
+## 3. Vérifier
+```ts
+const { allowed, remaining } = await billing.entitlements.check({
+  customer: acme,
+  beneficiary: bruno,
+  product: 'studio',
+  feature: 'ai-credits',
+})
+```
+Sans `feature`, la question est « a-t-il accès au produit ? ».
+
+## 4. Qui peut prendre quoi
+| `allocation` | Qui peut prendre | Avec une place de plus |
+| --- | --- | --- |
+| `per-seat` | l'occupant de la place, sur sa part | une part de plus, pour la nouvelle place |
+| `per-seat-pooled` | tout le monde chez le client, sur le pot commun | le pot grandit |
+| `per-customer` | tout le monde chez le client | rien |
+
+« Tout le monde » comprend une personne sans place : elle voit et peut prendre le pot commun. Si ce n'est pas ce que vous voulez, vérifiez d'abord son accès au produit avec `check` sans `feature`.
+
+## 5. Consommer
+```ts
+await billing.entitlements.consume({
+  customer: acme,
+  beneficiary: bruno,
+  product: 'studio',
+  feature: 'ai-credits',
+  amount: 350,
+  operationKey: 'generation-42',
+})
+```
+
+`operationKey` rend l'appel rejouable : la même clé ne compte qu'une fois. La limite n'est jamais dépassée, même à plusieurs appels simultanés (`LIMIT_REACHED`).
+
+Quand la quantité n'est connue qu'à la fin, réservez puis confirmez :
+```ts
+await billing.entitlements.reserve({ /* … */ amount: 1000, operationKey: 'gen-43' })
+await billing.entitlements.confirm({ operationKey: 'gen-43', amount: 720 })
+```
+
+`release({ operationKey })` rend une réservation, ou ce qu'une **capacité** occupait (un fichier supprimé). Un consommable déjà utilisé ne se rend pas.
+
+## 6. Lire ce qui a été consommé
+```ts
+// Ce que la personne a, et où elle en est.
+const { rows } = await billing.entitlements.list({ customer: acme, beneficiary: bruno })
+
+// Le journal : qui a pris combien, quand.
+const journal = await billing.entitlements.listConsumptions({ customer: acme, limit: 50 })
+```
+
+## 7. Accorder à la main
+```ts
+const { grantId } = await billing.entitlements.grant({
+  customer: acme,
+  product: 'studio',
+  feature: 'ai-credits',
+  value: 5000,
+  key: 'geste-2027-01',
+})
+await billing.entitlements.revoke({ grantId })
+```
+
+## Qui peut appeler quoi
+| Action | Appels | Concerne |
+| --- | --- | --- |
+| `entitlements.read` | `check`, `list`, `listConsumptions`, `listSeatPools` | le client, le bénéficiaire |
+| `entitlements.use` | `consume`, `reserve`, `confirm`, `release` | le client |
+| `entitlements.seats` | `assignSeat`, `releaseSeat`, `autoAssignSeat` | le client |
+| `entitlements.manage` | `grant`, `revoke` | l'administration |
+
+## Refus courants
+| Code | Quand |
+| --- | --- |
+| `NOT_ENTITLED` | le droit n'existe pas pour cette personne |
+| `SEAT_REQUIRED` | il faut une place pour prendre |
+| `LIMIT_REACHED` | il ne reste pas assez |
+| `NO_SEAT_AVAILABLE`, `ALREADY_SEATED` | plus de place, ou déjà installé |
+| `OPERATION_CONFLICT` | même clé, autre quantité ; ou rendre un consommable utilisé |
+| `NOT_COUNTED` | consommer un `boolean` ou une `value` |

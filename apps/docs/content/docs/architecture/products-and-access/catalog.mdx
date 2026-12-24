@@ -50,7 +50,7 @@ export const billing = createBilling({ database, plugins: [catalog()] });
 | Produit | `Product` | une chose que l'on peut vendre | un plan, une ligne de facture |
 | Nature | `kind` : `good`, `service` | un bien qu'on remet, ou un service qu'on rend ; un logiciel auquel on donne accès est un service | la façon de le payer |
 | Feature | `Feature` | ce qu'un produit permet, **sans** quantité | le droit d'un client |
-| Type de feature | `type` | `boolean` (oui ou non), `capacity` (limite en même temps), `consumable` (s'épuise), `value` (engagement) | une unité |
+| Type de feature | `type` | `boolean` (oui ou non), `capacity` (limite en même temps), `consumable` (s'épuise), `value` (engagement, écrit en texte dans un plan) | une unité |
 | Archiver | `archive…` | ne plus proposer, en gardant la ligne | supprimer |
 
 ## Cas d'usage

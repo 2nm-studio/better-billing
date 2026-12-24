@@ -1,0 +1,133 @@
+---
+title: Les abonnements
+description: Créer un plan, faire souscrire, encaisser les périodes, renouveler, négocier une offre.
+---
+
+<Callout type="warn">
+Better Billing **n'est pas encore publié**. Le plugin `subscriptions` gère les plans et leurs versions, les souscriptions, les périodes, les places et les offres privées. Il n'a ni période d'essai, ni suspension, ni prélèvement automatique.
+</Callout>
+
+La [page d'architecture](/docs/architecture/products-and-access/subscriptions) explique les choix ; celle-ci montre comment s'en servir.
+
+## 1. Installer
+`subscriptions` a besoin de `catalog`. Pour encaisser, ajoutez `payments` ou `invoicing`.
+
+```ts title="billing.ts"
+import { catalog } from '@2nm-studio/better-billing/catalog'
+import { payments } from '@2nm-studio/better-billing/payments'
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
+import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [catalog(), payments({ providers: [manualProvider()] }), subscriptions()],
+})
+```
+
+## 2. Créer un plan
+Un plan vend un ou plusieurs produits publiés, à un prix, pour une durée.
+
+```ts
+const pro = await billing.subscriptions.createPlan({
+  name: 'Studio Pro',
+  visibility: 'public',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 20_000, currency: 'XAF' },
+  per: 'seat',
+  seats: { assignment: 'manual', reassignment: 'free' },
+  products: [
+    {
+      key: 'studio',
+      includes: {
+        export: { value: true, allocation: 'per-seat' },
+        'ai-credits': { value: 20_000, allocation: 'per-seat', reset: 'month' },
+        storage: { value: 1024, allocation: 'per-seat-pooled' },
+      },
+    },
+  ],
+})
+```
+
+- Sans `per`, le plan se vend en un seul exemplaire et ses inclus n'ont pas d'`allocation`.
+- Avec `per: 'seat'`, **chaque** feature incluse dit sa répartition, `boolean` et `value` compris. Les trois répartitions sont décrites dans [les droits](/docs/manual/entitlements).
+
+## 3. Souscrire et encaisser
+```ts
+const { subscription, period } = await billing.subscriptions.subscribe({
+  planVersionId: pro.planVersionId,
+  subscriber: { type: 'company', id: 'acme' },
+  quantity: 5,
+})
+// period.amount : { amountMinor: 100000, currency: 'XAF' }
+```
+
+La souscription est `pending` tant que la période n'est pas réglée. Trois façons de la régler :
+
+| Façon | Ce que vous faites |
+| --- | --- |
+| un paiement | cible `{ type: 'subscription-period', id: period.id }`, montant exact |
+| une facture | `context: { type: 'subscription-period', id: period.id }`, total au moins égal à la période |
+| en dehors (espèces) | `activatePeriod({ periodId: period.id, reference: 'caisse-12' })` |
+
+Avec un paiement ou une facture, la période s'active au traitement de l'événement.
+
+## 4. Renouveler
+Rien ne se renouvelle tout seul : votre tâche planifiée appelle `renew`, qui ouvre la période suivante, à encaisser.
+
+```ts
+const next = await billing.subscriptions.renew({ subscriptionId: subscription.id })
+```
+
+## 5. Les places et le plan
+| Appel | Effet |
+| --- | --- |
+| `addSeats({ subscriptionId, quantity })` | rend une période au prorata du temps restant ; les places arrivent au règlement |
+| `removeSeats({ subscriptionId, quantity })` | prend effet au renouvellement |
+| `changePlan({ subscriptionId, planVersionId })` | rend une période à régler, le temps non utilisé déduit |
+| `cancel({ subscriptionId })` | plus de renouvellement ; les droits vont jusqu'au terme |
+
+## 6. Changer un prix
+Un plan publié ne se modifie pas : on publie une nouvelle version.
+
+```ts
+await billing.subscriptions.publishPlanVersion({
+  planId: pro.planId,
+  every: pro.every,
+  price: { amountMinor: 25_000, currency: 'XAF' },
+  products: [/* les inclus de la nouvelle version */],
+  existingSubscribers: 'keep', // ou 'move-at-renewal'
+})
+```
+
+## 7. Une offre privée
+Pour un client qui négocie, partez d'une version existante et donnez seulement ce qui change.
+
+```ts
+const offer = await billing.subscriptions.createOffer({
+  from: pro.planVersionId,
+  subscriber: { type: 'company', id: 'acme' },
+  price: { amountMinor: 15_000, currency: 'XAF' },
+  validUntil: '2027-02-28',
+})
+await billing.subscriptions.acceptOffer({ offerId: offer.offerId, quantity: 40 })
+```
+
+## Qui peut appeler quoi
+| Action | Appels | Concerne |
+| --- | --- | --- |
+| `subscriptions.browse` | `listPublicPlans`, `getPublicPlan` | personne en particulier |
+| `subscriptions.subscribe` | `subscribe`, `acceptOffer` | le souscripteur |
+| `subscriptions.read` | `get`, `list`, `getOffer` | le souscripteur |
+| `subscriptions.change` | `renew`, `changePlan`, `addSeats`, `removeSeats`, `cancel` | le souscripteur |
+| `subscriptions.manage` | plans, offres, `activatePeriod` | l'administration |
+
+## Refus courants
+| Code | Quand |
+| --- | --- |
+| `PLAN_NOT_AVAILABLE` | plan privé ou archivé, ou version dépassée |
+| `QUANTITY_NOT_SUPPORTED` | une quantité sur un plan sans places |
+| `PERIOD_ALREADY_DUE` | une période attend déjà son règlement |
+| `SUBSCRIPTION_NOT_ACTIVE` | changer ce qui n'est pas payé |
+| `OFFER_EXPIRED`, `OFFER_NOT_OPEN` | offre échue ou déjà traitée |
+| `ALLOCATION_REQUIRED`, `ALLOCATION_NOT_ALLOWED` | répartition oubliée ou impossible |
+| `VALUE_INVALID` | valeur qui ne correspond pas au type de la feature |
