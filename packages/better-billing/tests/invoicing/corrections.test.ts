@@ -54,6 +54,26 @@ describe('a credit note', () => {
     ).resolves.toEqual(note)
   })
 
+  it('keeps the rates of the invoice, even after they changed', async () => {
+    let rate = 1925
+    const kit = await testBilling({
+      clock: testClock('2027-01-15T08:00:00.000Z'),
+      plugins: [invoicing({ ...settings, taxes: () => ({ vat: { label: 'TVA', rateBp: rate } }) })],
+    })
+    open.push(kit)
+    const { invoiceId } = await kit.billing.invoicing.issue({ ...stay, idempotencyKey: 'a' })
+    rate = 2500
+
+    await expect(
+      kit.billing.invoicing.issueCreditNote({
+        idempotencyKey: 'c',
+        invoiceId,
+        lines: night,
+        reason: 'x',
+      }),
+    ).resolves.toMatchObject({ taxMinor: 1925 })
+  })
+
   it('cannot take back more than the invoice', async () => {
     const { billing, invoiceId } = await bench()
 

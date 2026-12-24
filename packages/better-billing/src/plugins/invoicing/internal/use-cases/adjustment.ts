@@ -4,6 +4,7 @@ import { BillingError } from '../../../../core/index.js'
 import { CreditNoteIssued, DebitNoteIssued } from '../../contract/index.js'
 import { MAX_LINES } from '../../contract/schemas.js'
 import { adjustmentsTable, linesTable, operationsTable, taxesTable } from '../../contract/tables.js'
+import type { DocumentContent, Tax } from '../domain/calculation.js'
 import { calculate } from '../domain/calculation.js'
 import { Invoice } from '../domain/invoice.js'
 import { formatNumber } from '../domain/numbering.js'
@@ -68,6 +69,17 @@ const view = async (db: DbReader, adjustmentId: string, currency: string) => {
   }
 }
 
+/** Un taux déjà appliqué par la facture reste celui de sa correction. */
+const atRatesOf = (invoice: DocumentContent, content: DocumentContent): DocumentContent => {
+  const applied = [...(invoice.taxes ?? []), ...invoice.lines.flatMap((line) => line.taxes)]
+  const frozen = (tax: Tax): Tax => applied.find(({ code }) => code === tax.code) ?? tax
+  return {
+    ...content,
+    lines: content.lines.map((line) => ({ ...line, taxes: line.taxes.map(frozen) })),
+    taxes: content.taxes?.map(frozen),
+  }
+}
+
 export const issueAdjustment = async (
   options: InvoicingOptions,
   ctx: Context,
@@ -82,7 +94,7 @@ export const issueAdjustment = async (
   if (before !== undefined) {
     return await view(ctx.db, before, state.currency)
   }
-  // Les taxes et les parties sont celles de la facture corrigée, pas un choix de l'appel.
+  // La devise et les parties sont celles de la facture corrigée, pas un choix de l'appel.
   const prepared = await prepare(
     options,
     {
@@ -93,7 +105,7 @@ export const issueAdjustment = async (
     },
     'resolved',
   )
-  const amounts = calculate(prepared.content)
+  const amounts = calculate(atRatesOf(state, prepared.content))
   const now = ctx.now()
   const numbering = await numberingOf(options, header.issuer, now, documentType)
 
