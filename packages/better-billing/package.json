@@ -21,6 +21,34 @@
     "./adapters/prisma": {
       "types": "./dist/adapters/prisma.d.ts",
       "import": "./dist/adapters/prisma.js"
+    },
+    "./invoicing": {
+      "types": "./dist/plugins/invoicing/index.d.ts",
+      "import": "./dist/plugins/invoicing/index.js"
+    },
+    "./invoicing/contract": {
+      "types": "./dist/plugins/invoicing/contract/index.d.ts",
+      "import": "./dist/plugins/invoicing/contract/index.js"
+    },
+    "./invoicing/drizzle": {
+      "types": "./dist/plugins/invoicing/repository/drizzle/index.d.ts",
+      "import": "./dist/plugins/invoicing/repository/drizzle/index.js"
+    },
+    "./invoicing/prisma": {
+      "types": "./dist/plugins/invoicing/repository/prisma/index.d.ts",
+      "import": "./dist/plugins/invoicing/repository/prisma/index.js"
+    },
+    "./payments": {
+      "types": "./dist/plugins/payments/index.d.ts",
+      "import": "./dist/plugins/payments/index.js"
+    },
+    "./payments/contract": {
+      "types": "./dist/plugins/payments/contract/index.d.ts",
+      "import": "./dist/plugins/payments/contract/index.js"
+    },
+    "./payments/manual": {
+      "types": "./dist/plugins/payments/manual/index.d.ts",
+      "import": "./dist/plugins/payments/manual/index.js"
     }
   },
   "files": [
@@ -28,7 +56,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma",
+    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma",
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
@@ -37,7 +65,8 @@
     "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@mrleebo/prisma-ast": "0.16.0"
+    "@mrleebo/prisma-ast": "0.16.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",
@@ -58,8 +87,7 @@
     "mysql2": "3.27.0",
     "pg": "8.23.1",
     "prisma": "7.10.1",
-    "vitest": "5.1.2",
-    "zod": "4.6.7"
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",

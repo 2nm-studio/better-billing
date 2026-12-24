@@ -9,7 +9,9 @@ const PAGES = [
   { label: 'Composition', to: '/' },
   { label: 'Données', to: '/donnees' },
   { label: 'Accès et HTTP', to: '/acces' },
+  { label: 'Paiements', to: '/paiements' },
   { label: 'Événements', to: '/evenements' },
+  { label: 'Factures', to: '/factures' },
 ] as const
 
 export const useBilling = () => useOutletContext<Billing>()

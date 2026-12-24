@@ -1,5 +1,7 @@
+import type { AccessRule } from './access.js'
 import type { Extension, Field, Fields, Index, Table } from './database/table.js'
 import { field } from './database/table.js'
+import type { HttpRoute } from './http/routes.js'
 import type {
   RepositoryDefinition,
   RepositoryFunctions,
@@ -68,14 +70,82 @@ export type SlotHandlers<Operations extends SlotOperations> = {
   ) => InferInput<Operations[Name]['output']> | Promise<InferInput<Operations[Name]['output']>>
 }
 
-export interface Filler<Plugin extends string = string, SlotName extends string = string> {
+export type OperationSchemas = Readonly<Record<string, Schemas>>
+
+/** Une fonction qu'un prestataire apporte, telle que le cœur la range. */
+export interface FillerOperation {
+  readonly access?: AccessRule<never, never> | undefined
+  readonly handler: SlotHandler
+  readonly http?: HttpRoute | undefined
+  readonly input: Schemas['input']
+  readonly output: Schemas['output']
+}
+
+export interface Filler<
+  Plugin extends string = string,
+  SlotName extends string = string,
+  Id extends string = string,
+  Calls extends OperationSchemas = OperationSchemas,
+> {
+  readonly commands: Readonly<Record<string, FillerOperation>>
+  /** La fiche du prestataire, vérifiée au démarrage. */
+  readonly details?: unknown
   readonly handlers: Readonly<Record<string, SlotHandler>>
-  readonly id: string
+  readonly id: Id
   readonly plugin: Plugin
+  readonly queries: Readonly<Record<string, FillerOperation>>
+  /** Type seulement : les fonctions que `billing` exposera. */
+  readonly shape?: Calls
   readonly slot: SlotName
 }
 
-/** Un emplacement tel qu'un contrat le déclare. */
+/** Ce qu'un prestataire reçoit : ni base ni tables, seulement ce qu'on lui prête. */
+export interface FillerContext<Lends extends OperationSchemas, Id extends string = string> {
+  /** L'identifiant de son instance. */
+  readonly instance: Id
+  readonly now: () => Date
+  readonly owner: {
+    readonly [Name in keyof Lends]: (
+      input: InferInput<Lends[Name]['input']>,
+    ) => Promise<InferOutput<Lends[Name]['output']>>
+  }
+}
+
+export interface FillerDefinition<
+  Input extends Schemas['input'],
+  Output extends Schemas['output'],
+  Received,
+> {
+  /** Sans règle, seule l'application peut appeler. */
+  readonly access?: AccessRule<Received, InferOutput<Input>> | undefined
+  readonly handler: (
+    context: Received,
+    input: InferOutput<Input>,
+  ) => InferInput<Output> | Promise<InferInput<Output>>
+  readonly http?: HttpRoute | undefined
+  readonly input: Input
+}
+
+export type InputSchemas = Readonly<Record<string, Schemas['input']>>
+
+export type OutputSchemas = Readonly<Record<string, Schemas['output']>>
+
+type OutputOf<Outputs extends OutputSchemas, Name> = Name extends keyof Outputs
+  ? Outputs[Name]
+  : never
+
+/** Deux cartes séparées : TypeScript en déduit les types des traitements. */
+type FillerDefinitions<Inputs extends InputSchemas, Outputs extends OutputSchemas, Received> = {
+  readonly [Name in keyof Inputs]: FillerDefinition<Inputs[Name], OutputOf<Outputs, Name>, Received>
+} & { readonly [Name in keyof Outputs]: { readonly output: Outputs[Name] } }
+
+type CallsFrom<Inputs extends InputSchemas, Outputs extends OutputSchemas> = {
+  readonly [Name in keyof Inputs]: {
+    readonly input: Inputs[Name]
+    readonly output: OutputOf<Outputs, Name>
+  }
+}
+
 export interface SlotDefinition<
   Plugin extends string = string,
   Version extends number = number,
@@ -95,7 +165,49 @@ export interface Slot<
   Name extends string = string,
   Operations extends SlotOperations = SlotOperations,
 > extends SlotDefinition<Plugin, Version, Name, Operations> {
-  readonly fill: (id: string, handlers: SlotHandlers<Operations>) => Filler<Plugin, Name>
+  readonly fill: <const Id extends string>(
+    id: Id,
+    handlers: SlotHandlers<Operations>,
+  ) => Filler<Plugin, Name, Id, Record<never, never>>
+}
+
+export interface ProviderShape<
+  Details extends StandardSchema<unknown, unknown> = StandardSchema<unknown, unknown>,
+  Lends extends OperationSchemas = OperationSchemas,
+> {
+  readonly details: Details
+  /** Les opérations du propriétaire qu'un prestataire a le droit d'appeler. */
+  readonly lends: Lends
+}
+
+/** Un emplacement dont chaque prestataire a ses propres fonctions. */
+export interface ProviderSlot<
+  Plugin extends string = string,
+  Version extends number = number,
+  Name extends string = string,
+  Details extends StandardSchema<unknown, unknown> = StandardSchema<unknown, unknown>,
+  Lends extends OperationSchemas = OperationSchemas,
+> extends SlotDefinition<Plugin, Version, Name, Record<never, never>>,
+    ProviderShape<Details, Lends> {
+  readonly fill: <
+    const Id extends string,
+    CommandInputs extends InputSchemas = Record<never, never>,
+    CommandOutputs extends OutputSchemas = Record<never, never>,
+    QueryInputs extends InputSchemas = Record<never, never>,
+    QueryOutputs extends OutputSchemas = Record<never, never>,
+  >(
+    id: Id,
+    provided: {
+      readonly commands?: FillerDefinitions<CommandInputs, CommandOutputs, FillerContext<Lends, Id>>
+      readonly details: InferInput<Details>
+      readonly queries?: FillerDefinitions<QueryInputs, QueryOutputs, FillerContext<Lends, Id>>
+    },
+  ) => Filler<
+    Plugin,
+    Name,
+    Id,
+    CallsFrom<CommandInputs, CommandOutputs> & CallsFrom<QueryInputs, QueryOutputs>
+  >
 }
 
 export type Piece = Operation | EventDefinition | SlotDefinition | RepositoryPiece
@@ -125,6 +237,59 @@ export interface Returning<Returns extends string> {
 
 export interface Writing<Writes extends string> {
   readonly writes?: Table<Writes> | undefined
+}
+
+const slotsFor = <Id extends string, Version extends number>(owner: {
+  readonly plugin: Id
+  readonly version: Version
+}) => {
+  function slot<
+    const Name extends string,
+    Details extends StandardSchema<unknown, unknown>,
+    Lends extends OperationSchemas,
+  >(
+    name: Name,
+    shape: ProviderShape<Details, Lends>,
+  ): ProviderSlot<Id, Version, Name, Details, Lends>
+  function slot<const Name extends string, Operations extends SlotOperations>(
+    name: Name,
+    operations: Operations,
+  ): Slot<Id, Version, Name, Operations>
+  function slot(name: string, definition: ProviderShape | SlotOperations): object {
+    const piece = { ...owner, kind: 'slot' as const, name }
+    const filler = { plugin: owner.plugin, slot: name }
+    if ('lends' in definition && 'details' in definition) {
+      return {
+        ...piece,
+        details: definition.details,
+        fill: (
+          id: string,
+          provided: Partial<Pick<Filler, 'commands' | 'queries'>> & { readonly details: unknown },
+        ): Filler => ({
+          ...filler,
+          commands: provided.commands ?? {},
+          details: provided.details,
+          handlers: {},
+          id,
+          queries: provided.queries ?? {},
+        }),
+        lends: definition.lends,
+        operations: {},
+      }
+    }
+    return {
+      ...piece,
+      fill: (id: string, handlers: Filler['handlers']): Filler => ({
+        ...filler,
+        commands: {},
+        handlers,
+        id,
+        queries: {},
+      }),
+      operations: definition,
+    }
+  }
+  return slot
 }
 
 export const contract = <const Id extends string, const Version extends number>(
@@ -218,15 +383,6 @@ export const contract = <const Id extends string, const Version extends number>(
       tables: T,
     ): RepositoryDefinition<F, T> => repositoryOf(owner, functions, tables),
 
-    slot: <const Name extends string, Operations extends SlotOperations>(
-      name: Name,
-      operations: Operations,
-    ): Slot<Id, Version, Name, Operations> => ({
-      ...owner,
-      fill: (instance, handlers) => ({ handlers, id: instance, plugin: id, slot: name }),
-      kind: 'slot',
-      name,
-      operations,
-    }),
+    slot: slotsFor(owner),
   }
 }

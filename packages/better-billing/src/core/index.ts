@@ -7,8 +7,10 @@ export type {
   Contract,
   EventDefinition,
   Filler,
+  FillerContext,
   Operation,
   Piece,
+  ProviderSlot,
   Slot,
   SlotDefinition,
 } from './contract.js'
@@ -50,7 +52,7 @@ export type { ProcessFailure, ProcessReport } from './events/process.js'
 export type { Publish, PublishOptions } from './events/publish.js'
 export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
-export type { Context, Listener, Plugin, QueryContext } from './plugin.js'
+export type { Context, Instance, Listener, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type {
   DrizzleContext,

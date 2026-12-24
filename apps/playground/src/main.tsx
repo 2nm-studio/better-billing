@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { Layout } from './layout.js'
-import { AccessPage, CompositionPage, DataPage, EventsPage } from './pages.js'
+import { AccessPage, CompositionPage, DataPage, EventsPage, PaymentsPage } from './pages.js'
 import './styles.css'
 
 // Une route par famille d'essais, au fil des capacités livrées.
@@ -13,7 +13,13 @@ const router = createBrowserRouter([
       { Component: CompositionPage, index: true },
       { Component: DataPage, path: 'donnees' },
       { Component: AccessPage, path: 'acces' },
+      { Component: PaymentsPage, path: 'paiements' },
       { Component: EventsPage, path: 'evenements' },
+      {
+        // Chargée à la demande : la page a sa propre base.
+        lazy: async () => ({ Component: (await import('./invoicing/page.js')).InvoicingPage }),
+        path: 'factures',
+      },
     ],
     Component: Layout,
     path: '/',

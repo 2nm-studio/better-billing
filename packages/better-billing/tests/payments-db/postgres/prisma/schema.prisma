@@ -1,0 +1,96 @@
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Billing_payments {
+  amountMinor              BigInt                     @map("amount_minor")
+  createdAt                DateTime                   @map("created_at")
+  currency                 String
+  decidedAt                DateTime?                  @map("decided_at")
+  id                       String                     @id
+  payerId                  String                     @map("payer_id")
+  payerType                String                     @map("payer_type")
+  status                   String
+  targetId                 String                     @map("target_id")
+  targetType               String                     @map("target_type")
+  billing_payment_attempts Billing_payment_attempts[]
+
+  @@index([status], map: "billing_payments_status_index")
+  @@index([targetType, targetId], map: "billing_payments_target_type_target_id_index")
+  @@index([payerType, payerId], map: "billing_payments_payer_type_payer_id_index")
+  @@map("billing_payments")
+}
+
+model Billing_payment_attempts {
+  createdAt                   DateTime                      @map("created_at")
+  decidedAt                   DateTime?                     @map("decided_at")
+  id                          String                        @id
+  method                      String?
+  note                        String?
+  position                    Int
+  paymentId                   String                        @map("payment_id")
+  provider                    String
+  providerStatus              String                        @map("provider_status")
+  reference                   String?
+  status                      String
+  payment                     Billing_payments              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  billing_payment_transitions Billing_payment_transitions[]
+
+  @@index([paymentId], map: "billing_payment_attempts_payment_id_index")
+  @@index([provider], map: "billing_payment_attempts_provider_index")
+  @@map("billing_payment_attempts")
+}
+
+model Billing_payment_transitions {
+  at         DateTime
+  attemptId  String                   @map("attempt_id")
+  fromStatus String?                  @map("from_status")
+  id         String                   @id
+  note       String?
+  position   Int
+  status     String
+  toStatus   String                   @map("to_status")
+  attempt    Billing_payment_attempts @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId], map: "billing_payment_transitions_attempt_id_index")
+  @@map("billing_payment_transitions")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique")
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique")
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @map("auth_id")
+  authType    String? @map("auth_type")
+  causationId String? @map("causation_id")
+  data        String
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String
+  subject     String?
+  time        String
+  type        String
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}

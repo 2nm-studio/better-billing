@@ -1,5 +1,7 @@
 import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
+import { payments } from '@2nm-studio/better-billing/payments'
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { digest } from '@2nm-studio/better-billing-digest'
 import { drizzleDigest } from '@2nm-studio/better-billing-digest/drizzle'
 import { notes } from '@2nm-studio/better-billing-notes'
@@ -17,12 +19,25 @@ const authorize: Authorize = ({ action, caller, concerned }) =>
 const summarised = () =>
   digest({ isDown: () => outages.has('digest'), repository: { drizzle: drizzleDigest } })
 
+const settled = () =>
+  payments({
+    providers: [
+      manualProvider({
+        currencyPolicy: { currencies: ['XAF'], mode: 'allow' },
+        instructions: ({ amountMinor, currency }) => ({
+          format: 'text',
+          value: `Envoyez ${amountMinor} ${currency} au numéro de la caisse, puis déclarez la référence.`,
+        }),
+      }),
+    ],
+  })
+
 const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
   createBilling({
     advanced: { clock },
     authorize,
     database,
-    plugins: [summarised(), notes(), bills(), debts(code), renewals()],
+    plugins: [summarised(), notes(), bills(), debts(code), renewals(), settled()],
   })
 
 const composeWithoutNotes = () =>

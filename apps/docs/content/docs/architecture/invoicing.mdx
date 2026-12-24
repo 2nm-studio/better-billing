@@ -1,0 +1,470 @@
+---
+title: Facturation (invoicing)
+description: Le cycle de vie d'une facture, les règles de calcul, les données et ce que le plugin attend des autres.
+---
+
+<Callout type="warn">
+**Validé le 24/12 et codé.** Voir le [manuel](/docs/manual/invoicing).
+</Callout>
+
+## Ce que fait cette partie
+`invoicing` dit **ce qui est dû**. Il émet des devis, des factures, des reçus, des avoirs et des notes de débit, et tient le reste à payer.
+
+Il ne sait pas ce qui est vendu et ne déplace pas d'argent. On lui donne des lignes, un émetteur et un destinataire ; on lui dit qu'un paiement a réussi.
+
+Un exemple, repris dans toute la page. Un séjour à la clinique, TVA 19,25 %, 10 % de réduction sur la chambre, 5 % sur toute la facture :
+
+| Ligne | Prix HT | Réduction de ligne | Part de la réduction de facture | Net HT | TVA | TTC |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chambre, 2 nuits × 15 000 | 30 000 | 3 000 | 1 350 | 25 650 | 4 938 | 30 588 |
+| Analyses, 1 × 10 000 | 10 000 | 0 | 500 | 9 500 | 1 829 | 11 329 |
+| **Facture (XAF)** | **40 000** | **3 000** | **1 850** | **35 150** | **6 767** | **41 917** |
+
+Awa a versé 20 000 XAF à l'admission. À l'émission, il reste **21 917 XAF** à payer, et la facture reste une facture de 41 917.
+
+## Le cycle de vie d'une facture
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> draft : createDraft
+  [*] --> open : issue
+  draft --> draft : updateDraft
+  draft --> discarded : discardDraft
+  draft --> open : issue
+  open --> settled : reste à payer à zéro
+  open --> void : void
+  open --> replaced : replace
+  settled --> open : note de débit
+  discarded --> [*]
+  void --> [*]
+  replaced --> [*]`}
+/>
+
+| État | Ce que ça veut dire | Numéro |
+| --- | --- | --- |
+| `draft` | brouillon, facture provisoire ou pro forma : la même chose, modifiable | aucun |
+| `open` | émise, il reste quelque chose à payer | définitif |
+| `settled` | émise, plus rien à payer | définitif |
+| `void` | annulée : elle n'aurait pas dû être émise | gardé |
+| `replaced` | réémise sous un autre numéro | gardé |
+| `discarded` | brouillon abandonné | aucun |
+
+| Transition | Permise si | Sinon |
+| --- | --- | --- |
+| `updateDraft`, `discardDraft` | `draft` | `INVOICE_NOT_DRAFT` |
+| `issue` | `draft`, au moins une ligne | `INVOICE_NOT_DRAFT`, `INVOICE_EMPTY` |
+| `void` | `open`, **aucun argent reçu**, ni avoir ni note de débit | `INVOICE_HAS_SETTLEMENT`, `INVOICE_HAS_ADJUSTMENT` |
+| `replace` | comme `void` | les mêmes |
+| `issueCreditNote`, `issueDebitNote` | `open` ou `settled` | `INVOICE_NOT_ISSUED` |
+
+Après l'émission, **les lignes, les montants émis, les noms et le numéro ne changent plus**. On corrige par un autre document. Seuls bougent l'état et les compteurs : payé, avoirs, débits, reste à payer.
+
+- Une facture à 0 XAF passe directement à `settled`.
+- **Payée en partie** n'est pas un état : c'est `open` avec un montant payé.
+- **En retard** n'est pas un état : c'est `open` avec une échéance passée. L'appelant donne la date du jour : `{ status: 'open', dueOn: { lt: today } }`.
+
+### Le devis
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> draft
+  [*] --> open : issueQuote
+  draft --> open : issueQuote
+  draft --> discarded
+  open --> converted : convertQuote
+  open --> cancelled : cancelQuote`}
+/>
+
+Un devis a une date de validité (`validUntil`). Passée cette date, `convertQuote` est refusé (`QUOTE_EXPIRED`) : « expiré » se calcule, personne n'a de tâche à lancer. La conversion reprend les lignes et les prix tels quels, et n'a lieu qu'une fois.
+
+## Les autres documents
+| Document | Effet sur la facture | Ce qu'il n'est pas |
+| --- | --- | --- |
+| Avoir (`creditNote`) | diminue ce qui est dû | un remboursement : aucun argent ne bouge |
+| Note de débit (`debitNote`) | augmente ce qui est dû | une nouvelle facture |
+| Reçu (`receipt`) | atteste un argent reçu | la preuve que la facture est soldée |
+| Reçu d'acompte | atteste un argent reçu **avant** la facture | un reçu de paiement de facture |
+
+Ils sont émis directement, avec leur propre numéro, et ne changent plus.
+
+**Avoir sur une facture déjà payée.** Facture de 30 000 payée, avoir de 5 000 : reste à payer 0, et **5 000 à rendre** (`overpaidMinor`). Le remboursement est l'affaire de votre application ou de `payments`. Le total des avoirs ne dépasse jamais le total de la facture et de ses notes de débit.
+
+## L'argent reçu
+Un **règlement** (`settlement`) est un paiement réussi que `invoicing` connaît. Il s'impute sur une ou plusieurs factures (`allocation`). Ce qui n'est pas imputé reste **disponible**.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant P as payments
+  participant I as invoicing
+  participant A as Application
+  P-->>I: paiement réussi, cible : la facture
+  I->>I: règlement, imputation, reçu
+  Note over I: une seule transaction
+  I-->>A: reçu émis, facture soldée
+  A->>I: recordAdvance, 20 000
+  I->>I: règlement disponible, reçu d'acompte
+  A->>I: issue, même destinataire, contexte et devise
+  I->>I: facture émise et avance imputée ensemble`}
+/>
+
+| Cas | Ce qui se passe |
+| --- | --- |
+| Paiement partiel : 20 000 sur 41 917 | imputé ; reste 21 917 ; un reçu |
+| Trop-perçu : 50 000 sur 41 917 | 41 917 imputés, 8 083 disponibles |
+| Acompte, puis facture | imputé à l'émission, sur le même destinataire, le même contexte et la même devise |
+| Acompte plus grand que la facture | la facture est soldée, le reste demeure disponible |
+| Paiement pour une facture annulée, ou dans une autre devise | enregistré, **non imputé**, événement pour prévenir. L'argent n'est jamais perdu |
+| Le même paiement annoncé deux fois | pris une seule fois (`paymentId` unique) |
+
+Le montant disponible n'est pas un porte-monnaie : il ne sert qu'au même destinataire, dans le même contexte et la même devise. Il n'y a jamais de conversion.
+
+## La configuration
+Chaque réglage est **une valeur fixe** écrite dans le code, **ou une fonction** appelée au moment voulu (`resolve`), qui lit par exemple vos réglages en base.
+
+```ts
+invoicing({
+  // valeurs fixes
+  currencies: ['XAF', 'EUR'],
+  defaultCurrency: 'XAF',
+
+  // ou résolues à l'exécution
+  issuer: ({ issuer }) => db.company.details(issuer?.id),
+  recipient: ({ recipient }) => db.customer.details(recipient),
+  taxes: ({ issuer }) => db.taxSettings.for(issuer),
+  defaultTaxes: { lines: ['vat'], document: [] },
+  numbering: ({ documentType, year }) => ({ /* voir plus bas */ }),
+});
+```
+
+| Réglage | Fixe | Résolu | Ce que la fonction reçoit |
+| --- | --- | --- | --- |
+| `issuer` | une société | plusieurs sociétés ou agences | la référence demandée, le type de document |
+| `recipient` | non : il change à chaque document | la fiche du client | la référence du destinataire |
+| `currencies`, `defaultCurrency` | oui | oui | l'émetteur |
+| `taxes`, `defaultTaxes` | oui | oui | l'émetteur, le destinataire, le type de document |
+| `numbering` | oui | oui | le type de document, l'émetteur, l'année, le mois, le jour |
+
+- **Ce que l'appel donne l'emporte** sur la configuration.
+- Une fonction est appelée **avant** la transaction : elle peut être lente sans bloquer les autres écritures.
+- Une valeur fixe fausse empêche le démarrage. Une valeur résolue fausse refuse l'appel (`SETTINGS_INVALID`).
+
+## L'émetteur et le destinataire
+Chacun est une **référence** (qui c'est chez vous) et des **détails** (ce qui est imprimé) :
+
+```ts
+{
+  ref: { type: 'company', id: 'clinique-akwa' },
+  details: {
+    name: 'Clinique Akwa',
+    address: 'Rue Joss, Douala',
+    taxId: 'M0123456789', // identifiant fiscal
+    email: 'compta@clinique.example',
+    phone: '+237 6 00 00 00 00',
+  },
+}
+```
+
+Seul `name` est obligatoire ; vous pouvez ajouter vos champs.
+
+| | Émetteur (`issuer`) | Destinataire (`recipient`) |
+| --- | --- | --- |
+| Qui c'est | celui qui facture | celui qui doit |
+| Référence | celle de l'appel, sinon celle que rend la configuration | **toujours** donnée par l'appel |
+| Détails | l'appel, sinon la configuration | l'appel, sinon la configuration |
+| Introuvable | `ISSUER_MISSING` | `RECIPIENT_DETAILS_MISSING` |
+
+```ts
+// une seule société : rien à passer pour l'émetteur
+await billing.invoicing.issue({
+  recipient: { ref: { type: 'patient', id: 'p-42' } },
+  lines,
+  idempotencyKey,
+});
+```
+
+Les détails sont **copiés dans le document à l'émission**. Le client déménage ensuite : la facture garde l'ancienne adresse. Un brouillon, lui, reprend les détails du moment quand il est émis.
+
+| Réglage | Par défaut | Ce qu'un appel peut faire |
+| --- | --- | --- |
+| Devise | `defaultCurrency` | en choisir une autre **parmi `currencies`** |
+| Taxes d'une ligne | `defaultTaxes.lines` | en donner d'autres ; `[]` exonère la ligne |
+| Taxes de toute la facture | `defaultTaxes.document` | en donner d'autres |
+
+Une taxe s'écrit `{ vat: { label: 'TVA', rateBp: 1925 } }`. Un taux est en centièmes de pour cent : `1925` vaut 19,25 %. À l'émission, le nom et le taux sont **copiés dans le document** : changer la configuration ne change aucune facture émise.
+
+### Les devises
+Un document a **une** devise, et tous les montants qu'on lui donne sont dans cette devise. Une devise non acceptée est refusée (`CURRENCY_UNSUPPORTED`). `invoicing` **ne convertit rien** : vous convertissez avant d'appeler. Un futur module de change ferait cette conversion au même endroit, avant lui.
+
+### Les taxes
+Une taxe s'applique à **une ligne** (`lines[].taxes`) ou à **toute la facture** (`taxes`), selon le métier. Une taxe de facture porte sur la somme des nets, puis se répartit sur les lignes : chacune garde son TTC.
+
+Le calcul des taxes est **une seule fonction** du domaine, et chaque taxe appliquée est rangée à part (`billing_document_taxes`). Un futur module de taxation remplacerait cette fonction, sans changer les factures déjà écrites.
+
+## Les réductions
+| Portée | Écriture | Effet |
+| --- | --- | --- |
+| Une ligne | `lines[].discount` | diminue cette ligne |
+| Toute la facture | `discount` | se répartit sur les lignes, au prorata de leur net |
+
+Une réduction est un pourcentage, `{ rateBp: 1000 }`, ou un montant, `{ amountMinor: 3000 }`, avec un libellé facultatif. Elle ne peut pas dépasser ce qu'elle réduit (`DISCOUNT_TOO_LARGE`).
+
+### Pourquoi répartir la réduction de facture
+À cause des taxes, quand les lignes n'ont pas le même taux. Chambre 30 000 (TVA 19,25 %), médicaments 10 000 (exonérés), réduction de 4 000 sur la facture : sur quelle somme calculer la TVA ? Il faut dire quelle part de la réduction touche la chambre. Au prorata, 3 000 ; la TVA porte sur 27 000, soit 5 198.
+
+**Rien n'est écrasé.** Le document reste reconstructible tel qu'il a été saisi :
+
+| Ce qui est rangé | Où | Exemple |
+| --- | --- | --- |
+| La réduction de facture, telle que saisie | sur la facture, `discount` | `{ amountMinor: 4000 }` |
+| Le prix saisi de la ligne | `unitAmountMinor`, `grossMinor` | 30 000, inchangé |
+| La réduction propre à la ligne | `discount`, `discountMinor` | 0 |
+| La part reçue de la réduction de facture | `sharedDiscountMinor` | 3 000 |
+
+À l'affichage, vous montrez les prix saisis, puis la réduction de 4 000 en bas. La part par ligne ne sert qu'au calcul : TVA et reste à payer de chaque ligne.
+
+## Les règles de calcul
+Dans cet ordre :
+
+1. **Brut** d'une ligne = quantité × prix unitaire HT.
+2. **Réduction de ligne**.
+3. **Réduction de facture**, calculée sur la somme des lignes puis répartie au prorata.
+4. **Taxes**, sur le montant réduit.
+5. La facture est la **somme de ses lignes**.
+
+- **Un montant est un entier dans la plus petite unité de la devise** : `41917` XAF, `1999` pour 19,99 EUR. Jamais de nombre à virgule. C'est le même format dans `payments`.
+- Chaque taxe et chaque pourcentage est arrondi à l'entier le plus proche (la moitié vers le haut).
+- Une répartition au prorata ne perd rien : les unités restantes vont aux plus grands restes.
+- La quantité est un entier. 1 h 30 se facture 90 minutes.
+- Le reste à payer d'une facture, d'un avoir ou d'un paiement se répartit **sur les lignes dans leur ordre**. Avec 20 000 versés : la ligne « chambre » doit encore 10 588, « analyses » 11 329.
+
+```text
+reste = max(0, total + débits − avoirs − payé)
+à rendre = max(0, payé + avoirs − total − débits)
+```
+
+## La numérotation
+Une facture reçoit son numéro **à l'émission**, pris sur une **séquence** que votre application choisit. Devis, factures, reçus, avoirs et notes de débit ont chacun la leur.
+
+```ts
+invoicing({
+  numbering: {
+    timeZone: 'Africa/Douala', // pour l'année, le mois et le jour ; UTC par défaut
+    // une valeur fixe, ou une fonction appelée à l'émission
+    resolve: ({ documentType, issuer, year, month, day }) => ({
+      sequenceId: `${issuer.id}-${documentType}-${year}`,
+      format: `FAC-${year}${month}${day}-{sequence:4}`, // FAC-20270115-0001
+    }),
+  },
+});
+```
+
+- **Sans trou et sans doublon** : le compteur avance dans la transaction qui écrit le document. Si elle échoue, il revient en arrière.
+- Deux clics au même instant donnent `0041` puis `0042` : les transactions d'un plugin [passent une à la fois](/docs/architecture/database#un-tour-par-plugin).
+- Recommencer à 1 chaque année, mois ou jour, c'est mettre l'année, le mois ou le jour dans l'identifiant de séquence.
+- Changer un format ne renumérote rien.
+
+## Ne jamais faire deux fois
+Toute commande qui crée un document demande une `idempotencyKey`. Rappelée avec la même clé, elle rend le **premier** résultat, sans nouveau document ni nouveau numéro. La même clé pour une autre commande est refusée (`IDEMPOTENCY_CONFLICT`).
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Émetteur | `issuer` | qui facture | votre application |
+| Destinataire | `recipient` | à qui la facture est adressée | celui qui paie |
+| Contexte | `context` | le dossier qui rassemble acomptes et factures : `{ type: 'stay', id }` | un contrat |
+| Détails figés | `recipientDetails`, `issuerDetails` | nom, adresse et identifiant fiscal **au jour de l'émission** | la fiche actuelle du client |
+| Ligne | `line` | une désignation, une quantité, un prix, ses taxes | un produit du catalogue |
+| Facture | `invoice` | ce qu'un destinataire doit | un paiement |
+| Facture provisoire | `invoice`, état `draft` | pro forma, sans numéro | une facture due |
+| Devis | `quote` | une proposition avec une date de validité | une facture |
+| Émettre | `issue` | numéroter et figer | envoyer par e-mail |
+| Règlement | `settlement` | un argent reçu, paiement réussi | une tentative de paiement |
+| Imputation | `allocation` | la part d'un règlement affectée à une facture | une remise |
+| Réduction | `discount` | une baisse du prix, sur une ligne ou sur tout le document | un avoir |
+| Taxe | `tax` | un taux nommé, appliqué à une ligne ou à tout le document | une ligne vendue |
+| Acompte | `advance` | un règlement reçu avant toute facture | un paiement partiel |
+| Reste à payer | `dueMinor` | ce qui n'est ni payé ni crédité | le total |
+| Soldée | `settled` | plus rien à payer | forcément payée : un avoir peut solder |
+| Avoir | `creditNote` | diminue une facture émise | un remboursement |
+| Note de débit | `debitNote` | augmente une facture émise | une pénalité automatique |
+| Annuler | `void` | retirer une facture émise sans argent reçu | supprimer |
+| Remplacer | `replace` | annuler et réémettre en un seul geste | corriger sur place |
+
+## Comment le domaine est écrit
+**Des cas d'usage, autour d'agrégats riches.**
+
+- Un **agrégat** est un objet qui garde ensemble des données et leurs règles, et qu'on enregistre d'un bloc : la facture avec ses lignes, ses taxes et ses réductions. **Riche** : c'est lui qui refuse une transition interdite et calcule ses totaux.
+- Un **cas d'usage** est une commande : il charge, demande à l'agrégat, enregistre, publie. Il ne contient aucune règle de facturation.
+
+<Mermaid
+  chart={`flowchart LR
+  C["commande : issue"] --> U["cas d'usage"]
+  U -->|charge les lignes| DB[(base)]
+  U -->|invoice.issue, numéro, date| A["agrégat Invoice"]
+  A -->|nouvel état et faits| U
+  U -->|enregistre| DB
+  U -->|publie| E[événements]`}
+/>
+
+```ts
+// internal/use-cases/issue.ts, dans la transaction
+const invoice = Invoice.restore(await load(tx, invoiceId));
+invoice.issue({ number: await nextNumber(tx, invoice), at: ctx.now() });
+await save(tx, invoice);
+await publish(tx, invoice.pullEvents());
+```
+
+L'agrégat ne connaît ni la base, ni l'heure, ni le contexte : il se teste seul. Les requêtes simples (`get`, `list`) lisent les tables sans passer par lui.
+
+| Agrégat | Ce qu'il garantit |
+| --- | --- |
+| `Invoice` | transitions permises, lignes figées, réductions, taxes, totaux, reste à payer |
+| `Quote` | validité, conversion unique |
+| `Settlement` | imputé au plus à hauteur du montant reçu |
+| `Sequence` | rang suivant, format |
+
+| Commandes | Requêtes |
+| --- | --- |
+| `createDraft`, `updateDraft`, `discardDraft`, `issue`, `void`, `replace` | `get`, `list` |
+| `createQuoteDraft`, `updateQuoteDraft`, `discardQuote`, `issueQuote`, `cancelQuote`, `convertQuote` | `getQuote`, `listQuotes` |
+| `recordPayment`, `recordAdvance` | `listSettlements` |
+| `issueCreditNote`, `issueDebitNote` | `receivables` : qui doit combien, par devise |
+
+L'heure vient de `ctx.now()`. L'échéance (`dueOn`) est un jour donné par l'appelant. Le droit d'appeler se vérifie sur le destinataire et l'émetteur ; aucune commande n'est ouverte par HTTP tant que vous ne le demandez pas.
+
+`receivables` additionne par destinataire : c'est le seul [repository](/docs/architecture/plugin-repository), écrit pour Drizzle et pour Prisma.
+
+## Modèle de données
+
+<Mermaid
+  chart={`erDiagram
+  billing_invoices ||--o{ billing_document_lines : contient
+  billing_quotes ||--o{ billing_document_lines : contient
+  billing_adjustments ||--o{ billing_document_lines : contient
+  billing_invoices ||--o{ billing_adjustments : corrigee_par
+  billing_document_lines ||--o{ billing_document_taxes : porte
+  billing_invoices ||--o{ billing_allocations : recoit
+  billing_settlements ||--o{ billing_allocations : repartit
+  billing_quotes |o--o| billing_invoices : devient`}
+/>
+
+| Table | Une ligne par | Champs principaux |
+| --- | --- | --- |
+| `billing_invoices` | facture | `status`, `number?`, `issuer`, `recipient`, `context?`, `issuerDetails`, `recipientDetails`, `currency`, `issuedAt?`, `dueOn?`, `discount?`, `grossMinor`, `discountMinor`, `netMinor`, `taxMinor`, `totalMinor`, `paidMinor`, `creditedMinor`, `debitedMinor`, `dueMinor`, `overpaidMinor`, `replacedById?` |
+| `billing_document_lines` | ligne d'un document | `documentType`, `documentId`, `position`, `description`, `quantity`, `unitAmountMinor`, `discount?`, `grossMinor`, `discountMinor`, `sharedDiscountMinor`, `netMinor`, `taxMinor`, `totalMinor`, `dueMinor`, `source?` |
+| `billing_document_taxes` | taxe appliquée à une ligne | `documentType`, `documentId`, `lineId`, `code`, `label`, `rateBp`, `scope` (`line`, `document`), `baseMinor`, `amountMinor` |
+| `billing_quotes` | devis | comme une facture, avec `validUntil` et `invoiceId?` |
+| `billing_adjustments` | avoir ou note de débit | `kind`, `number`, `invoiceId`, `reason`, montants, `issuedAt` |
+| `billing_settlements` | argent reçu et son reçu | `paymentId` **unique**, `kind` (`payment`, `advance`), `number?` (`null` : aucun émetteur connu), `recipient`, `context?`, `currency`, `amountMinor`, `availableMinor`, `receivedAt` |
+| `billing_allocations` | imputation | `settlementId`, `invoiceId`, `amountMinor` ; unique ensemble |
+| `billing_sequences` | séquence | `sequenceId` **unique**, `last` |
+| `billing_invoicing_operations` | clé déjà employée | `key` **unique**, `command`, `documentId` |
+
+`issuer`, `recipient`, `context` et `source` sont des [références](/docs/architecture/field-types) : le plugin les range sans les interpréter. Les montants sont des `field.bigint`. Une application ou un autre plugin peut ajouter des champs à ces tables.
+
+## Ce que le plugin publie
+| Événement | Quand |
+| --- | --- |
+| `billing.invoice.issued` | émission, y compris par remplacement ou conversion |
+| `billing.invoice.settled` | le reste à payer tombe à zéro |
+| `billing.invoice.voided`, `billing.invoice.replaced` | annulation, remplacement |
+| `billing.quote.issued`, `billing.quote.converted` | devis émis, converti |
+| `billing.receipt.issued` | reçu de paiement ou d'acompte |
+| `billing.credit-note.issued`, `billing.debit-note.issued` | correction émise |
+| `billing.settlement.unallocated` | argent reçu qu'on n'a pas pu imputer |
+
+## Ce qu'il attend des autres
+Seulement des contrats publics. Jamais les tables d'un autre.
+
+### `catalog` : rien
+`invoicing` ne dépend pas du catalogue. Le plugin du dessus (commandes, abonnements) ou votre application lit le catalogue et écrit les lignes. Une ligne peut garder `source: { type: 'product', id }` pour retrouver d'où elle vient ; le plugin ne la lit jamais.
+
+### `payments` : un événement et une requête, facultatifs
+Sans `payments`, `invoicing` fonctionne : vous enregistrez l'argent avec `recordPayment` et `recordAdvance`.
+
+| Pièce attendue | Ce qu'elle doit porter | Usage |
+| --- | --- | --- |
+| Événement `PaymentSucceeded` (`billing.payment.succeeded`) | `paymentId`, `attemptId`, `provider`, `target`, `payer`, `amountMinor`, `currency`, `reference` | si `target` est `{ type: 'invoice', id }`, imputer et émettre le reçu. La date de réception est celle de l'événement |
+| Requête `payments.get` (dépendance facultative) | `status`, `amountMinor`, `currency`, `payer`, `target` | refuser un `recordPayment` ou un `recordAdvance` dont le `status` n'est pas `succeeded` |
+
+`id` est **l'identifiant** de la facture, pas son numéro : un brouillon n'en a pas, et deux séquences peuvent produire le même. Une cible inconnue ne perd rien : le règlement reste non imputé et un événement prévient.
+
+`invoicing` n'écoute que la réussite : un paiement lancé, en cours ou échoué ne change rien. Le détail propre au prestataire (`providerStatus`) est ignoré.
+
+`payments` ne connaît pas `invoicing`. Un paiement sans cible `invoice` est ignoré. Quand `payments` n'est pas installé, vous fournissez montant et devise, et le plugin vous croit.
+
+## Ordre de construction
+1. Facture : configuration, réductions, taxes, brouillon, émission, numérotation, lecture.
+2. Règlement, paiement partiel, reçu (attend le contrat de `payments` pour l'événement).
+3. Acomptes.
+4. Devis.
+5. Annulation, remplacement, avoir, note de débit, `receivables`.
+
+**Pas dans cette version :** PDF et gabarits, import d'anciens documents, un paiement choisi à la main sur plusieurs factures, facture d'acompte, conversion de devises, prix saisis TTC, taxes à montant fixe (timbre), taxe sur une taxe et règles légales par pays, paiement annulé après coup.
+
+## Choix d'architecture
+### 1. Comment écrire le domaine
+| Option | Ce que ça veut dire | Pour | Contre |
+| --- | --- | --- | --- |
+| *Active record* | l'objet se lit et s'écrit lui-même en base | court | règles mêlées à la base, impossible à tester seul |
+| Cas d'usage seuls | chaque commande contient ses règles, les données sont de simples lignes | direct, lisible | les règles de total et d'état se recopient d'une commande à l'autre |
+| Modèle riche sans cas d'usage | la commande appelle l'objet, qui fait aussi le reste | peu de fichiers | l'objet finit par connaître la base et les événements |
+| **Cas d'usage et agrégats riches** (retenu) | règles dans l'agrégat, déroulé dans le cas d'usage | une règle à un seul endroit, testable sans base | il faut reconstruire et réenregistrer l'agrégat |
+
+Choix confirmé le 24/12. **Ferait changer :** un plugin sans règles, du simple enregistrement : les cas d'usage seuls suffiraient.
+
+### 2. Les documents : une table ou plusieurs
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Une table par genre, des lignes communes** (retenu) | chaque table n'a que ses champs et ses états | quelques champs répétés |
+| Une seule table avec un `type` | une seule requête pour tout lister | beaucoup de champs vides, règles selon le type |
+
+**Ferait changer :** un écran « tous les documents d'un client » devenu central.
+
+### 3. Imputer un acompte
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Dans la transaction d'émission** (retenu) | jamais de facture émise avec un acompte oublié | l'émission fait un peu plus de travail |
+| Après, par un événement | émission plus courte | la facture affiche un moment un reste faux |
+
+### 4. Répartir un montant sur les lignes
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Dans l'ordre des lignes** (retenu) | entier, prévisible, sans arrondi | la dernière ligne est payée en dernier |
+| Au prorata | chaque ligne avance | des arrondis à distribuer à chaque fois |
+
+**Ferait changer :** une règle fiscale qui impose le prorata.
+
+### 5. Les montants
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Entier (`number`), celui du cœur** (retenu) | se calcule et s'écrit en JSON tel quel | plafond à 9 007 199 254 740 991 |
+| Texte dans l'API, `BigInt` dans le code | sans plafond | conversions partout ; `BigInt` ne se décrit pas dans un schéma |
+| Une bibliothèque de calcul monétaire | devises et arrondis fournis | une dépendance pour des additions |
+
+### 6. L'arrondi des taxes
+**Par ligne** (retenu) : chaque ligne porte son TTC, et la somme des lignes est la facture. Par taux sur le total, on s'écarte parfois d'un centime des lignes. **Ferait changer :** un pays qui impose l'arrondi sur le total.
+
+### 7. La réduction de facture
+**Gardée telle quelle sur la facture, et sa part notée sur chaque ligne** (retenu) : voir [pourquoi répartir](#pourquoi-répartir-la-réduction-de-facture). Laissée seulement en bas de facture, on ne saurait pas quelle part est taxée.
+
+### 8. D'où viennent les taxes
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **La configuration du plugin** (retenu) | un appel simple, des taux à un seul endroit | des règles limitées à « quelle taxe, où » |
+| Les taux passés à chaque appel | aucun réglage | chaque appelant connaît la loi |
+| Un module de taxation tout de suite | des règles par pays et par produit | un domaine entier avant la première facture |
+
+**Ferait changer :** des règles qui dépendent du client, du pays ou du produit : le module de taxation.
+
+### 9. Les numéros en double
+**Le compteur seul** (retenu), protégé par le tour du plugin. La base ne peut pas en plus interdire deux factures de même numéro : le numéro est vide sur un brouillon, et l'unicité demande un champ toujours rempli. **Ferait changer :** un numéro écrit par autre chose que le plugin.
+
+## Ce que les tests devront prouver
+- Chaque transition permise, et chaque transition refusée.
+- Les chiffres de cette page : réductions, taxes et arrondis.
+- Une devise non acceptée, et une réduction trop grande : refusées.
+- Sur PostgreSQL et MySQL : cinquante émissions à la fois donnent cinquante numéros qui se suivent.
+- La même clé rappelée : un seul document.
+- Un échec à l'émission : ni document, ni numéro consommé, ni acompte imputé.
+- Le même paiement annoncé deux fois : une seule imputation.

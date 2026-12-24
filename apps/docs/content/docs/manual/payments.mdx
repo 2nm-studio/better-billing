@@ -1,0 +1,106 @@
+---
+title: Encaisser à la main
+description: Le plugin des paiements et son règlement manuel.
+---
+
+<Callout type="info">
+Better Billing est en développement et **n'est pas encore publié**. Ce manuel couvre le règlement manuel. Les prestataires extérieurs ne sont pas encore là.
+</Callout>
+
+Bruno doit 30 000 F CFA pour une facture. Il paie par transfert, note la référence, et Awa vérifie que l'argent est arrivé.
+
+## Installer
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { payments } from '@2nm-studio/better-billing/payments';
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
+
+export const billing = createBilling({
+  database,
+  authorize,
+  plugins: [
+    payments({
+      providers: [
+        manualProvider({
+          currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
+          instructions: ({ amountMinor, currency }) => ({
+            format: 'text',
+            value: `Envoyez ${amountMinor} ${currency} au numéro de la caisse.`,
+          }),
+        }),
+      ],
+    }),
+  ],
+});
+```
+`database` est votre [adaptateur](/docs/manual/data). Ajoutez les trois tables `billing_payments`, `billing_payment_attempts` et `billing_payment_transitions` à votre schéma avec la [génération](/docs/architecture/database).
+
+## Les montants
+`amountMinor` est un **entier** dans la plus petite unité de la monnaie : 30 000 F CFA s'écrit `30000`, 30 € s'écrit `3000`.
+
+## Déclarer, puis valider
+```ts
+const due = {
+  target: { type: 'invoice', id: 'inv_42' },
+  payer: { type: 'organization', id: 'org-17' },
+  amountMinor: 30_000,
+  currency: 'XAF',
+};
+
+const { attemptId, paymentId } = await billing.payments.manual.declare({
+  ...due,
+  reference: 'MP241224.1532',
+});
+
+await billing.payments.manual.confirm({ attemptId });
+// ou, si l'argent est introuvable :
+await billing.payments.manual.reject({ attemptId, note: 'argent introuvable' });
+```
+Après un rejet, une nouvelle déclaration rejoint le **même paiement** : chaque essai reste dans son historique.
+
+Payé au guichet ? Enregistrez-le directement, la référence est facultative :
+```ts
+await billing.payments.manual.record(due);
+```
+
+## Lire
+```ts
+await billing.payments.get({ paymentId }); // statut, tentatives et historique
+await billing.payments.list({ target: due.target });
+await billing.payments.list({ status: 'processing', limit: 20, offset: 0 });
+```
+Le statut est le même pour tous les prestataires : `initiated`, `processing`, `succeeded`, `failed`.
+
+## Donner les droits
+Appelés au nom de quelqu'un (`billing.$as(user)`) ou par HTTP, les appels passent par [votre règle d'autorisation](/docs/architecture/authorization).
+
+| Action | Fonctions | Concernés |
+| --- | --- | --- |
+| `payments.declare` | `manual.declare`, `manual.instructions` | le payeur |
+| `payments.record` | `manual.record` | le payeur |
+| `payments.validate` | `manual.confirm`, `manual.reject` | le payeur du paiement |
+| `payments.read` | `get`, `list` | le payeur ; pour `list`, la cible et le payeur demandés |
+
+`list` sans filtre ne désigne personne : à votre règle de dire qui peut tout lire.
+
+## Réagir
+Écoutez les événements de `@2nm-studio/better-billing/payments/contract` :
+
+```ts
+on(PaymentSucceeded, async (ctx, event) => {
+  const { target, amountMinor, currency } = event.data;
+});
+```
+`PaymentProcessing` annonce une déclaration à vérifier, `PaymentAttemptFailed` un rejet, `PaymentFailed` un paiement remplacé parce que le montant ou le payeur a changé.
+
+## Les refus
+| Code | Quand |
+| --- | --- |
+| `ATTEMPT_IN_PROGRESS` | une tentative court déjà pour cette cible |
+| `REFERENCE_USED` | cette référence compte déjà pour cette instance |
+| `CURRENCY_REFUSED` | la monnaie n'est pas acceptée |
+| `TRANSITION_REFUSED` | la tentative est déjà décidée |
+| `ATTEMPT_UNKNOWN` | pas de telle tentative pour cette instance |
+
+## Deux caisses
+`manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.

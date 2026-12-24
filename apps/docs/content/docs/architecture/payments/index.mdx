@@ -1,0 +1,261 @@
+---
+title: Les paiements
+description: Le système de paiement, ses prestataires, les monnaies et les statuts.
+---
+
+<Callout type="info">
+**Validé et codé le 24/12.** Voir le [manuel](/docs/manual/payments).
+</Callout>
+
+## Ce que fait cette partie
+`payments` est le **système de paiement** : il garde la trace de l'argent (qui paie, combien, pour quoi, par qui, où on en est). Il est pensé dès le départ pour **plusieurs prestataires**, avec des monnaies et des cycles de vie différents. Il ne sait pas ce qui est vendu et ne tient aucun solde : la facture et son reste à payer appartiennent à `invoicing`.
+
+Chaque prestataire a sa page :
+
+| Prestataire | Page | État |
+| --- | --- | --- |
+| Manuel | [Le règlement manuel](/docs/architecture/payments/manual) | proposé |
+| NotchPay, Maviance, Orange Money, MTN MoMo, Paynote, Flutterwave | à écrire | plus tard |
+
+<Mermaid
+  chart={`flowchart LR
+  A[Votre application] --> P[payments : le système]
+  P --> M[manual]
+  P -.-> N[un agrégateur]
+  P -.-> D[un opérateur en direct]
+  P --> E[événements]
+  E --> I[invoicing]`}
+/>
+
+## Vocabulaire
+| Terme (code) | En français | Définition | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| `Payment` | paiement | un montant à encaisser pour une cible, de la part d'un payeur | une facture, ni un solde |
+| `PaymentAttempt` | tentative | un essai pour encaisser ce paiement, chez une instance | le paiement |
+| `PaymentTransition` | transition | le passage d'une tentative d'un état à un autre, daté | un événement publié |
+| `target` | cible | ce que le paiement règle, `{ type, id }` | les lignes vendues |
+| `payer` | payeur | au nom de qui le règlement est fait, `{ type, id }` | forcément la personne connectée |
+| `provider` | prestataire | plugin branché dans `payments` qui sait encaisser d'une façon | un moyen de paiement |
+| `instance` | instance | un prestataire configuré : identifiant, monnaies, secrets | le code du prestataire |
+| `method` | moyen | le moyen concret chez un prestataire : MTN MoMo Cameroun, une carte | le prestataire |
+| `status` | statut global | où en est le paiement, le même vocabulaire pour tous | le détail propre au prestataire |
+| `providerStatus` | état du prestataire | l'étape exacte du cycle de vie de ce prestataire | un statut global |
+| `reference` | référence | le numéro de l'opération chez le prestataire ou la banque | l'identifiant du paiement |
+
+## Deux niveaux de statuts
+Comme dans un outil de tickets : quelques **catégories** communes, et les états précis de chacun rangés dedans.
+
+| `status` | En français | Sens |
+| --- | --- | --- |
+| `initiated` | démarré | le paiement existe, rien n'est encore parti |
+| `processing` | en cours | l'argent est peut-être parti, on attend la réponse |
+| `succeeded` | réussi | l'argent est là |
+| `failed` | échoué | ce paiement n'aboutira pas |
+
+« Réussi » et « échoué » sont les deux façons de terminer : elles sont séparées, car `invoicing` ne solde que sur la première.
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> initiated
+  [*] --> processing
+  [*] --> succeeded
+  initiated --> processing
+  initiated --> succeeded
+  initiated --> failed
+  processing --> succeeded
+  processing --> failed
+  succeeded --> [*]
+  failed --> [*]`}
+/>
+
+Les règles, valables pour tous :
+
+- Un prestataire déclare ses états (`providerStatus`), et **range chacun dans exactement une catégorie**.
+- Il n'est pas obligé d'utiliser les quatre catégories.
+- Passer d'un état à un autre **dans la même catégorie** est libre pour le prestataire. Changer de catégorie suit le schéma ci-dessus.
+- Pour une **tentative**, `succeeded` et `failed` sont définitifs.
+- **Dans le doute, on reste `processing`.** Un délai dépassé n'est pas un échec.
+- Un agrégateur peut avoir un cycle de vie **par moyen de paiement** : il en déclare un par moyen, chacun rangé dans les mêmes catégories.
+- Votre code métier et `invoicing` ne lisent que `status`. `providerStatus` sert à l'affichage et au diagnostic.
+
+## Ce qu'un prestataire déclare
+| Il déclare | Exemple |
+| --- | --- |
+| son identifiant d'instance | `manual`, `counter`, `notch-test` |
+| les monnaies qu'il sait traiter | toutes pour le manuel, `XAF` pour un opérateur camerounais |
+| ses moyens de paiement, s'il les connaît | MTN MoMo Cameroun, Orange Money Cameroun |
+| ses états, et la catégorie de chacun | `rejected` → `failed` |
+| ses fonctions | `declare`, `confirm` ; plus tard `handleWebhook` |
+
+## Paiement et tentatives
+Bruno doit 30 000 F. Il déclare une référence, Awa ne la trouve pas, il en déclare une autre.
+
+| Ce qui arrive | Tentative | Paiement |
+| --- | --- | --- |
+| Bruno déclare `MP…1532` | n° 1 `processing` | créé, `processing` |
+| Awa rejette | n° 1 `failed` | revient à `initiated` |
+| Bruno déclare `MP…1607` | n° 2 `processing` | `processing` |
+| Awa valide | n° 2 `succeeded` | `succeeded` |
+
+Chaque essai reste enregistré, **y compris pour le règlement manuel**.
+
+Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa tentative échoue, il redevient `initiated`.
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> initiated
+  initiated --> processing : une tentative part
+  processing --> initiated : elle échoue
+  processing --> succeeded : elle réussit
+  initiated --> succeeded : saisie directe
+  initiated --> failed : remplacé
+  succeeded --> [*]
+  failed --> [*]`}
+/>
+
+## Les règles des paiements
+- **Une seule tentative en cours par cible.** Pas de double collecte.
+- Un nouvel essai avec le même payeur, le même montant et la même monnaie rejoint le paiement ouvert. S'ils changent, l'ancien paiement passe à `failed` (remplacé) et un nouveau est créé.
+- **Une référence ne compte qu'une fois** par instance, hors tentatives échouées.
+- **Plusieurs paiements réussis par cible sont permis** : 10 000 puis 20 000 F.
+- **Le montant d'un paiement ne change pas.**
+- **La monnaie doit être acceptée** par l'instance, sinon rien n'est écrit.
+- Chaque changement d'état d'une tentative écrit une ligne d'historique, dans la même transaction. L'historique n'est jamais modifié.
+- Deux appels en même temps ne contournent pas une règle : les écritures de `payments` passent [une à la fois](/docs/architecture/database).
+
+La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`).
+
+## Les monnaies
+`amountMinor` est un entier dans la plus petite unité, `currency` un code à trois lettres : 30 000 F CFA s'écrit `30000`, `XAF` ; 30 € s'écrit `3000`, `EUR`. Rien n'est converti.
+
+| `currencyPolicy.mode` | L'instance accepte |
+| --- | --- |
+| `allow-all` (par défaut) | tout ce que le prestataire sait traiter |
+| `allow` | seulement la liste |
+| `exclude` | tout sauf la liste |
+
+Ce réglage restreint les capacités du prestataire, il ne les étend jamais. Chez un agrégateur, elles dépendent du pays, du moyen et du montant : ce calcul viendra avec le premier prestataire extérieur, mais le prestataire déclare ses monnaies dès maintenant.
+
+## Ce que l'application écrit
+```ts
+payments({ providers: [manualProvider(), notchPayProvider({ id: 'notch-test' /* … */ })] });
+```
+
+| Fonction commune | Ce qu'elle rend | Action d'accès |
+| --- | --- | --- |
+| `payments.get` | `status`, `amountMinor`, `currency`, `payer`, `target`, et les tentatives avec leur historique | `payments.read` |
+| `payments.list` | les paiements par cible, payeur ou statut, page par page (50 par défaut, 100 au plus) | `payments.read` |
+
+Les autres fonctions appartiennent à chaque prestataire, sous `billing.payments.<instance>`. [Votre règle d'autorisation](/docs/architecture/authorization) répond pour chaque action.
+
+## Les événements
+Les mêmes pour tous les prestataires.
+
+| Événement | Type | Quand |
+| --- | --- | --- |
+| `PaymentInitiated` | `billing.payment.initiated` | un paiement est créé sans tentative en cours |
+| `PaymentProcessing` | `billing.payment.processing` | une tentative part |
+| `PaymentAttemptFailed` | `billing.payment.attempt_failed` | une tentative échoue, le paiement reste ouvert |
+| `PaymentSucceeded` | `billing.payment.succeeded` | l'argent est là |
+| `PaymentFailed` | `billing.payment.failed` | le paiement n'aboutira pas |
+
+Leurs données : `paymentId`, `target`, `payer`, `amountMinor`, `currency`, et pour une tentative `attemptId`, `provider`, `providerStatus`, `reference`. La date de réception est l'instant de `PaymentSucceeded`.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_payments ||--o{ billing_payment_attempts : a
+  billing_payment_attempts ||--o{ billing_payment_transitions : raconte
+  billing_payments {
+    string id PK
+    string status
+    bigint amountMinor
+    string currency
+    string targetType
+    string targetId
+    string payerType
+    string payerId
+    timestamp createdAt
+    timestamp decidedAt
+  }
+  billing_payment_attempts {
+    string id PK
+    string paymentId FK
+    string status
+    string providerStatus
+    string provider
+    int position
+    string method
+    string reference
+    string note
+    timestamp createdAt
+    timestamp decidedAt
+  }
+  billing_payment_transitions {
+    string id PK
+    string attemptId FK
+    string fromStatus
+    string toStatus
+    int position
+    string status
+    string note
+    timestamp at
+  }`}
+/>
+
+`fromStatus` et `toStatus` sont des `providerStatus` ; `status` est la catégorie d'arrivée. `method`, `reference`, `note`, `fromStatus` et `decidedAt` sont facultatifs. `position` donne l'ordre des tentatives et de l'historique : deux lignes peuvent porter la même milliseconde.
+
+## Ce que le cœur a dû apprendre
+Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architecture/composition) : des fonctions appelées par `payments`, jamais visibles sur `billing`. La proposition :
+
+| Le cœur permettrait | Pourquoi |
+| --- | --- |
+| qu'un prestataire déclare ses commandes et requêtes, avec schémas, accès et adresse HTTP | `declare` pour le manuel, `handleWebhook` pour les autres |
+| de les exposer sous `billing.payments.<instance>` | deux prestataires ne se marchent pas dessus |
+| de donner à ces fonctions les opérations que `payments` leur prête : créer un paiement, changer son état | un prestataire n'écrit jamais dans les tables de `payments` |
+
+`payments` vérifie à chaque changement d'état la catégorie et les règles. Voir [Les fonctions d'un prestataire](/docs/architecture/payments/provider-functions).
+
+## Choix d'architecture
+| Sujet | Retenu | Autre option | Ce qui ferait changer d'avis |
+| --- | --- | --- | --- |
+| Statuts | catégories communes et états par prestataire | un seul jeu d'états pour tous : impossible à tenir avec des cycles différents | un prestataire dont un état n'entre dans aucune catégorie |
+| Fonctions d'un prestataire | sous `payments.<instance>` | toutes dans `payments` avec un champ `provider` : une seule entrée pour des besoins différents | aucun changement du cœur accepté |
+| Essais | paiement, tentatives et historique | une ligne par essai : rien ne relie les essais, et les changements d'état se perdent | (choix de la conception) |
+| Unicité | vérifiée dans la transaction | index unique : il ne sait pas ignorer les échecs sur les trois bases | un débit d'écritures que le tour ne suit plus |
+
+## Choix d'implémentation
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Cas d'usage et agrégat riche** (retenu) | les transitions et les règles sont à un seul endroit, testables sans base | plus de fichiers |
+| Code direct dans chaque commande (Active Record) | court | les règles se répètent entre prestataires, un état interdit finit par passer |
+| Event sourcing | historique complet | tout l'état se recalcule : trop lourd pour ce besoin, l'historique suffit |
+
+- **Agrégat `Payment`** : le paiement et ses tentatives. Lui seul change un état ; il rend les transitions à enregistrer et les événements à publier. Il ne lit ni base ni horloge : `ctx.now()` lui est donné.
+- **Cas d'usage** : un par fonction et par opération prêtée aux prestataires (ouvrir une tentative, la faire avancer). Chacun charge l'agrégat, l'appelle, enregistre et publie dans une transaction.
+- **Repository** : les trois tables et les accès de base du cœur, qui valent pour Drizzle et Prisma. Une requête écrite par ORM viendra seulement si ces accès ne suffisent plus.
+- **Prestataires** : ils ne voient que les opérations prêtées, jamais l'agrégat ni les tables.
+
+```text
+src/plugins/payments/
+  contract/      pièces, schémas, ce qu'un prestataire doit fournir
+  internal/
+    domain/      Payment, PaymentAttempt, les catégories
+    use-cases/
+  repository/    les tables
+  manual/        le prestataire manuel
+```
+
+**Ce qui ferait changer d'avis :** un agrégat qui ne fait que recopier des champs ; les commandes directes suffiraient.
+
+## Pas dans cette étape
+Webhooks, vérification auprès d'un prestataire, collecte à distance, remboursements, routage, calcul des moyens par pays, lien de paiement sans compte, reprise d'un historique. Le cas d'un succès arrivant après un échec sera traité avec le premier prestataire extérieur.
+
+## À prouver par les tests
+- Les transitions permises d'une tentative et d'un paiement, et le refus des autres.
+- Chaque changement d'état laisse une ligne d'historique.
+- Un prestataire dont un état n'a pas de catégorie est refusé au démarrage.
+- Deux décisions en même temps : une seule réussit, un seul événement.
+- Deux tentatives en même temps sur la même cible : une seule passe.
+- Une monnaie refusée n'écrit rien.
+- PostgreSQL et MySQL, avec Drizzle et Prisma.

@@ -12,6 +12,8 @@
     "delivery",
     "authorization",
     "http",
+    "invoicing",
+    "payments",
     "products-and-access"
   ]
 }
