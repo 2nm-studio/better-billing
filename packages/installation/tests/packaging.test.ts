@@ -180,6 +180,7 @@ describe('les paquets installés dans un projet à part', () => {
       './adapters/prisma',
       './invoicing',
       './invoicing/storage/folder',
+      './invoicing/reminders',
       './invoicing/contract',
       './invoicing/drizzle',
       './invoicing/prisma',

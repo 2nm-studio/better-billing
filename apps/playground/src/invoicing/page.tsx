@@ -1,9 +1,13 @@
 import { BillingError } from '@2nm-studio/better-billing'
 import { useState, useTransition } from 'react'
-import { billing } from './billing.js'
+import { advanceClock, clock } from '../composition/clock.js'
+import { billing, outbox } from './billing.js'
 
 const PAGE = 20
-const patient = { details: { name: 'Awa Ndiaye' }, ref: { id: 'p-42', type: 'patient' } }
+const patient = {
+  details: { email: 'awa@example.com', name: 'Awa Ndiaye' },
+  ref: { id: 'p-42', type: 'patient' },
+}
 const stay = {
   discount: { rateBp: 500 },
   lines: [
@@ -17,6 +21,10 @@ const stay = {
   ],
   recipient: patient,
 }
+
+const DAY = 86_400_000
+/** À payer dans dix jours : les trois rappels sont encore à venir. */
+const dueIn10Days = () => new Date(clock().getTime() + 10 * DAY).toISOString().slice(0, 10)
 
 const money = (amount: number, currency: string) => `${amount.toLocaleString('fr')} ${currency}`
 
@@ -36,13 +44,21 @@ const read = async () => ({
   owed: await billing.invoicing.receivables({ limit: PAGE }),
   quotes: await billing.invoicing.listQuotes({ limit: PAGE }),
   settlements: await billing.invoicing.listSettlements({ limit: PAGE }),
+  // La plus récente d'abord.
+  sent: outbox.toReversed(),
 })
 
 type Data = Awaited<ReturnType<typeof read>>
 
 /** Un appel, puis les listes relues : le refus métier s'affiche tel quel. */
 const useCalls = () => {
-  const [data, setData] = useState<Data>({ invoices: [], owed: [], quotes: [], settlements: [] })
+  const [data, setData] = useState<Data>({
+    invoices: [],
+    owed: [],
+    quotes: [],
+    sent: [],
+    settlements: [],
+  })
   const [message, setMessage] = useState<{ failed: boolean; text: string }>()
   const [pending, start] = useTransition()
   const run = (call: () => Promise<string>) => {
@@ -256,7 +272,11 @@ export const InvoicingPage = () => {
           disabled={pending}
           onClick={() =>
             run(async () => {
-              const invoice = await billing.invoicing.issue({ ...stay, idempotencyKey: key() })
+              const invoice = await billing.invoicing.issue({
+                ...stay,
+                dueOn: dueIn10Days(),
+                idempotencyKey: key(),
+              })
               return `${invoice.number} émise : ${money(invoice.totalMinor, invoice.currency)}, dont TVA ${money(invoice.taxMinor, invoice.currency)}.`
             })
           }
@@ -325,6 +345,38 @@ export const InvoicingPage = () => {
                     type="receipt"
                   />
                 ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="sent-title">
+        <h2 id="sent-title">E-mails partis</h2>
+        <p>
+          La facture et le reçu partent avec leur PDF. Sans paiement, un rappel part 3 jours avant
+          l'échéance, puis 1 et 7 jours après.
+        </p>
+        <button
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              advanceClock(7 * DAY)
+              await billing.$runTask('workflows.advance')
+              return 'Une semaine plus tard : les rappels dus sont partis.'
+            })
+          }
+          type="button"
+        >
+          Avancer d'une semaine
+        </button>
+        {data.sent.length === 0 ? (
+          <p className="result muted">Aucun e-mail.</p>
+        ) : (
+          <ul>
+            {data.sent.map(({ attachments, content, key: sentKey, to }) => (
+              <li key={sentKey}>
+                {content.subject}, à {to}
+                {attachments?.[0] ? ` (${attachments[0].name})` : ''}
               </li>
             ))}
           </ul>

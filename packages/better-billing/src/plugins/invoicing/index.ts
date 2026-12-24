@@ -1,8 +1,11 @@
 /** `invoicing` : ce qui est dû. */
+import type { Context, EventDefinition, Operation } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
+import { sendNotification } from '../notifications/contract/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
 import type { DocumentKind } from './contract/documents.js'
 import {
+  DocumentProduced,
   InvoiceIssued,
   InvoiceReplaced,
   InvoiceSettled,
@@ -14,6 +17,7 @@ import {
   ReceiptIssued,
 } from './contract/index.js'
 import { invoicingTables, settlementsTable } from './contract/tables.js'
+import { deliverInvoice, deliverReceipt, produces } from './internal/delivery.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
@@ -99,7 +103,12 @@ const concernedByDocument = async (
   return receipt ? [{ as: 'recipient', ref: receipt.recipient }] : null
 }
 
-export const invoicing = (options: InvoicingOptions = {}) => {
+type Dependency = EventDefinition | Operation
+
+const build = <const Required extends readonly Dependency[]>(
+  options: InvoicingOptions,
+  requires: Required,
+) => {
   checkOptions(options)
   const onInvoice = (action: string) => ({
     action,
@@ -122,8 +131,11 @@ export const invoicing = (options: InvoicingOptions = {}) => {
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
       on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event)),
-      on(InvoiceIssued, async (ctx, { data }) => {
+      on(InvoiceIssued, async (ctx: Context<never, typeof sendNotification>, { data }) => {
         await producePending(options, ctx, 'invoice', data.invoiceId)
+        if (!produces(options, 'invoice')) {
+          await deliverInvoice(options, ctx, data.invoiceId)
+        }
       }),
       on(InvoiceSettled, async (ctx, { data }) => {
         await producePending(options, ctx, 'invoice', data.invoiceId)
@@ -137,11 +149,24 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       on(QuoteIssued, async (ctx, { data }) => {
         await producePending(options, ctx, 'quote', data.quoteId)
       }),
-      on(ReceiptIssued, async (ctx, { data }) => {
+      on(ReceiptIssued, async (ctx: Context<never, typeof sendNotification>, { data }) => {
         await producePending(options, ctx, 'receipt', data.settlementId)
+        if (!produces(options, 'receipt')) {
+          await deliverReceipt(options, ctx, data.settlementId)
+        }
+      }),
+      on(DocumentProduced, async (ctx: Context<never, typeof sendNotification>, { data }) => {
+        const { documentId, documentType } = data
+        if (documentType === 'invoice') {
+          await deliverInvoice(options, ctx, documentId)
+        } else if (documentType === 'receipt') {
+          await deliverReceipt(options, ctx, documentId)
+        }
       }),
     ],
-    optional: [getPayment, PaymentSucceeded],
+    optional: [getPayment, PaymentSucceeded, sendNotification],
+    // Demander l'envoi sans moteur d'envoi doit se voir au démarrage.
+    requires,
     commands: {
       createDraft: {
         access: { action: 'invoicing.createDraft', concerns: (_ctx, input) => asked(input) },
@@ -311,4 +336,17 @@ export const invoicing = (options: InvoicingOptions = {}) => {
     repository: options.repository,
     tables: invoicingTables,
   })
+}
+
+type Sending = readonly [typeof sendNotification]
+
+/** Avec `delivery`, `notifications` devient indispensable : le type et le démarrage le disent. */
+export function invoicing(
+  options: InvoicingOptions & { readonly delivery: object },
+): ReturnType<typeof build<Sending>>
+export function invoicing(options?: InvoicingOptions): ReturnType<typeof build<readonly []>>
+export function invoicing(options: InvoicingOptions = {}) {
+  return options.delivery
+    ? build(options, [sendNotification] as const)
+    : build(options, [] as const)
 }

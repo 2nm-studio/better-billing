@@ -3,9 +3,9 @@
  */
 import type { Context, Row, TransactionWriter } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
+import type { Workflow } from '../contract/definition.js'
+import { parse } from '../contract/definition.js'
 import { runsTable, stepsTable, WorkflowRunFailed } from '../contract/index.js'
-import type { Workflow } from './definition.js'
-import { parse } from './definition.js'
 import { inOrder } from './in-order.js'
 import { dueAt } from './time.js'
 

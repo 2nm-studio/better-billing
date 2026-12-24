@@ -323,3 +323,11 @@ export type {
   Template,
   TemplateFormat,
 } from './documents.js'
+
+export {
+  invoiceIssuedMessage,
+  invoiceMessageInput,
+  invoiceReminderMessage,
+  receiptIssuedMessage,
+  receiptMessageInput,
+} from './messages.js'

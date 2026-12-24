@@ -3,6 +3,11 @@ import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
+import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders'
+import { notifications } from '@2nm-studio/better-billing/notifications'
+import type { EngineMessage } from '@2nm-studio/better-billing/notifications/contract'
+import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
+import { workflows } from '@2nm-studio/better-billing/workflows'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
@@ -13,11 +18,24 @@ import * as schema from './schema.js'
 const client = new PGlite()
 await client.exec(ddl)
 
+/** La boîte d'Awa, simulée : rien ne quitte la page. */
+export const outbox: EngineMessage[] = []
+
+const email = notificationChannel.fill('email', {
+  send: (message) => {
+    outbox.push(message)
+    return Promise.resolve({ outcome: 'sent' })
+  },
+})
+
 export const billing = createBilling({
   advanced: { clock },
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
+    notifications({ channels: [email], from: 'facturation@clinique.example' }),
     invoicing({
+      delivery: {},
+      recipient: () => ({ email: 'awa@example.com', name: 'Awa' }),
       colors: { primary: '#4338CA' },
       currencies: ['XAF', 'EUR'],
       defaultCurrency: 'XAF',
@@ -36,5 +54,6 @@ export const billing = createBilling({
       templates: { quote: { format: 'typst', value: 'quote', version: 'default-1' } },
       variables: { payment: 'Par Mobile Money ou à la caisse.', terms: 'Acompte à l’admission.' },
     }),
+    workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] })]),
   ],
 })

@@ -6,12 +6,21 @@ import { z } from 'zod'
 import type { Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { invoicingRepository } from '../contract/index.js'
+import type { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
 import { Currency, Details, RefSchema, TaxDefinition, Text } from '../contract/schemas.js'
 import type { DocumentOptions } from './documents/settings.js'
 import { checkDocumentOptions } from './documents/settings.js'
 import type { Tax } from './domain/calculation.js'
 import type { Day } from './domain/numbering.js'
 import { dayOf } from './domain/numbering.js'
+
+export interface DeliveryOptions {
+  /** Vos textes, sous le même identifiant et la même entrée. */
+  readonly messages?: {
+    readonly invoiceIssued?: typeof invoiceIssuedMessage | undefined
+    readonly receiptIssued?: typeof receiptIssuedMessage | undefined
+  }
+}
 
 export type DocumentType = 'credit-note' | 'debit-note' | 'invoice' | 'quote' | 'receipt'
 
@@ -52,6 +61,8 @@ export interface InvoicingOptions extends DocumentOptions {
   readonly currencies?: Setting<readonly string[], { readonly issuer: Ref }> | undefined
   readonly defaultCurrency?: Setting<string, { readonly issuer: Ref }> | undefined
   readonly defaultTaxes?: Setting<DefaultTaxes, TaxContext> | undefined
+  /** Envoyer la facture et le reçu : demande `notifications`. */
+  readonly delivery?: DeliveryOptions | undefined
   readonly issuer?:
     | Setting<
         Party | undefined,

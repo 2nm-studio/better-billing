@@ -3,8 +3,8 @@ title: Envoi des factures et relances
 description: Envoyer la facture et le reçu avec leur PDF, puis relancer jusqu'au paiement.
 ---
 
-<Callout type="warn">
-Proposition du 24/12, **à valider**. Rien n'est codé. Elle ne change pas le cœur.
+<Callout type="info">
+**Validé et codé le 24/12**, sans changement du cœur. Voir le [manuel](/docs/manual/invoicing-delivery).
 </Callout>
 
 ## Ce que fait cette partie
@@ -27,9 +27,9 @@ Ce sont **deux choses séparées**, que l'on branche ensemble ou non :
   participant I as invoicing
   participant N as notifications
   participant W as workflows
-  I->>I: InvoiceIssued : produit le PDF
+  I->>I: InvoiceIssued : produit le PDF, publie DocumentProduced
   I->>I: relit la facture : toujours à payer ?
-  I->>N: send(facture + PDF, clé = événement)
+  I->>N: send(facture + PDF, clé = facture)
   I-->>W: InvoiceIssued : note les 3 dates
   W->>I: à chaque date : toujours à payer ?
   W->>N: send(rappel, clé = parcours + étape)
@@ -81,11 +81,21 @@ invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], message: monRappel });
 | Pas d'adresse | rien n'est envoyé ; l'étape de relance est notée `skipped` |
 | PDF non configuré | le message part sans pièce jointe |
 | PDF en échec | rien ne part ; l'événement est retenté |
+| Nouvel exemplaire du PDF | rien n'est renvoyé : la clé est la facture |
 | Facture annulée ou remplacée avant l'envoi | elle n'est pas envoyée |
 | Facture payée avant l'envoi | elle n'est pas envoyée ; le reçu part |
 | Facture sans échéance | envoyée, jamais relancée |
 | Panne du service d'e-mail | retentée par la livraison des événements |
-| Factures émises avant d'activer `delivery` | elles ne partent pas |
+| Factures émises avant d'activer `delivery` | elles ne partent pas, sauf si leur PDF n'est produit pour la première fois qu'après |
+
+## Ce qui déclenche l'envoi
+
+| Configuration | Événement écouté |
+| --- | --- |
+| Avec PDF | `DocumentProduced` |
+| Sans PDF | `InvoiceIssued`, `ReceiptIssued` |
+
+La transaction d'un écouteur **consomme** son événement. Produire le PDF écrit : un envoi raté juste après, dans le même écouteur, ne serait jamais retenté. L'envoi part donc d'un écouteur qui n'écrit rien.
 
 ## Le plugin
 
@@ -129,5 +139,5 @@ Ce qui ferait changer : des relances communes à plusieurs sortes de dettes.
 ## Pas dans cette version
 Avoirs, notes de débit et devis par e-mail ; SMS et WhatsApp ; lien de paiement dans le rappel, qui viendra avec la page de paiement.
 
-## Ce que les tests prouveront
-Chaque ligne du tableau des règles, un seul e-mail par événement même retenté, la pièce jointe identique au document gardé, et les trois rappels avec une horloge réglée.
+## Ce que les tests prouvent
+Les lignes du tableau des règles (sauf les factures d'avant `delivery`), un seul e-mail par document même retenté, la pièce jointe identique au document gardé, et les trois rappels avec une horloge réglée.

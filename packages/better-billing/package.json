@@ -30,6 +30,10 @@
       "types": "./dist/plugins/invoicing/storage/folder.d.ts",
       "import": "./dist/plugins/invoicing/storage/folder.js"
     },
+    "./invoicing/reminders": {
+      "types": "./dist/plugins/invoicing/reminders/index.d.ts",
+      "import": "./dist/plugins/invoicing/reminders/index.js"
+    },
     "./invoicing/contract": {
       "types": "./dist/plugins/invoicing/contract/index.d.ts",
       "import": "./dist/plugins/invoicing/contract/index.js"

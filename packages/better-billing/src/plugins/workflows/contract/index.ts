@@ -128,3 +128,14 @@ export const WorkflowRunFailed = workflowsApi.event('WorkflowRunFailed', {
   type: 'billing.workflow.failed',
   version: 1,
 })
+
+/** Ici, et non dans `internal/` : un autre plugin peut fournir un workflow tout prêt. */
+export type {
+  Start,
+  Step,
+  StepContext,
+  TypedStep,
+  When,
+  Workflow,
+} from './definition.js'
+export { defineWorkflow, when } from './definition.js'

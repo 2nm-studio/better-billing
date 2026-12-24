@@ -1,0 +1,65 @@
+---
+title: Envoyer les factures et relancer
+description: La facture et le reçu par e-mail avec leur PDF, puis des rappels jusqu'au paiement.
+---
+
+Awa reçoit sa facture avec le PDF, des rappels tant qu'elle n'a pas payé, puis son reçu.
+
+## Envoyer la facture et le reçu
+```ts
+import { invoicing } from '@2nm-studio/better-billing/invoicing';
+import { notifications } from '@2nm-studio/better-billing/notifications';
+
+const billing = createBilling({
+  database,
+  plugins: [
+    notifications({ channels: [email], from: 'facturation@clinique.example' }),
+    invoicing({ delivery: {}, recipient, renderers, storage }),
+  ],
+});
+```
+`email` est votre moteur d'envoi ([notifications](/docs/manual/notifications)).
+
+| Message | Adresse |
+| --- | --- |
+| La facture | `recipient.details.email` de la facture |
+| Le reçu | `email` rendu par l'option `recipient` |
+
+Sans adresse, rien n'est envoyé. Sans `renderers` et `storage`, le message part sans pièce jointe.
+
+## Relancer
+```ts
+import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders';
+import { workflows } from '@2nm-studio/better-billing/workflows';
+
+plugins: [
+  notifications({ channels: [email] }),
+  invoicing(),
+  workflows([
+    invoiceRemindersWorkflow({
+      offsetsDays: [-3, 1, 7],
+      at: { time: '09:00', timeZone: 'Africa/Douala' },
+    }),
+  ]),
+];
+await billing.$schedule(cronerScheduler());
+```
+Seules les factures avec une échéance (`dueOn`) sont relancées. Le paiement, l'annulation ou le remplacement arrêtent le parcours.
+
+## Changer un texte
+```ts
+import { invoiceIssuedMessage } from '@2nm-studio/better-billing/invoicing/contract';
+import { defineMessage } from '@2nm-studio/better-billing/notifications/contract';
+
+const mine = defineMessage({
+  id: invoiceIssuedMessage.id,
+  channel: 'email',
+  input: invoiceIssuedMessage.input,
+  build: ({ number }) => ({ subject: `Votre facture ${number}`, text: 'Bonjour…' }),
+});
+
+invoicing({ delivery: { messages: { invoiceIssued: mine } } });
+```
+Le reçu : `messages.receiptIssued`. Le rappel : `invoiceRemindersWorkflow({ offsetsDays, message })`.
+
+Deux tables s'ajoutent pour les relances et une pour les envois : générez et appliquez votre migration.

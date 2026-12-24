@@ -11,6 +11,25 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
+export const billing_notifications = pgTable(
+  'billing_notifications',
+  {
+    attempts: integer('attempts').notNull(),
+    channel: text('channel').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    error: text('error'),
+    id: text('id').primaryKey(),
+    key: text('key').notNull().unique(),
+    lockedUntil: timestamp('locked_until', { precision: 3 }),
+    message: text('message').notNull(),
+    providerId: text('provider_id'),
+    sentAt: timestamp('sent_at', { precision: 3 }),
+    status: text('status').notNull(),
+    to: text('to').notNull(),
+  },
+  (table) => [index('billing_notifications_status_index').on(table.status)],
+)
+
 export const billing_invoices = pgTable(
   'billing_invoices',
   {
@@ -252,6 +271,45 @@ export const billing_invoicing_operations = pgTable('billing_invoicing_operation
   id: text('id').primaryKey(),
   key: text('key').notNull().unique(),
 })
+
+export const billing_workflow_runs = pgTable(
+  'billing_workflow_runs',
+  {
+    anchorOn: date('anchor_on', { mode: 'string' }),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    input: jsonb('input').notNull(),
+    key: text('key').notNull(),
+    status: text('status').notNull(),
+    version: integer('version').notNull(),
+    workflow: text('workflow').notNull(),
+  },
+  (table) => [
+    index('billing_workflow_runs_status_index').on(table.status),
+    uniqueIndex('billing_workflow_runs_workflow_key_unique').on(table.workflow, table.key),
+  ],
+)
+
+export const billing_workflow_steps = pgTable(
+  'billing_workflow_steps',
+  {
+    attempts: integer('attempts').notNull(),
+    doneAt: timestamp('done_at', { precision: 3 }),
+    dueAt: timestamp('due_at', { precision: 3 }).notNull(),
+    error: text('error'),
+    id: text('id').primaryKey(),
+    lockedUntil: timestamp('locked_until', { precision: 3 }),
+    runId: text('run_id').notNull(),
+    status: text('status').notNull(),
+    step: text('step').notNull(),
+  },
+  (table) => [
+    index('billing_workflow_steps_due_at_index').on(table.dueAt),
+    index('billing_workflow_steps_run_id_index').on(table.runId),
+    index('billing_workflow_steps_status_index').on(table.status),
+    uniqueIndex('billing_workflow_steps_run_id_step_unique').on(table.runId, table.step),
+  ],
+)
 
 export const billing_turns = pgTable('billing_turns', {
   id: text('id').primaryKey(),

@@ -1,6 +1,7 @@
 /** `workflows` : des actions à dates différentes, arrêtées quand elles ne servent plus. */
 import type { CloudEvent, Context, Listener } from '../../core/index.js'
 import { BillingError, definePlugin } from '../../core/index.js'
+import type { When, Workflow } from './contract/definition.js'
 import {
   describeWorkflows,
   getRun,
@@ -13,13 +14,12 @@ import {
   WorkflowRunFailed,
   workflowsApi,
 } from './contract/index.js'
-import type { When, Workflow } from './internal/definition.js'
 import type { Engine, StartRequest, WorkflowDriver } from './internal/engine.js'
 import { advance, apply, start, stop, runStep as wake } from './internal/engine.js'
 import { inOrder } from './internal/in-order.js'
 
-export type { Start, Step, StepContext, TypedStep, When, Workflow } from './internal/definition.js'
-export { defineWorkflow, when } from './internal/definition.js'
+export type { Start, Step, StepContext, TypedStep, When, Workflow } from './contract/definition.js'
+export { defineWorkflow, when } from './contract/definition.js'
 export type { WorkflowDriver } from './internal/engine.js'
 
 const contract = workflowsApi.define([
