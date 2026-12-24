@@ -4,10 +4,10 @@ title: Plugin notifications (NO-01, NO-02)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T04:02:50Z'
-updated_date: '2026-12-24T04:05:31Z'
+updated_date: '2026-12-24T04:09:16Z'
 field_updated_at:
   status: '2026-12-24T04:05:31.689Z'
-  content: '2026-12-24T04:05:31.689Z'
+  content: '2026-12-24T04:09:16.069Z'
 labels:
   - notifications
 dependencies: []
@@ -18,6 +18,8 @@ workflow_history:
   - at: '2026-12-24T04:05:31Z'
     from: Backlog
     status: In Progress
+  - at: '2026-12-24T04:09:16Z'
+    checked: {ac: [1]}
 ---
 
 ## Description
@@ -28,7 +30,7 @@ Canaux et messages typés déclarés par les plugins métier. Le module ne réag
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Page validée par Mahmoud
+- [x] #1 Page validée par Mahmoud
 - [ ] #2 Tests d'abord, puis le code
 - [ ] #3 Parcours playground et manuel
 <!-- AC:END -->
@@ -37,4 +39,6 @@ Canaux et messages typés déclarés par les plugins métier. Le module ne réag
 
 <!-- SECTION:NOTES:BEGIN -->
 24/12 : page d'architecture proposée (apps/docs, architecture/notifications), en attente de validation. Rien n'est codé. Aucune limite du cœur relevée.
+
+24/12 : page validée par Mahmoud. Suite : tests d'abord, puis le code.
 <!-- SECTION:NOTES:END -->
