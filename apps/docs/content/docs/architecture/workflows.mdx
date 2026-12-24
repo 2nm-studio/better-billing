@@ -1,0 +1,182 @@
+---
+title: Workflows
+description: Enchaîner des actions dans le temps, comme les relances d'une facture.
+---
+
+<Callout type="warn">
+Proposition du 24/12, **à valider**. Rien n'est codé. Elle ne change pas le cœur.
+</Callout>
+
+## Ce que fait cette partie
+Un **workflow** fait plusieurs choses à des dates différentes, et s'arrête quand ce n'est plus utile.
+
+L'exemple de toute la page : la facture `F-0007` d'Awa, 21 917 XAF, à payer avant le **31 janvier**.
+
+| Date | Étape | Ce qui se passe |
+| --- | --- | --- |
+| 28 janvier | 3 jours avant | rappel par e-mail |
+| 1er février | 1 jour après | premier retard |
+| 7 février | 7 jours après | dernier rappel |
+| dès qu'Awa paie | arrêt | les étapes restantes sont abandonnées |
+
+`workflows` ne sait ni ce qu'est une facture, ni comment part un e-mail. Il sait **quand** appeler **quoi**, et ne pas le faire deux fois.
+
+## Fonctionnement
+<Mermaid
+  chart={`sequenceDiagram
+  participant I as invoicing
+  participant W as workflows
+  participant N as notifications
+  I-->>W: InvoiceIssued
+  W->>I: get(facture) : échéance ?
+  W->>W: note le parcours et ses 3 dates
+  Note over W: toutes les 15 minutes : quelles étapes sont dues ?
+  W->>I: get(facture) : toujours à payer ?
+  W->>N: send(clé = parcours + étape)
+  I-->>W: InvoiceSettled
+  W->>W: arrête le parcours`}
+/>
+
+- Le départ et l'arrêt suivent des [événements](/docs/architecture/events).
+- L'attente est tenue par une [tâche planifiée](/docs/architecture/scheduled-tasks) du plugin, `workflows.advance`. Aucune horloge de plus.
+- L'envoi passe par `notifications`, avec une clé par étape : rejouer une étape n'envoie pas un second e-mail.
+
+## Déclarer un workflow
+```ts
+const invoiceReminders = defineWorkflow({
+  id: 'invoice-reminders',
+  version: 1,
+  uses: [getInvoice, sendNotification],
+  at: { time: '09:00', timeZone: 'Africa/Douala' },
+  startOn: [
+    startWhen(InvoiceIssued, async (ctx, { data }) => {
+      const invoice = await ctx.use(getInvoice)({ id: data.invoiceId });
+      // Sans échéance, rien à relancer.
+      return invoice.dueOn
+        ? { key: data.invoiceId, anchorOn: invoice.dueOn, input: { invoiceId: data.invoiceId } }
+        : undefined;
+    }),
+  ],
+  stopOn: [
+    stopWhen(InvoiceSettled, ({ data }) => data.invoiceId),
+    stopWhen(InvoiceVoided, ({ data }) => data.invoiceId),
+    stopWhen(InvoiceReplaced, ({ data }) => data.invoiceId),
+  ],
+  steps: [
+    { id: 'before-due', title: 'Rappel avant échéance', offsetDays: -3, run: remind },
+    { id: 'overdue', title: 'Premier retard', offsetDays: 1, run: remind },
+    { id: 'last-call', title: 'Dernier rappel', offsetDays: 7, run: remind },
+  ],
+});
+
+createBilling({
+  database,
+  plugins: [invoicing(), notifications(...), workflows([invoiceReminders])],
+});
+```
+
+`run` reçoit le contexte, l'`input` et une `key` propre à l'étape. Il relit la facture, puis envoie.
+
+Le paquet fournirait ce workflow tout prêt, pour ne pas l'écrire : `invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], at, message })`.
+
+Les plugins de `uses` deviennent obligatoires : sans `notifications`, l'application ne démarre pas.
+
+## Les règles
+| Situation | Ce qui se passe |
+| --- | --- |
+| Le même événement arrive deux fois | un seul parcours par `(workflow, key)` |
+| Facture émise la veille de l'échéance | le rappel « 3 jours avant », déjà passé, est **sauté** |
+| Serveur arrêté une semaine | seule la dernière étape due part ; les précédentes sont sautées, pas envoyées d'un coup |
+| Une étape échoue | notée, retentée à la passe suivante, jusqu'à ce que la suivante soit due |
+| Deux serveurs passent en même temps | chaque étape est réservée par un seul |
+| La facture est payée | parcours `stopped`, rien d'autre ne part |
+
+## À la main
+Le bouton « Relancer » de votre interface appelle `start` avec un workflow sans événement de départ. La `key` est à vous : `F-0007:2027-02-10` permet une relance par jour, pas deux.
+
+`stop(workflow, key)` met fin à un parcours : Awa a appelé, on la laisse tranquille.
+
+## La définition en JSON
+`workflows.describe` rend ce qui est déclaré, sans le code : identifiants, titres, jours, événements. De quoi l'afficher dans une interface d'administration.
+
+## Le plugin
+| Pièce | Genre | Rôle |
+| --- | --- | --- |
+| `start`, `stop` | commandes | à la main |
+| `getRun`, `listRuns` | requêtes | où en est chaque parcours |
+| `describe` | requête | les définitions en JSON |
+| `advance` | tâche, toutes les 15 minutes | exécute les étapes dues |
+| `WorkflowRunFailed` | événement | une étape abandonnée sans avoir réussi |
+
+Aucune route HTTP.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_workflow_runs ||--o{ billing_workflow_steps : contient
+  billing_workflow_runs {
+    id id
+    string workflow
+    int version
+    string key
+    string status
+    date anchorOn
+    json input
+    timestamp createdAt
+  }
+  billing_workflow_steps {
+    id id
+    id runId FK
+    string step
+    string status
+    timestamp dueAt
+    int attempts
+    timestamp lockedUntil
+    string error
+    timestamp doneAt
+  }`}
+/>
+
+| Table | Une ligne par | Unicité |
+| --- | --- | --- |
+| `billing_workflow_runs` | parcours : `running`, `done`, `stopped` | `(workflow, key)` |
+| `billing_workflow_steps` | étape prévue : `pending`, `done`, `skipped`, `failed` | `(runId, step)` |
+
+Les dates sont posées au départ. Une étape **ajoutée** à la définition ne touche pas les parcours en cours ; une étape **retirée** y est sautée.
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Workflow | `defineWorkflow` | la description : quand partir, quoi faire, quand s'arrêter | une exécution |
+| Parcours | `run` | un workflow appliqué à un cas, ici `F-0007` | la définition |
+| Étape | `step` | une action à une date | une tâche planifiée |
+| Échéance de référence | `anchorOn` | la date d'où l'on compte les jours | la date de départ |
+| Arrêté | `stopped` | interrompu car devenu inutile | terminé |
+
+## Choix d'architecture
+### 1. Qui tient les attentes
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Deux tables et une tâche planifiée** (retenu) | toutes les bases prises en charge, rien à installer | des jours, pas des secondes ; pas de branches |
+| [DBOS](https://github.com/dbos-inc/dbos-transact-ts) | workflows durables éprouvés | PostgreSQL seulement |
+| [Inngest](https://www.inngest.com/docs/self-hosting) | attentes et reprises fournies | un serveur de plus à faire tourner |
+| [Workflow DevKit](https://github.com/vercel/workflow) | écriture directe | impose une étape de compilation à l'application |
+
+**Ferait changer :** des branches selon les réponses, des attentes d'une validation humaine, des milliers d'étapes par quart d'heure. On ouvrirait alors un port vers un moteur.
+
+### 2. Comment on écrit un workflow
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Du code, avec un export JSON** (retenu) | types vérifiés, lisible | pas d'éditeur graphique |
+| Du JSON interprété | modifiable sans redéployer | un langage à inventer et à sécuriser |
+
+### 3. Où vivent les relances
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Un plugin `workflows`** (retenu) | sert aussi aux renouvellements | un plugin de plus |
+| Des options d'`invoicing` | plus court | à refaire pour les abonnements |
+
+**Pas dans cette version :** branches et conditions, insertion d'étapes dans un workflow fourni, renouvellement d'abonnement (même mécanisme, après la fusion du catalogue), SMS.
+
+## Ce que les tests prouveront
+Chaque ligne du tableau des règles, l'arrêt au paiement, l'ordre des trois rappels avec une horloge avancée à la main, avec Drizzle et Prisma, sur PostgreSQL et MySQL.
