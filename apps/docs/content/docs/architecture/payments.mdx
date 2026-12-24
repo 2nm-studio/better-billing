@@ -53,6 +53,8 @@ Si Awa ne trouve rien, elle **rejette** avec un motif. Bruno peut déclarer à n
 | `confirm` / `reject` | valider / rejeter | la décision sur une déclaration | un remboursement |
 | `pending` | en attente | déclaré, pas encore décidé | un échec |
 
+La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`). `payments.get` rend `status`, `amountMinor`, `currency`, `payer`, `target` et `reference` ; la date de réception est l'instant de `PaymentConfirmed`.
+
 ## Les états
 <Mermaid
   chart={`stateDiagram-v2
@@ -93,7 +95,7 @@ payments({
 ```ts
 // Bruno, puis Awa
 const { paymentId } = await billing.payments.manual.declare({
-  target: { type: 'invoice', id: 'FAC-0042' },
+  target: { type: 'invoice', id: 'inv_42' },
   payer: { type: 'organization', id: 'org-17' },
   amountMinor: 30_000,
   currency: 'XAF',
