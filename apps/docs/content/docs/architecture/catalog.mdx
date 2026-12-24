@@ -43,7 +43,7 @@ Le catalogue dit **ce qui existe et à quel prix**. Il ne sait pas qui achète, 
 | Archiver | `archive…` | ne plus vendre, en gardant la ligne | supprimer |
 | Vendable | `sellable` | prix actif **et** produit publié | en stock |
 
-`19,99 EUR` s'écrit `{ amountMinor: '1999', currency: 'EUR' }`. `5 000 XAF` s'écrit `{ amountMinor: '5000', currency: 'XAF' }` : le franc CFA n'a pas de centimes.
+`19,99 EUR` s'écrit `{ amountMinor: 1999, currency: 'EUR' }`. `5 000 XAF` s'écrit `{ amountMinor: 5000, currency: 'XAF' }` : le franc CFA n'a pas de centimes.
 
 ## Cas d'usage
 | Qui | Fait | Fonction | Événement |
@@ -84,7 +84,7 @@ Un plugin n'accède **jamais** aux tables du catalogue : il importe son contrat.
 ```ts
 // catalog/contract
 export const Money = z.object({
-  amountMinor: z.string().regex(/^\d{1,15}$/), // '5000'
+  amountMinor: z.number().int().min(0),  // 5000
   currency: z.string().regex(/^[A-Z]{3}$/),    // 'XAF', vérifiée contre la liste ISO 4217
 });
 
@@ -167,7 +167,7 @@ export const getPrice = api.query('getPrice', {
 | --- | --- | --- |
 | `id` | `id` | |
 | `productId` | `string` | lien, index |
-| `amountMinor` | `bigint` | de 0 à 999 999 999 999 999 ; texte dans le contrat |
+| `amountMinor` | `bigint` | de 0 à 9 007 199 254 740 991 |
 | `currency` | `string` | trois majuscules |
 | `status` | `active`, `archived` | |
 | `createdAt` | `timestamp` | |
@@ -222,9 +222,10 @@ Ce qui ferait changer d'avis : un besoin de « tous les tarifs successifs de ce 
 ### 3. Écrire un montant
 | Option | Pour | Contre |
 | --- | --- | --- |
-| **A. Entier de la plus petite unité, texte dans le contrat** (retenu) | aucune erreur d'arrondi ; même écriture que les événements | `'1999'` se lit moins bien que `19.99` |
-| B. Nombre à virgule | lisible | `0.1 + 0.2` ne fait pas `0.3` |
-| C. Une bibliothèque de montants | calculs prêts | le catalogue ne calcule rien |
+| **A. Entier de la plus petite unité, `number`** (retenu) | aucune erreur d'arrondi ; on additionne et on trie ; même écriture en base, dans les contrats et les événements | `1999` se lit moins bien que `19.99` ; limité à 9 007 199 254 740 991 |
+| B. Le même entier écrit en texte | sans limite | à reconvertir avant tout calcul |
+| C. Nombre à virgule | lisible | `0.1 + 0.2` ne fait pas `0.3` |
+| D. Une bibliothèque de montants | calculs prêts | le catalogue ne calcule rien |
 
 Ce qui ferait changer d'avis : des prix unitaires plus petits que l'unité de la monnaie (0,4 XAF par SMS). Il faudrait alors un tarif avec son échelle.
 
