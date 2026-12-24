@@ -39,6 +39,17 @@ describe('apps/playground', { tags: ['browser:fast'] }, () => {
     await screen.getByRole('button', 'Lire la table').tap()
     await expect(screen.getByText('claire', { exact: true })).toBeVisible()
 
+    // En panne, l'écouteur reprend quand l'horloge de l'application atteint sa date.
+    await screen.getByRole('checkbox', "Mettre l'écouteur en panne").tap()
+    await screen.getByRole('link', 'Composition').tap()
+    await screen.getByLabel('Texte de la note').fill('seconde note')
+    await screen.getByRole('button', 'Ajouter').tap()
+    await screen.getByRole('link', 'Événements').tap()
+    await screen.getByRole('checkbox', "Mettre l'écouteur en panne").tap()
+    await screen.getByRole('button', "Avancer l'horloge d'une heure").tap()
+    await screen.getByRole('button', 'Traiter et voir').tap()
+    await expect(screen.getByText('Écrits par', { exact: false })).toContainText('seconde note')
+
     await screen.getByRole('link', 'Données').tap()
     await expect(screen.getByRole('button', 'Envoyer GET')).not.toBeVisible()
 

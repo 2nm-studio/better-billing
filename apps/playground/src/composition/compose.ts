@@ -3,6 +3,7 @@ import { CompositionError, createBilling } from '@2nm-studio/better-billing'
 import { digest } from '@2nm-studio/better-billing-digest'
 import { drizzleDigest } from '@2nm-studio/better-billing-digest/drizzle'
 import { notes } from '@2nm-studio/better-billing-notes'
+import { clock } from './clock.js'
 import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
 import { bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
@@ -18,6 +19,7 @@ const summarised = () =>
 
 const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
   createBilling({
+    advanced: { clock },
     authorize,
     database,
     plugins: [summarised(), notes(), bills(), debts(code), renewals()],

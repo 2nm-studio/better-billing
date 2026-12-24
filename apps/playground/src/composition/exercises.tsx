@@ -1,5 +1,6 @@
 import { AccessError, DatabaseError, ValidationError } from '@2nm-studio/better-billing'
 import { useActionState, useState } from 'react'
+import { advanceClock, clock } from './clock.js'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
 import { outages } from './plugins.js'
@@ -558,7 +559,10 @@ export const EventLog = () => {
   )
 }
 
+const HOUR = 3_600_000
+
 export const Listener = ({ billing }: { readonly billing: Billing }) => {
+  const [time, setTime] = useState(clock)
   const [broken, setBroken] = useState(() => outages.has('digest'))
   const [state, submit, pending] = useActionState(async () => {
     const report = await billing.$processEvents()
@@ -570,7 +574,8 @@ export const Listener = ({ billing }: { readonly billing: Billing }) => {
       <h2 id="listener-title">Un plugin écoute</h2>
       <p>
         <code>digest</code> traite chaque <code>NoteAdded</code> dès la fin de l'ajout. En panne,
-        l'ajout réussit quand même : l'événement est mis de côté, puis réessayé après 10 secondes.
+        l'ajout réussit quand même : l'événement est mis de côté, puis réessayé après 10 secondes de
+        l'horloge de l'application.
       </p>
       <label className="switch">
         <input
@@ -591,7 +596,17 @@ export const Listener = ({ billing }: { readonly billing: Billing }) => {
         <button disabled={pending} type="submit">
           Traiter et voir
         </button>
+        <button
+          onClick={() => {
+            advanceClock(HOUR)
+            setTime(clock())
+          }}
+          type="button"
+        >
+          Avancer l'horloge d'une heure
+        </button>
       </form>
+      <p className="muted">Heure de l'application : {time.toLocaleTimeString('fr')}</p>
       {state ? (
         <output className="result">
           Traités à l'instant : {state.report.processed}. Écrits par <code>digest</code> :{' '}
