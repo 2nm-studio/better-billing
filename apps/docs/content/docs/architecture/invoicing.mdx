@@ -119,7 +119,7 @@ Un **règlement** (`settlement`) est un paiement confirmé que `invoicing` conna
 Le montant disponible n'est pas un porte-monnaie : il ne sert qu'au même destinataire, dans le même contexte et la même devise. Il n'y a jamais de conversion.
 
 ## Les règles de calcul
-- **Un montant est un entier dans la plus petite unité de la devise** : `47700` XAF, `1999` pour 19,99 EUR. Jamais de nombre à virgule.
+- **Un montant est un entier dans la plus petite unité de la devise** : `47700` XAF, `1999` pour 19,99 EUR. Jamais de nombre à virgule, aucune conversion. Il va avec `currency`, le code ISO 4217 en trois majuscules. C'est le même format dans `payments`.
 - Un taux est en centièmes de pour cent : `1925` vaut 19,25 %.
 - La TVA est arrondie **ligne par ligne**, à l'entier le plus proche (la moitié vers le haut). La facture est la somme de ses lignes.
 - La quantité est un entier. 1 h 30 se facture 90 minutes.
@@ -245,8 +245,10 @@ Sans `payments`, `invoicing` fonctionne : vous enregistrez l'argent avec `record
 
 | Pièce attendue | Ce qu'elle doit porter | Usage |
 | --- | --- | --- |
-| Événement `billing.payment.confirmed` | `paymentId`, `amountMinor`, `currency`, `payer`, `target?`, date de confirmation | si `target` est `{ type: 'invoice', id }`, imputer et émettre le reçu |
-| Requête `get` (dépendance facultative) | les mêmes champs et l'état | refuser un `recordPayment` ou un `recordAdvance` sur un paiement non confirmé |
+| Événement `PaymentConfirmed` (`billing.payment.confirmed`) | `paymentId`, `provider`, `target`, `payer`, `amountMinor`, `currency`, `reference` | si `target` est `{ type: 'invoice', id }`, imputer et émettre le reçu. La date de réception est celle de l'événement |
+| Requête `payments.get` (dépendance facultative) | les mêmes champs et l'état | refuser un `recordPayment` ou un `recordAdvance` sur un paiement non confirmé |
+
+`id` est **l'identifiant** de la facture, pas son numéro : un brouillon n'en a pas, et deux séquences peuvent produire le même. Une cible inconnue ne perd rien : le règlement reste non imputé et un événement prévient.
 
 `payments` ne connaît pas `invoicing`. Un paiement sans cible `invoice` est ignoré. Quand `payments` n'est pas installé, vous fournissez montant et devise, et le plugin vous croit.
 
