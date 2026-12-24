@@ -4,7 +4,7 @@ description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste,
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Les trois pages se lisent ensemble : [`catalog`](/docs/architecture/catalog), [`subscriptions`](/docs/architecture/subscriptions), `entitlements`.
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [le modèle des modules](/docs/architecture/billing-model).
 </Callout>
 
 ## Ce que fait cette partie
@@ -24,6 +24,8 @@ const answer = await billing.entitlements.check({
 | Une période d'abonnement réglée | 50 employés du 3 janvier au 3 février |
 | Un achat unique (`orders`, à venir) | 10 examens, sans date de fin |
 | Un geste commercial | un mois d'export Excel offert |
+
+`check` lit **les droits enregistrés ici**, jamais les souscriptions. Une souscription réglée ne fait que déposer un droit.
 
 `entitlements` ne connaît ni les prix ni les paiements. Sans `subscriptions`, il fonctionne avec les seuls droits accordés à la main.
 
@@ -64,10 +66,26 @@ La Clinique Akwa prend 3 places du plan « Formation » : 10 examens **par place
 
 Le compteur appartient à **la place**, pas à la personne : changer d'occupant ne redonne pas d'examens.
 
-| `reassignment`, fixé par le plan | `releaseSeat` |
+### Comment les places se donnent
+Deux réglages, écrits sur la [version du plan](/docs/architecture/subscriptions#les-places).
+
+| `assignment` | 100 places achetées, 20 personnes connues |
 | --- | --- |
-| `free` | la place est libre tout de suite |
-| `period-end` | l'occupant la garde jusqu'à la fin de la période |
+| `manual` | 100 places libres ; le client les attribue une à une |
+| `automatic` | les 20 sont installées tout de suite, 80 places restent libres |
+
+`entitlements` ne connaît pas vos utilisateurs. En mode automatique, il les demande à votre application :
+
+```ts
+entitlements({
+  beneficiariesOf: async (customer) => await employeesOf(customer.id),
+});
+```
+
+| `reassignment` | Une personne utilise 10 jours, puis on change |
+| --- | --- |
+| `free` | la suivante prend la place tout de suite, pour les 20 jours restants |
+| `period-end` | la première la garde jusqu'à la fin de la période |
 
 ```ts
 await billing.entitlements.check({ customer, beneficiary: awa, product: 'training', feature: 'exams' });
@@ -122,6 +140,7 @@ Sans place, Awa n'a aucun droit « par place ». Les droits partagés se demande
 | `source` | `ref` | `subscription`, `order`, `manual` |
 | `sourceKey` | `string` | **unique** : la période, pour ne pas accorder deux fois |
 | `seats` | `integer` | au moins 1 |
+| `assignment` | `manual`, `automatic` | |
 | `reassignment` | `free`, `period-end` | |
 | `startsAt` | `timestamp` | |
 | `endsAt` | `timestamp`, facultatif | vide : sans fin |
@@ -232,8 +251,14 @@ Ce qui reste à prouver : que la mise à jour conditionnelle suffit sur MySQL sa
 ### 3. La forme du code
 **Un agrégat pour les places et le calcul du restant, des lignes pour le reste** (proposé), testé sans base.
 
+## Et la mesure de l'usage ?
+| Module | Question | Exemple |
+| --- | --- | --- |
+| `entitlements` | a-t-il le droit, combien reste-t-il ? | bloquer le 11e examen |
+| `metering`, plus tard | combien a-t-il utilisé, pour le facturer ? | 1 240 SMS en janvier |
+
 ## Pas dans cette étape
-La mesure de l'usage pour le facturer (`metering`), le report des unités non consommées, les quotas par équipe, les alertes de seuil.
+Le report des unités non consommées, les quotas par équipe, les alertes de seuil.
 
 ## Ce que les tests devront prouver
 - Jamais plus d'occupants que de places, jamais plus de consommé que la limite, même en même temps.

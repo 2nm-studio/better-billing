@@ -1,202 +1,82 @@
 ---
 title: Le plugin catalog
-description: Ce qu'on vend et à quel prix. Produits, features, plans, et ce que les autres plugins en lisent.
+description: Ce qui existe à la vente. Des produits et leurs features, sans prix ni client.
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Un choix change la conception du 23/12 et attend votre réponse : [les plans vivent dans `catalog`](#1-où-vivent-les-plans). Les trois pages se lisent ensemble : `catalog`, [`subscriptions`](/docs/architecture/subscriptions), [`entitlements`](/docs/architecture/entitlements).
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [le modèle des modules](/docs/architecture/billing-model).
 </Callout>
 
 ## Ce que fait cette partie
-Le catalogue répond à **« que vend-on, et à quel prix ? »**. Il ne sait pas qui achète.
+Le catalogue répond à **« qu'est-ce qui existe, et que sait-il faire ? »**. Rien d'autre : pas de prix, pas de durée, pas de client.
 
-| Ce qu'un éditeur de logiciels vend | Dans le catalogue |
-| --- | --- |
-| Son logiciel de paie | un produit `service`, une feature `employees` |
-| Son assistance | un produit `service`, les features `sla` et `response-delay` |
-| Une clé de sécurité | un produit `good` |
-| « Paie seule », 30 000 XAF par mois | un plan à un produit |
-| « Suite Pro », 50 000 XAF par mois | un plan à trois produits, ce qu'on appelle souvent un pack |
-| La clé, 15 000 XAF, une fois | un plan sans rythme |
+| Produit | Nature | Ses features |
+| --- | --- | --- |
+| Un logiciel de paie | `service` | `employees`, `qr-activation`, `stamp` |
+| Une assistance | `service` | `sla`, `response-delay` |
+| Une formation | `service` | `exams`, `library` |
+| Une clé de sécurité | `good` | aucune |
 
 | Question | Qui répond |
 | --- | --- |
-| Que vend-on, à quel prix ? | `catalog` |
-| Qui a souscrit, jusqu'à quand ? | [`subscriptions`](/docs/architecture/subscriptions) |
-| Qui a acheté une fois ? | `orders`, pas encore écrit |
+| Qu'est-ce qui existe ? | `catalog` |
+| À quel prix par mois, pour qui ? | [`subscriptions`](/docs/architecture/subscriptions) |
+| À quel prix à l'unité ? | `orders`, plus tard |
 | Ce client a-t-il le droit ? | [`entitlements`](/docs/architecture/entitlements) |
-| Que doit-il ? A-t-il payé ? | `invoicing`, `payments` |
 
 ## Langage omniprésent
 | Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
 | --- | --- | --- | --- |
-| Produit | `Product` | une chose que l'on vend | un abonnement, une ligne de facture |
+| Produit | `Product` | une chose que l'on peut vendre | un plan, une ligne de facture |
 | Nature | `kind` : `good`, `service` | un bien qu'on remet, ou un service qu'on rend ; un logiciel auquel on donne accès est un service | la façon de le payer |
-| Feature | `Feature` | ce qu'un produit permet, **sans** quantité : « employés » | le droit d'un client |
-| Type de feature | `type` | `boolean` (oui ou non), `capacity` (limite en même temps), `consumable` (s'épuise), `value` (engagement : « réponse en 4 h ») | une unité |
-| Plan | `Plan` | ce qu'on met en vente sous un nom : « Suite Pro » | une souscription ; une [offre privée](/docs/architecture/subscriptions) |
-| Version | `PlanVersion` | les conditions d'un plan à un moment : prix, rythme, produits et quantités | un brouillon qu'on retouche |
-| Inclus | `includes` | ce qu'une version donne d'un produit : `{ employees: { value: 50 } }`. Absent = non inclus | toutes les features du produit |
-| Rythme | `every` | `null` (une fois) ou une durée : 1 mois, 12 mois | une durée d'engagement |
-| Montant | `amountMinor`, `currency` | un entier dans la plus petite unité de la monnaie, et le code ISO 4217 | un nombre à virgule |
-| Public, privé | `visibility` | montré à tous, ou préparé pour un cas particulier | un droit d'accès |
-| Archiver | `archive…` | ne plus vendre, en gardant la ligne | supprimer |
-
-`19,99 EUR` s'écrit `{ amountMinor: 1999, currency: 'EUR' }`. `5 000 XAF` s'écrit `{ amountMinor: 5000, currency: 'XAF' }` : le franc CFA n'a pas de centimes.
-
-## Un plan et ses versions
-| Feature | Suite Pro, 50 000 XAF par mois | Suite Premium, 90 000 XAF par mois |
-| --- | --- | --- |
-| Paie : employés | 50 | 200 |
-| Documents : documents par mois | 200 | 1 000 |
-| Assistance : SLA | `99.99` | `99.999` |
-| Assistance : délai de réponse | `48h` | `24h` |
-
-Le prix est **saisi**, jamais calculé à partir des features.
-
-```ts
-await billing.catalog.createPlan({
-  name: 'Suite Pro',
-  visibility: 'public',
-  price: { amountMinor: 50_000, currency: 'XAF' },
-  every: { count: 1, unit: 'month' },
-  products: [
-    { productId: payroll, includes: { employees: { value: 50 } } },
-    { productId: documents, includes: { documents: { value: 200, reset: 'month' } } },
-    { productId: support, includes: { sla: { value: '99.99' }, 'response-delay': { value: '48h' } } },
-  ],
-});
-```
-
-`createPlan` crée le plan et sa version 1. **Une version publiée ne change jamais.** Pour passer à 55 000 XAF :
-
-```ts
-await billing.catalog.publishPlanVersion({
-  planId,
-  price: { amountMinor: 55_000, currency: 'XAF' },
-  every: { count: 1, unit: 'month' },
-  products,
-  existingSubscribers: 'keep', // ou 'move-at-renewal'
-});
-```
-
-| `existingSubscribers` | La Clinique Akwa, abonnée à la version 1 |
-| --- | --- |
-| `keep` | reste à 50 000 XAF |
-| `move-at-renewal` | sa prochaine période est à 55 000 XAF ; rien n'étant prélevé, elle l'accepte en payant |
-
-Deux précisions par feature incluse :
-
-| Champ | Valeurs | Sens |
-| --- | --- | --- |
-| `per` | `shared` (défaut), `seat` | pour tout le client, ou pour chaque [place](/docs/architecture/entitlements#une-entreprise-plusieurs-bénéficiaires) |
-| `reset` | `day`, `week`, `month`, `year`, absent | à quel rythme un consommable redevient entier |
-
-Une version dit aussi si une place change librement d'occupant (`reassignment: 'free'`) ou en fin de période (`'period-end'`).
-
-**Sur mesure.** La Clinique Akwa veut la Suite Pro avec 80 employés : on crée un plan `private` à 60 000 XAF, puis [`subscriptions`](/docs/architecture/subscriptions) lui adresse une offre.
+| Feature | `Feature` | ce qu'un produit permet, **sans** quantité | le droit d'un client |
+| Type de feature | `type` | `boolean` (oui ou non), `capacity` (limite en même temps), `consumable` (s'épuise), `value` (engagement) | une unité |
+| Archiver | `archive…` | ne plus proposer, en gardant la ligne | supprimer |
 
 ## Cas d'usage
 | Qui | Situation | Fonction | Événement |
 | --- | --- | --- | --- |
 | L'administrateur | « nous avons un nouveau logiciel » | `createProduct`, `addFeature`, `publishProduct` | `ProductPublished` |
 | | corrige un nom | `updateProduct` | |
-| | « je lance la Suite Pro » | `createPlan` | `PlanVersionPublished` |
-| | « nouveau tarif » | `publishPlanVersion` | `PlanVersionPublished` |
-| | « je ne la vends plus » | `archivePlan` | `PlanArchived` |
 | | « ce logiciel est arrêté » | `archiveProduct` | `ProductArchived` |
-| Votre page de tarifs | montre ce qui est en vente | `listPublicProducts`, `listPublicPlans` | |
-| L'administration | voit tout, plans privés compris | `listProducts`, `listPlans` | |
-| Un autre plugin | lit les conditions vendues | `getPlanVersion`, `getPlan`, `getProduct` | |
+| Votre site | montre ce qui existe | `listPublicProducts` | |
+| Un autre plugin | vérifie un produit et ses features | `getProduct` | |
 
-## Le cycle
 <Mermaid
   chart={`stateDiagram-v2
-  state "Produit" as P {
-    [*] --> draft: createProduct
-    draft --> published: publishProduct
-    draft --> archived: archiveProduct
-    published --> archived: archiveProduct
-  }
-  state "Plan" as L {
-    [*] --> active: createPlan
-    state "archived" as planArchived
-    active --> planArchived: archivePlan
-  }`}
+  [*] --> draft: createProduct
+  draft --> published: publishProduct
+  draft --> archived: archiveProduct
+  published --> archived: archiveProduct`}
 />
 
-| Règle | Pourquoi |
-| --- | --- |
-| Un plan ne réunit que des produits publiés | on ne vend pas un brouillon |
-| Une version publiée ne change jamais | ce qui a été accepté reste lisible |
-| La clé d'un produit et le type d'une feature ne changent jamais | le code de l'application s'en sert |
-| Rien n'est supprimé | d'autres plugins gardent les identifiants |
-| Un produit archivé rend ses plans non vendables (`sellable: false`) | les abonnés en cours les gardent |
-
 ## Ce que les autres plugins lisent
-Un plugin n'accède **jamais** aux tables du catalogue : il importe son contrat.
+Un plugin n'accède jamais aux tables du catalogue : il importe son contrat.
 
 ```ts
 // catalog/contract
-export const Money = z.object({
-  amountMinor: z.number().int().min(0),
-  currency: z.string().regex(/^[A-Z]{3}$/), // vérifiée contre la liste ISO 4217
-});
-
-export const Included = z.record(
-  z.string(), // clé de la feature
-  z.object({
-    type: z.enum(['boolean', 'capacity', 'consumable', 'value']),
-    value: z.union([z.boolean(), z.number().int(), z.string()]),
-    per: z.enum(['shared', 'seat']),
-    reset: z.enum(['day', 'week', 'month', 'year']).nullable(),
-  }),
-);
-
-export const PlanVersion = z.object({
+export const Product = z.object({
   id: z.string(),
-  planId: z.string(),
-  number: z.number().int().min(1),
+  key: z.string(),
+  kind: z.enum(['good', 'service']),
   name: z.string(),
-  visibility: z.enum(['public', 'private']),
-  price: Money,
-  every: z.object({ count: z.number().int().min(1), unit: z.enum(['day', 'week', 'month', 'year']) }).nullable(),
-  products: z.array(
-    z.object({ productId: z.string(), key: z.string(), name: z.string(), includes: Included }),
+  status: z.enum(['draft', 'published', 'archived']),
+  features: z.array(
+    z.object({
+      key: z.string(),
+      type: z.enum(['boolean', 'capacity', 'consumable', 'value']),
+      unit: z.string().nullable(),
+    }),
   ),
-  reassignment: z.enum(['free', 'period-end']),
-  sellable: z.boolean(),
-});
-
-export const getPlanVersion = api.query('getPlanVersion', {
-  input: z.object({ planVersionId: z.string() }),
-  output: PlanVersion,
 });
 ```
 
-`getPlan` rend le plan avec sa version en vigueur. `getProduct` rend le produit avec ses features et les plans qui le contiennent : un seul appel.
-
-`invoicing` et `payments` **ne lisent pas le catalogue** : ils ne savent pas ce qui est vendu. Ils reçoivent un libellé et un montant.
-
-<Mermaid
-  chart={`flowchart TD
-  subscriptions -->|getPlanVersion| catalog
-  orders["orders (à venir)"] -->|getPlanVersion| catalog
-  entitlements -->|getProduct| catalog
-  entitlements -.->|période activée| subscriptions
-  subscriptions -.->|libellé et montant| invoicing
-  subscriptions -.->|montant| payments`}
-/>
+Les autres plugins désignent un produit et une feature par leurs **clés** (`payroll`, `employees`), qui ne changent jamais.
 
 ## Modèle de données
 <Mermaid
   chart={`erDiagram
-  billing_products ||--o{ billing_features : "a"
-  billing_plans ||--|{ billing_plan_versions : "a"
-  billing_plan_versions ||--|{ billing_plan_version_product : "réunit"
-  billing_products ||--o{ billing_plan_version_product : "est réuni"
-  billing_plan_versions ||--o{ billing_feature_plan_version : "inclut"
-  billing_features ||--o{ billing_feature_plan_version : "est incluse"`}
+  billing_products ||--o{ billing_features : "a"`}
 />
 
 **`billing_products`**
@@ -204,7 +84,7 @@ export const getPlanVersion = api.query('getPlanVersion', {
 | Champ | Type | Règle |
 | --- | --- | --- |
 | `id` | `id` | |
-| `key` | `string` | **unique** : `payroll` |
+| `key` | `string` | **unique** |
 | `kind` | `good`, `service` | |
 | `name` | `string` | |
 | `status` | `draft`, `published`, `archived` | index |
@@ -221,124 +101,42 @@ export const getPlanVersion = api.query('getPlanVersion', {
 | `unit` | `string`, facultatif | `employee` |
 | `createdAt` | `timestamp` | |
 
-**`billing_plans`**
-
-| Champ | Type | Règle |
-| --- | --- | --- |
-| `id` | `id` | |
-| `name` | `string` | |
-| `visibility` | `public`, `private` | index |
-| `status` | `active`, `archived` | |
-| `createdAt` | `timestamp` | |
-| `archivedAt` | `timestamp`, facultatif | |
-
-**`billing_plan_versions`**
-
-| Champ | Type | Règle |
-| --- | --- | --- |
-| `id` | `id` | |
-| `planId` | `string` | lien, index |
-| `number` | `integer` | **unique avec `planId`** |
-| `amountMinor` | `bigint` | de 0 à 9 007 199 254 740 991 |
-| `currency` | `string` | trois majuscules |
-| `everyCount` | `integer`, facultatif | vide : une fois |
-| `everyUnit` | `day`, `week`, `month`, `year`, facultatif | vide avec `everyCount` |
-| `reassignment` | `free`, `period-end` | |
-| `existingSubscribers` | `keep`, `move-at-renewal` | |
-| `createdAt` | `timestamp` | |
-
-**`billing_plan_version_product`** : les produits d'une version.
-
-| Champ | Type | Règle |
-| --- | --- | --- |
-| `id` | `id` | |
-| `planVersionId` | `string` | lien, index |
-| `productId` | `string` | lien ; **unique avec `planVersionId`** |
-
-**`billing_feature_plan_version`** : une ligne par feature incluse.
-
-| Champ | Type | Règle |
-| --- | --- | --- |
-| `id` | `id` | |
-| `planVersionId` | `string` | lien, index |
-| `featureId` | `string` | lien ; **unique avec `planVersionId`** |
-| `value` | `string` | `true`, `50` ou `48h`, lu selon le type |
-| `per` | `shared`, `seat` | |
-| `reset` | `day`, `week`, `month`, `year`, facultatif | consommables seulement |
-
-Un plan, sa version, ses produits et ses valeurs s'écrivent dans **la même transaction**.
-
-## Droits, HTTP et refus
+## Droits et refus
 | Action | Fonctions | Pour qui |
 | --- | --- | --- |
-| `catalog.browse` | `listPublicProducts`, `listPublicPlans` : publiés, publics, vendables | tout le monde, si votre `authorize` l'accepte |
-| `catalog.manage` | tout le reste, lectures complètes comprises | l'administration |
-
-Un plan privé n'apparaît donc jamais sur une page de tarifs. Les autres plugins lisent par `ctx.use`, qui n'est pas revérifié. Toutes les fonctions sont ouvertes en HTTP. Les listes suivent [la convention commune](/docs/architecture/read-write) : `limit` (100 au plus), `offset`, `sortBy`.
+| `catalog.browse` | `listPublicProducts`, `getPublicProduct` : publiés seulement | tout le monde, si votre `authorize` l'accepte |
+| `catalog.manage` | tout le reste | l'administration |
 
 | Code | Quand |
 | --- | --- |
 | `PRODUCT_KEY_TAKEN`, `FEATURE_KEY_TAKEN` | la clé existe déjà |
-| `PRODUCT_NOT_FOUND`, `PLAN_NOT_FOUND` | l'identifiant n'existe pas |
-| `PRODUCT_NOT_PUBLISHED` | plan avec un brouillon ou un produit archivé |
+| `PRODUCT_NOT_FOUND` | le produit n'existe pas |
 | `PRODUCT_ARCHIVED` | feature ou publication sur un produit archivé |
-| `CURRENCY_UNKNOWN` | `XXY` |
-| `FEATURE_UNKNOWN` | une clé de `includes` que le produit n'a pas |
-| `VALUE_INVALID` | `dix` pour une feature `consumable` |
 
 ## Choix d'architecture
 
-### 1. Où vivent les plans
+### 1. Où vit le prix
 | Option | Pour | Contre |
 | --- | --- | --- |
-| **A. Dans `catalog`** (proposé) | un seul endroit pour composer et tarifer, abonnement ou achat unique ; « ce que ça inclut » n'est écrit qu'une fois | `catalog` porte de l'argent et des rythmes |
-| B. Dans `subscriptions` ; l'achat unique a son prix dans `orders` | `catalog` reste une liste de choses ; c'est la conception du 23/12 | un même pack se décrit à deux endroits selon qu'il se paie une fois ou chaque mois |
+| **A. Chez celui qui vend** : au mois dans `subscriptions`, à l'unité dans `orders` (proposé) | chaque prix est écrit une fois ; `catalog` ignore les durées et les paniers | un même lot vendu à l'unité et au mois se décrit à deux endroits |
+| B. Sur le produit | simple pour une boutique | un abonnement doit répéter ce prix, ou le contredire |
+| C. Une table de prix dans `catalog`, avec rythme | un seul endroit | `catalog` connaît les abonnements ; un prix pour plusieurs produits n'a pas sa place |
 
-Ce qui ferait changer d'avis : des conditions propres à l'abonnement (essai, engagement, pénalité) qui prendraient le dessus sur le prix.
+Ce qui ferait changer d'avis : `orders` et `subscriptions` devant partager les mêmes listes de tarifs.
 
-### 2. Le prix sur le produit ou sur le plan
-| Option | Pour | Contre |
-| --- | --- | --- |
-| **A. Sur le plan seulement** (proposé) | un produit seul et un pack s'écrivent pareil | une tasse aussi demande un plan |
-| B. Un prix sur le produit, un autre sur le pack | une écriture plus courte pour un produit seul | deux objets qui font la même chose |
-| C. Additionner des prix de produits | rien à saisir | un pack coûte presque toujours moins que la somme |
+### 2. La nature d'un produit
+**Deux valeurs fixes, `good` et `service`** (retenu), plutôt qu'un texte libre : le code peut s'y fier.
 
-### 3. Changer un tarif
-| Option | Pour | Contre |
-| --- | --- | --- |
-| **A. Un plan et ses versions** (proposé) | on sait quel tarif a remplacé quel autre ; les abonnés suivent ou non, à votre choix | une table de plus |
-| B. Un nouveau plan à chaque tarif | plus simple | aucun lien entre l'ancien et le nouveau |
-| C. Modifier le plan | une seule ligne | les abonnés changent de prix sans l'avoir accepté |
+### 3. La forme du code
+**Des fonctions simples sur `ctx.db`** (retenu) : il n'y a presque aucune règle. Un [repository](/docs/architecture/plugin-repository) si une liste devient lente.
 
-### 4. La nature d'un produit
-**Deux valeurs fixes, `good` et `service`** (retenu), plutôt qu'un texte libre : le code peut s'y fier. Ce qui ferait changer d'avis : une troisième nature avec des règles à elle.
-
-### 5. Écrire un montant
-| Option | Pour | Contre |
-| --- | --- | --- |
-| **A. Entier de la plus petite unité, `number`** (retenu) | aucune erreur d'arrondi ; on additionne et on trie ; même écriture que `payments` | `1999` se lit moins bien que `19.99` |
-| B. Le même entier en texte | sans limite | à reconvertir avant tout calcul |
-| C. Nombre à virgule | lisible | `0.1 + 0.2` ne fait pas `0.3` |
-
-Ce qui ferait changer d'avis : des prix plus petits que l'unité de la monnaie (0,4 XAF par SMS).
-
-### 6. La forme du code
-| Option | Pour | Contre |
-| --- | --- | --- |
-| **A. Des fonctions simples sur `ctx.db`** (retenu) | à la taille du problème ; même code avec Drizzle et Prisma | pas de jointure : un plan se lit en trois requêtes, quel que soit le nombre de plans |
-| B. Un [repository](/docs/architecture/plugin-repository) par ORM | jointures | deux implémentations à tenir |
-| C. Agrégats et cas d'usage | règles isolées | il n'y a que quelques règles |
-
-Ce qui ferait changer d'avis : une liste lente (repository).
+## Et la boutique en ligne ?
+Les variantes (bleu, blanc) s'ajouteront ici, comme une table de plus sous le produit. Les prix, le panier et les commandes seront dans `orders`. Rien de ce qui précède n'est à défaire.
 
 ## Pas dans cette étape
-Le stock, les catégories libres, les images, les traductions, les taxes, les tarifs par pays, les prix par paliers d'usage. La suppression.
+Les variantes, le stock, les catégories, les images, les traductions, la suppression.
 
 ## Ce que les tests devront prouver
 - Deux produits ne peuvent pas avoir la même clé, même créés au même instant.
-- Une version n'apparaît jamais sans ses produits ni ses valeurs.
-- Deux publications au même instant ne donnent pas le même numéro de version.
-- Archiver ne supprime rien : `getPlanVersion` répond toujours, avec `sellable: false`.
-- Un plan privé ne sort jamais des listes publiques.
-- Une valeur qui ne va pas avec le type de sa feature est refusée.
+- Un produit non publié ne sort jamais des lectures publiques.
 - Les mêmes réponses sur PostgreSQL et MySQL, avec Drizzle et Prisma.

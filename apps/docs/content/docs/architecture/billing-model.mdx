@@ -1,0 +1,74 @@
+---
+title: Le modèle des modules
+description: Ce que possède catalog, subscriptions et entitlements, et ce qui passe de l'un à l'autre.
+---
+
+<Callout type="warn">
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code.
+</Callout>
+
+## Qui possède quoi
+Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés traverse une frontière : il passe par un contrat ou un événement, jamais par les tables d'un autre.
+
+<Mermaid
+  chart={`flowchart TB
+  subgraph catalog["catalog : ce qui existe"]
+    Product["Product<br/>key, kind, name, status"]
+    Feature["Feature<br/>key, type, unit"]
+    Product --> Feature
+  end
+  subgraph subscriptions["subscriptions : comment on le vend, et qui l'a pris"]
+    Plan["Plan<br/>name, visibility"]
+    Version["PlanVersion<br/>price, every<br/>assignment,<br/>reassignment"]
+    Included["inclus<br/>productKey, featureKey<br/>value, per, reset"]
+    Offer["Offer<br/>subscriber, validUntil"]
+    Subscription["Subscription<br/>subscriber, quantity"]
+    Period["Period<br/>montant, début, fin"]
+    Plan --> Version
+    Version --> Included
+    Offer --> Version
+    Subscription --> Version
+    Subscription --> Period
+  end
+  subgraph entitlements["entitlements : ce qu'on peut faire"]
+    Grant["Grant<br/>customer, seats, début, fin"]
+    Value["GrantValue<br/>productKey,<br/>featureKey, value"]
+    Seat["Seat<br/>holder"]
+    Counter["Counter<br/>used"]
+    Consumption["Consumption<br/>amount, status"]
+    Grant --> Value
+    Grant --> Seat
+    Value --> Counter
+    Seat --> Counter
+    Counter --> Consumption
+  end
+  Included -. "clés" .-> Feature
+  Period -. "événement : période réglée" .-> Grant`}
+/>
+
+## Les autres modules, sans toucher aux trois
+<Mermaid
+  chart={`flowchart LR
+  catalog
+  subscriptions
+  entitlements
+  orders["orders, plus tard<br/>prix à l'unité, panier, commandes"]
+  metering["metering, plus tard<br/>usage à facturer"]
+  invoicing
+  payments
+  subscriptions -->|lit| catalog
+  orders -->|lit| catalog
+  subscriptions -.->|droits d'une période| entitlements
+  orders -.->|droits d'un achat| entitlements
+  subscriptions -.->|à facturer| invoicing
+  orders -.->|à facturer| invoicing
+  payments -.->|réglé| subscriptions
+  metering -.->|montant de l'usage| invoicing`}
+/>
+
+## Une phrase par module
+| Module | Sait | Ignore |
+| --- | --- | --- |
+| [`catalog`](/docs/architecture/catalog) | les produits et ce qu'ils permettent | les prix, les durées, les clients |
+| [`subscriptions`](/docs/architecture/subscriptions) | les plans, les offres, les périodes | ce que le client consomme |
+| [`entitlements`](/docs/architecture/entitlements) | les droits reçus, les places, les compteurs | les prix et les paiements |
