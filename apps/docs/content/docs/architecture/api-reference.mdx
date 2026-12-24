@@ -1,0 +1,125 @@
+---
+title: OpenAPI et AsyncAPI
+description: Décrire ce que l'application composée expose et annonce, et l'afficher.
+---
+
+<Callout type="warn">
+**Proposé, à valider.** Rien n'est codé. Il faut d'abord trois ajouts au [cœur](#ce-qui-manque-au-cœur).
+</Callout>
+
+## Ce que fait cette partie
+La clinique compose `payments`, `invoicing` et `checkout`. Un développeur veut savoir quoi appeler, et ce que la bibliothèque annonce. Il ouvre une page.
+
+| Plugin | Il décrit | Exemple |
+| --- | --- | --- |
+| `openapi` | les fonctions ouvertes en HTTP | `POST /api/billing/checkout/pay` |
+| `asyncapi` | les événements des plugins | `PaymentSucceeded` |
+
+Chacun produit **un seul document**, tous plugins confondus : les officiels, les prestataires et les vôtres. Un plugin retiré disparaît des deux.
+
+```ts
+plugins: [payments({ providers }), invoicing(options), checkout({ url }), openapi(), asyncapi()];
+```
+
+| Adresse | Rend |
+| --- | --- |
+| `/api/billing/openapi/document` | le document OpenAPI 3.1 |
+| `/api/billing/asyncapi/document` | le document AsyncAPI 3 |
+| `/api/billing/openapi/reference` | la page, avec les deux documents s'ils sont installés |
+| `/api/billing/asyncapi/reference` | la page des événements seuls |
+
+## Vocabulaire
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Document | `document` | la description, en JSON, écrite dans un standard | la documentation que vous lisez |
+| Page de référence | `reference` | la page qui affiche les documents | un portail de paiement |
+| Route | `route` | une méthode et un chemin ouverts en HTTP | toute fonction : beaucoup ne sont pas ouvertes |
+| Événement | `event` | un fait qu'un plugin annonce, au format CloudEvents | un webhook envoyé dehors |
+
+## Fonctionnement
+<Mermaid
+  chart={`flowchart LR
+  P[plugins composés] --> R[registre du cœur]
+  R -->|routes| O[openapi]
+  R -->|événements| A[asyncapi]
+  O --> D1[document OpenAPI]
+  A --> D2[document AsyncAPI]
+  D1 --> V[page de référence]
+  D2 --> V`}
+/>
+
+Les documents sont calculés depuis le registre : **rien n'est écrit à la main**, donc rien ne se périme. Le cœur refuse déjà de démarrer si un schéma ne sait pas se décrire.
+
+### Du plugin au document OpenAPI
+| Dans la bibliothèque | Dans le document |
+| --- | --- |
+| le plugin | un groupe (`tag`) |
+| `checkout.pay` | `operationId` |
+| méthode et chemin, `:id` | chemin, `{id}` |
+| schéma d'entrée | paramètres ou corps |
+| schéma de sortie | réponse `200` |
+| refus d'accès, entrée illisible, refus métier | `401`, `404`, `400`, `415`, `422`, `500` |
+
+Seules les fonctions ouvertes en HTTP y sont. Une fonction réservée au serveur, comme `checkout.createSession`, n'y figure pas.
+
+### Du plugin au document AsyncAPI
+| Dans la bibliothèque | Dans le document |
+| --- | --- |
+| le type d'événement, avec sa version | un canal et un message |
+| l'enveloppe CloudEvents | les champs communs du message |
+| le schéma des données | `data` |
+| le plugin qui annonce | une opération `send` |
+
+Le document le dit en tête : ces événements restent **dans** l'application. Les envoyer dehors viendra des webhooks sortants.
+
+## Qui peut lire
+Ces adresses suivent la règle commune : il faut un appelant, et `authorize` doit dire oui. Sans règle de votre part, **tout est refusé**. Les actions : `openapi.document`, `asyncapi.document`.
+
+La liste d'une route dans le document ne donne aucun droit : l'accès est vérifié à l'appel.
+
+| Option | Effet | Par défaut |
+| --- | --- | --- |
+| `title`, `version` | en tête du document | « Better Billing » |
+| `include` | choisit les routes ou les événements décrits | tout |
+| `security` | déclare comment **votre** application reconnaît l'appelant | rien |
+| `script` | adresse du code de la page | un CDN, version fixée |
+
+## La page
+La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
+
+| Point | Conséquence |
+| --- | --- |
+| La page charge son code depuis un CDN | aucune dépendance ajoutée ; il faut l'autoriser dans votre politique de sécurité, ou servir le fichier vous-même avec `script` |
+| Scalar annonce son rendu AsyncAPI comme inachevé | à essayer sur nos événements avant de le garder |
+
+## Ce qui manque au cœur
+Un plugin ne peut pas faire cela aujourd'hui.
+
+| Manque | Proposition | Sans elle |
+| --- | --- | --- |
+| Le registre ne contient pas les routes | `$registry.routes` : méthode, chemin, fonction | pas de document OpenAPI |
+| Un plugin ne lit pas le registre et ne répond que du JSON | un plugin déclare des **pages** : un chemin, et une fonction qui reçoit le registre et rend une réponse, après `authorize` | les plugins deviennent de simples fonctions que vous montez vous-même |
+| Ni titre ni description sur les plugins et les fonctions | `title` et `description`, facultatifs | les documents ne montrent que des noms comme `checkout.pay` |
+
+Les deux premiers sont nécessaires. Le troisième sert aussi aux agents et au futur serveur MCP.
+
+## Choix d'architecture
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Nombre de plugins | deux | un seul | on installe l'un sans l'autre | jamais utilisés séparément |
+| Source | le registre | un fichier écrit à la main | ne se périme pas | rien de prévu |
+| Versions | OpenAPI 3.1, AsyncAPI 3 | OpenAPI 3.0 | même JSON Schema que le cœur | un outil client indispensable sans 3.1 |
+| Page | Scalar pour les deux | un outil par standard | une seule page à apprendre | un rendu AsyncAPI insuffisant |
+| Code de la page | CDN, remplaçable | dépendance du paquet | paquet principal léger | des applications sans accès internet en majorité |
+
+## Ce que les tests prouveront
+- Le document OpenAPI passe la validation de son standard, et décrit `checkout.pay` avec son corps et ses refus.
+- Une fonction non ouverte en HTTP n'y est pas.
+- Le document AsyncAPI contient les événements de `payments` et `invoicing` ; retirer `invoicing` retire les siens.
+- Sans appelant ou sans accord d'`authorize`, rien n'est rendu.
+- La page s'affiche dans le playground avec les deux documents.
+
+Valider avec un standard demande un outil de validation, ajouté pour les tests seulement.
+
+## Pas dans cette étape
+Webhooks entrants (ils n'existent pas encore dans le cœur), client TypeScript généré, webhooks sortants, broker.

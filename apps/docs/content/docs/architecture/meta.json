@@ -19,6 +19,7 @@
     "notifications",
     "invoicing-delivery",
     "payments",
-    "checkout-portal"
+    "checkout-portal",
+    "api-reference"
   ]
 }
