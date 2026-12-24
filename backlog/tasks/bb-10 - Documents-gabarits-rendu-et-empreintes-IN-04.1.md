@@ -4,9 +4,9 @@ title: 'Documents : gabarits, rendu et empreintes (IN-04.1)'
 status: Backlog
 assignee: []
 created_date: '2026-12-24T04:02:50Z'
-updated_date: '2026-12-24T04:16:45Z'
+updated_date: '2026-12-24T04:35:27Z'
 field_updated_at:
-  content: '2026-12-24T04:16:45.803Z'
+  content: '2026-12-24T04:35:27.851Z'
 labels:
   - invoicing
 dependencies: []
@@ -35,4 +35,6 @@ Prévu en vague 1, non fait. Gabarit HTML par défaut remplaçable, renderer en 
 24/12 : page architecture/invoicing-documents proposée, à valider. Brouillon cœur créé (fichier en HTTP).
 
 24/12 : page revue avec Mahmoud : PDF seul, stockage en fichiers (emplacement), deux empreintes.
+
+24/12 : avec Mahmoud, deux moteurs : React PDF (JSX) et Typst (.typ) ; plus de HTML.
 <!-- SECTION:NOTES:END -->

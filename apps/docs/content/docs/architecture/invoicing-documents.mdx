@@ -19,7 +19,7 @@ Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et not
 | --- | --- | --- | --- |
 | Document | `document` | la forme remise d'une facture ou d'un reçu | la facture elle-même, qui continue de vivre (payée, annulée) |
 | Contenu figé | `content` | les données du document au moment où il devient définitif | l'état courant |
-| Gabarit | `template` | la fonction qui met le contenu en page (HTML) | un calcul : il n'invente aucun montant |
+| Gabarit | `template` | le fichier qui met le contenu en page : composant JSX ou fichier `.typ` | un calcul : il n'invente aucun montant |
 | Version de gabarit | `templateVersion` | le nom que porte un gabarit | la version du paquet |
 | Moteur de rendu | `renderer` | ce qui fabrique le fichier | le gabarit |
 | Fichier | `file` | le PDF conservé | une vue recalculée à chaque lecture |
@@ -51,7 +51,7 @@ sequenceDiagram
   I-->>App: facture émise
   Note over I,DB: billing.invoice.issued
   I->>I: écouteur
-  I->>R: HTML du gabarit
+  I->>R: contenu figé
   R-->>I: PDF
   I->>S: put(clé, PDF)
   I->>DB: clé, fileHash, taille, version du gabarit
@@ -73,25 +73,40 @@ stateDiagram-v2
 
 ## Gabarit, moteur PDF et stockage
 
-Une seule chaîne : **contenu figé → HTML → PDF**. Le PDF est le format d'échange, le seul fichier rangé et haché ; le HTML n'est qu'une étape, jamais conservée.
+Une seule chaîne : **contenu figé → gabarit → PDF**. Aucun navigateur, aucun HTML. Le PDF est le format d'échange, le seul fichier rangé et haché.
+
+Vous choisissez **un** moteur, chacun dans son paquet, avec son format de gabarit :
 
 ```ts
+// Gabarits JSX, avec React PDF
 invoicing({
-  templates: {
-    invoice: { version: 'clinique-2', render: (content) => `<h1>${escapeHtml(content.number)}</h1>…` },
-  },
-  renderer: pdfRenderer({ browser }), // paquet séparé
-  storage: folderStorage('./documents'), // ou le vôtre
+  renderer: reactPdfRenderer({
+    templates: { invoice: { version: 'clinique-2', component: Invoice } }, // import d'un .tsx
+  }),
+  storage: folderStorage('./documents'),
+})
+
+// Gabarits .typ, avec Typst
+invoicing({
+  renderer: typstRenderer({
+    templates: { invoice: { version: 'clinique-2', file: './invoice.typ' } },
+  }),
+  storage: folderStorage('./documents'),
 })
 ```
 
-- **Gabarit** : une fonction TypeScript typée qui rend du HTML. Un gabarit par défaut est fourni. `escapeHtml` est fourni ; tout ce qui vient des données doit y passer.
-- **Moteur PDF** : un emplacement. `render(html)` rend les octets du PDF.
-- **Stockage** : un emplacement, deux fonctions : `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
+| Moteur | Gabarit | À installer | Pour qui |
+| --- | --- | --- | --- |
+| React PDF | composant JSX, avec les balises de React PDF (pas du HTML) | `react` et le moteur, en JavaScript | vous écrivez déjà du React |
+| Typst | fichier `.typ` | un moteur natif d'environ 45 à 50 Mo, pour votre plateforme | vous voulez un vrai langage de mise en page, sans React |
+
+- Chaque paquet fournit un **gabarit par défaut** de facture et de reçu, remplaçable.
+- Un gabarit reçoit le contenu figé, avec les montants **déjà mis en forme** selon la devise (0 décimale pour XAF). Il ne calcule rien.
+- **Moteur** : un emplacement, `render(document)` rend les octets du PDF. Vous pouvez brancher le vôtre.
+- **Stockage** : un emplacement, `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
 - Sans moteur **ou** sans stockage, le contenu et son empreinte sont quand même figés ; aucun PDF n'est produit (`status: 'pending'`).
-- Changer de gabarit ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
+- Changer de gabarit ou de moteur ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
 - La clé contient l'empreinte (`invoice/<id>/<fileHash>.pdf`) : un PDF rangé n'est jamais écrasé.
-- Les montants sont mis en forme avec `Intl`, selon les décimales de la devise (0 pour XAF).
 
 ## Empreintes
 
@@ -153,13 +168,13 @@ erDiagram
 | Fichier | conservé | recalculé à chaque lecture | un PDF recalculé n'a pas les mêmes octets | — |
 | Lieu | stockage de fichiers | la base de données | la base ne grossit pas, chacun choisit son stockage | — |
 | Production | écouteur après l'émission | dans la transaction d'émission | le rendu est lent et peut échouer | — |
-| Gabarit | fonction TypeScript | moteur de gabarits (Liquid, Handlebars) | pas de dépendance, typé | des gabarits modifiables sans déploiement |
-| Moteur PDF | emplacement, HTML vers PDF avec un navigateur sans écran | dessiner le PDF depuis les données | le gabarit HTML reste la seule mise en page | des serveurs sans navigateur possible |
+| Gabarit | JSX ou `.typ`, selon le moteur | HTML | un PDF fidèle au HTML demande un navigateur, ou un moteur encore jeune | un moteur HTML sans navigateur devenu mûr |
+| Moteur PDF | emplacement, React PDF ou Typst | navigateur sans écran | léger à faire tourner, rien d'autre à héberger | — |
 | Fichier au téléchargement | requête JSON, base64 | réponse binaire HTTP | les routes du cœur ne répondent qu'en JSON | une route de fichiers dans le cœur |
 
 ## Ce que ça vous demande
 
-- Un **navigateur sans écran** accessible depuis votre serveur, que le paquet PDF pilote. Le paquet principal n'ajoute aucune dépendance. La bibliothèque de pilotage sera choisie, et soumise à accord, au moment de l'écrire.
+- Installer **un** des deux paquets de rendu. Le paquet principal n'ajoute aucune dépendance.
 - Un **stockage** que vous sauvegardez avec la base : l'un sans l'autre ne sert à rien.
 
 ## Ce qui n'est pas dans cette étape
@@ -169,6 +184,12 @@ Signature électronique, archivage légal, plusieurs langues, envoi par courriel
 ## Ordre de construction
 
 1. Contenu figé et `contentHash`.
-2. Gabarit par défaut, emplacements `renderer` et `storage`, stockage en dossier.
+2. Emplacements `renderer` et `storage`, stockage en dossier.
 3. Écouteur, `fileHash`, `getDocument`.
-4. Paquet PDF.
+4. Paquet React PDF, puis paquet Typst, chacun avec ses gabarits par défaut.
+
+## Liens
+
+- [Documentation de React PDF](https://react-pdf.org/)
+- [Documentation de Typst](https://typst.app/docs/)
+- [typst.ts](https://github.com/Myriad-Dreamin/typst.ts), qui fait tourner Typst depuis Node.js
