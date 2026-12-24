@@ -30,4 +30,14 @@ export const checkDocumentable = (plugins: readonly Plugin[]): void => {
       check(piece.output, 'output', `${name} output`)
     }
   }
+  for (const plugin of plugins) {
+    for (const filler of Object.values(plugin.slots).flatMap((fillers) => fillers ?? [])) {
+      const provided = [...Object.entries(filler.commands), ...Object.entries(filler.queries)]
+      for (const [operation, { input, output }] of provided) {
+        const name = `${plugin.contract.id}.${filler.id}.${operation}`
+        check(input, 'input', `${name} input`)
+        check(output, 'output', `${name} output`)
+      }
+    }
+  }
 }

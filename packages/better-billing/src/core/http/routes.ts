@@ -117,8 +117,15 @@ const dashed = (name: string): string =>
 const paramsOf = (segments: readonly Segment[]): readonly string[] =>
   segments.filter(({ param }) => param).map(({ text }) => text)
 
-export const routeOf = (plugin: string, operation: Operation, http: HttpRoute): Route => {
-  const name = `${plugin}.${operation.name}`
+export const routeOf = (
+  plugin: string,
+  operation: Operation,
+  http: HttpRoute,
+  /** Le prestataire, quand la fonction est la sienne. */
+  instance?: string,
+): Route => {
+  const owner = instance ? [plugin, instance] : [plugin]
+  const name = [...owner, operation.name].join('.')
   const declared = http === true ? {} : http
   const method = declared.method ?? (operation.kind === 'command' ? 'POST' : 'GET')
   if (!METHODS.has(method)) {
@@ -153,7 +160,7 @@ export const routeOf = (plugin: string, operation: Operation, http: HttpRoute): 
     fields,
     method,
     operation: name,
-    segments: [{ param: false, text: plugin }, ...segments],
+    segments: [...owner.map((text) => ({ param: false, text })), ...segments],
   }
 }
 

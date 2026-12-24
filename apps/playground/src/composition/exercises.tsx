@@ -1,4 +1,9 @@
-import { AccessError, DatabaseError, ValidationError } from '@2nm-studio/better-billing'
+import {
+  AccessError,
+  BillingError,
+  DatabaseError,
+  ValidationError,
+} from '@2nm-studio/better-billing'
 import { useActionState, useState } from 'react'
 import { advanceClock, clock } from './clock.js'
 import type { Billing } from './compose.js'
@@ -14,7 +19,7 @@ const attempt = async (call: () => Promise<string>): Promise<Result> => {
     if (error instanceof AccessError) {
       return { failed: true, text: `${error.message} — la raison est dans la console.` }
     }
-    if (error instanceof DatabaseError) {
+    if (error instanceof DatabaseError || error instanceof BillingError) {
       return { failed: true, text: error.message }
     }
     if (error instanceof ValidationError) {
@@ -638,6 +643,120 @@ export const Listener = ({ billing }: { readonly billing: Billing }) => {
             </tbody>
           </table>
         </div>
+      ) : null}
+    </section>
+  )
+}
+
+const DUE = {
+  amountMinor: 30_000,
+  currency: 'XAF',
+  payer: { id: 'bruno', type: 'user' },
+  target: { id: 'inv_42', type: 'invoice' },
+}
+
+type Payment = NonNullable<Awaited<ReturnType<Billing['payments']['get']>>>
+
+/** Le dernier paiement de la facture, avec ses tentatives. */
+const latest = async (billing: Billing): Promise<Payment | null> => {
+  const [found] = await billing.payments.list({ limit: 1, target: DUE.target })
+  return found ? await billing.payments.get({ paymentId: found.id }) : null
+}
+
+const settle = async (billing: Billing, data: FormData): Promise<string> => {
+  const move = data.get('move')
+  const reference = String(data.get('reference') ?? '')
+  if (move === 'instructions') {
+    const shown = await billing.payments.manual.instructions(DUE)
+    return shown?.value ?? 'Aucune instruction.'
+  }
+  if (move === 'declare') {
+    await billing.payments.manual.declare({ ...DUE, reference })
+    return `Référence ${reference} déclarée.`
+  }
+  if (move === 'record') {
+    await billing.payments.manual.record(DUE)
+    return 'Règlement au guichet enregistré.'
+  }
+  const open = (await latest(billing))?.attempts.at(-1)
+  const attemptId = open?.id ?? 'aucune'
+  if (move === 'confirm') {
+    await billing.payments.manual.confirm({ attemptId })
+    return 'Awa a validé.'
+  }
+  await billing.payments.manual.reject({ attemptId, note: 'argent introuvable' })
+  return 'Awa a rejeté : argent introuvable.'
+}
+
+export const ManualSettlement = ({ billing }: { readonly billing: Billing }) => {
+  const [state, submit, pending] = useActionState(
+    async (_previous: { result: Result; payment: Payment | null }, data: FormData) => ({
+      result: await attempt(async () => await settle(billing, data)),
+      payment: await latest(billing),
+    }),
+    { result: undefined, payment: null },
+  )
+
+  return (
+    <section aria-labelledby="manual-title">
+      <h2 id="manual-title">Déclarer, puis valider</h2>
+      <p>
+        Une seule tentative à la fois par facture. Après un rejet, une nouvelle référence rejoint le
+        même paiement, et chaque essai reste dans l'historique.
+      </p>
+      <pre>
+        <code>
+          await billing.payments.manual.declare(
+          {'{ target, payer, amountMinor, currency, reference }'}){'\n'}await
+          billing.payments.manual.confirm({'{ attemptId }'})
+        </code>
+      </pre>
+      <form action={submit}>
+        <label>
+          Référence de l'envoi
+          <input autoComplete="off" defaultValue="MP241224.1532" name="reference" type="text" />
+        </label>
+        <button disabled={pending} name="move" type="submit" value="declare">
+          Déclarer (Bruno)
+        </button>
+        <button disabled={pending} name="move" type="submit" value="confirm">
+          Valider (Awa)
+        </button>
+        <button disabled={pending} name="move" type="submit" value="reject">
+          Rejeter (Awa)
+        </button>
+        <button disabled={pending} name="move" type="submit" value="record">
+          Encaisser au guichet
+        </button>
+        <button disabled={pending} name="move" type="submit" value="instructions">
+          Voir les instructions
+        </button>
+      </form>
+      <Outcome result={state.result} />
+      {state.payment ? (
+        <table>
+          <caption>
+            Paiement {state.payment.status} · {state.payment.amountMinor} {state.payment.currency}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Référence</th>
+              <th scope="col">État</th>
+              <th scope="col">Catégorie</th>
+              <th scope="col">Historique</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.payment.attempts.map((tried) => (
+              <tr key={tried.id}>
+                <td>{tried.reference ?? '—'}</td>
+                <td>{tried.providerStatus}</td>
+                <td>{tried.status}</td>
+                <td>{tried.history.map(({ toStatus }) => toStatus).join(' → ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : null}
     </section>
   )

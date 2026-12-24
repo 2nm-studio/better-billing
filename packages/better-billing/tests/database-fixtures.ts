@@ -231,7 +231,7 @@ const openPostgres = async (url: string): Promise<Server> => {
   }
 }
 
-const openServer = async (createTables: string): Promise<Server> => {
+export const openServer = async (createTables: string): Promise<Server> => {
   const url = process.env.POSTGRES_URL
   const server = url ? await openPostgres(url) : openPglite()
   await server.exec(createTables)

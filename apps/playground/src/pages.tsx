@@ -6,6 +6,7 @@ import {
   Http,
   Invoices,
   Listener,
+  ManualSettlement,
   Renewal,
   Summary,
 } from './composition/exercises.js'
@@ -50,6 +51,20 @@ export const AccessPage = () => {
       <p>La même règle d'accès, appelée dans le code puis par HTTP.</p>
       <Access billing={billing} />
       <Http billing={billing} />
+    </>
+  )
+}
+
+export const PaymentsPage = () => {
+  const billing = useBilling()
+  return (
+    <>
+      <h1>Paiements</h1>
+      <p>
+        Le règlement manuel : l'argent circule hors de la bibliothèque, une personne le constate.
+        Bruno doit 30 000 F CFA pour la facture <code>inv_42</code>.
+      </p>
+      <ManualSettlement billing={billing} />
     </>
   )
 }

@@ -21,6 +21,7 @@ export default defineConfig({
       'tests/processing.test.ts',
       'tests/concurrency.postgres.ts',
       'tests/invoicing/concurrency.db.ts',
+      'tests/payments-db/payments.test.ts',
       'tests/identifiers.mysql.ts',
     ],
   },

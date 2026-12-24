@@ -9,7 +9,7 @@ Better Billing est en développement et **n'est pas encore publié**. La composi
 
 Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
 
-Ce manuel écrit deux plugins, `payments` et `orders`, qui gardent tout en mémoire ([Les données d'un plugin](/docs/manual/data) ajoute les tables). **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
+Ce manuel écrit deux plugins, `payments` et `orders`, qui gardent tout en mémoire ([Les données d'un plugin](/docs/manual/data) ajoute les tables). **Ce sont des exemples que vous écrivez vous-même** : ils sont distincts du [plugin des paiements](/docs/manual/payments) de la bibliothèque. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
 
 ## 1. Écrire un contrat
 

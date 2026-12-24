@@ -182,6 +182,9 @@ describe('les paquets installés dans un projet à part', () => {
       './invoicing/contract',
       './invoicing/drizzle',
       './invoicing/prisma',
+      './payments',
+      './payments/contract',
+      './payments/manual',
     ])
   })
 
