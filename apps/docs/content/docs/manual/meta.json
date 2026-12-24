@@ -1,4 +1,12 @@
 {
   "title": "Manuel",
-  "pages": ["composition", "data", "payments", "invoicing", "catalog", "subscriptions", "entitlements"]
+  "pages": [
+    "composition",
+    "data",
+    "payments",
+    "invoicing",
+    "catalog",
+    "subscriptions",
+    "entitlements"
+  ]
 }
