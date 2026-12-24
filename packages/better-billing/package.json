@@ -53,6 +53,14 @@
     "./payments/manual": {
       "types": "./dist/plugins/payments/manual/index.d.ts",
       "import": "./dist/plugins/payments/manual/index.js"
+    },
+    "./workflows": {
+      "types": "./dist/plugins/workflows/index.d.ts",
+      "import": "./dist/plugins/workflows/index.js"
+    },
+    "./workflows/contract": {
+      "types": "./dist/plugins/workflows/contract/index.d.ts",
+      "import": "./dist/plugins/workflows/contract/index.js"
     }
   },
   "files": [
