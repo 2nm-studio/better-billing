@@ -1,0 +1,107 @@
+import { z } from 'zod'
+
+const MAX_TEXT = 255
+export const MAX_LINES = 200
+const MAX_TAXES = 5
+const FULL_RATE = 10_000
+
+export const Text = z.string().trim().min(1).max(MAX_TEXT)
+export const Currency = z.string().regex(/^[A-Z]{3}$/u)
+export const Amount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const Rate = z.number().int().min(0).max(FULL_RATE)
+
+export const RefSchema = z.object({ id: Text, type: Text })
+
+/** Ce qui est imprimé : seul `name` est obligatoire, l'application ajoute ses champs. */
+export const Details = z.looseObject({
+  address: Text.optional(),
+  email: Text.optional(),
+  name: Text,
+  phone: Text.optional(),
+  taxId: Text.optional(),
+})
+
+export const TaxDefinition = z.object({ label: Text, rateBp: Rate })
+
+export const DiscountSchema = z.union([
+  z.strictObject({ label: Text.optional(), rateBp: Rate }),
+  z.strictObject({ amountMinor: Amount, label: Text.optional() }),
+])
+
+const TaxCodes = z.array(Text).max(MAX_TAXES)
+
+export const LineInput = z.object({
+  description: Text,
+  discount: DiscountSchema.optional(),
+  quantity: z.number().int().positive().max(2_147_483_647),
+  source: RefSchema.optional(),
+  /** Absentes : les taxes par défaut. Vide : la ligne est exonérée. */
+  taxes: TaxCodes.optional(),
+  unitAmountMinor: Amount,
+})
+
+export const DocumentInput = z.object({
+  context: RefSchema.optional(),
+  currency: Currency.optional(),
+  discount: DiscountSchema.optional(),
+  dueOn: z.iso.date().optional(),
+  issuer: z.object({ details: Details.optional(), ref: RefSchema.optional() }).optional(),
+  lines: z.array(LineInput).min(1).max(MAX_LINES),
+  recipient: z.object({ details: Details.optional(), ref: RefSchema }),
+  taxes: TaxCodes.optional(),
+})
+
+export const AppliedTax = z.object({
+  amountMinor: Amount,
+  baseMinor: Amount,
+  code: Text,
+  label: Text,
+  rateBp: Rate,
+  scope: z.enum(['document', 'line']),
+})
+
+export const LineView = z.object({
+  description: Text,
+  discount: DiscountSchema.nullable(),
+  discountMinor: Amount,
+  dueMinor: Amount,
+  grossMinor: Amount,
+  netMinor: Amount,
+  quantity: z.number().int(),
+  sharedDiscountMinor: Amount,
+  source: RefSchema.nullable(),
+  taxes: z.array(AppliedTax),
+  taxMinor: Amount,
+  totalMinor: Amount,
+  unitAmountMinor: Amount,
+})
+
+export const InvoiceStatus = z.enum(['discarded', 'draft', 'open', 'replaced', 'settled', 'void'])
+
+const Party = z.object({ details: Details.nullable(), ref: RefSchema })
+
+export const InvoiceSummary = z.object({
+  context: RefSchema.nullable(),
+  creditedMinor: Amount,
+  currency: Currency,
+  debitedMinor: Amount,
+  discount: DiscountSchema.nullable(),
+  discountMinor: Amount,
+  dueMinor: Amount,
+  dueOn: z.string().nullable(),
+  grossMinor: Amount,
+  invoiceId: Text,
+  issuedAt: z.string().nullable(),
+  issuer: Party,
+  netMinor: Amount,
+  number: z.string().nullable(),
+  overpaidMinor: Amount,
+  paidMinor: Amount,
+  recipient: Party,
+  replacedById: z.string().nullable(),
+  status: InvoiceStatus,
+  taxMinor: Amount,
+  totalMinor: Amount,
+})
+
+export const InvoiceView = InvoiceSummary.extend({ lines: z.array(LineView) })
