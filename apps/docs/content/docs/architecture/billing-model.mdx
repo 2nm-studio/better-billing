@@ -19,8 +19,8 @@ Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés trav
   end
   subgraph subscriptions["subscriptions : comment on le vend, et qui l'a pris"]
     Plan["Plan<br/>name, visibility"]
-    Version["PlanVersion<br/>price, every<br/>assignment,<br/>reassignment"]
-    Included["inclus<br/>productKey, featureKey<br/>value, per, reset"]
+    Version["PlanVersion<br/>price, per, every<br/>assignment,<br/>reassignment"]
+    Included["inclus<br/>productKey, featureKey<br/>value, share, reset"]
     Offer["Offer<br/>subscriber, validUntil"]
     Subscription["Subscription<br/>subscriber, quantity"]
     Period["Period<br/>montant, début, fin"]
@@ -33,13 +33,14 @@ Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés trav
   subgraph entitlements["entitlements : ce qu'on peut faire"]
     Grant["Grant<br/>customer, seats, début, fin"]
     Value["GrantValue<br/>productKey,<br/>featureKey, value"]
-    Seat["Seat<br/>holder"]
+    Pool["SeatPool<br/>size"]
+    Assignment["Assignment<br/>holder, du, au"]
     Counter["Counter<br/>used"]
     Consumption["Consumption<br/>amount, status"]
+    Pool --> Grant
+    Pool --> Assignment
     Grant --> Value
-    Grant --> Seat
     Value --> Counter
-    Seat --> Counter
     Counter --> Consumption
   end
   Included -. "clés" .-> Feature

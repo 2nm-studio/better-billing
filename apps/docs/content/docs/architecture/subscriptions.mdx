@@ -69,36 +69,39 @@ Un plan d'un seul produit s'écrit pareil, avec une seule entrée dans `products
 
 ### Les places
 ```ts
-// Le plan dit ce que reçoit CHAQUE place, et le prix d'UNE place.
 await billing.subscriptions.createPlan({
-  name: 'Formation',
+  name: 'Studio Pro',
   visibility: 'public',
-  price: { amountMinor: 5_000, currency: 'XAF' },
+  price: { amountMinor: 20_000, currency: 'XAF' },
+  per: 'seat', // le prix d'UNE place
   every: { count: 1, unit: 'month' },
-  assignment: 'manual', // ou 'automatic'
-  reassignment: 'free', // ou 'period-end'
-  products: [
-    { key: 'training', includes: {
-      exams: { value: 10, per: 'seat', reset: 'month' },
-      library: { value: true }, // per: 'shared' par défaut
-    } },
-  ],
+  seats: { assignment: 'automatic', reassignment: 'free' },
+  products: [{ key: 'studio', includes: {
+    'ai-credits': { value: 20_000, reset: 'month', share: 'per-seat' },
+    recording: { value: 60, reset: 'month', share: 'per-seat' },
+    storage: { value: 1024, share: 'pooled' },
+    projects: { value: 5, share: 'flat' },
+  } }],
 });
 
 // Le NOMBRE de places se choisit en souscrivant.
-await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quantity: 20 });
-// période due : 5 000 × 20 = 100 000 XAF
+await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quantity: 5 });
 ```
 
-| Précision | Écrite où | Sens |
-| --- | --- | --- |
-| `per: 'seat'` | sur la feature incluse | chaque place en reçoit autant |
-| `per: 'shared'` | idem, par défaut | pour tout le client, sans multiplication |
-| `reset` | idem, consommables | à quel rythme le compteur redevient entier |
-| `quantity` | sur la souscription | combien de places |
-| `assignment`, `reassignment` | sur la version | [comment les places se donnent](/docs/architecture/entitlements#une-entreprise-plusieurs-bénéficiaires) |
+### Le calcul du prix
+**Le prix ne dépend jamais des features** : montant = prix × nombre de places (1 sans `per: 'seat'`), moins le crédit éventuel. `share` ne décide que des quantités reçues.
 
-Une quantité supérieure à 1 sur un plan sans feature `per: 'seat'` est refusée.
+| Studio Pro | 1 place | 5 places |
+| --- | --- | --- |
+| à payer par mois | 20 000 XAF | 100 000 XAF |
+| crédits IA (`per-seat`) | 20 000 | 20 000 chacun, non transférables |
+| enregistrement (`per-seat`) | 60 min | 60 min chacun |
+| stockage (`pooled`) | 1 Go | 5 Go en commun |
+| projets (`flat`) | 5 | 5 |
+
+Sans `per: 'seat'`, tout est `flat` et `quantity` vaut 1. Avec, chaque feature dit son `share` ; les [combinaisons permises](/docs/architecture/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
+
+Non couverts : un forfait de base plus un prix par place, un tarif dégressif, plusieurs types de places.
 
 **Ajouter des places en cours de période** (`addSeats`) : on ne paie que les places ajoutées, pour les jours restants, et la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
 
@@ -227,9 +230,9 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | Table | Champs | Règles |
 | --- | --- | --- |
 | `billing_plans` | `name`, `visibility`, `status` (`active`, `archived`), `createdAt`, `archivedAt?` | |
-| `billing_plan_versions` | `planId`, `number`, `amountMinor` (`bigint`), `currency`, `everyCount`, `everyUnit`, `assignment`, `reassignment`, `existingSubscribers`, `createdAt` | **unique** `planId` + `number` |
+| `billing_plan_versions` | `planId`, `number`, `amountMinor` (`bigint`), `currency`, `per`, `everyCount`, `everyUnit`, `assignment`, `reassignment`, `existingSubscribers`, `createdAt` | **unique** `planId` + `number` |
 | `billing_plan_version_products` | `planVersionId`, `productKey` | **unique** ensemble |
-| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `per`, `reset?` | **unique** `planVersionId` + les deux clés |
+| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `share?`, `reset?` | **unique** `planVersionId` + les deux clés |
 | `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
 | `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `paidUntil?`, `cancelledAt?`, `createdAt` | |
 | `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `supplement`, `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
@@ -250,7 +253,8 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 | `PLAN_NOT_FOUND`, `PLAN_NOT_AVAILABLE` | inconnu ; privé ou archivé |
 | `PRODUCT_NOT_PUBLISHED`, `FEATURE_UNKNOWN`, `VALUE_INVALID` | inclus qui ne va pas avec le catalogue |
 | `CURRENCY_UNKNOWN`, `CURRENCY_MISMATCH` | monnaie inconnue ou différente |
-| `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans droit par place |
+| `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans `per: 'seat'` |
+| `SHARE_NOT_ALLOWED` | `boolean` ou `value` en `pooled` ; `per-seat` sans places |
 | `PERIOD_ALREADY_DUE` | une période attend déjà |
 | `SUBSCRIPTION_CANCELLED` | renouveler ou changer après résiliation |
 | `OFFER_NOT_OPEN`, `OFFER_EXPIRED` | offre utilisée, remplacée ou périmée |
