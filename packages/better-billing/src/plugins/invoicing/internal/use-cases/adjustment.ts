@@ -149,7 +149,7 @@ export const issueAdjustment = async (
       },
       { subject: `invoice/${invoiceId}` },
     )
-    await announce(tx, invoice, stored)
+    await announce(tx, invoice, stored, now.toISOString())
     return row.id
   })
   return await view(ctx.db, adjustmentId, state.currency)

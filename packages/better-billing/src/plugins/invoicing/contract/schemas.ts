@@ -199,3 +199,24 @@ export const SettlementView = z.object({
   recipient: RefSchema,
   settlementId: Text,
 })
+
+export const DocumentKind = z.enum(['invoice', 'quote', 'receipt'])
+
+export const DocumentQuery = z.object({
+  id: Text,
+  type: DocumentKind,
+  /** Absente : la dernière. */
+  version: z.number().int().positive().optional(),
+})
+
+export const DocumentOutput = z.object({
+  base64: z.string().optional(),
+  contentHash: Text,
+  contentType: Text.optional(),
+  fileHash: Text.optional(),
+  fileName: Text.optional(),
+  state: z.enum(['open', 'paid', 'voided']),
+  status: z.enum(['pending', 'ready']),
+  templateVersion: Text.optional(),
+  version: z.number().int(),
+})

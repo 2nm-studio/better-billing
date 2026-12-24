@@ -26,6 +26,10 @@
       "types": "./dist/plugins/invoicing/index.d.ts",
       "import": "./dist/plugins/invoicing/index.js"
     },
+    "./invoicing/storage/folder": {
+      "types": "./dist/plugins/invoicing/storage/folder.d.ts",
+      "import": "./dist/plugins/invoicing/storage/folder.js"
+    },
     "./invoicing/contract": {
       "types": "./dist/plugins/invoicing/contract/index.d.ts",
       "import": "./dist/plugins/invoicing/contract/index.js"

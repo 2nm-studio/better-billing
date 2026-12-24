@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { contract, field } from '../../../core/index.js'
 import { Details, DiscountSchema, InvoiceStatus, QuoteStatus, SettlementKind } from './schemas.js'
 
@@ -123,6 +124,35 @@ export const allocationsTable = invoicingApi.table(
   { indexes: [{ fields: ['settlementId', 'invoiceId'], unique: true }] },
 )
 
+export const documentsTable = invoicingApi.table(
+  'billing_documents',
+  {
+    content: field.json(z.record(z.string(), z.unknown())),
+    contentHash: field.string(),
+    documentId: field.string({ index: true }),
+    documentType: field.enum(['invoice', 'quote', 'receipt']),
+    id: field.id(),
+    state: field.enum(['open', 'paid', 'voided']),
+    version: field.integer(),
+  },
+  { indexes: [{ fields: ['documentId', 'documentType', 'version'], unique: true }] },
+)
+
+export const documentFilesTable = invoicingApi.table(
+  'billing_document_files',
+  {
+    copy: field.integer(),
+    documentRowId: field.string({ index: true }),
+    fileHash: field.string(),
+    id: field.id(),
+    producedAt: field.timestamp(),
+    size: field.integer(),
+    storageKey: field.string(),
+    templateVersion: field.string(),
+  },
+  { indexes: [{ fields: ['documentRowId', 'copy'], unique: true }] },
+)
+
 export const sequencesTable = invoicingApi.table('billing_sequences', {
   id: field.id(),
   last: field.integer(),
@@ -144,6 +174,8 @@ export const invoicingTables = [
   quotesTable,
   settlementsTable,
   allocationsTable,
+  documentsTable,
+  documentFilesTable,
   sequencesTable,
   operationsTable,
 ] as const

@@ -7,6 +7,8 @@ import type { Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { invoicingRepository } from '../contract/index.js'
 import { Currency, Details, RefSchema, TaxDefinition, Text } from '../contract/schemas.js'
+import type { DocumentOptions } from './documents/settings.js'
+import { checkDocumentOptions } from './documents/settings.js'
 import type { Tax } from './domain/calculation.js'
 import type { Day } from './domain/numbering.js'
 import { dayOf } from './domain/numbering.js'
@@ -46,7 +48,7 @@ export interface NumberingContext extends Day {
   readonly issuer: Ref
 }
 
-export interface InvoicingOptions {
+export interface InvoicingOptions extends DocumentOptions {
   readonly currencies?: Setting<readonly string[], { readonly issuer: Ref }> | undefined
   readonly defaultCurrency?: Setting<string, { readonly issuer: Ref }> | undefined
   readonly defaultTaxes?: Setting<DefaultTaxes, TaxContext> | undefined
@@ -91,6 +93,7 @@ const check = <S extends z.ZodType>(schema: S, value: unknown, name: string): z.
 
 /** Au démarrage : une valeur fixe fausse ne doit pas attendre le premier appel. */
 export const checkOptions = (options: InvoicingOptions): void => {
+  checkDocumentOptions(options)
   for (const [name, schema] of Object.entries(Schemas)) {
     const value: unknown = Reflect.get(options, name)
     if (value !== undefined && typeof value !== 'function') {

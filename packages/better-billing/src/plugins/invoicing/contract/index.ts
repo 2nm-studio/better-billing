@@ -7,6 +7,9 @@ import {
   Amount,
   Currency,
   DocumentInput,
+  DocumentKind,
+  DocumentOutput,
+  DocumentQuery,
   InvoiceStatus,
   InvoiceSummary,
   InvoiceView,
@@ -27,6 +30,8 @@ import { invoicesTable, invoicingApi } from './tables.js'
 export {
   adjustmentsTable,
   allocationsTable,
+  documentFilesTable,
+  documentsTable,
   invoicesTable,
   linesTable,
   operationsTable,
@@ -195,6 +200,26 @@ export const SettlementUnallocated = invoicingApi.event('SettlementUnallocated',
   version: 1,
 })
 
+export const getDocument = invoicingApi.query('getDocument', {
+  input: DocumentQuery,
+  output: DocumentOutput,
+})
+export const produceDocument = invoicingApi.command('produceDocument', {
+  input: DocumentQuery,
+  output: DocumentOutput,
+})
+export const DocumentProduced = invoicingApi.event('DocumentProduced', {
+  data: z.object({
+    contentHash: Text,
+    documentId: Text,
+    documentType: DocumentKind,
+    fileHash: Text,
+    version: z.number().int(),
+  }),
+  type: 'billing.document.produced',
+  version: 1,
+})
+
 const InvoiceData = z.object({
   context: RefSchema.optional(),
   currency: Currency,
@@ -281,4 +306,7 @@ export const invoicingContract = invoicingApi.define([
   listSettlements,
   ReceiptIssued,
   SettlementUnallocated,
+  getDocument,
+  produceDocument,
+  DocumentProduced,
 ])

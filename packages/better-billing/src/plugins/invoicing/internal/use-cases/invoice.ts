@@ -8,6 +8,7 @@ import {
   InvoiceVoided,
 } from '../../contract/index.js'
 import { operationsTable, sequencesTable } from '../../contract/tables.js'
+import { freezeInvoice } from '../documents/freeze.js'
 import type { Discount } from '../domain/calculation.js'
 import type { InvoiceContent, InvoiceState } from '../domain/invoice.js'
 import { Invoice } from '../domain/invoice.js'
@@ -116,7 +117,9 @@ export const announce = async (
   tx: TransactionWriter,
   invoice: Invoice,
   { header, id }: Pick<StoredInvoice, 'header' | 'id'>,
+  at: string,
 ): Promise<void> => {
+  await freezeInvoice(tx, invoice.state, { header, id }, at)
   const { currency, dueMinor, number = '', totalMinor } = invoice.state
   const data = {
     ...(header.context ? { context: header.context } : {}),
@@ -265,7 +268,7 @@ export const issue = async (options: InvoicingOptions, ctx: Context, request: Is
     }
     await allocate(tx, id, advances)
     await tx.create(operationsTable, { command: 'issue', documentId: id, key })
-    await announce(tx, invoice, { header: prepared.header, id })
+    await announce(tx, invoice, { header: prepared.header, id }, now.toISOString())
     return id
   })
   return viewOf(await load(ctx.db, invoiceId))
@@ -277,7 +280,7 @@ export const voidInvoice = async (ctx: Context, { invoiceId }: { readonly invoic
     const invoice = Invoice.restore(stored.state)
     invoice.void()
     await update(tx, { ...stored, state: invoice.state })
-    await announce(tx, invoice, stored)
+    await announce(tx, invoice, stored, ctx.now().toISOString())
   })
   return viewOf(await load(ctx.db, invoiceId))
 }
@@ -312,8 +315,8 @@ export const replace = async (
     old.replaceBy(id)
     await update(tx, { ...stored, state: old.state })
     await tx.create(operationsTable, { command: 'replace', documentId: id, key })
-    await announce(tx, old, stored)
-    await announce(tx, next, { header: prepared.header, id })
+    await announce(tx, old, stored, now.toISOString())
+    await announce(tx, next, { header: prepared.header, id }, now.toISOString())
     return id
   })
   return viewOf(await load(ctx.db, nextId))

@@ -294,3 +294,32 @@ model Billing_event_failures {
   @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
   @@map("billing_event_failures")
 }
+
+model Billing_documents {
+  content      Json
+  contentHash  String @db.Text @map("content_hash")
+  documentId   String @db.VarChar(255) @map("document_id")
+  documentType String @map("document_type")
+  id           String @id
+  state        String
+  version      Int
+
+  @@index([documentId], map: "billing_documents_document_id_index")
+  @@unique([documentId, documentType, version], map: "billing_documents_document_id_document_type_version_unique")
+  @@map("billing_documents")
+}
+
+model Billing_document_files {
+  copy            Int
+  documentRowId   String   @db.VarChar(255) @map("document_row_id")
+  fileHash        String   @db.Text @map("file_hash")
+  id              String   @id
+  producedAt      DateTime @map("produced_at")
+  size            Int
+  storageKey      String   @db.Text @map("storage_key")
+  templateVersion String   @db.Text @map("template_version")
+
+  @@index([documentRowId], map: "billing_document_files_document_row_id_index")
+  @@unique([documentRowId, copy], map: "billing_document_files_document_row_id_copy_unique")
+  @@map("billing_document_files")
+}

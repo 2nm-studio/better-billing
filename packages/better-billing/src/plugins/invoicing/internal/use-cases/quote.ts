@@ -3,6 +3,7 @@ import type { Context, DbReader, Row, TransactionWriter } from '../../../../core
 import { BillingError } from '../../../../core/index.js'
 import { QuoteConverted, QuoteIssued } from '../../contract/index.js'
 import { operationsTable, quotesTable } from '../../contract/tables.js'
+import { linesOf as documentLines, freeze, taxesOf } from '../documents/freeze.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import type { QuoteState } from '../domain/quote.js'
@@ -254,6 +255,20 @@ export const issueQuote = async (
     }
     await tx.create(operationsTable, { command: 'issueQuote', documentId: id, key })
     const { currency, totalMinor } = quote.state
+    await freeze(tx, 'quote', id, {
+      currency,
+      discountMinor: quote.state.discountMinor,
+      issuedAt: now.toISOString(),
+      issuer: { details: header.issuerDetails, ref: header.issuer },
+      lines: documentLines(quote.state.lines),
+      netMinor: quote.state.netMinor,
+      number,
+      recipient: { details: header.recipientDetails, ref: header.recipient },
+      state: 'open',
+      taxes: taxesOf(quote.state.lines),
+      totalMinor,
+      validUntil: quote.state.validUntil,
+    })
     await tx.publish(
       QuoteIssued,
       { currency, number, quoteId: id, recipient: header.recipient, totalMinor },
@@ -302,7 +317,7 @@ export const convertQuote = async (
     quote.convert({ invoiceId: id, today: `${year}-${month}-${day}` })
     await updateQuote(tx, quoteId, stored.header, quote.state)
     await tx.create(operationsTable, { command: 'convertQuote', documentId: id, key })
-    await announce(tx, invoice, { header, id })
+    await announce(tx, invoice, { header, id }, now.toISOString())
     await tx.publish(
       QuoteConverted,
       {

@@ -9,10 +9,12 @@ import {
   operationsTable,
   settlementsTable,
 } from '../../contract/tables.js'
+import { freeze } from '../documents/freeze.js'
+import type { DocumentContent, PartyContent } from '../documents/types.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import { Settlement } from '../domain/settlement.js'
-import type { InvoicingOptions, Numbering } from '../settings.js'
+import type { InvoicingOptions, Numbering, Party } from '../settings.js'
 import { resolveIssuer, resolveNumbering } from '../settings.js'
 import { load, update } from '../store.js'
 import { announce, nextRank, replayed } from './invoice.js'
@@ -56,9 +58,9 @@ const viewById = async (db: DbReader, settlementId: string) => {
   return await viewOf(db, row)
 }
 
-const configuredIssuer = async (options: InvoicingOptions): Promise<Ref | undefined> => {
+const configuredIssuer = async (options: InvoicingOptions): Promise<Party | undefined> => {
   try {
-    return (await resolveIssuer(options, undefined, 'receipt')).ref
+    return await resolveIssuer(options, undefined, 'receipt')
   } catch (error) {
     if (error instanceof BillingError && error.code === 'ISSUER_MISSING') {
       return
@@ -67,26 +69,85 @@ const configuredIssuer = async (options: InvoicingOptions): Promise<Ref | undefi
   }
 }
 
+/** Qui signe le reçu et à qui : lu avant la transaction, les réglages sont des fonctions. */
+interface Signing {
+  readonly issuer: PartyContent
+  readonly numbering: Numbering
+  readonly recipient: PartyContent
+}
+
 /**
  * Le reçu porte le numéro de l'émetteur de la facture, ou de celui des réglages.
  * Sans aucun des deux, pas de reçu : l'argent est gardé quand même.
  */
-const numberingFor = async (
+const signingFor = async (
   options: InvoicingOptions,
   db: DbReader,
-  invoiceId: string | undefined,
+  { invoiceId, recipient }: { readonly invoiceId?: string | undefined; readonly recipient: Ref },
   now: Date,
-): Promise<Numbering | undefined> => {
+): Promise<Signing | undefined> => {
   const invoice =
     invoiceId === undefined ? undefined : await db.find(invoicesTable, { id: invoiceId })
-  const issuer = invoice?.issuer ?? (await configuredIssuer(options))
+  const issuer = invoice
+    ? { details: invoice.issuerDetails, ref: invoice.issuer }
+    : await configuredIssuer(options)
   if (!issuer) {
     return
   }
-  return await resolveNumbering(options, {
-    ...dayOf(now, options.timeZone ?? 'UTC'),
-    documentType: 'receipt',
+  return {
     issuer,
+    numbering: await resolveNumbering(options, {
+      ...dayOf(now, options.timeZone ?? 'UTC'),
+      documentType: 'receipt',
+      issuer: issuer.ref,
+    }),
+    // Des détails absents ne retiennent pas l'argent : le reçu montre la référence.
+    recipient: invoice
+      ? { details: invoice.recipientDetails, ref: invoice.recipient }
+      : { details: (await options.recipient?.({ recipient })) ?? null, ref: recipient },
+  }
+}
+
+const unallocatedReason = (
+  target: { readonly currency: string } | null | undefined,
+  currency: string,
+) => {
+  if (!target) {
+    return 'invoice-not-found'
+  }
+  return target.currency === currency ? 'invoice-not-open' : 'currency-mismatch'
+}
+
+interface Receipt {
+  readonly money: Money
+  readonly number: string
+  readonly recipient: Ref
+  readonly settled: DocumentContent['invoice']
+  readonly signing: Signing
+}
+
+/** Le contenu figé du reçu. */
+const freezeReceipt = async (
+  tx: TransactionWriter,
+  settlementId: string,
+  { money, number, recipient, settled, signing }: Receipt,
+): Promise<void> => {
+  const { amountMinor, currency, paymentId, receivedAt } = money
+  await freeze(tx, 'receipt', settlementId, {
+    amountMinor,
+    currency,
+    discountMinor: 0,
+    invoice: settled,
+    issuedAt: receivedAt,
+    issuer: signing.issuer,
+    lines: [],
+    netMinor: amountMinor,
+    number,
+    paymentId,
+    recipient: { details: signing.recipient.details, ref: recipient },
+    state: 'paid',
+    taxes: [],
+    totalMinor: amountMinor,
   })
 }
 
@@ -94,7 +155,7 @@ const numberingFor = async (
 const take = async (
   tx: TransactionWriter,
   money: Money,
-  numbering: Numbering | undefined,
+  signing: Signing | undefined,
 ): Promise<string> => {
   const known = await tx.find(settlementsTable, { paymentId: money.paymentId })
   if (known) {
@@ -108,8 +169,8 @@ const take = async (
   const settlement = Settlement.restore({ availableMinor: amountMinor })
   const taken = invoice ? settlement.imputeTo(invoice) : 0
   const recipient = target?.recipient ?? money.recipient
-  const number = numbering
-    ? formatNumber(numbering.format, await nextRank(tx, numbering.sequenceId))
+  const number = signing
+    ? formatNumber(signing.numbering.format, await nextRank(tx, signing.numbering.sequenceId))
     : null
   const row = await tx.create(settlementsTable, {
     amountMinor,
@@ -124,9 +185,6 @@ const take = async (
   })
   const data = { amountMinor, currency, paymentId, recipient, settlementId: row.id }
   const about = { subject: `settlement/${row.id}` }
-  if (number !== null) {
-    await tx.publish(ReceiptIssued, { ...data, kind, number }, about)
-  }
   if (stored && invoice && taken > 0) {
     await tx.create(allocationsTable, {
       amountMinor: taken,
@@ -134,15 +192,23 @@ const take = async (
       settlementId: row.id,
     })
     await update(tx, { ...stored, state: invoice.state })
-    await announce(tx, invoice, stored)
+    await announce(tx, invoice, stored, money.receivedAt)
   } else if (invoiceId !== undefined) {
-    let reason: 'currency-mismatch' | 'invoice-not-found' | 'invoice-not-open' = 'invoice-not-open'
-    if (!target) {
-      reason = 'invoice-not-found'
-    } else if (target.currency !== currency) {
-      reason = 'currency-mismatch'
-    }
+    const reason = unallocatedReason(target, currency)
     await tx.publish(SettlementUnallocated, { ...data, invoiceId, reason }, about)
+  }
+  if (signing && number !== null) {
+    const settled =
+      invoice && taken > 0
+        ? {
+            dueMinor: invoice.state.dueMinor,
+            number: invoice.state.number ?? '',
+            paidMinor: taken,
+            totalMinor: invoice.state.totalMinor,
+          }
+        : undefined
+    await freezeReceipt(tx, row.id, { money, number, recipient, settled, signing })
+    await tx.publish(ReceiptIssued, { ...data, kind, number }, about)
   }
   return row.id
 }
@@ -169,7 +235,7 @@ export const paymentSucceeded = async (
     return
   }
   const now = ctx.now()
-  const numbering = await numberingFor(options, ctx.db, target.id, now)
+  const signing = await signingFor(options, ctx.db, { invoiceId: target.id, recipient: payer }, now)
   await ctx.transaction(async (tx) => {
     await take(
       tx,
@@ -183,7 +249,7 @@ export const paymentSucceeded = async (
         receivedAt: time ?? now.toISOString(),
         recipient: payer,
       },
-      numbering,
+      signing,
     )
   })
 }
@@ -239,7 +305,7 @@ const record = async (
   // La somme d'un paiement déjà pris n'est pas relue.
   const amount = known ?? (await amountOf(ctx, request))
   const now = ctx.now()
-  const numbering = await numberingFor(options, ctx.db, about.invoiceId, now)
+  const signing = await signingFor(options, ctx.db, about, now)
 
   const settlementId = await ctx.transaction(async (tx) => {
     const done = await replayed({ db: tx }, command, key)
@@ -255,7 +321,7 @@ const record = async (
         paymentId,
         receivedAt: now.toISOString(),
       },
-      numbering,
+      signing,
     )
     await tx.create(operationsTable, { command, documentId: id, key })
     return id

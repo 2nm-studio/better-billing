@@ -1,12 +1,24 @@
 /** `invoicing` : ce qui est dû. */
 import { definePlugin, on } from '../../core/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
-import { invoicesTable, invoicingContract, quotesTable } from './contract/index.js'
-import { invoicingTables } from './contract/tables.js'
+import {
+  InvoiceIssued,
+  InvoiceReplaced,
+  InvoiceSettled,
+  InvoiceVoided,
+  invoicesTable,
+  invoicingContract,
+  QuoteIssued,
+  quotesTable,
+  ReceiptIssued,
+} from './contract/index.js'
+import { invoicingTables, settlementsTable } from './contract/tables.js'
+import type { DocumentKind } from './internal/documents/types.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
 import { issueAdjustment } from './internal/use-cases/adjustment.js'
+import { getDocument, produceDocument, producePending } from './internal/use-cases/document.js'
 import {
   concernedBy,
   createDraft,
@@ -35,6 +47,18 @@ import {
 import { summaryOf, viewOf } from './internal/view.js'
 
 export type {
+  DocumentColors,
+  DocumentData,
+  DocumentKind,
+  DocumentRenderer,
+  DocumentState,
+  DocumentStorage,
+  Logo,
+  Signatory,
+  Template,
+  TemplateFormat,
+} from './internal/documents/types.js'
+export type {
   DefaultTaxes,
   DocumentType,
   InvoicingOptions,
@@ -52,6 +76,28 @@ interface Recipients {
 }
 
 const asked = ({ recipient }: Recipients) => [{ as: 'recipient', ref: recipient.ref }]
+
+/** Qui peut lire le document d'une facture, d'un devis ou d'un reçu. */
+const concernedByDocument = async (
+  ctx: Parameters<typeof concernedBy>[0],
+  type: DocumentKind,
+  id: string,
+) => {
+  if (type === 'invoice') {
+    return await concernedBy(ctx, id)
+  }
+  if (type === 'quote') {
+    const quote = await ctx.db.find(quotesTable, { id })
+    return quote
+      ? [
+          { as: 'recipient', ref: quote.recipient },
+          { as: 'issuer', ref: quote.issuer },
+        ]
+      : null
+  }
+  const receipt = await ctx.db.find(settlementsTable, { id })
+  return receipt ? [{ as: 'recipient', ref: receipt.recipient }] : null
+}
 
 export const invoicing = (options: InvoicingOptions = {}) => {
   checkOptions(options)
@@ -74,7 +120,27 @@ export const invoicing = (options: InvoicingOptions = {}) => {
   })
   return definePlugin(invoicingContract, {
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
-    on: [on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event))],
+    on: [
+      on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event)),
+      on(InvoiceIssued, async (ctx, { data }) => {
+        await producePending(options, ctx, 'invoice', data.invoiceId)
+      }),
+      on(InvoiceSettled, async (ctx, { data }) => {
+        await producePending(options, ctx, 'invoice', data.invoiceId)
+      }),
+      on(InvoiceVoided, async (ctx, { data }) => {
+        await producePending(options, ctx, 'invoice', data.invoiceId)
+      }),
+      on(InvoiceReplaced, async (ctx, { data }) => {
+        await producePending(options, ctx, 'invoice', data.invoiceId)
+      }),
+      on(QuoteIssued, async (ctx, { data }) => {
+        await producePending(options, ctx, 'quote', data.quoteId)
+      }),
+      on(ReceiptIssued, async (ctx, { data }) => {
+        await producePending(options, ctx, 'receipt', data.settlementId)
+      }),
+    ],
     optional: [getPayment, PaymentSucceeded],
     commands: {
       createDraft: {
@@ -103,6 +169,13 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       issueDebitNote: {
         access: onInvoice('invoicing.issueDebitNote'),
         handler: async (ctx, input) => await issueAdjustment(options, ctx, 'debit', input),
+      },
+      produceDocument: {
+        access: {
+          action: 'invoicing.produceDocument',
+          concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
+        },
+        handler: async (ctx, input) => await produceDocument(options, ctx, input),
       },
       recordAdvance: {
         access: {
@@ -162,6 +235,13 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       },
     },
     queries: {
+      getDocument: {
+        access: {
+          action: 'invoicing.getDocument',
+          concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
+        },
+        handler: async (ctx, input) => await getDocument(options, ctx, input),
+      },
       listSettlements: {
         access: {
           action: 'invoicing.listSettlements',
