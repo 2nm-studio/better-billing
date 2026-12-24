@@ -158,6 +158,41 @@ await billing.invoicing.receivables({ limit: 20 })
 // [{ recipient: { type: 'patient', id: 'p-42' }, currency: 'XAF', dueMinor: 41917, invoices: 1 }]
 ```
 
+## Documents PDF
+
+Factures, reçus et devis ont un PDF, rangé dans **votre** stockage. Installez le moteur voulu (React PDF avec `react`, ou Typst) et donnez-le au plugin :
+
+```ts
+import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
+import { reactPdfRenderer } from '@2nm-studio/better-billing-react-pdf'
+
+invoicing({
+  renderers: [reactPdfRenderer()],
+  storage: folderStorage('./documents'),
+  // facultatifs
+  logo: 'https://exemple.com/logo.png', // ou data:, octets, ou ({ issuer }) => …
+  colors: { primary: '#4338CA' },
+  paymentUrl: ({ invoiceId }) => `https://exemple.com/payer/${invoiceId}`,
+  variables: { payment: 'Par Mobile Money.', terms: 'Acompte à l’admission.' },
+  locale: 'fr-FR',
+})
+```
+
+```ts
+const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
+if (file.status === 'ready') {
+  return new Response(Buffer.from(file.base64, 'base64'), {
+    headers: { 'content-type': file.contentType },
+  })
+}
+```
+
+- `type` : `invoice`, `receipt` (avec le `settlementId`) ou `quote`.
+- Le PDF est produit après l'émission, par les [événements](/docs/architecture/delivery) : appelez `$processEvents()` comme pour le reste.
+- Une facture payée ou annulée a une nouvelle version ; `version: 1` rend l'original.
+- `payment` s'affiche sous « Comment payer », `terms` sous les conditions du devis (gabarits par défaut).
+- Sauvegardez le dossier avec la base.
+
 ## Les refus
 
 Un refus métier est une `BillingError` avec un `code`.
@@ -170,6 +205,10 @@ Un refus métier est une `BillingError` avec un `code`.
 | `ISSUER_MISSING`, `RECIPIENT_DETAILS_MISSING` | ni donné, ni réglé |
 | `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_EMPTY` | l'état de la facture ne le permet pas |
 | `INVOICE_HAS_SETTLEMENT`, `INVOICE_HAS_ADJUSTMENT` | déjà payée ou corrigée |
+| `DOCUMENT_NOT_FOUND` | brouillon, ou règlement sans reçu |
+| `DOCUMENT_NOT_CONFIGURED` | ni moteur, ni stockage |
+| `DOCUMENT_ALTERED` | le fichier rangé n'est plus celui qui a été produit |
+| `LOGO_INVALID`, `LOGO_UNAVAILABLE` | logo qui n'est pas PNG ou JPEG, ou injoignable |
 | `CREDIT_TOO_LARGE` | avoirs supérieurs au dû |
 | `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_SUCCEEDED`, `PAYMENT_MISMATCH` | `payments` ne confirme pas ce que vous donnez |
 | `PAYMENT_DETAILS_MISSING` | sans `payments`, il faut le montant et la devise |
@@ -179,4 +218,4 @@ Un refus métier est une `BillingError` avec un `code`.
 
 ## Événements
 
-`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.receipt.issued`, `billing.settlement.unallocated` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued`. Voir [Événements](/docs/architecture/events) pour les écouter.
+`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.receipt.issued`, `billing.settlement.unallocated` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued` ; `billing.document.produced`. Voir [Événements](/docs/architecture/events) pour les écouter.

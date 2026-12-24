@@ -4,7 +4,7 @@ description: Gabarit, fichier conservé, empreintes et téléchargement des fact
 ---
 
 <Callout type="info">
-  **Validé le 24/12, en cours de codage.** Cette page complète [Facturation](/docs/architecture/invoicing).
+  **Codé.** L'usage est dans le [manuel](/docs/manual/invoicing). Cette page complète [Facturation](/docs/architecture/invoicing).
 </Callout>
 
 ## Ce que ça fait
@@ -91,6 +91,9 @@ Une seule chaîne : **contenu figé → gabarit → PDF**. Aucun navigateur, auc
 Un gabarit est donné par son **format et sa valeur**, ou par un **fichier** dont l'extension dit le format :
 
 ```ts
+import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
+import { reactPdfRenderer } from '@2nm-studio/better-billing-react-pdf'
+import { typstRenderer } from '@2nm-studio/better-billing-typst'
 import Receipt from './receipt.jsx'
 
 invoicing({
@@ -116,9 +119,10 @@ Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX 
 | Typst | fichier `.typ` | un moteur natif d'environ 45 à 50 Mo, pour votre plateforme | vous voulez un vrai langage de mise en page, sans React |
 
 - Chaque paquet fournit un **gabarit par défaut** de facture, de reçu et de devis, remplaçable.
-- Un gabarit reçoit un objet `data` : le contenu figé, les montants **déjà mis en forme** selon la devise (0 décimale pour XAF), et vos `variables`. Il ne calcule rien et ne lit pas `process.env` : ce dont il a besoin, vous le mettez dans `variables`. Elles sont figées avec le contenu.
+- Un gabarit reçoit un objet `data` : le contenu figé, les montants **déjà mis en forme** selon la devise (0 décimale pour XAF), et vos `variables`. Il ne calcule rien : ce dont il a besoin, vous le mettez dans `variables`.
 - JSX : `({ data }) => …`. Typst : `#let data = json(bytes(sys.inputs.data))`.
 - Un texte reçu (nom, description) s'affiche tel quel dans les deux moteurs ; il n'est jamais interprété.
+- Sans moteur à vous, le premier de `renderers` dessine avec son gabarit par défaut.
 - **Moteur** : un emplacement, `render(document)` rend les octets du PDF. Vous pouvez brancher le vôtre.
 - **Stockage** : un emplacement, `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
 - Sans moteur **ou** sans stockage, le contenu et son empreinte sont quand même figés ; aucun PDF n'est produit (`status: 'pending'`).
@@ -144,7 +148,7 @@ invoicing({
 
 `logo` accepte une adresse `https`, une image en `data:…;base64`, les octets d'un fichier que vous lisez (`await readFile('./logo.png')`), ou une fonction qui rend l'un des trois selon l'émetteur. La fonction et le téléchargement ont lieu **à la production du PDF**, pas à l'émission : un logo injoignable ne bloque jamais une facture, la production est retentée. `contentHash` couvre les données de la facture, `fileHash` couvre l'image telle qu'elle est dans le PDF.
 
-Tout le reste est **figé avec le contenu** : changer de logo ou de couleur ne réécrit aucun PDF. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
+`logo`, `colors`, `variables` et `paymentUrl` sont lus **à la production du PDF**, pas figés dans le contenu : le PDF les garde, et les changer ne réécrit aucun PDF déjà produit. Une production retardée ou un nouvel exemplaire prend les valeurs du moment. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
 
 ## Empreintes
 
@@ -159,7 +163,9 @@ Le PDF vit hors de la base : il peut être modifié ou écrasé sans qu'elle le 
 
 Un PDF **perdu** peut être refait avec le même contenu : c'est un nouvel **exemplaire**, avec son empreinte. L'ancienne ligne reste.
 
-Les deux utilisent Web Crypto : aucune dépendance.
+`produceDocument({ type, id })` produit ce fichier à la demande : chaque appel ajoute un exemplaire.
+
+Les deux empreintes utilisent Web Crypto : aucune dépendance.
 
 <Callout type="info">
   Les empreintes sont dans la base : elles détectent un fichier modifié ou abîmé, pas quelqu'un qui réécrit le fichier **et** la base. `billing.document.produced` porte les deux empreintes : gardez-les ailleurs si vous voulez une preuve extérieure.
@@ -195,8 +201,8 @@ erDiagram
 | --- | --- | --- |
 | `billing_documents` | `documentType`, `documentId`, `version` (uniques ensemble), `state` | `invoice`, `receipt` ou `quote`, et la facture, le règlement ou le devis |
 | | `content`, `contentHash` | contenu figé et son empreinte |
-| `billing_document_files` | `documentId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
-| | `storageKey`, `fileName`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
+| `billing_document_files` | `documentRowId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
+| | `storageKey`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
 | | `templateVersion`, `producedAt` | avec quoi il a été produit |
 
 ## Choix d'architecture
