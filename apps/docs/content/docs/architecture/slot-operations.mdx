@@ -1,0 +1,91 @@
+---
+title: Les fonctions d'un prestataire
+description: "Un plugin branché dans un autre peut avoir ses propres fonctions."
+---
+
+<Callout type="warn">
+**Proposé le 24/12, à valider. Rien n'est codé.** C'est l'évolution du cœur demandée par [les paiements](/docs/architecture/payments).
+</Callout>
+
+## Le besoin
+Awa doit pouvoir appeler `billing.payments.manual.confirm`. Aujourd'hui, ce qui [remplit un emplacement](/docs/architecture/composition) n'a que des fonctions appelées par le propriétaire : rien n'apparaît sur `billing`.
+
+## Ce que le cœur ajoute
+| Terme (code) | En français | Définition | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| `slot` | emplacement | la place que `payments` ouvre | un second système de plugins |
+| `filler` | prestataire branché | ce qui remplit l'emplacement, avec son identifiant | un plugin autonome |
+| filler operations | fonctions propres | les commandes et requêtes du prestataire | des fonctions de `payments` |
+| `lends` | opérations prêtées | ce que le propriétaire laisse faire à ses prestataires | un accès à ses tables |
+| `details` | fiche | ce que le prestataire déclare, vérifié au démarrage | une configuration libre |
+
+<Mermaid
+  chart={`flowchart LR
+  A[Awa] --> B[billing.payments.manual.confirm]
+  B --> M[prestataire manuel]
+  M -->|opération prêtée| P[payments]
+  P --> D[(tables de payments)]
+  P --> E[PaymentSucceeded]`}
+/>
+
+## Comment cela s'écrit
+Les noms sont proposés.
+
+```ts
+// payments : le contrat de l'emplacement
+export const paymentProvider = api.slot('provider', {
+  details: providerDetails, // monnaies, états et leur catégorie
+  lends: {
+    openAttempt: { input: openAttemptInput, output: attemptOutput },
+    moveAttempt: { input: moveAttemptInput, output: attemptOutput },
+  },
+});
+
+// le prestataire manuel
+paymentProvider.fill('manual', {
+  details: {
+    currencies: 'iso-4217',
+    states: { declared: 'processing', confirmed: 'succeeded', rejected: 'failed' },
+  },
+  commands: {
+    confirm: {
+      input: confirmInput,
+      output: attemptOutput,
+      access: validateAccess,
+      handler: (ctx, { attemptId }) => ctx.owner.moveAttempt({ attemptId, to: 'confirmed' }),
+    },
+  },
+});
+```
+
+`payments` écrit le code de `openAttempt` et `moveAttempt` dans sa définition.
+
+## Les règles
+- Une fonction de prestataire a tout d'une fonction ordinaire : schémas vérifiés à l'entrée et à la sortie, [règle d'accès](/docs/architecture/authorization), [adresse HTTP](/docs/architecture/http) si elle la demande, `billing.$as(…)`, registre.
+- Son nom complet est `payments.manual.confirm`, et son adresse commence par `payments/manual`.
+- Elle reçoit `ctx.owner` (les opérations prêtées), `ctx.now()` et l'identifiant de son instance. Ni base, ni tables.
+- Chaque opération prêtée est une transaction de `payments` : tout ou rien, événements compris.
+- `ctx.owner` n'est donné qu'aux fonctions du prestataire : l'application ne peut pas appeler une opération prêtée.
+- Refusé au démarrage : une fiche que le schéma n'accepte pas, un identifiant d'instance égal au nom d'une fonction du propriétaire (`get`, `list`), deux instances du même nom.
+
+## Modèle de données
+Aucune table. Un prestataire n'en a pas dans cette étape.
+
+## Choix d'architecture
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Le prestataire porte ses fonctions** (retenu) | il reste un simple remplissage, rattaché à son propriétaire | les types de `billing` doivent suivre la liste des prestataires |
+| Le prestataire devient un plugin « monté » dans `payments` | tables et écouteurs sans rien ajouter | deux façons d'être un plugin, et il pourrait vivre sans son propriétaire |
+| `payments` déclare toutes les fonctions possibles | rien à changer au cœur | un prestataire ne peut rien inventer |
+
+**Ce qui ferait changer d'avis :** un prestataire qui a besoin de ses propres tables. Il faudra alors les lui donner, ou en faire un plugin.
+
+## Pas dans cette étape
+Tables, écouteurs et dépendances d'un prestataire ; réception des webhooks (corps brut, signature, sans appelant), qui viendra avec le premier prestataire extérieur.
+
+## À prouver par les tests
+- `billing.payments.manual.confirm` est typé, et une entrée fausse ne compile pas.
+- Sans droit, l'appel est refusé ; par HTTP aussi.
+- Une opération prêtée qui échoue ne laisse ni ligne ni événement.
+- Les trois refus au démarrage.
+- Les emplacements existants continuent de fonctionner.

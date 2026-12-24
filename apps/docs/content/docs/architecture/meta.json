@@ -2,6 +2,7 @@
   "title": "Architecture",
   "pages": [
     "composition",
+    "slot-operations",
     "plugin-packages",
     "plugin-testing",
     "database",
