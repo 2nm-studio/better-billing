@@ -3,12 +3,14 @@ import { z } from 'zod'
 import {
   AdjustmentInput,
   AdjustmentView,
+  AdvanceInput,
   Amount,
   Currency,
   DocumentInput,
   InvoiceStatus,
   InvoiceSummary,
   InvoiceView,
+  PaymentInput,
   QuoteInput,
   QuoteStatus,
   QuoteSummary,
@@ -16,17 +18,21 @@ import {
   Receivables,
   ReceivablesQuery,
   RefSchema,
+  SettlementKind,
+  SettlementView,
   Text,
 } from './schemas.js'
 import { invoicesTable, invoicingApi } from './tables.js'
 
 export {
   adjustmentsTable,
+  allocationsTable,
   invoicesTable,
   linesTable,
   operationsTable,
   quotesTable,
   sequencesTable,
+  settlementsTable,
   taxesTable,
 } from './tables.js'
 
@@ -149,6 +155,46 @@ export const QuoteConverted = invoicingApi.event('QuoteConverted', {
   version: 1,
 })
 
+export const recordPayment = invoicingApi.command('recordPayment', {
+  input: PaymentInput,
+  output: SettlementView,
+})
+export const recordAdvance = invoicingApi.command('recordAdvance', {
+  input: AdvanceInput,
+  output: SettlementView,
+})
+export const listSettlements = invoicingApi.query('listSettlements', {
+  input: z.object({
+    limit: z.number().int().positive().max(MAX_PAGE),
+    offset: z.number().int().min(0).optional(),
+    recipient: RefSchema.optional(),
+  }),
+  output: z.array(SettlementView),
+})
+
+const SettlementData = z.object({
+  amountMinor: Amount,
+  currency: Currency,
+  paymentId: Text,
+  recipient: RefSchema,
+  settlementId: Text,
+})
+
+export const ReceiptIssued = invoicingApi.event('ReceiptIssued', {
+  data: SettlementData.extend({ kind: SettlementKind, number: Text }),
+  type: 'billing.receipt.issued',
+  version: 1,
+})
+/** De l'argent destiné à une facture, gardé sans y être imputé. */
+export const SettlementUnallocated = invoicingApi.event('SettlementUnallocated', {
+  data: SettlementData.extend({
+    invoiceId: Text,
+    reason: z.enum(['currency-mismatch', 'invoice-not-found', 'invoice-not-open']),
+  }),
+  type: 'billing.settlement.unallocated',
+  version: 1,
+})
+
 const InvoiceData = z.object({
   context: RefSchema.optional(),
   currency: Currency,
@@ -230,4 +276,9 @@ export const invoicingContract = invoicingApi.define([
   QuoteConverted,
   invoicingRepository,
   receivables,
+  recordPayment,
+  recordAdvance,
+  listSettlements,
+  ReceiptIssued,
+  SettlementUnallocated,
 ])

@@ -1,5 +1,6 @@
 /** `invoicing` : ce qui est dû. */
-import { definePlugin } from '../../core/index.js'
+import { definePlugin, on } from '../../core/index.js'
+import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
 import { invoicesTable, invoicingContract, quotesTable } from './contract/index.js'
 import { invoicingTables } from './contract/tables.js'
 import type { InvoicingOptions } from './internal/settings.js'
@@ -25,6 +26,12 @@ import {
   quoteView,
   updateQuoteDraft,
 } from './internal/use-cases/quote.js'
+import {
+  listSettlements,
+  paymentSucceeded,
+  recordAdvance,
+  recordPayment,
+} from './internal/use-cases/settlement.js'
 import { summaryOf, viewOf } from './internal/view.js'
 
 export type {
@@ -66,6 +73,9 @@ export const invoicing = (options: InvoicingOptions = {}) => {
     },
   })
   return definePlugin(invoicingContract, {
+    // Facultatif : sans `payments`, l'argent s'enregistre à la main.
+    on: [on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event))],
+    optional: [getPayment, PaymentSucceeded],
     commands: {
       createDraft: {
         access: { action: 'invoicing.createDraft', concerns: (_ctx, input) => asked(input) },
@@ -93,6 +103,17 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       issueDebitNote: {
         access: onInvoice('invoicing.issueDebitNote'),
         handler: async (ctx, input) => await issueAdjustment(options, ctx, 'debit', input),
+      },
+      recordAdvance: {
+        access: {
+          action: 'invoicing.recordAdvance',
+          concerns: (_ctx, { recipient }) => [{ as: 'recipient', ref: recipient }],
+        },
+        handler: async (ctx, input) => await recordAdvance(options, ctx, input),
+      },
+      recordPayment: {
+        access: onInvoice('invoicing.recordPayment'),
+        handler: async (ctx, input) => await recordPayment(options, ctx, input),
       },
       replace: {
         access: onInvoice('invoicing.replace'),
@@ -141,6 +162,14 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       },
     },
     queries: {
+      listSettlements: {
+        access: {
+          action: 'invoicing.listSettlements',
+          concerns: (_ctx, { recipient }) =>
+            recipient ? [{ as: 'recipient', ref: recipient }] : [],
+        },
+        handler: async (ctx, input) => await listSettlements(ctx, input),
+      },
       receivables: {
         access: {
           action: 'invoicing.receivables',

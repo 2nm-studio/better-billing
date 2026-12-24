@@ -11,7 +11,7 @@ import type { Tax } from './domain/calculation.js'
 import type { Day } from './domain/numbering.js'
 import { dayOf } from './domain/numbering.js'
 
-export type DocumentType = 'credit-note' | 'debit-note' | 'invoice' | 'quote'
+export type DocumentType = 'credit-note' | 'debit-note' | 'invoice' | 'quote' | 'receipt'
 
 export type PartyDetails = z.infer<typeof Details>
 
@@ -206,6 +206,7 @@ const PREFIXES: Readonly<Record<DocumentType, string>> = {
   'debit-note': 'DN',
   invoice: 'INV',
   quote: 'QT',
+  receipt: 'RC',
 }
 
 export const resolveNumbering = async (

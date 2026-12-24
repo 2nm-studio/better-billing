@@ -113,4 +113,24 @@ describe('invoices issued at the same time', () => {
       recipient: { id: 'p-42', type: 'patient' },
     })
   })
+
+  it('take each payment once, and lose none', async () => {
+    const api = billing()
+    const { invoiceId } = await api.issue(request('paid'))
+    const pay = (paymentId: string, key: string) =>
+      api.recordPayment({
+        amountMinor: 100,
+        currency: 'XAF',
+        idempotencyKey: key,
+        invoiceId,
+        paymentId,
+      })
+
+    await Promise.all([
+      ...Array.from({ length: 10 }, (_, index) => pay('one', `same-${index}`)),
+      ...Array.from({ length: 5 }, (_, index) => pay(`p${index}`, `other-${index}`)),
+    ])
+
+    await expect(api.get({ invoiceId })).resolves.toMatchObject({ dueMinor: 400, paidMinor: 600 })
+  }, 60_000)
 })

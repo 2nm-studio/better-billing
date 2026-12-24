@@ -11,6 +11,7 @@ import type { InvoicingOptions } from '../settings.js'
 import type { Header } from '../store.js'
 import { insert, insertLines, load, loadLines, replaceLines } from '../store.js'
 import { lineOf, viewOf } from '../view.js'
+import { allocate, imputeAvailable } from './impute.js'
 import type { DocumentRequest } from './invoice.js'
 import { announce, nextRank, numberingOf, prepare, replayed } from './invoice.js'
 
@@ -295,7 +296,9 @@ export const convertQuote = async (
     const number = formatNumber(numbering.format, await nextRank(tx, numbering.sequenceId))
     invoice.issue({ at: now.toISOString(), number })
     const header = { ...stored.header, dueOn: request.dueOn ?? null }
+    const advances = await imputeAvailable(tx, invoice, header)
     const id = await insert(tx, header, invoice.state, now.toISOString())
+    await allocate(tx, id, advances)
     quote.convert({ invoiceId: id, today: `${year}-${month}-${day}` })
     await updateQuote(tx, quoteId, stored.header, quote.state)
     await tx.create(operationsTable, { command: 'convertQuote', documentId: id, key })

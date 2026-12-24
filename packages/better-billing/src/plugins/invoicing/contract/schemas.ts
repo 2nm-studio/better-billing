@@ -166,3 +166,35 @@ export const ReceivablesQuery = z.object({
 export const Receivables = z.array(
   z.object({ currency: Currency, dueMinor: Amount, invoices: Amount, recipient: RefSchema }),
 )
+
+const Money = {
+  /** Absent : lu dans `payments`, quand il est installé. */
+  amountMinor: Amount.min(1).optional(),
+  currency: Currency.optional(),
+  idempotencyKey: Text,
+  paymentId: Text,
+}
+
+export const PaymentInput = z.object({ ...Money, invoiceId: Text })
+
+export const AdvanceInput = z.object({
+  ...Money,
+  context: RefSchema.optional(),
+  recipient: RefSchema,
+})
+
+export const SettlementKind = z.enum(['advance', 'payment'])
+
+export const SettlementView = z.object({
+  allocations: z.array(z.object({ amountMinor: Amount, invoiceId: Text })),
+  amountMinor: Amount,
+  availableMinor: Amount,
+  context: RefSchema.nullable(),
+  currency: Currency,
+  kind: SettlementKind,
+  number: Text,
+  paymentId: Text,
+  receivedAt: Text,
+  recipient: RefSchema,
+  settlementId: Text,
+})

@@ -1,5 +1,5 @@
 import { contract, field } from '../../../core/index.js'
-import { Details, DiscountSchema, InvoiceStatus, QuoteStatus } from './schemas.js'
+import { Details, DiscountSchema, InvoiceStatus, QuoteStatus, SettlementKind } from './schemas.js'
 
 export const invoicingApi = contract('invoicing', 1)
 
@@ -99,6 +99,30 @@ export const adjustmentsTable = invoicingApi.table('billing_adjustments', {
   totalMinor: field.bigint(),
 })
 
+export const settlementsTable = invoicingApi.table('billing_settlements', {
+  amountMinor: field.bigint(),
+  availableMinor: field.bigint(),
+  context: field.ref().optional(),
+  currency: field.string(),
+  id: field.id(),
+  kind: field.enum(SettlementKind.options),
+  number: field.string(),
+  paymentId: field.string({ unique: true }),
+  receivedAt: field.timestamp({ index: true }),
+  recipient: field.ref({ index: true }),
+})
+
+export const allocationsTable = invoicingApi.table(
+  'billing_allocations',
+  {
+    amountMinor: field.bigint(),
+    id: field.id(),
+    invoiceId: field.string({ index: true }),
+    settlementId: field.string({ index: true }),
+  },
+  { indexes: [{ fields: ['settlementId', 'invoiceId'], unique: true }] },
+)
+
 export const sequencesTable = invoicingApi.table('billing_sequences', {
   id: field.id(),
   last: field.integer(),
@@ -118,6 +142,8 @@ export const invoicingTables = [
   taxesTable,
   adjustmentsTable,
   quotesTable,
+  settlementsTable,
+  allocationsTable,
   sequencesTable,
   operationsTable,
 ] as const

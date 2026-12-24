@@ -17,6 +17,7 @@ import { resolveIssuer, resolveNumbering, resolveRecipient, resolveRules } from 
 import type { Header, StoredInvoice } from '../store.js'
 import { insert, load, rowOf, update } from '../store.js'
 import { viewOf } from '../view.js'
+import { allocate, imputeAvailable } from './impute.js'
 
 export interface DocumentRequest {
   readonly context?: Ref | undefined
@@ -255,12 +256,14 @@ export const issue = async (options: InvoicingOptions, ctx: Context, request: Is
     }
     const rank = await nextRank(tx, numbering.sequenceId)
     invoice.issue({ at: now.toISOString(), number: formatNumber(numbering.format, rank) })
+    const advances = await imputeAvailable(tx, invoice, prepared.header)
     let id = stored?.id
     if (id === undefined) {
       id = await insert(tx, prepared.header, invoice.state, now.toISOString())
     } else {
       await update(tx, { header: prepared.header, id, state: invoice.state })
     }
+    await allocate(tx, id, advances)
     await tx.create(operationsTable, { command: 'issue', documentId: id, key })
     await announce(tx, invoice, { header: prepared.header, id })
     return id
@@ -303,7 +306,9 @@ export const replace = async (
     const next = Invoice.draft(prepared.content)
     const rank = await nextRank(tx, numbering.sequenceId)
     next.issue({ at: now.toISOString(), number: formatNumber(numbering.format, rank) })
+    const advances = await imputeAvailable(tx, next, prepared.header)
     const id = await insert(tx, prepared.header, next.state, now.toISOString())
+    await allocate(tx, id, advances)
     old.replaceBy(id)
     await update(tx, { ...stored, state: old.state })
     await tx.create(operationsTable, { command: 'replace', documentId: id, key })
