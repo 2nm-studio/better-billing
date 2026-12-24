@@ -172,12 +172,16 @@ describe('les paquets installés dans un projet à part', () => {
 
     expect(manifest.publishConfig).toStrictEqual({ registry: LOCAL_REGISTRY })
     expect(manifest.sideEffects).toBe(false)
-    expect(Object.keys(manifest.dependencies)).toStrictEqual(['@mrleebo/prisma-ast'])
+    expect(Object.keys(manifest.dependencies)).toStrictEqual(['@mrleebo/prisma-ast', 'zod'])
     expect(Object.keys(manifest.exports)).toStrictEqual([
       '.',
       './core',
       './adapters/drizzle',
       './adapters/prisma',
+      './invoicing',
+      './invoicing/contract',
+      './invoicing/drizzle',
+      './invoicing/prisma',
     ])
   })
 
