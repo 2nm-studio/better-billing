@@ -207,9 +207,9 @@ const openedOperation = (
     const name = [plugin, instance, operation.name].filter(Boolean).join('.')
     throw new CompositionError('HTTP_ACCESS_MISSING', name)
   }
-  const { description, input, kind, output, tag, title } = operation
+  const { description, input: inputSchema, kind, output, tag, title } = operation
   return {
-    listing: { description, input, instance, kind, output, plugin, tag, title },
+    listing: { description, input: inputSchema, instance, kind, output, plugin, tag, title },
     route: routeOf(plugin, operation, http, instance),
     run: (input, caller, accepted) =>
       call(input, {
