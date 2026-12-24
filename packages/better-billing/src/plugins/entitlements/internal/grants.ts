@@ -242,10 +242,12 @@ export const seatsAdded = async (
       sourceKey: periodId,
       startsAt,
     })
+    // Le pot fixe ne grandit pas avec les places : le terme le porte déjà.
     const values = await valuesOf(tx, [term])
+    const perSeat = values.filter(({ allocation }) => allocation !== 'per-customer')
     await tx.createMany(
       grantValues,
-      values.map(({ id: _id, grantId: _grantId, ...value }) => ({ ...value, grantId: row.id })),
+      perSeat.map(({ id: _id, grantId: _grantId, ...value }) => ({ ...value, grantId: row.id })),
     )
     await fill(tx, term.poolId, people, at)
   })

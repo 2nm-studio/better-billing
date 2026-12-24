@@ -208,6 +208,20 @@ describe('over time', () => {
       limit: 11_264,
     })
   })
+
+  it('leaves the fixed pool as it was when seats are added', async () => {
+    const app = await studio(1)
+    const { billing, poolId, subscription } = app
+    await billing.entitlements.assignSeat({ beneficiary: awa, poolId })
+    await pay(
+      app,
+      await billing.subscriptions.addSeats({ quantity: 2, subscriptionId: subscription.id }),
+    )
+
+    await expect(billing.entitlements.check(who(awa, 'projects'))).resolves.toMatchObject({
+      limit: 5,
+    })
+  })
 })
 
 describe('reading and granting', () => {
