@@ -1,6 +1,6 @@
 /** Les formes d'entrée et de sortie des abonnements. */
 import { z } from 'zod'
-import { includedProduct, productInclusion, resetUnit } from '../../catalog/contract/includes.js'
+import { includedProduct, productInclusion, resetUnit } from '../../catalog/contract/index.js'
 
 const text = z.string().min(1)
 

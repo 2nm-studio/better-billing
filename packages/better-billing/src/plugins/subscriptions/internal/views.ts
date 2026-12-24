@@ -1,7 +1,7 @@
 /** Relire les lignes sous la forme que le contrat promet. */
 import type { QueryContext, Row } from '../../../core/index.js'
-import type { IncludedFeature, IncludedProduct } from '../../catalog/contract/includes.js'
-import { includedValue } from '../../catalog/contract/includes.js'
+import type { IncludedFeature, IncludedProduct } from '../../catalog/contract/index.js'
+import { includedValue } from '../../catalog/contract/index.js'
 import type { Offer, Period, PlanVersion, Subscription } from '../contract/schemas.js'
 import type { offers, subscriptionRows } from '../repository/tables.js'
 import { periods, plans, versionFeatures, versionProducts, versions } from '../repository/tables.js'

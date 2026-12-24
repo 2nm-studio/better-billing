@@ -1,6 +1,7 @@
 /** Les fenêtres de remise à zéro, sans base ni horloge. */
-import { addDuration } from '../../../catalog/contract/calendar.js'
-import type { ResetUnit } from '../../../catalog/contract/includes.js'
+
+import type { ResetUnit } from '../../../catalog/contract/index.js'
+import { addDuration } from '../../../catalog/contract/index.js'
 
 export interface Window {
   readonly end: string | null

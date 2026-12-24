@@ -1,5 +1,5 @@
 /** Les dates d'une période et le statut d'une souscription, sans base ni horloge. */
-import { addDuration } from '../../../catalog/contract/calendar.js'
+import { addDuration } from '../../../catalog/contract/index.js'
 import type { Every } from '../../contract/schemas.js'
 
 export const nextEnd = (from: string, every: Every, anchorDay: number): string =>

@@ -5,7 +5,7 @@ import { getProduct } from '../catalog/contract/index.js'
 import {
   SubscriptionPeriodActivated,
   SubscriptionSeatsAdded,
-} from '../subscriptions/contract/events.js'
+} from '../subscriptions/contract/index.js'
 import {
   assignSeat,
   autoAssignSeat,

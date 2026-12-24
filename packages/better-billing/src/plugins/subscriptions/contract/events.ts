@@ -1,6 +1,6 @@
 /** Ce que les abonnements annoncent aux autres plugins et à l'application. */
 import { z } from 'zod'
-import { includedProduct } from '../../catalog/contract/includes.js'
+import { includedProduct } from '../../catalog/contract/index.js'
 import { subscriptionsApi } from './api.js'
 import { assignment, money, periodKind, reassignment, ref } from './schemas.js'
 

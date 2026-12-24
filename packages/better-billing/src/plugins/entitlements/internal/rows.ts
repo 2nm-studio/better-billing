@@ -38,7 +38,7 @@ export const poolGrants = async (db: Db, poolId: string, at: string): Promise<Gr
 export const sizeOf = (found: readonly GrantRow[]): number =>
   Math.max(0, ...found.map(({ firstSeat, seats }) => firstSeat + seats - 1))
 
-export const valuesOf = async (db: Db, found: readonly GrantRow[]): Promise<ValueRow[]> =>
+export const valuesOf = async (db: Db, found: readonly GrantRow[]): Promise<readonly ValueRow[]> =>
   found.length === 0
     ? []
     : await db.list(grantValues, {

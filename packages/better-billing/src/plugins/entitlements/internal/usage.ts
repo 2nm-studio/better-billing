@@ -12,7 +12,7 @@ type Line = Row<(typeof consumptions)['fields']>
 /** Une opération ne touche que quelques compteurs. */
 const LINES = 100
 
-const linesOf = async (tx: TransactionWriter, operationKey: string): Promise<Line[]> =>
+const linesOf = async (tx: TransactionWriter, operationKey: string): Promise<readonly Line[]> =>
   await tx.list(consumptions, {
     limit: LINES,
     sortBy: { direction: 'asc', field: 'position' },
@@ -132,7 +132,7 @@ const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used') =
 export const consume = async (ctx: Context, input: Taking) => await write(ctx, input, 'used')
 export const reserve = async (ctx: Context, input: Taking) => await write(ctx, input, 'reserved')
 
-const known = async (tx: TransactionWriter, operationKey: string): Promise<Line[]> => {
+const known = async (tx: TransactionWriter, operationKey: string): Promise<readonly Line[]> => {
   const lines = await linesOf(tx, operationKey)
   if (lines.length === 0) {
     throw refusal('OPERATION_NOT_FOUND', operationKey)

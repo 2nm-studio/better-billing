@@ -1,6 +1,6 @@
 /** Une offre privée : un plan privé proposé à un souscripteur, avec une date limite. */
 import type { Context, QueryContext, Ref } from '../../../core/index.js'
-import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/includes.js'
+import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
 import { OfferCreated } from '../contract/events.js'
 import type { Every, Money } from '../contract/schemas.js'
 import { offers, periods, plans, subscriptionRows } from '../repository/tables.js'

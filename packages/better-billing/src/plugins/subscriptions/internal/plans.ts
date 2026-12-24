@@ -1,8 +1,7 @@
 /** Les plans et leurs versions : une version publiée ne change jamais. */
 import type { Context, QueryContext, TransactionWriter } from '../../../core/index.js'
-import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/includes.js'
-import { includeProduct } from '../../catalog/contract/includes.js'
-import { getProduct } from '../../catalog/contract/index.js'
+import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
+import { getProduct, includeProduct } from '../../catalog/contract/index.js'
 import type { Every, Money } from '../contract/schemas.js'
 import { plans, versionFeatures, versionProducts, versions } from '../repository/tables.js'
 import { refusal } from './errors.js'

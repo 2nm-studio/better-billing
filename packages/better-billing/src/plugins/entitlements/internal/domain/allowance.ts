@@ -1,5 +1,5 @@
 /** Limite, restant et prise : la même règle pour `check`, `consume` et `reserve`. */
-import type { Allocation } from '../../../catalog/contract/includes.js'
+import type { Allocation } from '../../../catalog/contract/index.js'
 import type { Part } from './window.js'
 
 interface Sized {

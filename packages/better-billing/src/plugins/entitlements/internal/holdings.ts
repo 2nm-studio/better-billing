@@ -1,7 +1,7 @@
 /** Ce qu'une personne tient d'un produit à un instant, et les compteurs qui vont avec. */
 import type { Ref } from '../../../core/index.js'
-import type { Allocation, FeatureType } from '../../catalog/contract/includes.js'
-import { includedValue } from '../../catalog/contract/includes.js'
+import type { Allocation, FeatureType } from '../../catalog/contract/index.js'
+import { includedValue } from '../../catalog/contract/index.js'
 import type { Answer } from '../contract/index.js'
 import { counters } from '../repository/tables.js'
 import type { Bucket } from './domain/allowance.js'

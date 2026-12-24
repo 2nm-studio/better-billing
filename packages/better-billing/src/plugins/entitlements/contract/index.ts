@@ -1,7 +1,7 @@
 /** Les pièces publiques des droits : ce qu'un client peut faire, et ce qu'il a consommé. */
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
-import { allocation, featureType, includedValue } from '../../catalog/contract/includes.js'
+import { allocation, featureType, includedValue } from '../../catalog/contract/index.js'
 
 export const entitlementsApi = contract('entitlements', 1)
 

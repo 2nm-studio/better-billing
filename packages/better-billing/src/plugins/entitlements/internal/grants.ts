@@ -1,8 +1,7 @@
 /** Ce qu'un client reçoit : à la main, ou quand une période est réglée. */
 import type { Context, Ref, TransactionWriter } from '../../../core/index.js'
-import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/includes.js'
-import { includeProduct } from '../../catalog/contract/includes.js'
-import { getProduct } from '../../catalog/contract/index.js'
+import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
+import { getProduct, includeProduct } from '../../catalog/contract/index.js'
 import { grants, grantValues, seatPools } from '../repository/tables.js'
 import { refusal } from './errors.js'
 import { valuesOf } from './rows.js'

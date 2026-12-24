@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { contract } from '../../../core/index.js'
 import { featureType } from './includes.js'
 
+export * from './calendar.js'
 export * from './includes.js'
 
 export const catalogApi = contract('catalog', 1)
