@@ -4,6 +4,9 @@ title: 'Cœur : tâches planifiées'
 status: Backlog
 assignee: []
 created_date: '2026-12-24T04:02:49Z'
+updated_date: '2026-12-24T04:42:17Z'
+field_updated_at:
+  content: '2026-12-24T04:42:17.130Z'
 labels:
   - coeur
 dependencies: []
@@ -25,3 +28,9 @@ Un plugin déclare une tâche périodique ; l'application branche le moteur (cro
 - [ ] #2 Tests d'abord, puis le code
 - [ ] #3 Manuel écrit
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+24/12 : à la demande de Mahmoud, pas de table de suivi dans le cœur ; coordination et historique au moteur. Page ajustée.
+<!-- SECTION:NOTES:END -->

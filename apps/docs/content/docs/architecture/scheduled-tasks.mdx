@@ -55,50 +55,37 @@ interface Scheduler {
 
 Le traitement des événements (`$processEvents`) devient une tâche fournie, `billing.events`, chaque minute : un seul branchement pour tout.
 
-## Ce que le cœur garantit
+## Qui fait quoi
 ```mermaid
 flowchart TD
-  A["$runTask"] --> B{déjà en cours, ou déjà lancée dans cette minute ?}
-  B -- oui --> C[rend « skipped »]
-  B -- non --> D[prend la tâche, exécute]
+  A["moteur : c'est l'heure"] --> B["$runTask(nom)"]
+  B --> D[le cœur exécute la tâche]
   D --> E{erreur ?}
   E -- non --> F[rend « done »]
-  E -- oui --> G[note l'erreur, rend « failed » ; prochaine heure prévue]
+  E -- oui --> G[rend « failed » avec l'erreur ; le moteur décide de retenter]
 ```
 
-- Deux serveurs qui se réveillent à la même minute : un seul exécute.
-- Un serveur qui tombe en cours de tâche : la prise expire, l'heure suivante la reprend.
+| | Le cœur | Le moteur |
+| --- | --- | --- |
+| Connaît les tâches déclarées | oui | les reçoit |
+| Exécute le travail | oui | déclenche |
+| Tient l'horloge et lit le cron | non | oui |
+| Évite deux passes en même temps | non | s'il sait le faire |
+| Garde l'historique | non | s'il sait le faire |
 
-**Ce qu'il ne garantit pas :** une seule exécution. Une tâche doit pouvoir être relancée sans dégât : elle cherche ce qui est dû, et marque ce qu'elle a fait. Une panne d'une nuit n'est pas rattrapée heure par heure ; la passe suivante trouve les impayés toujours là.
+**Le cœur n'ajoute aucune table.** pg-boss et BullMQ suivent déjà leurs tâches et ne créent qu'une passe par échéance, même avec plusieurs serveurs. Doubler ce suivi obligerait chaque application à migrer pour rien.
 
-## Données
-```mermaid
-erDiagram
-  billing_task_runs {
-    string id
-    string name
-    timestamp startedAt
-    timestamp lockedUntil
-    string outcome
-    string error
-  }
-```
+## La règle pour un module
+**Une tâche doit pouvoir tourner deux fois sans dégât.** Avec `croner` sur deux serveurs, ou le cron du système, c'est ce qui arrivera. Elle cherche ce qui est dû et marque ce qu'elle a fait, **dans la même transaction** : les transactions d'un module passent une à une, la seconde passe ne trouve plus rien. Ce qui sort de la base, comme un e-mail, porte une clé qui empêche le doublon.
 
-| Colonne | Rôle |
-| --- | --- |
-| `name` | unique : une ligne par tâche |
-| `startedAt` | le début de la dernière passe |
-| `lockedUntil` | tant que la tâche est prise |
-| `outcome`, `error` | le résultat de la dernière passe, facultatifs |
-
-C'est une nouvelle table : une application existante devra migrer.
+Une panne d'une nuit n'est pas rattrapée heure par heure ; la passe suivante trouve les impayés toujours là.
 
 ## Vocabulaire
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
 | Tâche planifiée | `tasks` | un travail que l'heure déclenche | un écouteur, qu'un événement déclenche |
 | Moteur | `Scheduler` | ce qui tient l'horloge, chez l'application | une partie de la bibliothèque |
-| Passe | `$runTask` | une exécution d'une tâche | une garantie d'unicité |
+| Passe | `$runTask` | une exécution d'une tâche | une garantie d'unicité, ni une ligne en base |
 
 ## Et les files d'attente ?
 Pas de moteur de files maintenant. La table des événements en est déjà une : ce qui doit se faire « après » est un écouteur, retenté en cas d'échec, comme produire le PDF d'une facture émise. Ce qui doit se faire « plus tard » (J+3) se retrouve par une tâche qui cherche ce qui est dû.
@@ -109,6 +96,7 @@ Pas de moteur de files maintenant. La table des événements en est déjà une :
 | Question | Retenu | Écarté | Pourquoi |
 | --- | --- | --- | --- |
 | Qui tient l'horloge | le moteur de l'application | une horloge dans le cœur | marche avec et sans serveur allumé |
+| Coordination et historique | le moteur | une table `billing_task_runs` | pas de doublon avec pg-boss et BullMQ, pas de migration ; prix à payer : `croner` sur deux serveurs travaille deux fois |
 | Qui lit l'expression cron | le moteur | le cœur | aucune dépendance de plus dans le cœur |
 | Moteur fourni | `croner`, paquet à part, sans dépendance propre | l'imposer dans le paquet principal | chacun garde son outil |
 | Files d'attente | les événements | pg-boss ou BullMQ imposés | ils demandent PostgreSQL ou Redis en plus |
