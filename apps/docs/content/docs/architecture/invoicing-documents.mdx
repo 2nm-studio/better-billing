@@ -113,6 +113,23 @@ Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX 
 - Changer de gabarit ou de moteur ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
 - La clé contient l'empreinte (`invoice/<id>/<fileHash>.pdf`) : un PDF rangé n'est jamais écrasé.
 
+## Couleurs et lien de paiement
+
+```ts
+invoicing({
+  colors: { primary: '#4338CA' }, // secondary, facultative, est tirée de primary
+  paymentUrl: ({ invoiceId }) => `https://pay.example.com/f/${invoiceId}`,
+})
+```
+
+| Réglage | Sert à | Sans lui |
+| --- | --- | --- |
+| `colors.primary` | la marque en haut, le bouton « Payer en ligne » ; le texte posé dessus passe en clair ou en foncé tout seul | quasi noir |
+| `colors.secondary` | le fond du bloc du montant | une teinte très claire de `primary` |
+| `paymentUrl` | sur la facture, un bouton « Payer en ligne » et l'adresse écrite en clair, pour l'impression | ni bouton ni adresse |
+
+Les deux sont **figés avec le contenu** : changer de couleur ne réécrit aucun PDF. Le lien reste dans le fichier même une fois la facture payée ou annulée : la page qu'il ouvre doit donc afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
+
 ## Empreintes
 
 | Empreinte | Porte sur | Répond à |
