@@ -11,13 +11,13 @@ description: Gabarit, fichier conservé, empreintes et téléchargement des fact
 
 La facture `FAC-000001` de 41 917 XAF est émise. Better Billing fige son contenu, puis produit son **PDF**. Dans six mois, vous téléchargez **le même fichier**, même si le nom de votre société, l'adresse du client ou le gabarit ont changé.
 
-Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et notes de débit suivront le même chemin.
+Trois documents au départ : la **facture**, le **reçu** et le **devis**, chacun avec un gabarit par défaut dans chaque moteur. Avoirs et notes de débit suivront le même chemin.
 
 ## Vocabulaire
 
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
-| Document | `document` | la forme remise d'une facture ou d'un reçu | la facture elle-même, qui continue de vivre (payée, annulée) |
+| Document | `document` | la forme remise d'une facture, d'un reçu ou d'un devis | la facture elle-même, qui continue de vivre (payée, annulée) |
 | Contenu figé | `content` | les données du document au moment où il devient définitif | l'état courant |
 | Gabarit | `template` | le fichier qui met le contenu en page : composant JSX ou fichier `.typ` | un calcul : il n'invente aucun montant |
 | Version de gabarit | `templateVersion` | le nom que porte un gabarit | la version du paquet |
@@ -34,6 +34,7 @@ Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et not
 | --- | --- | --- | --- |
 | Facture | émission (`issue`, `replace`, `convertQuote`) | numéro, dates, émetteur, destinataire, lignes, réductions, taxes, totaux | état, payé, reste dû |
 | Reçu | enregistrement de l'argent | numéro, date, émetteur, destinataire, montant, devise, référence du paiement, facture payée à ce moment | disponible, imputations ultérieures |
+| Devis | émission (`issueQuote`) | numéro, dates, validité, émetteur, destinataire, lignes, totaux | accepté, annulé, expiré |
 
 Un brouillon n'a pas de document. Une facture annulée **garde** son fichier : l'annulation est un état, qu'on lit par l'API. Un règlement sans reçu (`number: null`) n'a pas de document.
 
@@ -102,7 +103,7 @@ Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX 
 | React PDF | composant JSX, avec les balises de React PDF (pas du HTML) | `react` et le moteur, en JavaScript | vous écrivez déjà du React |
 | Typst | fichier `.typ` | un moteur natif d'environ 45 à 50 Mo, pour votre plateforme | vous voulez un vrai langage de mise en page, sans React |
 
-- Chaque paquet fournit un **gabarit par défaut** de facture et de reçu, remplaçable.
+- Chaque paquet fournit un **gabarit par défaut** de facture, de reçu et de devis, remplaçable.
 - Un gabarit reçoit un objet `data` : le contenu figé, les montants **déjà mis en forme** selon la devise (0 décimale pour XAF), et vos `variables`. Il ne calcule rien et ne lit pas `process.env` : ce dont il a besoin, vous le mettez dans `variables`. Elles sont figées avec le contenu.
 - JSX : `({ data }) => …`. Typst : `#let data = json(bytes(sys.inputs.data))`.
 - Un texte reçu (nom, description) s'affiche tel quel dans les deux moteurs ; il n'est jamais interprété.
@@ -152,13 +153,14 @@ Une page de paiement affiche le **montant à payer** depuis `get` (il change), e
 ```mermaid
 erDiagram
   billing_invoices ||--o| billing_documents : "a"
+  billing_quotes ||--o| billing_documents : "a"
   billing_settlements ||--o| billing_documents : "a"
   billing_documents ||--o| billing_document_files : "donne"
 ```
 
 | Table | Colonne | Contenu |
 | --- | --- | --- |
-| `billing_documents` | `documentType`, `documentId` (uniques ensemble) | `invoice` ou `receipt`, et la facture ou le règlement |
+| `billing_documents` | `documentType`, `documentId` (uniques ensemble) | `invoice`, `receipt` ou `quote`, et la facture, le règlement ou le devis |
 | | `content`, `contentHash` | contenu figé et son empreinte |
 | `billing_document_files` | `documentId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
 | | `storageKey`, `fileName`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
