@@ -1,0 +1,334 @@
+---
+title: Workflows
+description: Enchaîner des actions dans le temps, comme les relances d'une facture.
+---
+
+<Callout type="warn">
+Proposition du 24/12, **à valider**. Rien n'est codé. Elle ne change pas le cœur.
+</Callout>
+
+## Ce que fait cette partie
+Un **workflow** fait plusieurs choses à des dates différentes, et s'arrête quand ce n'est plus utile.
+
+L'exemple de toute la page : la facture `F-0007` d'Awa, 21 917 XAF, à payer avant le **31 janvier**.
+
+| Date | Étape | Ce qui se passe |
+| --- | --- | --- |
+| 28 janvier | 3 jours avant | rappel par e-mail |
+| 1er février | 1 jour après | premier retard |
+| 7 février | 7 jours après | dernier rappel |
+| dès qu'Awa paie | arrêt | les étapes restantes sont abandonnées |
+
+`workflows` ne sait ni ce qu'est une facture, ni comment part un e-mail. Il sait **quand** appeler **quoi**, et ne pas le faire deux fois.
+
+## Fonctionnement
+<Mermaid
+  chart={`sequenceDiagram
+  participant I as invoicing
+  participant W as workflows
+  participant N as notifications
+  I-->>W: InvoiceIssued
+  W->>I: get(facture) : échéance ?
+  W->>W: note le parcours et ses 3 dates
+  Note over W: toutes les 15 minutes : quelles étapes sont dues ?
+  W->>I: get(facture) : toujours à payer ?
+  W->>N: send(clé = parcours + étape)
+  I-->>W: InvoiceSettled
+  W->>W: arrête le parcours`}
+/>
+
+- Le départ et l'arrêt suivent des [événements](/docs/architecture/events).
+- L'attente est tenue par une [tâche planifiée](/docs/architecture/scheduled-tasks) du plugin, `workflows.advance`. Aucune horloge de plus.
+- L'envoi passe par `notifications`, avec une clé par étape : rejouer une étape n'envoie pas un second e-mail.
+
+## Déclarer un workflow
+Un workflow a une entrée (`input`), un départ (`start`), des arrêts (`stop`) et des étapes (`steps`).
+
+```ts
+// reminders.ts
+import { InvoiceIssued, InvoiceReplaced, InvoiceSettled, InvoiceVoided,
+  get as getInvoice } from '@2nm-studio/better-billing/invoicing/contract';
+import { sendNotification } from '@2nm-studio/better-billing/notifications/contract';
+import { defineWorkflow, when } from '@2nm-studio/better-billing/workflows';
+import { z } from 'zod';
+import { remind } from './remind';
+
+export const invoiceReminders = defineWorkflow({
+  id: 'invoice-reminders',
+  version: 1,
+  input: z.object({ invoiceId: z.string() }),
+  uses: [getInvoice, sendNotification],
+  at: { time: '09:00', timeZone: 'Africa/Douala' },
+  start: [
+    when(InvoiceIssued, async (ctx, { data }) => {
+      const invoice = await ctx.use(getInvoice)({ invoiceId: data.invoiceId });
+      // Sans échéance, rien à relancer.
+      return invoice.dueOn
+        ? { key: data.invoiceId, anchorOn: invoice.dueOn, input: { invoiceId: data.invoiceId } }
+        : undefined;
+    }),
+  ],
+  stop: [
+    when(InvoiceSettled, (_ctx, { data }) => data.invoiceId),
+    when(InvoiceVoided, (_ctx, { data }) => data.invoiceId),
+    when(InvoiceReplaced, (_ctx, { data }) => data.invoiceId),
+  ],
+  steps: [
+    { id: 'before-due', title: 'Rappel avant échéance', offsetDays: -3, run: remind },
+    { id: 'overdue', title: 'Premier retard', offsetDays: 1, run: remind },
+    { id: 'last-call', title: 'Dernier rappel', offsetDays: 7, run: remind },
+  ],
+});
+
+```
+
+```ts
+// billing.ts
+import { createBilling } from '@2nm-studio/better-billing/core';
+import { invoicing } from '@2nm-studio/better-billing/invoicing';
+import { notifications } from '@2nm-studio/better-billing/notifications';
+import { workflows } from '@2nm-studio/better-billing/workflows';
+import { invoiceReminders } from './reminders';
+
+export const billing = createBilling({
+  database,
+  plugins: [invoicing(), notifications(...), workflows([invoiceReminders])],
+});
+```
+
+`when(événement, fonction)` sert aux deux listes. Dans `start`, la fonction rend le parcours à créer. Dans `stop`, elle rend la `key` du parcours à arrêter.
+
+Les plugins de `uses` deviennent obligatoires : sans `notifications`, l'application ne démarre pas.
+
+## Ce que fait une étape
+`remind` est une fonction que **vous** écrivez :
+
+```ts
+// remind.ts
+import { get as getInvoice } from '@2nm-studio/better-billing/invoicing/contract';
+import { defineMessage, sendNotification }
+  from '@2nm-studio/better-billing/notifications/contract';
+import type { StepContext } from '@2nm-studio/better-billing/workflows';
+import { z } from 'zod';
+
+const reminderMessage = defineMessage({
+  id: 'app.invoice-reminder',
+  channel: 'email',
+  input: z.object({ number: z.string(), dueMinor: z.number(), currency: z.string() }),
+  build: ({ number, dueMinor, currency }) => ({
+    subject: `Rappel : facture ${number}`,
+    text: `Il reste ${dueMinor} ${currency} à payer sur la facture ${number}.`,
+  }),
+});
+
+export const remind = async (
+  ctx: StepContext,
+  { input, key }: { input: { invoiceId: string }; key: string },
+) => {
+  const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId });
+  const email = invoice.recipient.details?.email;
+  if (invoice.status !== 'open' || !email) return 'skipped';
+
+  const { number, dueMinor, currency } = invoice;
+  await ctx.use(sendNotification)({
+    key,
+    to: email,
+    ...reminderMessage.compose({ number, dueMinor, currency }),
+  });
+};
+```
+
+| Argument | D'où il vient |
+| --- | --- |
+| `input` | noté au départ du parcours, par `start` |
+| `key` | fabriquée par `workflows` : parcours + étape |
+| `ctx` | fabriqué par `workflows` au moment d'exécuter l'étape |
+
+`ctx` offre deux choses : `ctx.use`, limité aux fonctions de `uses`, et `ctx.now`. Pas d'accès direct aux tables : une étape passe par les fonctions des plugins. Votre application ne crée et ne passe jamais ce `ctx`. La fonction de `when` reçoit le même.
+
+Le paquet fournirait ce workflow tout prêt : `invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], at, message })`.
+
+## Depuis `billing`
+Vous ne donnez que des données. Le contexte est créé par la bibliothèque quand l'étape s'exécute.
+
+```ts
+// Les relances d'une facture, sans attendre d'événement.
+await billing.workflows.start(
+  invoiceReminders.prepare({
+    key: invoiceId,
+    anchorOn: '2027-01-31',
+    input: { invoiceId },
+  }),
+);
+// { runId: '...', created: true }
+
+await billing.workflows.stop({ workflow: 'invoice-reminders', key: invoiceId });
+```
+
+`prepare` vérifie `input` contre son schéma et ajoute l'identifiant du workflow, comme `compose` pour un message.
+
+Si le parcours existe déjà, `start` ne change rien et rend `created: false`.
+
+### Relancer tout de suite
+Le bouton « Relancer » est un second workflow : pas de `start`, une étape à zéro jour.
+
+```ts
+const invoiceNudge = defineWorkflow({
+  id: 'invoice-nudge',
+  version: 1,
+  input: z.object({ invoiceId: z.string() }),
+  uses: [getInvoice, sendNotification],
+  steps: [{ id: 'now', offsetDays: 0, run: remind }],
+});
+
+await billing.workflows.start(
+  invoiceNudge.prepare({ key: `${invoiceId}:2027-02-10`, input: { invoiceId } }),
+);
+```
+
+Sans `anchorOn`, les jours se comptent à partir de maintenant : l'étape s'exécute **avant que `start` réponde**. La `key` avec la date permet une relance par jour, pas deux.
+
+Une étape lancée ainsi agit au nom de l'application, pas de la personne qui a cliqué. Vérifiez ses droits avant d'appeler `start`.
+
+## Brancher un moteur de workflow
+Les tâches planifiées et les workflows sont liés : sans rien brancher, `workflows` avance avec la tâche `workflows.advance`. Si votre moteur de tâches est BullMQ, c'est donc déjà lui qui tient cette horloge.
+
+Un **moteur de workflow** se branche en plus, pour réveiller chaque étape à sa date exacte. Il a une seule fonction à fournir :
+
+```ts
+interface WorkflowDriver {
+  schedule: (wakeUp: { stepId: string; runAt: Date }) => Promise<void>;
+}
+```
+
+Avec BullMQ, chez vous :
+
+```ts
+import type { WorkflowDriver } from '@2nm-studio/better-billing/workflows';
+import { Queue, Worker } from 'bullmq';
+
+const queue = new Queue('workflow-steps', { connection });
+
+const driver: WorkflowDriver = {
+  schedule: async ({ stepId, runAt }) => {
+    await queue.add('step', { stepId }, {
+      jobId: stepId, // le même réveil demandé deux fois n'en crée qu'un
+      delay: Math.max(0, runAt.getTime() - Date.now()),
+    });
+  },
+};
+
+new Worker('workflow-steps', async ({ data }) => {
+  const report = await billing.workflows.runStep({ stepId: data.stepId });
+  if (report.outcome === 'failed') throw new Error(report.message);
+}, { connection });
+
+// workflows([invoiceReminders], { driver })
+```
+
+| Question | Réponse |
+| --- | --- |
+| Qui garde l'état des parcours ? | toujours les deux tables, avec ou sans moteur |
+| Faut-il annuler les réveils d'un parcours arrêté ? | non : `runStep` l'ignore |
+| Le moteur perd un réveil ? | `workflows.advance` rattrape l'étape dans les 15 minutes |
+| Changer de moteur en route ? | possible, les parcours en cours continuent |
+
+Les règles ci-dessous restent donc les mêmes avec ou sans moteur. La première version fournit ce point de branchement ; un paquet BullMQ ou pg-boss viendrait ensuite.
+
+## Les règles
+| Situation | Ce qui se passe |
+| --- | --- |
+| Le même événement arrive deux fois | un seul parcours par `(workflow, key)` |
+| Facture émise la veille de l'échéance | le rappel « 3 jours avant », déjà passé, est **sauté** |
+| Serveur arrêté une semaine | seule la dernière étape due part ; les précédentes sont sautées, pas envoyées d'un coup |
+| Une étape échoue | notée, retentée à la passe suivante, jusqu'à ce que la suivante soit due |
+| Deux serveurs passent en même temps | chaque étape est réservée par un seul |
+| La facture est payée | parcours `stopped`, rien d'autre ne part |
+
+## La définition en JSON
+`workflows.describe` rend ce qui est déclaré, sans le code : identifiants, titres, jours, événements. De quoi l'afficher dans une interface d'administration.
+
+## Le plugin
+| Pièce | Genre | Rôle |
+| --- | --- | --- |
+| `start`, `stop` | commandes | à la main |
+| `getRun`, `listRuns` | requêtes | où en est chaque parcours |
+| `describe` | requête | les définitions en JSON |
+| `advance` | tâche, toutes les 15 minutes | exécute les étapes dues |
+| `runStep` | commande | exécute une étape due, pour un moteur |
+| `WorkflowRunFailed` | événement | une étape abandonnée sans avoir réussi |
+
+Aucune route HTTP.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_workflow_runs ||--o{ billing_workflow_steps : contient
+  billing_workflow_runs {
+    id id
+    string workflow
+    int version
+    string key
+    string status
+    date anchorOn
+    json input
+    timestamp createdAt
+  }
+  billing_workflow_steps {
+    id id
+    id runId FK
+    string step
+    string status
+    timestamp dueAt
+    int attempts
+    timestamp lockedUntil
+    string error
+    timestamp doneAt
+  }`}
+/>
+
+| Table | Une ligne par | Unicité |
+| --- | --- | --- |
+| `billing_workflow_runs` | parcours : `running`, `done`, `stopped` | `(workflow, key)` |
+| `billing_workflow_steps` | étape prévue : `pending`, `done`, `skipped`, `failed` | `(runId, step)` |
+
+Les dates sont posées au départ. Une étape **ajoutée** à la définition ne touche pas les parcours en cours ; une étape **retirée** y est sautée.
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Workflow | `defineWorkflow` | la description : quand partir, quoi faire, quand s'arrêter | une exécution |
+| Parcours | `run` | un workflow appliqué à un cas, ici `F-0007` | la définition |
+| Étape | `step` | une action à une date | une tâche planifiée |
+| Échéance de référence | `anchorOn` | la date d'où l'on compte les jours | la date de départ |
+| Arrêté | `stopped` | interrompu car devenu inutile | terminé |
+
+## Choix d'architecture
+### 1. Qui tient les attentes
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Deux tables et une tâche planifiée** (retenu) | toutes les bases prises en charge, rien à installer | des jours, pas des secondes ; pas de branches |
+| [DBOS](https://github.com/dbos-inc/dbos-transact-ts) | workflows durables éprouvés | PostgreSQL seulement |
+| [Inngest](https://www.inngest.com/docs/self-hosting) | attentes et reprises fournies | un serveur de plus à faire tourner |
+| [Workflow DevKit](https://github.com/vercel/workflow) | écriture directe | impose une étape de compilation à l'application |
+
+Un moteur branché par `WorkflowDriver` réveille les étapes ; il ne remplace pas les tables, pour que les règles ne dépendent pas de lui.
+
+**Ferait changer :** des branches selon les réponses, des attentes d'une validation humaine, des milliers d'étapes par quart d'heure. Il faudrait alors confier aussi l'état au moteur.
+
+### 2. Comment on écrit un workflow
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Du code, avec un export JSON** (retenu) | types vérifiés, lisible | pas d'éditeur graphique |
+| Du JSON interprété | modifiable sans redéployer | un langage à inventer et à sécuriser |
+
+### 3. Où vivent les relances
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Un plugin `workflows`** (retenu) | sert aussi aux renouvellements | un plugin de plus |
+| Des options d'`invoicing` | plus court | à refaire pour les abonnements |
+
+**Pas dans cette version :** branches et conditions, insertion d'étapes dans un workflow fourni, renouvellement d'abonnement (même mécanisme, après la fusion du catalogue), SMS.
+
+## Ce que les tests prouveront
+Chaque ligne du tableau des règles, l'arrêt au paiement, l'ordre des trois rappels avec une horloge avancée à la main, avec Drizzle et Prisma, sur PostgreSQL et MySQL.

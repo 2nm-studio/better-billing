@@ -8,7 +8,7 @@ import { useActionState, useState } from 'react'
 import { advanceClock, clock } from './clock.js'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
-import { outages } from './plugins.js'
+import { chased, outages } from './plugins.js'
 
 type Result = { readonly failed: boolean; readonly text: string } | undefined
 
@@ -758,6 +758,47 @@ export const ManualSettlement = ({ billing }: { readonly billing: Billing }) => 
           </tbody>
         </table>
       ) : null}
+    </section>
+  )
+}
+
+export const ScheduledTasks = ({ billing }: { readonly billing: Billing }) => {
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await attempt(async () => {
+        const report = await billing.$runTask(String(data.get('task')))
+        if (report.outcome === 'failed') {
+          return report.message
+        }
+        return chased.at(-1) ?? 'Tâche exécutée.'
+      }),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="tasks-title">
+      <h2 id="tasks-title">Les tâches planifiées</h2>
+      <p>
+        Le plugin déclare, l'application branche un moteur qui tient l'horloge. Ici pas d'horloge :
+        vous déclenchez la tâche vous-même.
+      </p>
+      <pre>
+        <code>await billing.$runTask('bills.chaseOpen')</code>
+      </pre>
+      <ul>
+        {billing.$tasks.map(({ cron, name, timeZone }) => (
+          <li key={name}>
+            <code>{name}</code> : <code>{cron}</code>, {timeZone}
+          </li>
+        ))}
+      </ul>
+      <form action={submit}>
+        <input name="task" type="hidden" value="bills.chaseOpen" />
+        <button disabled={pending} type="submit">
+          Lancer la relance
+        </button>
+      </form>
+      <Outcome result={result} />
     </section>
   )
 }

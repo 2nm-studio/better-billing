@@ -39,6 +39,8 @@ import { routeOf } from './http/routes.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { resolveRepository } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
+import type { Runnable, ScheduledTask, Scheduler, TaskReport } from './tasks.js'
+import { tasksOf } from './tasks.js'
 import { validate } from './validation.js'
 
 export interface Registry {
@@ -95,6 +97,12 @@ export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   readonly $as: (caller: Ref | null | undefined) => Apis<Plugins>
   /** Répond à une requête web, au nom de l'appelant donné. */
   readonly $handler: HttpHandler
+  /** Exécute une tâche planifiée, par son nom. */
+  readonly $runTask: (name: string) => Promise<TaskReport>
+  /** Confie chaque tâche au moteur de l'application. */
+  readonly $schedule: (scheduler: Scheduler) => Promise<void>
+  /** Les tâches déclarées, pour écrire la configuration d'une plateforme. */
+  readonly $tasks: readonly ScheduledTask[]
   /** Fait lire à chaque plugin les événements qui l'attendent. */
   readonly $processEvents: () => Promise<ProcessReport>
   readonly $registry: Registry
@@ -523,6 +531,30 @@ const followedBy =
     }
   }
 
+/** La tâche fournie : reprendre les événements qui attendent. */
+const EVENTS_TASK: ScheduledTask = Object.freeze({
+  cron: '* * * * *',
+  name: 'billing.events',
+  timeZone: 'UTC',
+})
+
+/** Chaque tâche déclarée travaille avec le contexte d'une commande de son plugin. */
+const declaredTasks = (
+  plugins: readonly Plugin[],
+  contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
+  follow: (call: Invoke) => Invoke,
+): Runnable[] =>
+  plugins.flatMap((plugin) => {
+    const { id } = plugin.contract
+    return Object.entries(plugin.tasks).map(([key, { cron, handler, timeZone = 'UTC' }]) => {
+      const call = follow(async () => {
+        const context = contexts.get(id)?.().command
+        return await Reflect.apply(handler, undefined, [context])
+      })
+      return { run: () => call(undefined), task: { cron, name: `${id}.${key}`, timeZone } }
+    })
+  })
+
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
@@ -736,5 +768,13 @@ export function createBilling(
 
   const $handler = httpHandler(opened, options)
 
-  return Object.freeze({ ...trusted, $as, $handler, $processEvents, $registry })
+  const runnables = declaredTasks(plugins, contexts, (call) =>
+    followedBy(call, () => publications, process),
+  )
+  if (consumers.length > 0) {
+    runnables.push({ run: $processEvents, task: EVENTS_TASK })
+  }
+  const scheduled = tasksOf(runnables)
+
+  return Object.freeze({ ...trusted, ...scheduled, $as, $handler, $processEvents, $registry })
 }

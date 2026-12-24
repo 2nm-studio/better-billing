@@ -1,0 +1,61 @@
+---
+title: Tâches planifiées
+description: Faire un travail à heure fixe, avec l'horloge de votre choix.
+---
+
+Chaque nuit à 1 h, relancer les factures impayées. Le module dit **quoi** et **quand** ; votre application choisit **qui tient l'horloge**.
+
+## Déclarer dans un plugin
+```ts
+definePlugin(remindersContract, {
+  tasks: {
+    remindUnpaid: {
+      cron: '0 1 * * *',
+      timeZone: 'Africa/Douala', // UTC si absent
+      handler: async (ctx) => {
+        // ctx.db, ctx.transaction, ctx.use, ctx.now() : comme dans une commande.
+      },
+    },
+  },
+});
+```
+La tâche s'appelle `reminders.remindUnpaid`. Ce qu'elle publie est traité comme après une commande.
+
+## Sur un serveur allumé
+```ts
+import { cronerScheduler } from '@2nm-studio/better-billing-croner';
+
+const scheduler = cronerScheduler({
+  onError: (error, task) => report(task.name, error),
+});
+await billing.$schedule(scheduler);
+
+// À l'extinction du serveur :
+scheduler.stop();
+```
+Une seule ligne branche toutes les tâches, dont `billing.events`, qui reprend chaque minute les événements en attente : plus besoin d'appeler `$processEvents` à part.
+
+## Sans serveur allumé
+La plateforme (Vercel Cron, cron du système) appelle une tâche par son nom :
+
+```ts
+const report = await billing.$runTask('reminders.remindUnpaid');
+// { outcome: 'done' } ou { outcome: 'failed', message: '503' }
+```
+`billing.$tasks` liste les noms, les crons et les fuseaux pour écrire la configuration de la plateforme. **Protégez l'adresse** qui déclenche une tâche : `$runTask` ne vérifie aucun droit.
+
+## Avec un autre moteur
+Un moteur n'a qu'une fonction à fournir. `run` rejette quand la tâche échoue : à pg-boss ou BullMQ de retenter.
+
+```ts
+const scheduler: Scheduler = {
+  schedule: async ({ name, cron, timeZone }, run) => {
+    // Enregistrer l'échéance chez votre moteur, qui appellera run().
+  },
+};
+```
+
+## La règle à respecter
+**Une tâche doit pouvoir tourner deux fois sans dégât.** La bibliothèque ne garde aucune trace des passes : avec `croner` sur deux serveurs, chacun la lance. Cherchez ce qui est dû et marquez ce que vous avez fait **dans la même transaction** ; pour un e-mail, donnez une clé qui empêche le doublon.
+
+`protect` de `croner` évite qu'une passe en recouvre une autre **dans le même processus** seulement.

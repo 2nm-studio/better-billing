@@ -29,6 +29,7 @@ import type {
   RepositorySettings,
 } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
+import type { TaskDefinition } from './tasks.js'
 
 /** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
 export type Call<X, A = never> =
@@ -133,6 +134,8 @@ export interface Plugin<
   readonly schema: SchemaOptions
   readonly slots: Readonly<Record<string, readonly Fillers[] | undefined>>
   readonly tables: readonly Declared[]
+  /** Ce qu'il faut faire à heure fixe, sous le nom du plugin. */
+  readonly tasks: Readonly<Record<string, TaskDefinition<never>>>
 }
 
 type Access<X, Reading> = X extends Operation ? AccessRule<Reading, InferOutput<X['input']>> : never
@@ -202,6 +205,14 @@ export const definePlugin = <
     /** Ce que l'application dit des tables : noms et champs de plus. */
     readonly schema?: Schema | undefined
     readonly tables?: Tables
+    readonly tasks?:
+      | Readonly<
+          Record<
+            string,
+            TaskDefinition<Context<Required[number], Optional[number], CallsOf<Pieces>>>
+          >
+        >
+      | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
     'lends',
@@ -243,5 +254,6 @@ export const definePlugin = <
   requires: definition.requires ?? [],
   schema: definition.schema ?? {},
   tables: definition.tables ?? [],
+  tasks: definition.tasks ?? {},
   slots: definition.slots ?? {},
 })

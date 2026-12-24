@@ -55,6 +55,9 @@ describe('composition', () => {
     await expect(billing.payments.create(5)).resolves.toBe('paid 5')
     expect(Object.keys(billing)).toEqual([
       'payments',
+      '$runTask',
+      '$schedule',
+      '$tasks',
       '$as',
       '$handler',
       '$processEvents',

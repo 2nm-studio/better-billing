@@ -1,4 +1,4 @@
 {
   "title": "Manuel",
-  "pages": ["composition", "data", "payments", "invoicing"]
+  "pages": ["composition", "data", "payments", "scheduled-tasks", "invoicing"]
 }
