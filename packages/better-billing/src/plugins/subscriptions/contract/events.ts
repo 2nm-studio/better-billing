@@ -45,6 +45,7 @@ export const SubscriptionSeatsAdded = subscriptionsApi.event('SubscriptionSeatsA
     added: z.number(),
     endsAt: z.string(),
     periodId: id,
+    previousEndsAt: z.string(),
     quantity: z.number(),
     startsAt: z.string(),
   }),

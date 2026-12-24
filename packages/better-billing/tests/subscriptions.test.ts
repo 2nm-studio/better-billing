@@ -345,3 +345,148 @@ describe('private offers', () => {
     })
   })
 })
+
+const fiveSeats = async () => {
+  const app = await start('2027-04-01T00:00:00Z')
+  const plan = await studioPlan(app.billing)
+  const { period, subscription } = await app.billing.subscriptions.subscribe({
+    planVersionId: plan.planVersionId,
+    quantity: 5,
+    subscriber: acme,
+  })
+  await pay(app, period)
+  app.clock.set('2027-04-21T00:00:00Z')
+  const add = async (quantity: number) =>
+    await app.billing.subscriptions.addSeats({ quantity, subscriptionId: subscription.id })
+  const read = async () => await app.billing.subscriptions.get({ subscriptionId: subscription.id })
+  return { ...app, add, read, subscription }
+}
+
+describe('everything starts at the confirmation', () => {
+  it('changes nothing while the payment is not confirmed', async () => {
+    const { add, clock, read } = await fiveSeats()
+    await add(10)
+    clock.set('2027-04-26T00:00:00Z')
+
+    await expect(read()).resolves.toMatchObject({
+      paidUntil: '2027-05-01T00:00:00.000Z',
+      quantity: 5,
+    })
+  })
+
+  it('keeps the due date of seats confirmed at once', async () => {
+    const app = await fiveSeats()
+    const supplement = await app.add(10)
+    expect(supplement.amount).toStrictEqual(xaf(66_666))
+    await pay(app, supplement)
+
+    await expect(app.read()).resolves.toMatchObject({
+      paidUntil: '2027-05-01T00:00:00.000Z',
+      quantity: 15,
+    })
+  })
+
+  it('pushes the due date of seats confirmed late', async () => {
+    const app = await fiveSeats()
+    const supplement = await app.add(10)
+    app.clock.set('2027-04-26T00:00:00Z')
+    await pay(app, supplement)
+
+    await expect(app.read()).resolves.toMatchObject({
+      paidUntil: '2027-05-04T08:00:00.000Z',
+      quantity: 15,
+    })
+
+    const next = await app.billing.subscriptions.renew({ subscriptionId: app.subscription.id })
+    await pay(app, next)
+    await expect(app.read()).resolves.toMatchObject({ paidUntil: '2027-06-04T08:00:00.000Z' })
+  })
+
+  it('prices further seats on what a day is worth after a push', async () => {
+    const app = await fiveSeats()
+    const supplement = await app.add(10)
+    app.clock.set('2027-04-26T00:00:00Z')
+    await pay(app, supplement)
+
+    const more = await app.add(15)
+    expect(more.amount).toStrictEqual(xaf(83_332))
+    await pay(app, more)
+    await expect(app.read()).resolves.toMatchObject({
+      paidUntil: '2027-05-04T08:00:00.000Z',
+      quantity: 30,
+    })
+  })
+
+  it('counts a renewal paid in advance in what is left', async () => {
+    const app = await fiveSeats()
+    await pay(app, await app.billing.subscriptions.renew({ subscriptionId: app.subscription.id }))
+    const supplement = await app.add(10)
+    expect(supplement.amount).toStrictEqual(xaf(273_333))
+    app.clock.set('2027-04-26T00:00:00Z')
+    await pay(app, supplement)
+
+    await expect(app.read()).resolves.toMatchObject({ paidUntil: '2027-06-04T08:00:00.000Z' })
+  })
+
+  it('gives days from the confirmation to seats confirmed after the term', async () => {
+    const app = await fiveSeats()
+    const supplement = await app.add(10)
+    app.clock.set('2027-05-10T00:00:00Z')
+    await pay(app, supplement)
+
+    await expect(app.read()).resolves.toMatchObject({
+      paidUntil: '2027-05-16T16:00:00.000Z',
+      quantity: 15,
+      status: 'active',
+    })
+  })
+
+  it('counts what is left of the old plan at the confirmation', async () => {
+    const app = await start()
+    const { billing } = app
+    const small = await payrollPlan(billing, 30_000, 'Solo')
+    const large = await payrollPlan(billing, 60_000, 'Suite')
+    const { period, subscription } = await billing.subscriptions.subscribe({
+      planVersionId: small.planVersionId,
+      subscriber: acme,
+    })
+    await pay(app, period)
+    app.clock.set('2027-01-16T00:00:00Z')
+    const change = await billing.subscriptions.changePlan({
+      planVersionId: large.planVersionId,
+      subscriptionId: subscription.id,
+    })
+    app.clock.set('2027-01-26T00:00:00Z')
+    await pay(app, change)
+
+    await expect(
+      billing.subscriptions.get({ subscriptionId: subscription.id }),
+    ).resolves.toMatchObject({
+      // 50 323 XAF sur un plan à 60 000, soit 26 jours (et 18 s d'arrondi).
+      paidUntil: '2027-02-21T00:00:18.720Z',
+      planVersionId: large.planVersionId,
+    })
+  })
+
+  it('gives more than a period when what is left is worth more', async () => {
+    const app = await start('2027-04-01T00:00:00Z')
+    const { billing } = app
+    const large = await payrollPlan(billing, 45_000, 'Suite')
+    const small = await payrollPlan(billing, 30_000, 'Solo')
+    const { period, subscription } = await billing.subscriptions.subscribe({
+      planVersionId: large.planVersionId,
+      subscriber: acme,
+    })
+    await pay(app, period)
+
+    const change = await billing.subscriptions.changePlan({
+      planVersionId: small.planVersionId,
+      subscriptionId: subscription.id,
+    })
+
+    expect(change.amount).toStrictEqual(xaf(0))
+    await expect(
+      billing.subscriptions.get({ subscriptionId: subscription.id }),
+    ).resolves.toMatchObject({ paidUntil: '2027-05-16T00:00:00.000Z' })
+  })
+})

@@ -8,7 +8,17 @@ const acme = { id: 'org-1', type: 'company' }
 const month = { count: 1, unit: 'month' } as const
 
 const compose = (adapter: Awaited<ReturnType<(typeof databases)[number]['open']>>['adapter']) =>
-  createBilling({ ...suiteOptions, database: adapter })
+  createBilling({
+    ...suiteOptions,
+    advanced: { clock: () => clock },
+    database: adapter,
+  })
+
+/** L'heure des deux histoires : réelle jusqu'à ce qu'une histoire en fixe une. */
+let clock = new Date()
+const at = (instant: string) => {
+  clock = new Date(instant)
+}
 
 const fulfilled = (results: readonly PromiseSettledResult<unknown>[]) =>
   results.filter(({ status }) => status === 'fulfilled').length
@@ -100,5 +110,70 @@ describe.each(databases)('products, subscriptions and rights with $name', ({ ope
       rows: [{ quantity: 2, status: 'active' }],
       total: 1,
     })
+  }, 60_000)
+
+  test('pushes the rights to the new due date when seats are confirmed late', async () => {
+    const lab = { id: 'org-late', type: 'company' }
+    const awa = { id: 'late-awa', type: 'user' }
+    const settle = async (due: {
+      amount: { amountMinor: number; currency: string }
+      id: string
+    }) => {
+      const { attemptId } = await billing.payments.manual.declare({
+        ...due.amount,
+        payer: lab,
+        reference: due.id,
+        target: { id: due.id, type: 'subscription-period' },
+      })
+      await billing.payments.manual.confirm({ attemptId })
+      await billing.$processEvents()
+    }
+    at('2027-04-01T00:00:00Z')
+    await billing.catalog.createProduct({ key: 'lab', kind: 'service', name: 'Lab' })
+    await billing.catalog.addFeature({ key: 'credits', productKey: 'lab', type: 'consumable' })
+    await billing.catalog.publishProduct({ key: 'lab' })
+    const plan = await billing.subscriptions.createPlan({
+      every: month,
+      name: 'Lab Pro',
+      per: 'seat',
+      price: { amountMinor: 20_000, currency: 'XAF' },
+      products: [
+        {
+          includes: { credits: { allocation: 'per-seat', reset: 'month', value: 20_000 } },
+          key: 'lab',
+        },
+      ],
+      visibility: 'public',
+    })
+    const { period, subscription } = await billing.subscriptions.subscribe({
+      planVersionId: plan.planVersionId,
+      quantity: 5,
+      subscriber: lab,
+    })
+    await settle(period)
+
+    at('2027-04-21T00:00:00Z')
+    const supplement = await billing.subscriptions.addSeats({
+      quantity: 10,
+      subscriptionId: subscription.id,
+    })
+    at('2027-04-26T00:00:00Z')
+    await settle(supplement)
+
+    await expect(
+      billing.subscriptions.get({ subscriptionId: subscription.id }),
+    ).resolves.toMatchObject({ paidUntil: '2027-05-04T08:00:00.000Z', quantity: 15 })
+    const pools = await billing.entitlements.listSeatPools({ customer: lab })
+    await billing.entitlements.assignSeat({ beneficiary: awa, poolId: pools[0]?.id ?? '' })
+    // Le 2 mai, l'ancienne échéance est passée : seul un droit prolongé répond.
+    at('2027-05-02T00:00:00Z')
+    await expect(
+      billing.entitlements.check({
+        beneficiary: awa,
+        customer: lab,
+        feature: 'credits',
+        product: 'lab',
+      }),
+    ).resolves.toMatchObject({ limit: 2150 })
   }, 60_000)
 })

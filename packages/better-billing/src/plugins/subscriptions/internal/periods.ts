@@ -6,6 +6,7 @@ import {
   SubscriptionSeatsAdded,
 } from '../contract/events.js'
 import { periods, subscriptionRows } from '../repository/tables.js'
+import { endFor, priceOf, prorate, pushedEnd } from './domain/money.js'
 import { nextEnd } from './domain/period.js'
 import { refusal } from './errors.js'
 import type { PeriodRow, SubscriptionRow, VersionRow } from './views.js'
@@ -33,6 +34,22 @@ export const runningPeriods = async (tx: TransactionWriter, subscriptionId: stri
     where: { endsAt: { gt: at }, status: 'paid', subscriptionId },
   })
 
+/** La valeur payée et non consommée à cet instant. */
+export const creditOf = async (
+  tx: TransactionWriter,
+  subscriptionId: string,
+  at: string,
+): Promise<number> => {
+  const running = await runningPeriods(tx, subscriptionId, at)
+  let credit = 0
+  for (const { amountMinor, creditMinor, endsAt, startsAt } of running) {
+    if (startsAt && endsAt) {
+      credit += prorate(amountMinor + creditMinor, { from: startsAt, to: endsAt }, at)
+    }
+  }
+  return credit
+}
+
 export const voidDue = async (tx: TransactionWriter, subscriptionId: string): Promise<void> => {
   await tx.updateMany(periods, {
     set: { dueKey: null, status: 'void' },
@@ -48,27 +65,49 @@ interface Settled {
 const markPaid = async (
   tx: TransactionWriter,
   period: PeriodRow,
-  set: { readonly endsAt: string; readonly paymentReference: string | null; startsAt: string },
+  set: {
+    readonly creditMinor?: number
+    readonly endsAt: string
+    readonly paymentReference: string | null
+    readonly startsAt: string
+  },
 ): Promise<PeriodRow> => {
   const paid = { ...set, dueKey: null, status: 'paid' } as const
   await tx.updateMany(periods, { set: paid, where: { id: period.id } })
   return { ...period, ...paid }
 }
 
-/** Le supplément de places : la date de fin ne bouge pas. */
+/** L'ancre du mois ne change que si l'échéance change de jour. */
+const anchorFor = (anchorDay: number | null, before: string, after: string): number =>
+  anchorDay && before.slice(0, 10) === after.slice(0, 10) ? anchorDay : new Date(after).getUTCDate()
+
+/** Des places confirmées : ce qui reste payé et le supplément courent jusqu'à la nouvelle échéance. */
 const settleSeats = async (
   tx: TransactionWriter,
   subscription: SubscriptionRow,
   period: PeriodRow,
   { at, reference }: Settled,
 ): Promise<PeriodRow> => {
-  const endsAt = subscription.paidUntil ?? at
+  const previousEndsAt = subscription.paidUntil ?? at
   const added = period.quantity - subscription.quantity
   const { nextQuantity } = subscription
-  const paid = await markPaid(tx, period, { endsAt, paymentReference: reference, startsAt: at })
+  const creditMinor = await creditOf(tx, subscription.id, at)
+  await endRunning(tx, subscription.id, at)
+  const endsAt = pushedEnd(
+    { added, quantity: period.quantity },
+    { confirmedAt: at, paidUntil: previousEndsAt, requestedAt: period.createdAt },
+  )
+  const paid = await markPaid(tx, period, {
+    creditMinor,
+    endsAt,
+    paymentReference: reference,
+    startsAt: at,
+  })
   await tx.updateMany(subscriptionRows, {
     set: {
+      anchorDay: anchorFor(subscription.anchorDay, previousEndsAt, endsAt),
       nextQuantity: nextQuantity === null ? null : nextQuantity + added,
+      paidUntil: endsAt,
       quantity: period.quantity,
     },
     where: { id: subscription.id },
@@ -79,6 +118,7 @@ const settleSeats = async (
       added,
       endsAt,
       periodId: period.id,
+      previousEndsAt,
       quantity: period.quantity,
       startsAt: at,
       subscriber: subscription.subscriber,
@@ -89,7 +129,7 @@ const settleSeats = async (
   return paid
 }
 
-/** Un changement de plan arrête ce qui courait et rend la période remplacée. */
+/** Arrête ce qui courait et rend la période remplacée. */
 const endRunning = async (
   tx: TransactionWriter,
   subscriptionId: string,
@@ -103,9 +143,7 @@ const endRunning = async (
     set: { endsAt: at },
     where: { id: { in: running.map(({ id }) => id) } },
   })
-  const current = running.find(
-    ({ kind, startsAt }) => kind !== 'seats' && startsAt !== null && startsAt <= at,
-  )
+  const current = running.find(({ startsAt }) => startsAt !== null && startsAt <= at)
   return current?.id ?? null
 }
 
@@ -131,10 +169,29 @@ const settleTerm = async (
   { at, reference }: Settled,
 ): Promise<PeriodRow> => {
   const { plan, version } = await requireVersion(tx, period.planVersionId)
-  const { anchorDay, endsAt, startsAt } = datesOf(subscription, period, version, at)
-  const replacesPeriodId =
-    period.kind === 'change' ? await endRunning(tx, subscription.id, at) : null
-  const paid = await markPaid(tx, period, { endsAt, paymentReference: reference, startsAt })
+  const dates = datesOf(subscription, period, version, at)
+  const { startsAt } = dates
+  let { anchorDay, endsAt } = dates
+  let replacesPeriodId: string | null = null
+  let { creditMinor } = period
+  if (period.kind === 'change') {
+    const price = priceOf(version, period.quantity)
+    // Un plan gratuit ne convertit rien en jours : ce qui restait est abandonné.
+    creditMinor = price > 0 ? await creditOf(tx, subscription.id, at) : 0
+    const value = creditMinor + period.amountMinor
+    if (price > 0 && value !== price) {
+      const end = endFor(value, price, { from: startsAt, to: endsAt })
+      anchorDay = anchorFor(anchorDay, endsAt, end)
+      endsAt = end
+    }
+    replacesPeriodId = await endRunning(tx, subscription.id, at)
+  }
+  const paid = await markPaid(tx, period, {
+    creditMinor,
+    endsAt,
+    paymentReference: reference,
+    startsAt,
+  })
   await tx.updateMany(subscriptionRows, {
     set: {
       anchorDay,

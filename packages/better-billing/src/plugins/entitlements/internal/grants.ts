@@ -200,6 +200,7 @@ interface SeatsAdded {
   readonly added: number
   readonly endsAt: string
   readonly periodId: string
+  readonly previousEndsAt: string
   readonly quantity: number
   readonly startsAt: string
   readonly subscriber: Ref
@@ -215,12 +216,18 @@ const termOf = async (tx: TransactionWriter, subscriptionId: string, at: string)
   return found[0] ?? null
 }
 
-/** Les places ajoutées reçoivent les inclus du terme en cours, jusqu'à sa fin. */
+/**
+ * Les places ajoutées reçoivent les inclus du terme en cours, et ce qui courait est
+ * prolongé jusqu'à la nouvelle échéance. Le terme passé, toutes les places repartent.
+ */
 export const seatsAdded = async (
   options: Options,
   ctx: Context,
-  { added, endsAt, periodId, quantity, startsAt, subscriber, subscriptionId }: SeatsAdded,
+  data: SeatsAdded,
 ): Promise<void> => {
+  const { endsAt, periodId, previousEndsAt, quantity, startsAt, subscriber, subscriptionId } = data
+  const running = previousEndsAt > startsAt
+  const added = running ? data.added : quantity
   const pool = await ctx.db.find(seatPools, { source: subscriptionId })
   const people = pool?.assignment === 'automatic' ? await peopleFor(options, subscriber, []) : []
   const at = ctx.now().toISOString()
@@ -229,8 +236,14 @@ export const seatsAdded = async (
     if (!term?.poolId || (await tx.find(grants, { sourceKey: periodId }))) {
       return
     }
+    if (running) {
+      await tx.updateMany(grants, {
+        set: { endsAt },
+        where: { endsAt: previousEndsAt, source: subscriptionId },
+      })
+    }
     const row = await tx.create(grants, {
-      anchorAt: term.anchorAt,
+      anchorAt: running ? term.anchorAt : startsAt,
       beneficiary: null,
       createdAt: at,
       customer: subscriber,
@@ -244,11 +257,14 @@ export const seatsAdded = async (
     })
     // Le pot fixe ne grandit pas avec les places : le terme le porte déjà.
     const values = await valuesOf(tx, [term])
-    const perSeat = values.filter(({ allocation }) => allocation !== 'per-customer')
+    const perSeat = values.filter(({ allocation }) => !running || allocation !== 'per-customer')
     await tx.createMany(
       grantValues,
       perSeat.map(({ id: _id, grantId: _grantId, ...value }) => ({ ...value, grantId: row.id })),
     )
+    if (!running) {
+      await prune(tx, term.poolId, at)
+    }
     await fill(tx, term.poolId, people, at)
   })
 }

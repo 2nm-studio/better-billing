@@ -224,6 +224,54 @@ describe('over time', () => {
   })
 })
 
+describe('seats confirmed late', () => {
+  const fifteen = async (confirmedAt: string) => {
+    const app = await studio(5, undefined, '2027-04-01T00:00:00Z')
+    const { billing, poolId, subscription } = app
+    app.clock.set('2027-04-21T00:00:00Z')
+    const supplement = await billing.subscriptions.addSeats({
+      quantity: 10,
+      subscriptionId: subscription.id,
+    })
+    app.clock.set(confirmedAt)
+    await pay(app, supplement)
+    // Awa prend la première place, Bruno la sixième : une ancienne, une nouvelle.
+    await ['awa', 'x2', 'x3', 'x4', 'x5', 'bruno'].reduce(async (taken, id) => {
+      await taken
+      await billing.entitlements.assignSeat({ beneficiary: { id, type: 'user' }, poolId })
+    }, Promise.resolve())
+    const limit = async (beneficiary: { id: string; type: string }, feature: string) => {
+      const found = await billing.entitlements.check(who(beneficiary, feature))
+      return found.limit
+    }
+    return { ...app, limit }
+  }
+
+  it('keeps what the first seats have and gives the new ones their days', async () => {
+    const { clock, limit } = await fifteen('2027-04-26T00:00:00Z')
+
+    await expect(limit(awa, 'credits')).resolves.toBe(20_000)
+    await expect(limit(bruno, 'credits')).resolves.toBe(3333)
+    await expect(limit(awa, 'projects')).resolves.toBe(5)
+    await expect(limit(awa, 'storage')).resolves.toBe(15_360)
+
+    // Les jours au-delà du 1er mai : 3 j 8 h sur les 31 de mai.
+    clock.set('2027-05-02T00:00:00Z')
+    await expect(limit(awa, 'credits')).resolves.toBe(2150)
+    await expect(limit(bruno, 'credits')).resolves.toBe(2150)
+  })
+
+  it('opens every seat again when the term had passed', async () => {
+    const { limit } = await fifteen('2027-05-10T00:00:00Z')
+
+    // 6 j 16 h sur une fenêtre de 31 jours.
+    await expect(limit(awa, 'credits')).resolves.toBe(4301)
+    await expect(limit(bruno, 'credits')).resolves.toBe(4301)
+    await expect(limit(awa, 'projects')).resolves.toBe(5)
+    await expect(limit(awa, 'storage')).resolves.toBe(15_360)
+  })
+})
+
 describe('reading and granting', () => {
   it('lets the latest value win', async () => {
     const { billing, clock } = await start()

@@ -2,10 +2,17 @@
 import type { Context, QueryContext, Ref, TransactionWriter } from '../../../core/index.js'
 import { SubscriptionCancelled } from '../contract/events.js'
 import { periods, subscriptionRows, versions } from '../repository/tables.js'
-import { prorate, supplementFor } from './domain/money.js'
+import { periodAt, priceOf, supplementFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
-import { openPeriod, requireSubscription, runningPeriods, subjectOf, voidDue } from './periods.js'
+import {
+  creditOf,
+  openPeriod,
+  requireSubscription,
+  runningPeriods,
+  subjectOf,
+  voidDue,
+} from './periods.js'
 import type { SubscriptionRow, VersionRow } from './views.js'
 import { latestVersion, periodView, requireVersion, subscriptionView } from './views.js'
 
@@ -27,9 +34,6 @@ const checkQuantity = (version: VersionRow, quantity: number): void => {
     throw refusal('QUANTITY_NOT_SUPPORTED', 'the plan has no seats')
   }
 }
-
-const priceOf = ({ amountMinor, per }: VersionRow, quantity: number): number =>
-  per ? amountMinor * quantity : amountMinor
 
 export const start = async (
   tx: TransactionWriter,
@@ -133,22 +137,6 @@ export const renew = async (
   })
 }
 
-/** La valeur non consommée de ce qui est payé. */
-const creditOf = async (
-  tx: TransactionWriter,
-  subscriptionId: string,
-  at: string,
-): Promise<number> => {
-  const running = await runningPeriods(tx, subscriptionId, at)
-  let credit = 0
-  for (const { amountMinor, creditMinor, endsAt, startsAt } of running) {
-    if (startsAt && endsAt) {
-      credit += prorate(amountMinor + creditMinor, { from: startsAt, to: endsAt }, at)
-    }
-  }
-  return credit
-}
-
 export const changePlan = async (
   ctx: Context,
   input: {
@@ -198,9 +186,7 @@ export const addSeats = async (
     const { subscription, version } = await seatsOf(tx, input.subscriptionId)
     const { id, paidUntil } = subscription
     const running = await runningPeriods(tx, id, at)
-    const current = running.find(
-      ({ kind, startsAt }) => kind !== 'seats' && startsAt !== null && startsAt <= at,
-    )
+    const current = running.find(({ startsAt }) => startsAt !== null && startsAt <= at)
     if (
       !(paidUntil && current?.startsAt && current.endsAt) ||
       statusAt(paidUntil, now) !== 'active'
@@ -210,7 +196,12 @@ export const addSeats = async (
     if (await tx.find(periods, { dueKey: id })) {
       throw refusal('PERIOD_ALREADY_DUE', id)
     }
-    const window = { from: current.startsAt, to: current.endsAt }
+    const held = await requireVersion(tx, current.planVersionId)
+    const window = periodAt(
+      { from: current.startsAt, to: current.endsAt },
+      current.amountMinor + current.creditMinor,
+      priceOf(held.version, current.quantity),
+    )
     const amountMinor = supplementFor(version.amountMinor * input.quantity, window, at, paidUntil)
     const opening = { amountMinor, creditMinor: 0, kind: 'seats' } as const
     const quantity = subscription.quantity + input.quantity
