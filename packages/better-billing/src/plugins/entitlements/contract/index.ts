@@ -1,0 +1,120 @@
+/** Les pièces publiques des droits : ce qu'un client peut faire, et ce qu'il a consommé. */
+import { z } from 'zod'
+import { contract } from '../../../core/index.js'
+import { allocation, featureType, includedValue } from '../../catalog/contract/includes.js'
+
+export const entitlementsApi = contract('entitlements', 1)
+
+const text = z.string().min(1)
+export const ref = z.object({ id: text, type: text })
+const whole = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const status = z.enum(['reserved', 'used', 'released'])
+
+const holder = { beneficiary: ref.optional(), customer: ref }
+const asked = z.object({ ...holder, feature: text.optional(), product: text })
+const taking = z.object({
+  ...holder,
+  amount: whole.min(1),
+  feature: text,
+  operationKey: text,
+  product: text,
+})
+
+/** `limit`, `used` et `remaining` sont `null` pour ce qui ne se compte pas. */
+export const answer = z.object({
+  allowed: z.boolean(),
+  limit: z.number().nullable(),
+  remaining: z.number().nullable(),
+  used: z.number().nullable(),
+  value: includedValue.nullable(),
+})
+export type Answer = z.infer<typeof answer>
+
+export const right = answer.extend({
+  allocation: allocation.nullable(),
+  feature: z.string().nullable(),
+  product: z.string(),
+  type: featureType.nullable(),
+})
+export type Right = z.infer<typeof right>
+
+export const operation = z.object({ amount: whole, operationKey: text, status })
+
+export const seatPool = z.object({
+  assignment: z.enum(['manual', 'automatic']),
+  customer: ref,
+  holders: z.array(z.object({ assignedAt: z.string(), beneficiary: ref, seat: z.number() })),
+  id: text,
+  products: z.array(z.string()),
+  reassignment: z.enum(['free', 'period-end']),
+  size: z.number(),
+  used: z.number(),
+})
+export type SeatPool = z.infer<typeof seatPool>
+
+export const consumption = z.object({
+  amount: z.number(),
+  at: z.string(),
+  beneficiary: ref.nullable(),
+  feature: z.string(),
+  operationKey: z.string(),
+  product: z.string(),
+  status,
+})
+
+export const check = entitlementsApi.query('check', { input: asked, output: answer })
+export const list = entitlementsApi.query('list', {
+  input: z.object(holder),
+  output: z.object({ rows: z.array(right) }),
+})
+export const listConsumptions = entitlementsApi.query('listConsumptions', {
+  input: z.object({
+    ...holder,
+    limit: z.number().int().min(1).max(100).default(50),
+    offset: z.number().int().min(0).default(0),
+  }),
+  output: z.object({
+    limit: z.number(),
+    offset: z.number(),
+    rows: z.array(consumption),
+    total: z.number(),
+  }),
+})
+export const listSeatPools = entitlementsApi.query('listSeatPools', {
+  input: z.object({ customer: ref }),
+  output: z.array(seatPool),
+})
+
+export const consume = entitlementsApi.command('consume', { input: taking, output: operation })
+export const reserve = entitlementsApi.command('reserve', { input: taking, output: operation })
+export const confirm = entitlementsApi.command('confirm', {
+  input: z.object({ amount: whole, operationKey: text }),
+  output: operation,
+})
+export const release = entitlementsApi.command('release', {
+  input: z.object({ operationKey: text }),
+  output: operation,
+})
+
+const seat = z.object({ beneficiary: ref, poolId: text })
+export const assignSeat = entitlementsApi.command('assignSeat', { input: seat, output: seatPool })
+export const releaseSeat = entitlementsApi.command('releaseSeat', { input: seat, output: seatPool })
+export const autoAssignSeat = entitlementsApi.command('autoAssignSeat', {
+  input: z.object({ beneficiary: ref, customer: ref }),
+  output: z.object({ poolIds: z.array(z.string()) }),
+})
+
+const granted = z.object({ grantId: text })
+export const grant = entitlementsApi.command('grant', {
+  input: z.object({
+    ...holder,
+    endsAt: z.iso.datetime({ offset: true }).optional(),
+    feature: text.optional(),
+    /** Rejouer le même `key` ne donne rien de plus. */
+    key: text,
+    product: text,
+    value: includedValue.optional(),
+  }),
+  output: granted,
+})
+export const revoke = entitlementsApi.command('revoke', { input: granted, output: granted })

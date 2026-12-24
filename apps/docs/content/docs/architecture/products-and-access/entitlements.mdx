@@ -30,7 +30,7 @@ await billing.entitlements.release({ operationKey: 'file-77' }); // fichier supp
 | Contrat | `@2nm-studio/better-billing/entitlements/contract` |
 | Espace de noms | `billing.entitlements.*` |
 | Code | `packages/better-billing/src/plugins/entitlements/` |
-| Tables | `billing_seat_pools`, `billing_assignments`, `billing_grants`, `billing_counters`, `billing_consumptions` |
+| Tables | `billing_seat_pools`, `billing_assignments`, `billing_grants`, `billing_grant_values`, `billing_counters`, `billing_consumptions` |
 | Événements | aucun dans cette étape |
 | Actions d'autorisation | `entitlements.read`, `.use`, `.seats`, `.manage` |
 | Dépendances | requiert `catalog` ; écoute `subscriptions` s'il est installé |
@@ -123,6 +123,29 @@ une 6e place             →  toujours 10 Go
 
 Une place retirée prend effet au renouvellement. Si le pot devient plus petit que ce qui est déjà utilisé, rien n'est supprimé : plus rien ne s'ajoute.
 
+## Ce qui a été consommé
+```ts
+// Ce que le client a, et où il en est : une ligne par produit et par feature.
+await billing.entitlements.list({ customer: acme, beneficiary: bruno });
+// { rows: [{ product: 'studio', feature: 'ai-credits', limit: 20_000, used: 350, remaining: 19_650, … }] }
+
+// Le journal : qui a pris combien, quand, avec quelle opération.
+await billing.entitlements.listConsumptions({ customer: acme });
+// { rows: [{ beneficiary: bruno, feature: 'ai-credits', amount: 350, status: 'used', at: '…' }], total: 1 }
+```
+
+`used` porte sur la fenêtre en cours pour un consommable, sur ce qui est occupé pour une capacité. Le journal garde les périodes passées. Facturer à l'usage reste l'affaire de `metering`.
+
+## Accorder à la main
+```ts
+const { grantId } = await billing.entitlements.grant({
+  customer: acme, product: 'studio', feature: 'ai-credits', value: 5_000, key: 'geste-42',
+});
+await billing.entitlements.revoke({ grantId });
+```
+
+`key` rend l'appel rejouable. Un droit accordé à la main est `per-customer`, réservé à une personne si `beneficiary` est donné.
+
 ## Les règles
 Deux questions indépendantes. **Le type** de la feature dit ce qu'on fait avec la quantité ; **la répartition** dit à qui elle est.
 
@@ -161,7 +184,7 @@ Deux questions indépendantes. **Le type** de la feature dit ce qu'on fait avec 
 
 Sans la règle 5, ajouter des places la veille de l'échéance coûterait presque rien et donnerait un mois entier de crédits.
 
-Au changement de plan, si une capacité passe de `per-seat` à `per-seat-pooled`, son compteur est recalculé depuis le journal.
+Au changement de plan, une capacité qui passe de `per-seat` à `per-seat-pooled` n'a rien à recalculer : l'usage est toujours compté par place, et le pot les additionne.
 
 ## Les places
 <Mermaid
@@ -196,7 +219,9 @@ await billing.entitlements.assignSeat({ poolId: pool.id, beneficiary: awa });
 entitlements({ beneficiariesOf: async ({ customer, products }) => await staffOf(customer.id) });
 ```
 
-Moins de places au renouvellement que d'occupants : le client choisit avant l'échéance, sinon les derniers arrivés perdent la leur.
+Moins de places au renouvellement que d'occupants : le client choisit avant l'échéance, sinon les places de numéro le plus élevé se libèrent. Une nouvelle personne prenant le plus petit numéro libre, ce sont en général les dernières arrivées.
+
+En `period-end`, une place attribuée pendant la période en cours ne se libère pas avant son terme.
 
 ## Modèle de données
 <Mermaid
@@ -209,22 +234,22 @@ Moins de places au renouvellement que d'occupants : le client choisit avant l'é
 
 | Table | Champs | Règles |
 | --- | --- | --- |
-| `billing_seat_pools` | `customer`, `source`, `size`, `assignment`, `reassignment`, `createdAt` | un par abonnement |
+| `billing_seat_pools` | `customer`, `source`, `assignment`, `reassignment`, `createdAt` | un par abonnement ; la taille se calcule sur les droits en cours |
 | `billing_assignments` | `poolId`, `seat`, `holder`, `assignedAt`, `releasedAt?`, `seatKey?`, `holderKey?` | `seatKey` et `holderKey` **uniques**, vidés à la libération |
-| `billing_grants` | `customer`, `poolId?`, `beneficiary?`, `source`, `sourceKey`, `seats`, `startsAt`, `endsAt?` | `sourceKey` **unique** : un droit par période |
-| `billing_grant_values` | `grantId`, `productKey`, `featureKey?`, `type`, `value`, `allocation`, `reset?` | sans feature : le seul accès au produit |
-| `billing_counters` | `counterKey`, `used` (`bigint`) | `counterKey` **unique** |
-| `billing_consumptions` | `customer`, `beneficiary?`, `seat?`, `counterId`, `operationKey`, `lineKey`, `amount`, `status` (`reserved`, `used`, `released`) | `lineKey` **unique** : opération et compteur |
+| `billing_grants` | `customer`, `poolId?`, `beneficiary?`, `source`, `sourceKey`, `firstSeat`, `seats`, `anchorAt`, `startsAt`, `endsAt?` | `sourceKey` **unique** : un droit par période ; `firstSeat` : les places qu'un supplément couvre |
+| `billing_grant_values` | `grantId`, `productKey`, `featureKey?`, `type?`, `value?`, `allocation?`, `reset?` | sans feature : le seul accès au produit |
+| `billing_counters` | `counterKey`, `scope`, `feature`, `used` (`bigint`) | `counterKey` **unique** |
+| `billing_consumptions` | `customer`, `beneficiary?`, `productKey`, `featureKey`, `type`, `counterId`, `operationKey`, `lineKey`, `position`, `amount`, `asked`, `status` (`reserved`, `used`, `released`), `createdAt` | `lineKey` **unique** : opération et compteur |
 
 | Compteur | Sa clé |
 | --- | --- |
-| capacité | le lot (ou le client), la feature, et la place en `per-seat` |
+| capacité | le lot et la place (le client en `per-customer`), la feature ; le pot par place additionne les places |
 | consommable | le droit, la feature, le début de la fenêtre, et la place en `per-seat` |
 
 ## Droits et refus
 | Fonction | Action | Concerné |
 | --- | --- | --- |
-| `check`, `list`, `listSeatPools` | `entitlements.read` | le client, le bénéficiaire |
+| `check`, `list`, `listConsumptions`, `listSeatPools` | `entitlements.read` | le client, le bénéficiaire |
 | `consume`, `reserve`, `confirm`, `release` | `entitlements.use` | le client |
 | `assignSeat`, `autoAssignSeat`, `releaseSeat` | `entitlements.seats` | le client |
 | `grant`, `revoke` | `entitlements.manage` | l'administration |
@@ -235,8 +260,10 @@ Moins de places au renouvellement que d'occupants : le client choisit avant l'é
 | `LIMIT_REACHED` | plus assez |
 | `NO_SEAT_AVAILABLE`, `ALREADY_SEATED`, `SEAT_REQUIRED` | places |
 | `SEAT_LOCKED` | libération avant la fin, en `period-end` |
-| `AMOUNT_TOO_HIGH` | confirmer ou rendre plus que pris |
-| `OPERATION_CONFLICT` | même `operationKey`, autre quantité |
+| `AMOUNT_TOO_HIGH` | confirmer plus que réservé |
+| `OPERATION_CONFLICT` | même `operationKey`, autre quantité ; rendre un consommable déjà utilisé |
+| `NOT_COUNTED` | consommer un `boolean` ou une `value` |
+| `OPERATION_NOT_FOUND`, `POOL_NOT_FOUND`, `GRANT_NOT_FOUND` | identifiant inconnu |
 
 ## Choix d'architecture
 
@@ -246,7 +273,7 @@ Moins de places au renouvellement que d'occupants : le client choisit avant l'é
 | **A. Un modèle riche : le type et la répartition sont des objets, `Allowance` calcule limite, restant et prise** (proposé) | les douze cases et les invariants se testent sans base | une couche entre les lignes et le domaine |
 | B. Des conditions dans les commandes | court au début | la même règle écrite dans `check`, `consume` et `reserve`, qui finissent par diverger |
 
-`Allowance` calcule ; l'écriture conditionnelle en base fait tenir la règle 1 face à la concurrence. Ce point reste à prouver sur MySQL sans changer le cœur.
+Le calcul vit dans des fonctions de domaine pures (limite, restant, prise, fenêtres). La règle 1 tient parce que le cœur met à la queue les transactions d'un même plugin : lire le compteur puis l'écrire ne laisse passer personne entre les deux.
 
 ### 2. Le lot de places
 | Option | Pour | Contre |
@@ -255,7 +282,7 @@ Moins de places au renouvellement que d'occupants : le client choisit avant l'é
 | B. Les places rattachées au droit de chaque période | plus simple | tout est à réattribuer chaque mois |
 
 ### 3. Vérifier une limite
-**Un compteur mis à jour sous condition** (proposé), plutôt que la somme du journal, qui laisserait deux appels dépasser la limite.
+**Un compteur** tenu à jour dans la même transaction que le journal, plutôt que la somme d'un journal qui grossit sans fin.
 
 ## Et la mesure de l'usage ?
 | Module | Question | Exemple |

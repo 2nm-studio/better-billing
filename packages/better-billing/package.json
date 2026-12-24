@@ -65,6 +65,14 @@
     "./subscriptions/contract": {
       "types": "./dist/plugins/subscriptions/contract/index.d.ts",
       "import": "./dist/plugins/subscriptions/contract/index.js"
+    },
+    "./entitlements": {
+      "types": "./dist/plugins/entitlements/index.d.ts",
+      "import": "./dist/plugins/entitlements/index.js"
+    },
+    "./entitlements/contract": {
+      "types": "./dist/plugins/entitlements/contract/index.d.ts",
+      "import": "./dist/plugins/entitlements/contract/index.js"
     }
   },
   "files": [
