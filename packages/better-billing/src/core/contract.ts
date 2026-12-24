@@ -13,6 +13,22 @@ import type { InferInput, InferOutput, StandardSchema } from './schema.js'
 
 export type OperationKind = 'command' | 'query'
 
+/** Ce que les documents affichent. La description est en markdown. */
+export interface Described {
+  readonly description?: string | undefined
+  readonly title?: string | undefined
+}
+
+/** Sans titre, le nom s'affiche ; sans tag, la pièce reste sous « Général ». */
+export interface Tagged<Tag extends string = string> extends Described {
+  readonly tag?: Tag | undefined
+}
+
+export interface ContractAbout<Tag extends string = never> extends Described {
+  /** Des groupes dans le plugin ; le document les préfixe par son nom. */
+  readonly tags?: Readonly<Record<Tag, Described>> | undefined
+}
+
 export interface Schemas {
   readonly input: StandardSchema<unknown, unknown>
   readonly output: StandardSchema<unknown, unknown>
@@ -26,7 +42,7 @@ export interface Operation<
   Io extends Schemas = Schemas,
   Writes extends string = string,
   Returns extends string = string,
-> {
+> extends Tagged {
   /** Commande dont les écritures ne sont validées qu'avec sa sortie. */
   readonly atomic?: boolean | undefined
   readonly input: Io['input']
@@ -46,7 +62,7 @@ export interface EventDefinition<
   Version extends number = number,
   Name extends string = string,
   Data extends StandardSchema<unknown, unknown> = StandardSchema<unknown, unknown>,
-> {
+> extends Tagged {
   readonly data: Data
   readonly eventVersion: number
   readonly kind: 'event'
@@ -216,9 +232,10 @@ export interface Contract<
   Id extends string = string,
   Version extends number = number,
   Pieces extends Piece = Piece,
-> {
+> extends Described {
   readonly id: Id
   readonly pieces: readonly Pieces[]
+  readonly tags?: Readonly<Record<string, Described>> | undefined
   readonly version: Version
 }
 
@@ -292,9 +309,23 @@ const slotsFor = <Id extends string, Version extends number>(owner: {
   return slot
 }
 
-export const contract = <const Id extends string, const Version extends number>(
+/** Les tags déclarés ; aucun quand le contrat n'en annonce pas. */
+type TagOf<About> = About extends { readonly tags: infer Tags } ? keyof Tags & string : never
+
+const taggedOf = ({ description, tag, title }: Tagged): Tagged => ({
+  ...(description && { description }),
+  ...(tag && { tag }),
+  ...(title && { title }),
+})
+
+export const contract = <
+  const Id extends string,
+  const Version extends number,
+  const About extends ContractAbout<string> = Record<never, never>,
+>(
   id: Id,
   version: Version,
+  about?: About,
 ) => {
   const owner = { plugin: id, version }
 
@@ -306,9 +337,10 @@ export const contract = <const Id extends string, const Version extends number>(
       Returns extends string = never,
     >(
       name: Name,
-      schemas: Io & Returning<Returns> & Writing<Writes> & Atomic,
+      schemas: Io & Returning<Returns> & Writing<Writes> & Atomic & Tagged<TagOf<About>>,
     ): Operation<Id, Version, 'command', Name, Io, Writes, Returns> => ({
       ...owner,
+      ...taggedOf(schemas),
       atomic: schemas.atomic,
       input: schemas.input,
       kind: 'command',
@@ -320,13 +352,18 @@ export const contract = <const Id extends string, const Version extends number>(
 
     define: <const Pieces extends readonly Piece[]>(
       pieces: Pieces,
-    ): Contract<Id, Version, Pieces[number]> => ({ id, pieces, version }),
+    ): Contract<Id, Version, Pieces[number]> => ({ ...about, id, pieces, version }),
 
     event: <const Name extends Capitalize<string>, Data extends StandardSchema<unknown, unknown>>(
       name: Name,
-      definition: { readonly data: Data; readonly type: string; readonly version: number },
+      definition: Tagged<TagOf<About>> & {
+        readonly data: Data
+        readonly type: string
+        readonly version: number
+      },
     ): EventDefinition<Id, Version, Name, Data> => ({
       ...owner,
+      ...taggedOf(definition),
       data: definition.data,
       eventVersion: definition.version,
       kind: 'event',
@@ -351,9 +388,10 @@ export const contract = <const Id extends string, const Version extends number>(
 
     query: <const Name extends string, Io extends Schemas, Returns extends string = never>(
       name: Name,
-      schemas: Io & Returning<Returns>,
+      schemas: Io & Returning<Returns> & Tagged<TagOf<About>>,
     ): Operation<Id, Version, 'query', Name, Io, never, Returns> => ({
       ...owner,
+      ...taggedOf(schemas),
       input: schemas.input,
       kind: 'query',
       name,

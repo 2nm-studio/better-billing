@@ -5,6 +5,8 @@ export { BillingError } from './billing-error.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {
   Contract,
+  ContractAbout,
+  Described,
   EventDefinition,
   Filler,
   FillerContext,
@@ -13,9 +15,10 @@ export type {
   ProviderSlot,
   Slot,
   SlotDefinition,
+  Tagged,
 } from './contract.js'
 export { contract } from './contract.js'
-export type { Billing, Registry } from './create-billing.js'
+export type { Billing, ContractSummary, Registry } from './create-billing.js'
 export { createBilling } from './create-billing.js'
 export type { DbReader, DbWriter, Transaction, TransactionWriter } from './database/access.js'
 export type { DatabaseCode } from './database/errors.js'

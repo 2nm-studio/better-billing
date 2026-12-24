@@ -22,6 +22,10 @@ export const checkDocumentable = (plugins: readonly Plugin[]): void => {
       continue
     }
     const name = `${piece.plugin}.${piece.name}`
+    const tags = plugins.find(({ contract }) => contract.id === piece.plugin)?.contract.tags
+    if (piece.tag && !Object.hasOwn(tags ?? {}, piece.tag)) {
+      throw new CompositionError('TAG_UNKNOWN', `${name}: ${piece.tag}`)
+    }
     if (piece.kind === 'event') {
       // `data` est ce que le schéma rend, enregistré tel quel.
       check(piece.data, 'output', `${name} data`)

@@ -3,6 +3,7 @@ import { admission } from './access.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
+  Described,
   EventDefinition,
   Filler,
   FillerOperation,
@@ -43,7 +44,17 @@ import type { Runnable, ScheduledTask, Scheduler, TaskReport } from './tasks.js'
 import { tasksOf } from './tasks.js'
 import { validate } from './validation.js'
 
+/** Ce qu'un plugin dit de lui. */
+export interface ContractSummary {
+  readonly description?: string | undefined
+  readonly tags?: Readonly<Record<string, Described>> | undefined
+  readonly title?: string | undefined
+  readonly version: number
+}
+
 export interface Registry {
+  /** Par identifiant de plugin. */
+  readonly contracts: ReadonlyMap<string, ContractSummary>
   readonly events: ReadonlyMap<string, EventDefinition>
   readonly listeners: readonly {
     readonly event: string
@@ -757,6 +768,9 @@ export function createBilling(
   }
 
   const $registry: Registry = Object.freeze({
+    contracts: new Map(
+      plugins.map(({ contract: { id, pieces, ...about } }) => [id, Object.freeze(about)]),
+    ),
     events: registerEvents(plugins),
     listeners: Object.freeze(registerListeners(plugins, byId, contexts)),
     operations,
