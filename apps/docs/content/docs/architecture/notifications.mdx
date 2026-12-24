@@ -1,0 +1,286 @@
+---
+title: Notifications
+description: Envoyer un message au nom d'un module métier, sans doublon, avec reprise.
+---
+
+<Callout type="warn">
+**Validé le 24/12 et codé**, sans changement du cœur. Parcouru dans le playground, avec son [manuel](/docs/manual/notifications). **Pas encore :** le branchement dans `invoicing`.
+</Callout>
+
+## Ce que fait cette partie
+`notifications` **envoie** un message qu'un autre module a écrit. Il ne sait pas ce qu'est une facture, et ne réagit à aucun événement de lui-même.
+
+Un exemple, repris dans toute la page. La facture `F-0007` d'Awa est émise. `invoicing` écrit le message (« Facture F-0007, 21 917 XAF à payer ») et demande à `notifications` de l'envoyer à `awa@example.com`. `notifications` le passe au **moteur d'envoi** de l'application (Resend, SMTP...), note le résultat, et ne l'envoie pas une seconde fois.
+
+| Qui | Décide | Ne sait pas |
+| --- | --- | --- |
+| Le module métier (`invoicing`) | quand envoyer, à qui, quel texte | comment un e-mail part |
+| `notifications` | ne pas envoyer deux fois, noter le résultat | ce qu'est une facture |
+| Le moteur d'envoi (application) | comment le message part | pourquoi il part |
+
+## Fonctionnement
+<Mermaid
+  chart={`sequenceDiagram
+  participant I as invoicing
+  participant N as notifications
+  participant M as moteur d'envoi
+  Note over I: facture émise et validée
+  I->>I: écouteur InvoiceIssued : écrit le message
+  I->>N: send(clé, destinataire, contenu)
+  N->>N: réserve la clé (transaction)
+  N->>M: send(message, clé)
+  alt envoyé
+    M-->>N: sent
+    N->>N: note « sent »
+    N-->>I: sent
+  else panne
+    M--xN: erreur
+    N->>N: note « failed »
+    N--xI: erreur
+    Note over I: le cœur rappellera l'écouteur
+  end`}
+/>
+
+L'envoi a lieu **après** la transaction de la facture. Une panne d'e-mail n'annule jamais une émission, et le cœur refuse d'ailleurs d'appeler un autre plugin au milieu d'une transaction (`CALL_IN_TRANSACTION`).
+
+### La reprise
+`notifications` n'a ni file d'attente ni minuteur. Le module appelle `send` **depuis un écouteur** : si l'envoi échoue, l'écouteur échoue, et le cœur le [rappelle plus tard](/docs/architecture/delivery#quand-un-traitement-plante), avec la même clé.
+
+Appelé directement (un bouton « Renvoyer »), `send` rend l'erreur à l'appelant : rien ne réessaie à sa place.
+
+### Jamais deux fois
+Chaque envoi a une **clé**. Le module la choisit ; depuis un écouteur, c'est l'identifiant de l'événement.
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> pending : send
+  pending --> sent : le moteur a pris le message
+  pending --> failed : panne
+  pending --> rejected : refus définitif
+  failed --> pending : send, même clé
+  sent --> [*]
+  rejected --> [*]`}
+/>
+
+| `send` avec une clé... | Résultat |
+| --- | --- |
+| inconnue | envoie |
+| `failed` | envoie à nouveau |
+| `sent` ou `rejected` | n'envoie rien, rend le résultat noté |
+| en cours d'envoi ailleurs | erreur `NOTIFICATION_IN_PROGRESS` |
+| `pending` depuis plus de 60 secondes (serveur tombé) | envoie à nouveau |
+| déjà employée pour un autre message ou destinataire | erreur `NOTIFICATION_KEY_REUSED` |
+
+**Ce qui n'est pas garanti :** si le serveur tombe entre l'envoi et la note, le message repart. La clé est alors transmise au moteur, qui peut refuser le doublon. Resend le fait pendant [24 heures](https://resend.com/docs/dashboard/emails/idempotency-keys) ; en SMTP simple, personne ne le fait.
+
+### Panne ou refus définitif
+Une **panne** (le service ne répond pas) mérite un nouvel essai. Une adresse qui n'existe pas n'en mérite aucun : le cœur ne renonce jamais, il réessaierait sans fin.
+
+| Le moteur | Sens | Suite |
+| --- | --- | --- |
+| rend `sent` | pris en charge | terminé |
+| rend `rejected` avec une raison | ne partira jamais | noté, `NotificationRejected` publié, pas de nouvel essai |
+| lance une erreur | panne | nouvel essai |
+
+`sent` veut dire « confié au moteur », pas « lu », ni même « arrivé ».
+
+## Déclarer un message
+Le module métier déclare chaque message : un identifiant, un contrat d'entrée, un canal et la construction du contenu.
+
+```ts
+// invoicing
+export const invoiceIssued = defineMessage({
+  id: 'invoicing.invoice-issued',
+  channel: 'email',
+  input: z.object({ number: z.string(), dueMinor: z.number(), currency: z.string() }),
+  build: ({ number, dueMinor, currency }) => ({
+    subject: `Facture ${number}`,
+    text: `Votre facture ${number} : ${dueMinor} ${currency} à payer.`,
+  }),
+});
+```
+`defineMessage` est une simple fonction : elle vérifie l'entrée puis appelle `build`, sans rien attendre : une entrée fausse donne `MESSAGE_INPUT_INVALID`. Elle vient de `@2nm-studio/better-billing/notifications/contract`, comme `sendNotification` et `notificationChannel`. Le message est **construit chez le module** ; `notifications` reçoit un contenu déjà écrit.
+
+```ts
+const send = ctx.use(sendNotification); // undefined si notifications est absent
+if (!send) return;
+
+await send({
+  key: event.id,
+  to: 'awa@example.com',
+  ...invoiceIssued.compose({ number: 'F-0007', dueMinor: 21_917, currency: 'XAF' }),
+});
+```
+Ce que reçoit `send` :
+
+| Champ | Contenu |
+| --- | --- |
+| `key` | la clé qui empêche le doublon, 255 caractères au plus |
+| `message`, `channel`, `content` | rendus par `compose` : identifiant, canal, sujet, texte, `html` facultatif |
+| `to` | l'adresse |
+| `from`, `replyTo` | facultatifs ; sans `from`, celui configuré dans `notifications` |
+| `attachments` | facultatifs : `name`, `contentType`, `content` en base64 |
+
+### Optionnel ou indispensable
+| Le module déclare `send` dans | Sans `notifications` |
+| --- | --- |
+| `optional` | il fonctionne, rien n'est envoyé |
+| `requires` | l'application ne démarre pas (`DEPENDENCY_MISSING`) |
+
+## Brancher un moteur d'envoi
+`notifications` ouvre un [emplacement](/docs/architecture/composition#7-les-emplacements) `channel`. L'application le remplit ; l'identifiant du remplissage est le nom du canal.
+
+```ts
+const email = notificationChannel.fill('email', {
+  send: async ({ key, from, to, content, attachments }) => {
+    await mailer.send({ from, to, ...content, attachments }, { idempotencyKey: key });
+    return { outcome: 'sent' };
+  },
+});
+
+createBilling({
+  database,
+  plugins: [
+    notifications({ from: 'facturation@clinique.example', channels: [email] }),
+    invoicing(),
+  ],
+});
+```
+Aucune dépendance d'exécution n'entre dans la bibliothèque. Un moteur fourni (Resend, SMTP) serait un paquet à part, plus tard et avec accord.
+
+Le moteur doit se donner une limite de temps : un plugin traite un événement à la fois, et un envoi qui traîne retient ses suivants.
+
+## Ce qu'`invoicing` enverrait
+`invoicing` n'est pas modifié par cette page ; voici ce qu'il ajouterait.
+
+| Message | Déclenché par son propre événement | Adresse |
+| --- | --- | --- |
+| `invoicing.invoice-issued` | `InvoiceIssued` | `recipientDetails.email` de la facture |
+| `invoicing.receipt-issued` | `ReceiptIssued` | `email` rendu par son option `recipient` |
+
+- Sans l'option `delivery`, il n'écoute rien de plus et n'envoie rien. Avec elle, les messages ne partent que pour les événements publiés **ensuite** : pas de rafale sur les anciennes factures.
+- L'écouteur relit la facture. Annulée ou remplacée entre deux essais, elle n'est plus envoyée.
+- Sans adresse connue, rien n'est envoyé. Ce n'est pas une panne.
+- `replyTo` est l'`email` de l'émetteur, s'il en a un.
+- L'application remplace un texte en donnant sa propre définition, avec le même identifiant et la même entrée : `invoicing({ delivery: { messages: { invoiceIssued: maFacture } } })`.
+- Le PDF joint viendra avec les documents d'`invoicing`.
+
+Les rappels de paiement suivront le même chemin, appelés par une [tâche planifiée](/docs/architecture/scheduled-tasks) ou un workflow.
+
+## Le plugin
+| Pièce | Genre | Rôle |
+| --- | --- | --- |
+| `send` | commande | envoyer une fois |
+| `get`, `list` | requêtes | ce qui est parti, ce qui a échoué |
+| `channel` | emplacement | les moteurs d'envoi |
+| `NotificationRejected` | événement (`billing.notification.rejected`) | un message qui ne partira jamais |
+
+Aucune n'est ouverte par HTTP : une route qui envoie un e-mail à n'importe qui serait une porte ouverte au spam.
+
+`requires` : rien. `optional` : rien. Aucun écouteur.
+
+| Code | Quand |
+| --- | --- |
+| `CHANNEL_MISSING` | aucun moteur pour le canal demandé |
+| `MESSAGE_INPUT_INVALID` | `compose` reçoit une entrée qui ne respecte pas son schéma |
+| `NOTIFICATION_IN_PROGRESS` | la même clé est en cours d'envoi |
+| `NOTIFICATION_KEY_REUSED` | la même clé pour un autre envoi |
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_notifications {
+    id id
+    string key UK
+    string message
+    string channel
+    string to
+    string status
+    int attempts
+    timestamp lockedUntil
+    string providerId
+    string error
+    timestamp createdAt
+    timestamp sentAt
+  }`}
+/>
+
+| Colonne | Rôle |
+| --- | --- |
+| `key` | unique : une ligne par envoi |
+| `message`, `channel`, `to` | quoi, par où, à qui |
+| `status` | `pending`, `sent`, `failed`, `rejected` |
+| `attempts` | nombre d'essais |
+| `lockedUntil` | réservation pendant l'envoi ; un serveur tombé la laisse expirer |
+| `providerId` | la référence rendue par le moteur, facultative |
+| `error` | la dernière panne ou la raison du refus, 500 caractères au plus, facultative |
+| `createdAt`, `sentAt` | première demande, envoi |
+
+Le **contenu et les pièces jointes ne sont pas gardés** : un nouvel essai les reconstruit chez le module. L'adresse l'est : c'est une donnée personnelle.
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Notification | `notification` | un envoi demandé, et son résultat | un événement |
+| Message | `message`, `defineMessage` | la définition : identifiant, entrée, canal, construction | un envoi |
+| Contenu | `content` | le sujet et le texte construits | la définition |
+| Canal | `channel` | la façon d'atteindre quelqu'un : `email` | un prestataire |
+| Moteur d'envoi | `channel.fill` | le code qui fait partir le message | une partie de la bibliothèque |
+| Destinataire | `to` | l'adresse visée | la référence d'un client |
+| Envoyer | `send` | confier au moteur | livrer, lire |
+| Clé | `key` | ce qui désigne un envoi voulu une seule fois | l'identifiant du message |
+| Envoyée | `sent` | le moteur l'a prise | reçue |
+| Échec | `failed` | panne : à réessayer | un refus |
+| Refus | `rejected` | ne partira jamais | une panne |
+
+## Choix d'architecture
+### 1. Qui décide d'envoyer
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Le module métier appelle** (retenu) | chaque module maîtrise son moment et son texte | une dépendance à déclarer |
+| `notifications` écoute les événements | les modules ne changent pas | il doit connaître factures, abonnements, paiements |
+| L'application écoute et envoie | rien à écrire dans la bibliothèque | tout reste à faire dans chaque application |
+
+L'application garde la troisième voie : un plugin à elle qui écoute et appelle `send`.
+
+### 2. Où le message est construit
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Chez le module** (retenu) | rien à enregistrer, rien à changer au cœur, pas de contenu en base | qui veut un autre texte le passe aux options du module |
+| Dans `notifications`, qui reçoit la liste des définitions | tous les textes au même endroit | l'application doit brancher chaque liste ; un oubli ne se voit qu'à l'envoi |
+| Le cœur rassemble les définitions | rien à brancher | un changement du cœur pour un seul module |
+
+**Ferait changer :** modifier les textes sans redéployer (un éditeur de gabarits).
+
+### 3. Qui réessaie
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **L'écouteur du module, repris par le cœur** (retenu) | une table, pas de contenu gardé, rien de nouveau | un appel direct n'est pas repris ; un module lent à envoyer traite ses autres événements après |
+| `notifications` garde le message et écoute son propre événement | tout appel est repris ; l'appelant n'attend pas | contenu et pièces jointes en base, donc données personnelles et purge |
+| Un port de file (pg-boss, BullMQ) | débit réglable | PostgreSQL ou Redis en plus, et un moteur à brancher |
+
+**Ferait changer :** des milliers d'envois d'un coup, un débit imposé par le prestataire, ou des envois directs qui doivent être repris : la deuxième option, sans changer `send`.
+
+### 4. Brancher le moteur
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Un emplacement** (retenu) | entrées et sorties vérifiées, un canal de plus sans changer le plugin | un nom de plus à connaître |
+| Une fonction en option (`handlers: { email }`) | plus court | un second mécanisme à côté de l'emplacement |
+| Resend ou SMTP dans le paquet | prêt à l'emploi | une dépendance imposée à tous |
+
+### 5. Les pièces jointes
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Texte en base64** (retenu) | se décrit dans un schéma, accepté par les prestataires | un tiers plus lourd en mémoire |
+| Octets (`Uint8Array`) | naturel en TypeScript | ne se décrit pas en JSON Schema, que les commandes exigent |
+
+**Pas dans cette version :** SMS et autres canaux, éditeur de gabarits, suivi « arrivé » ou « lu », plusieurs destinataires, préférences et désabonnement, purge, envoi différé.
+
+## Ce que les tests prouvent
+- La même clé rappelée : un seul envoi, y compris deux appels à la fois.
+- Une panne : l'écouteur est rappelé, et le message part une fois.
+- Un refus définitif : aucun nouvel essai, un événement publié.
+- Sans `notifications`, un module qui le déclare `optional` fonctionne.
+- `notifications` exigé et absent : l'application ne démarre pas.
+- Un envoi abandonné par un serveur tombé est repris.
+- Un module qui écoute son propre événement appelle bien `send`, avec Drizzle et Prisma, sur PostgreSQL et MySQL.

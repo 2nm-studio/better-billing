@@ -16,6 +16,7 @@
     "http",
     "invoicing",
     "invoicing-documents",
+    "notifications",
     "payments"
   ]
 }

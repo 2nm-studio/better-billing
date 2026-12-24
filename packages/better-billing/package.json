@@ -54,6 +54,14 @@
       "types": "./dist/plugins/payments/manual/index.d.ts",
       "import": "./dist/plugins/payments/manual/index.js"
     },
+    "./notifications": {
+      "types": "./dist/plugins/notifications/index.d.ts",
+      "import": "./dist/plugins/notifications/index.js"
+    },
+    "./notifications/contract": {
+      "types": "./dist/plugins/notifications/contract/index.d.ts",
+      "import": "./dist/plugins/notifications/contract/index.js"
+    },
     "./workflows": {
       "types": "./dist/plugins/workflows/index.d.ts",
       "import": "./dist/plugins/workflows/index.js"
@@ -68,7 +76,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/mysql/prisma",
+    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/mysql/prisma",
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",

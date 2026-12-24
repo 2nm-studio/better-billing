@@ -1,0 +1,119 @@
+---
+title: Notifications
+description: Envoyer une fois les messages de vos modules, par le moteur d'envoi que vous choisissez.
+---
+
+Le plugin `notifications` envoie ce qu'un autre module a écrit, une seule fois par clé, et garde la trace de chaque envoi. Il ne réagit à aucun événement tout seul, et il n'envoie rien lui-même : vous branchez votre moteur d'envoi. Le détail des choix est dans [la page d'architecture](/docs/architecture/notifications).
+
+## 1. Brancher un moteur
+Un moteur reçoit le message prêt à partir et dit ce qui s'est passé.
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing'
+import { notifications } from '@2nm-studio/better-billing/notifications'
+import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
+
+const email = notificationChannel.fill('email', {
+  send: async ({ from, to, content, key }) => {
+    // `mailer` est votre client e-mail.
+    const answer = await mailer.send({ from, to, ...content, idempotencyKey: key })
+    if (answer.badAddress) {
+      return { outcome: 'rejected', reason: 'adresse inconnue' }
+    }
+    return { outcome: 'sent', providerId: answer.id }
+  },
+})
+
+export const billing = createBilling({
+  database,
+  plugins: [notifications({ channels: [email], from: 'facturation@clinique.example' })],
+})
+```
+
+| Votre moteur | Ce que fait la bibliothèque |
+| --- | --- |
+| répond `sent` | note l'envoi ; il ne repartira plus |
+| répond `rejected` | note la raison, publie `billing.notification.rejected`, ne réessaie pas |
+| lève une erreur (panne) | note l'erreur et la relance à l'appelant, qui peut réessayer |
+
+Passez `key` à votre fournisseur s'il sait dédoublonner : un serveur arrêté juste après l'envoi ne l'enverra pas deux fois.
+
+La table `billing_notifications` se génère comme les autres : voir [Les données d'un plugin](/docs/manual/data).
+
+## 2. Décrire un message
+Le message appartient au module qui l'envoie : lui seul sait quoi écrire.
+
+```ts
+import { defineMessage } from '@2nm-studio/better-billing/notifications/contract'
+import { z } from 'zod'
+
+export const billIssued = defineMessage({
+  id: 'bills.issued',
+  channel: 'email',
+  input: z.object({ number: z.string() }),
+  build: ({ number }) => ({
+    subject: `Facture ${number}`,
+    text: `Votre facture ${number} est disponible.`,
+  }),
+})
+```
+`billIssued.compose({ number: 'F-0001' })` vérifie l'entrée et rend `message`, `channel` et `content`. Une entrée fausse donne `MESSAGE_INPUT_INVALID`.
+
+## 3. Envoyer depuis votre module
+Envoyez depuis un écouteur d'événement : si la messagerie est en panne, le cœur le rappelle tout seul.
+
+```ts
+import type { Context } from '@2nm-studio/better-billing'
+import { definePlugin, on } from '@2nm-studio/better-billing'
+import { sendNotification } from '@2nm-studio/better-billing/notifications/contract'
+
+const bills = definePlugin(contract, {
+  optional: [sendNotification],
+  on: [
+    on(BillIssued, async (ctx: Context<never, typeof sendNotification>, event) => {
+      await ctx.use(sendNotification)?.({
+        key: event.id,
+        to: 'awa@example.com',
+        ...billIssued.compose(event.data),
+      })
+    }),
+  ],
+  // vos commandes
+})
+```
+
+- `optional` : sans `notifications`, votre module marche, sans e-mail. Avec `requires`, l'application refuse de démarrer.
+- La **clé** dit « cet envoi-là ». `event.id` convient : un même événement rejoué n'envoie rien de plus.
+- N'appelez pas `send` dans une transaction (`CALL_IN_TRANSACTION`).
+- Les rappels partent quand vous traitez les événements : `await billing.$processEvents()`.
+
+`send` accepte aussi `from`, `replyTo`, `content.html` et des `attachments` (`{ name, contentType, content }`, le contenu en base64). Depuis votre application, `billing.notifications.send({ ... })` prend les mêmes champs.
+
+## 4. Suivre les envois
+```ts
+await billing.notifications.get({ key })
+await billing.notifications.list({ status: 'failed', limit: 20, offset: 0 })
+```
+La liste va du plus ancien au plus récent.
+
+| État | Sens |
+| --- | --- |
+| `pending` | en cours d'envoi |
+| `sent` | pris par le moteur, pas forcément arrivé |
+| `failed` | panne ; un nouvel appel avec la même clé réessaie |
+| `rejected` | refusé pour de bon |
+
+Le contenu du message n'est pas gardé. Pour le renvoyer, votre module le reconstruit et rappelle `send` avec la même clé. Pour envoyer vraiment un second message, prenez une autre clé.
+
+## Les refus
+Un refus est une `BillingError` avec un `code`.
+
+| Code | Raison |
+| --- | --- |
+| `CHANNEL_MISSING` | aucun moteur pour ce canal |
+| `MESSAGE_INPUT_INVALID` | `compose` reçoit une entrée fausse |
+| `NOTIFICATION_IN_PROGRESS` | cette clé est en cours d'envoi ailleurs |
+| `NOTIFICATION_KEY_REUSED` | cette clé a servi à un autre message, canal ou destinataire |
+
+## Ce qui n'est pas là
+Pas de modèles de messages éditables, de préférences du destinataire, d'envoi différé ni de suivi d'ouverture. `invoicing` n'envoie pas encore ses factures par `notifications`.
