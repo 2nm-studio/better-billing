@@ -14,6 +14,22 @@ import {
 afterEach(closeAll)
 
 describe('plans', () => {
+  it('numbers two versions published at the same instant one after the other', async () => {
+    const { billing } = await start()
+    const { planId } = await payrollPlan(billing)
+    const publish = () =>
+      billing.subscriptions.publishPlanVersion({
+        every: { count: 1, unit: 'month' },
+        planId,
+        price: xaf(55_000),
+        products: [{ includes: { employees: { value: 60 } }, key: 'payroll' }],
+      })
+
+    const versions = await Promise.all([publish(), publish()])
+
+    expect(versions.map(({ number }) => number).sort((a, b) => a - b)).toStrictEqual([2, 3])
+  })
+
   it('publishes versions without changing the old ones', async () => {
     const { billing } = await start()
     const first = await payrollPlan(billing)

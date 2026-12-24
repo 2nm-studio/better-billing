@@ -225,6 +225,26 @@ describe('over time', () => {
 })
 
 describe('reading and granting', () => {
+  it('lets the latest value win', async () => {
+    const { billing, clock } = await start()
+    await billing.catalog.addFeature({ key: 'support', productKey: 'studio', type: 'value' })
+    const give = (value: string, key: string) =>
+      billing.entitlements.grant({
+        customer: acme,
+        feature: 'support',
+        key,
+        product: 'studio',
+        value,
+      })
+    await give('8 h', 'first')
+    clock.set('2027-01-02T00:00:00Z')
+    await give('4 h', 'second')
+
+    await expect(
+      billing.entitlements.check({ customer: acme, feature: 'support', product: 'studio' }),
+    ).resolves.toMatchObject({ allowed: true, value: '4 h' })
+  })
+
   it('tells what a customer has and has used', async () => {
     const { billing, poolId } = await studio(1)
     await billing.entitlements.assignSeat({ beneficiary: awa, poolId })

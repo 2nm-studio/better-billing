@@ -21,6 +21,17 @@ afterEach(async () => {
 const payroll = { key: 'payroll', kind: 'service', name: 'Payroll' } as const
 
 describe('catalog', () => {
+  it('gives a key to one product only, even asked at the same instant', async () => {
+    const { billing } = await start()
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 4 }, () => billing.catalog.createProduct(payroll)),
+    )
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    await expect(billing.catalog.listProducts({})).resolves.toMatchObject({ total: 1 })
+  })
+
   it('describes a product and publishes it', async () => {
     const { billing, events } = await start()
     await billing.catalog.createProduct(payroll)
