@@ -49,6 +49,14 @@
     "./payments/manual": {
       "types": "./dist/plugins/payments/manual/index.d.ts",
       "import": "./dist/plugins/payments/manual/index.js"
+    },
+    "./catalog": {
+      "types": "./dist/plugins/catalog/index.d.ts",
+      "import": "./dist/plugins/catalog/index.js"
+    },
+    "./catalog/contract": {
+      "types": "./dist/plugins/catalog/contract/index.d.ts",
+      "import": "./dist/plugins/catalog/contract/index.js"
     }
   },
   "files": [

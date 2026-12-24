@@ -1,0 +1,62 @@
+/** Le catalogue : des produits et ce qu'ils permettent. */
+import { definePlugin } from '../../core/index.js'
+import {
+  addFeature,
+  archiveProduct,
+  catalogApi,
+  createProduct,
+  getProduct,
+  getPublicProduct,
+  listProducts,
+  listPublicProducts,
+  ProductArchived,
+  ProductPublished,
+  publishProduct,
+  updateProduct,
+} from './contract/index.js'
+import * as use from './internal/products.js'
+import { features, products } from './repository/tables.js'
+
+const manage = { access: { action: 'catalog.manage', concerns: () => [] }, http: true } as const
+const browse = { access: { action: 'catalog.browse', concerns: () => [] }, http: true } as const
+
+const contract = catalogApi.define([
+  createProduct,
+  updateProduct,
+  addFeature,
+  publishProduct,
+  archiveProduct,
+  getProduct,
+  listProducts,
+  getPublicProduct,
+  listPublicProducts,
+  ProductPublished,
+  ProductArchived,
+])
+
+export const catalog = () =>
+  definePlugin(contract, {
+    commands: {
+      addFeature: { ...manage, handler: use.addFeature },
+      archiveProduct: { ...manage, handler: use.archiveProduct },
+      createProduct: { ...manage, handler: use.createProduct },
+      publishProduct: { ...manage, handler: use.publishProduct },
+      updateProduct: { ...manage, handler: use.updateProduct },
+    },
+    queries: {
+      getProduct: { ...manage, handler: use.getProduct },
+      getPublicProduct: {
+        ...browse,
+        handler: async (ctx, input) => {
+          const found = await use.getProduct(ctx, input)
+          return found?.status === 'published' ? found : null
+        },
+      },
+      listProducts: { ...manage, handler: use.listProducts },
+      listPublicProducts: {
+        ...browse,
+        handler: (ctx, input) => use.listProducts(ctx, { ...input, status: 'published' }),
+      },
+    },
+    tables: [products, features],
+  })
