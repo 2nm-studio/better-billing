@@ -42,25 +42,28 @@ L'exemple de toute la page : la facture `F-0007` d'Awa, 21 917 XAF, à payer ava
 - L'envoi passe par `notifications`, avec une clé par étape : rejouer une étape n'envoie pas un second e-mail.
 
 ## Déclarer un workflow
+Un workflow a une entrée (`input`), un départ (`start`), des arrêts (`stop`) et des étapes (`steps`).
+
 ```ts
 const invoiceReminders = defineWorkflow({
   id: 'invoice-reminders',
   version: 1,
+  input: z.object({ invoiceId: z.string() }),
   uses: [getInvoice, sendNotification],
   at: { time: '09:00', timeZone: 'Africa/Douala' },
-  startOn: [
-    startWhen(InvoiceIssued, async (ctx, { data }) => {
-      const invoice = await ctx.use(getInvoice)({ id: data.invoiceId });
+  start: [
+    when(InvoiceIssued, async (ctx, { data }) => {
+      const invoice = await ctx.use(getInvoice)({ invoiceId: data.invoiceId });
       // Sans échéance, rien à relancer.
       return invoice.dueOn
         ? { key: data.invoiceId, anchorOn: invoice.dueOn, input: { invoiceId: data.invoiceId } }
         : undefined;
     }),
   ],
-  stopOn: [
-    stopWhen(InvoiceSettled, ({ data }) => data.invoiceId),
-    stopWhen(InvoiceVoided, ({ data }) => data.invoiceId),
-    stopWhen(InvoiceReplaced, ({ data }) => data.invoiceId),
+  stop: [
+    when(InvoiceSettled, (_ctx, { data }) => data.invoiceId),
+    when(InvoiceVoided, (_ctx, { data }) => data.invoiceId),
+    when(InvoiceReplaced, (_ctx, { data }) => data.invoiceId),
   ],
   steps: [
     { id: 'before-due', title: 'Rappel avant échéance', offsetDays: -3, run: remind },
@@ -75,11 +78,89 @@ createBilling({
 });
 ```
 
-`run` reçoit le contexte, l'`input` et une `key` propre à l'étape. Il relit la facture, puis envoie.
-
-Le paquet fournirait ce workflow tout prêt, pour ne pas l'écrire : `invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], at, message })`.
+`when(événement, fonction)` sert aux deux listes. Dans `start`, la fonction rend le parcours à créer. Dans `stop`, elle rend la `key` du parcours à arrêter.
 
 Les plugins de `uses` deviennent obligatoires : sans `notifications`, l'application ne démarre pas.
+
+## Ce que fait une étape
+`remind` est une fonction que **vous** écrivez :
+
+```ts
+const reminderMessage = defineMessage({
+  id: 'app.invoice-reminder',
+  channel: 'email',
+  input: z.object({ number: z.string(), dueMinor: z.number(), currency: z.string() }),
+  build: ({ number, dueMinor, currency }) => ({
+    subject: `Rappel : facture ${number}`,
+    text: `Il reste ${dueMinor} ${currency} à payer sur la facture ${number}.`,
+  }),
+});
+
+const remind = async (ctx, { input, key }) => {
+  const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId });
+  const email = invoice.recipient.details?.email;
+  if (invoice.status !== 'open' || !email) return 'skipped';
+
+  const { number, dueMinor, currency } = invoice;
+  await ctx.use(sendNotification)({
+    key,
+    to: email,
+    ...reminderMessage.compose({ number, dueMinor, currency }),
+  });
+};
+```
+
+| Argument | D'où il vient |
+| --- | --- |
+| `input` | noté au départ du parcours, par `start` |
+| `key` | fabriquée par `workflows` : parcours + étape |
+| `ctx` | fabriqué par `workflows` au moment d'exécuter l'étape |
+
+`ctx` offre deux choses : `ctx.use`, limité aux fonctions de `uses`, et `ctx.now`. Pas d'accès direct aux tables : une étape passe par les fonctions des plugins. Votre application ne crée et ne passe jamais ce `ctx`. La fonction de `when` reçoit le même.
+
+Le paquet fournirait ce workflow tout prêt : `invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], at, message })`.
+
+## Depuis `billing`
+Vous ne donnez que des données. Le contexte est créé par la bibliothèque quand l'étape s'exécute.
+
+```ts
+// Les relances d'une facture, sans attendre d'événement.
+await billing.workflows.start(
+  invoiceReminders.prepare({
+    key: invoiceId,
+    anchorOn: '2027-01-31',
+    input: { invoiceId },
+  }),
+);
+// { runId: '...', created: true }
+
+await billing.workflows.stop({ workflow: 'invoice-reminders', key: invoiceId });
+```
+
+`prepare` vérifie `input` contre son schéma et ajoute l'identifiant du workflow, comme `compose` pour un message.
+
+Si le parcours existe déjà, `start` ne change rien et rend `created: false`.
+
+### Relancer tout de suite
+Le bouton « Relancer » est un second workflow : pas de `start`, une étape à zéro jour.
+
+```ts
+const invoiceNudge = defineWorkflow({
+  id: 'invoice-nudge',
+  version: 1,
+  input: z.object({ invoiceId: z.string() }),
+  uses: [getInvoice, sendNotification],
+  steps: [{ id: 'now', offsetDays: 0, run: remind }],
+});
+
+await billing.workflows.start(
+  invoiceNudge.prepare({ key: `${invoiceId}:2027-02-10`, input: { invoiceId } }),
+);
+```
+
+Sans `anchorOn`, les jours se comptent à partir de maintenant : l'étape s'exécute **avant que `start` réponde**. La `key` avec la date permet une relance par jour, pas deux.
+
+Une étape lancée ainsi agit au nom de l'application, pas de la personne qui a cliqué. Vérifiez ses droits avant d'appeler `start`.
 
 ## Les règles
 | Situation | Ce qui se passe |
@@ -90,11 +171,6 @@ Les plugins de `uses` deviennent obligatoires : sans `notifications`, l'applicat
 | Une étape échoue | notée, retentée à la passe suivante, jusqu'à ce que la suivante soit due |
 | Deux serveurs passent en même temps | chaque étape est réservée par un seul |
 | La facture est payée | parcours `stopped`, rien d'autre ne part |
-
-## À la main
-Le bouton « Relancer » de votre interface appelle `start` avec un workflow sans événement de départ. La `key` est à vous : `F-0007:2027-02-10` permet une relance par jour, pas deux.
-
-`stop(workflow, key)` met fin à un parcours : Awa a appelé, on la laisse tranquille.
 
 ## La définition en JSON
 `workflows.describe` rend ce qui est déclaré, sans le code : identifiants, titres, jours, événements. De quoi l'afficher dans une interface d'administration.
