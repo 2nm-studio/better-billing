@@ -65,6 +65,40 @@ type Calls = ReturnType<typeof useCalls>
 
 const key = () => crypto.randomUUID()
 
+/** Le PDF arrive en base64 : le navigateur l'enregistre sous son nom. */
+const download = async (type: 'invoice' | 'quote' | 'receipt', id: string) => {
+  const file = await billing.invoicing.getDocument({ id, type })
+  if (file.status !== 'ready') {
+    return 'Le PDF n’est pas encore prêt.'
+  }
+  const link = document.createElement('a')
+  link.href = `data:${file.contentType};base64,${file.base64}`
+  link.download = file.fileName ?? 'document.pdf'
+  link.click()
+  return `${file.fileName} téléchargé (version ${file.version}).`
+}
+
+const Pdf = ({
+  id,
+  name,
+  type,
+  pending,
+  run,
+}: Pick<Calls, 'pending' | 'run'> & {
+  id: string
+  name: string
+  type: 'invoice' | 'quote' | 'receipt'
+}) => (
+  <button
+    aria-label={`Télécharger ${name} en PDF`}
+    disabled={pending}
+    onClick={() => run(async () => await download(type, id))}
+    type="button"
+  >
+    PDF
+  </button>
+)
+
 const Invoices = ({ data, pending, run }: Calls) =>
   data.invoices.length === 0 ? (
     <p className="result muted">Aucune facture.</p>
@@ -138,6 +172,13 @@ const Invoices = ({ data, pending, run }: Calls) =>
                 >
                   Annuler
                 </button>
+                <Pdf
+                  id={invoiceId}
+                  name={number ?? invoiceId}
+                  pending={pending}
+                  run={run}
+                  type="invoice"
+                />
               </td>
             </tr>
           ))}
@@ -183,6 +224,13 @@ const Quotes = ({ data, pending, run }: Calls) =>
                 >
                   Facturer
                 </button>
+                <Pdf
+                  id={quoteId}
+                  name={number ?? quoteId}
+                  pending={pending}
+                  run={run}
+                  type="quote"
+                />
               </td>
             </tr>
           ))}
@@ -267,7 +315,16 @@ export const InvoicingPage = () => {
             {data.settlements.map((receipt) => (
               <li key={receipt.settlementId}>
                 {receipt.number ?? 'Sans reçu'} : {money(receipt.amountMinor, receipt.currency)},
-                disponible {money(receipt.availableMinor, receipt.currency)}
+                disponible {money(receipt.availableMinor, receipt.currency)}{' '}
+                {receipt.number ? (
+                  <Pdf
+                    id={receipt.settlementId}
+                    name={receipt.number}
+                    pending={calls.pending}
+                    run={calls.run}
+                    type="receipt"
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

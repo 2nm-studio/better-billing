@@ -198,6 +198,48 @@ export const billing_allocations = pgTable(
   ],
 )
 
+export const billing_documents = pgTable(
+  'billing_documents',
+  {
+    content: jsonb('content').notNull(),
+    contentHash: text('content_hash').notNull(),
+    documentId: text('document_id').notNull(),
+    documentType: text('document_type').notNull(),
+    id: text('id').primaryKey(),
+    state: text('state').notNull(),
+    version: integer('version').notNull(),
+  },
+  (table) => [
+    index('billing_documents_document_id_index').on(table.documentId),
+    uniqueIndex('billing_documents_document_id_document_type_version_unique').on(
+      table.documentId,
+      table.documentType,
+      table.version,
+    ),
+  ],
+)
+
+export const billing_document_files = pgTable(
+  'billing_document_files',
+  {
+    copy: integer('copy').notNull(),
+    documentRowId: text('document_row_id').notNull(),
+    fileHash: text('file_hash').notNull(),
+    id: text('id').primaryKey(),
+    producedAt: timestamp('produced_at', { precision: 3 }).notNull(),
+    size: integer('size').notNull(),
+    storageKey: text('storage_key').notNull(),
+    templateVersion: text('template_version').notNull(),
+  },
+  (table) => [
+    index('billing_document_files_document_row_id_index').on(table.documentRowId),
+    uniqueIndex('billing_document_files_document_row_id_copy_unique').on(
+      table.documentRowId,
+      table.copy,
+    ),
+  ],
+)
+
 export const billing_sequences = pgTable('billing_sequences', {
   id: text('id').primaryKey(),
   last: integer('last').notNull(),
@@ -238,4 +280,31 @@ export const billing_events = pgTable(
     type: text('type').notNull(),
   },
   (table) => [index('billing_events_type_index').on(table.type)],
+)
+
+export const billing_event_cursors = pgTable('billing_event_cursors', {
+  consumer: text('consumer').notNull().unique(),
+  id: text('id').primaryKey(),
+  lockedUntil: text('locked_until').notNull(),
+  position: integer('position').notNull(),
+})
+
+export const billing_event_failures = pgTable(
+  'billing_event_failures',
+  {
+    attempts: integer('attempts').notNull(),
+    consumer: text('consumer').notNull(),
+    error: text('error').notNull(),
+    eventId: text('event_id').notNull(),
+    id: text('id').primaryKey(),
+    position: integer('position').notNull(),
+    retryAt: text('retry_at').notNull(),
+    subject: text('subject'),
+  },
+  (table) => [
+    uniqueIndex('billing_event_failures_consumer_event_id_unique').on(
+      table.consumer,
+      table.eventId,
+    ),
+  ],
 )

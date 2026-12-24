@@ -325,6 +325,12 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@2nm-studio/better-billing-react-pdf':
+        specifier: workspace:*
+        version: link:../../packages/react-pdf
+      '@2nm-studio/better-billing-typst':
+        specifier: workspace:*
+        version: link:../../packages/typst
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
