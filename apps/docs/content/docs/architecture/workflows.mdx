@@ -45,7 +45,15 @@ L'exemple de toute la page : la facture `F-0007` d'Awa, 21 917 XAF, à payer ava
 Un workflow a une entrée (`input`), un départ (`start`), des arrêts (`stop`) et des étapes (`steps`).
 
 ```ts
-const invoiceReminders = defineWorkflow({
+// reminders.ts
+import { InvoiceIssued, InvoiceReplaced, InvoiceSettled, InvoiceVoided,
+  get as getInvoice } from '@2nm-studio/better-billing/invoicing/contract';
+import { sendNotification } from '@2nm-studio/better-billing/notifications/contract';
+import { defineWorkflow, when } from '@2nm-studio/better-billing/workflows';
+import { z } from 'zod';
+import { remind } from './remind';
+
+export const invoiceReminders = defineWorkflow({
   id: 'invoice-reminders',
   version: 1,
   input: z.object({ invoiceId: z.string() }),
@@ -72,7 +80,17 @@ const invoiceReminders = defineWorkflow({
   ],
 });
 
-createBilling({
+```
+
+```ts
+// billing.ts
+import { createBilling } from '@2nm-studio/better-billing/core';
+import { invoicing } from '@2nm-studio/better-billing/invoicing';
+import { notifications } from '@2nm-studio/better-billing/notifications';
+import { workflows } from '@2nm-studio/better-billing/workflows';
+import { invoiceReminders } from './reminders';
+
+export const billing = createBilling({
   database,
   plugins: [invoicing(), notifications(...), workflows([invoiceReminders])],
 });
@@ -86,6 +104,13 @@ Les plugins de `uses` deviennent obligatoires : sans `notifications`, l'applicat
 `remind` est une fonction que **vous** écrivez :
 
 ```ts
+// remind.ts
+import { get as getInvoice } from '@2nm-studio/better-billing/invoicing/contract';
+import { defineMessage, sendNotification }
+  from '@2nm-studio/better-billing/notifications/contract';
+import type { StepContext } from '@2nm-studio/better-billing/workflows';
+import { z } from 'zod';
+
 const reminderMessage = defineMessage({
   id: 'app.invoice-reminder',
   channel: 'email',
@@ -96,7 +121,10 @@ const reminderMessage = defineMessage({
   }),
 });
 
-const remind = async (ctx, { input, key }) => {
+export const remind = async (
+  ctx: StepContext,
+  { input, key }: { input: { invoiceId: string }; key: string },
+) => {
   const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId });
   const email = invoice.recipient.details?.email;
   if (invoice.status !== 'open' || !email) return 'skipped';
@@ -162,6 +190,51 @@ Sans `anchorOn`, les jours se comptent à partir de maintenant : l'étape s'exé
 
 Une étape lancée ainsi agit au nom de l'application, pas de la personne qui a cliqué. Vérifiez ses droits avant d'appeler `start`.
 
+## Brancher un moteur de workflow
+Les tâches planifiées et les workflows sont liés : sans rien brancher, `workflows` avance avec la tâche `workflows.advance`. Si votre moteur de tâches est BullMQ, c'est donc déjà lui qui tient cette horloge.
+
+Un **moteur de workflow** se branche en plus, pour réveiller chaque étape à sa date exacte. Il a une seule fonction à fournir :
+
+```ts
+interface WorkflowDriver {
+  schedule: (wakeUp: { stepId: string; runAt: Date }) => Promise<void>;
+}
+```
+
+Avec BullMQ, chez vous :
+
+```ts
+import type { WorkflowDriver } from '@2nm-studio/better-billing/workflows';
+import { Queue, Worker } from 'bullmq';
+
+const queue = new Queue('workflow-steps', { connection });
+
+const driver: WorkflowDriver = {
+  schedule: async ({ stepId, runAt }) => {
+    await queue.add('step', { stepId }, {
+      jobId: stepId, // le même réveil demandé deux fois n'en crée qu'un
+      delay: Math.max(0, runAt.getTime() - Date.now()),
+    });
+  },
+};
+
+new Worker('workflow-steps', async ({ data }) => {
+  const report = await billing.workflows.runStep({ stepId: data.stepId });
+  if (report.outcome === 'failed') throw new Error(report.message);
+}, { connection });
+
+// workflows([invoiceReminders], { driver })
+```
+
+| Question | Réponse |
+| --- | --- |
+| Qui garde l'état des parcours ? | toujours les deux tables, avec ou sans moteur |
+| Faut-il annuler les réveils d'un parcours arrêté ? | non : `runStep` l'ignore |
+| Le moteur perd un réveil ? | `workflows.advance` rattrape l'étape dans les 15 minutes |
+| Changer de moteur en route ? | possible, les parcours en cours continuent |
+
+Les règles ci-dessous restent donc les mêmes avec ou sans moteur. La première version fournit ce point de branchement ; un paquet BullMQ ou pg-boss viendrait ensuite.
+
 ## Les règles
 | Situation | Ce qui se passe |
 | --- | --- |
@@ -182,6 +255,7 @@ Une étape lancée ainsi agit au nom de l'application, pas de la personne qui a 
 | `getRun`, `listRuns` | requêtes | où en est chaque parcours |
 | `describe` | requête | les définitions en JSON |
 | `advance` | tâche, toutes les 15 minutes | exécute les étapes dues |
+| `runStep` | commande | exécute une étape due, pour un moteur |
 | `WorkflowRunFailed` | événement | une étape abandonnée sans avoir réussi |
 
 Aucune route HTTP.
@@ -238,7 +312,9 @@ Les dates sont posées au départ. Une étape **ajoutée** à la définition ne 
 | [Inngest](https://www.inngest.com/docs/self-hosting) | attentes et reprises fournies | un serveur de plus à faire tourner |
 | [Workflow DevKit](https://github.com/vercel/workflow) | écriture directe | impose une étape de compilation à l'application |
 
-**Ferait changer :** des branches selon les réponses, des attentes d'une validation humaine, des milliers d'étapes par quart d'heure. On ouvrirait alors un port vers un moteur.
+Un moteur branché par `WorkflowDriver` réveille les étapes ; il ne remplace pas les tables, pour que les règles ne dépendent pas de lui.
+
+**Ferait changer :** des branches selon les réponses, des attentes d'une validation humaine, des milliers d'étapes par quart d'heure. Il faudrait alors confier aussi l'état au moteur.
 
 ### 2. Comment on écrit un workflow
 | Option | Pour | Contre |
