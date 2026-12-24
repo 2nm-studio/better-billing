@@ -3,7 +3,7 @@ title: Tests d’un plugin
 description: Éprouver un plugin seul, avec une vraie base en mémoire et une horloge qu'on règle.
 ---
 
-<Callout type="warn">
+<Callout type="info">
 Validé et codé le 24/12. Le banc est gardé dans le dépôt (`packages/better-billing/tests/kit`), il n'est pas publié.
 </Callout>
 
@@ -20,7 +20,7 @@ expect(await kit.billing.invoicing.isOverdue({ id: 'inv_12' })).toBe(true);
 expect(await kit.events()).toMatchObject([{ type: 'invoicing.invoice.issued.v1' }]);
 ```
 
-`invoicing` n'existe pas encore : l'exemple montre la forme visée.
+L'exemple est simplifié : il montre la forme d'un test, pas l'API réelle d'`invoicing`.
 
 ## Vocabulaire
 
