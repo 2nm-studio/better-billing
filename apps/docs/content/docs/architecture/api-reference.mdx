@@ -4,51 +4,78 @@ description: Décrire ce que l'application composée expose et annonce, et l'aff
 ---
 
 <Callout type="warn">
-**Proposé, à valider.** Rien n'est codé. Il faut d'abord trois ajouts au [cœur](#ce-qui-manque-au-cœur).
+**Proposé, à valider.** Rien n'est codé. Il faut d'abord trois petits ajouts au [cœur](#ce-qui-manque-au-cœur).
 </Callout>
 
 ## Ce que fait cette partie
 La clinique compose `payments`, `invoicing` et `checkout`. Un développeur veut savoir quoi appeler, et ce que la bibliothèque annonce. Il ouvre une page.
 
-| Plugin | Il décrit | Exemple |
+| Plugin | Ce qu'il fait | Exemple |
 | --- | --- | --- |
-| `openapi` | les fonctions ouvertes en HTTP | `POST /api/billing/checkout/pay` |
-| `asyncapi` | les événements des plugins | `PaymentSucceeded` |
+| `openapi` | écrit le document des fonctions ouvertes en HTTP | `POST /api/billing/checkout/pay` |
+| `asyncapi` | écrit le document des événements | `PaymentSucceeded` |
+| `reference` | affiche les documents installés, sur une seule page | les deux onglets |
 
-Chacun produit **un seul document**, tous plugins confondus : les officiels, les prestataires et les vôtres. Un plugin retiré disparaît des deux.
+Chaque document est **unique**, tous plugins confondus : les officiels, les prestataires et les vôtres. Un plugin retiré disparaît du document.
 
 ```ts
-plugins: [payments({ providers }), invoicing(options), checkout({ url }), openapi(), asyncapi()];
+plugins: [payments({ providers }), checkout({ url }), openapi(), asyncapi(), reference()];
 ```
 
 | Adresse | Rend |
 | --- | --- |
 | `/api/billing/openapi/document` | le document OpenAPI 3.1 |
 | `/api/billing/asyncapi/document` | le document AsyncAPI 3 |
-| `/api/billing/openapi/reference` | la page, avec les deux documents s'ils sont installés |
-| `/api/billing/asyncapi/reference` | la page des événements seuls |
+| `/api/billing/reference` | la page qui affiche l'un, l'autre ou les deux |
+
+La page n'appartient ni à `openapi` ni à `asyncapi` : OpenAPI et AsyncAPI sont deux standards séparés, aucun des deux documents ne contient l'autre. Avec `openapi` seul, la page montre un document ; avec les deux, elle propose de passer de l'un à l'autre.
 
 ## Vocabulaire
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
 | Document | `document` | la description, en JSON, écrite dans un standard | la documentation que vous lisez |
-| Page de référence | `reference` | la page qui affiche les documents | un portail de paiement |
+| Page de référence | `reference` | la page, et le plugin qui la sert | un portail de paiement |
 | Route | `route` | une méthode et un chemin ouverts en HTTP | toute fonction : beaucoup ne sont pas ouvertes |
 | Événement | `event` | un fait qu'un plugin annonce, au format CloudEvents | un webhook envoyé dehors |
 
 ## Fonctionnement
 <Mermaid
   chart={`flowchart LR
-  P[plugins composés] --> R[registre du cœur]
-  R -->|routes| O[openapi]
-  R -->|événements| A[asyncapi]
-  O --> D1[document OpenAPI]
-  A --> D2[document AsyncAPI]
-  D1 --> V[page de référence]
+  P[plugins composés] -->|commandes et requêtes ouvertes| R[registre des routes]
+  P -->|événements déclarés| E[registre des événements]
+  R --> O[openapi] --> D1[document OpenAPI]
+  E --> A[asyncapi] --> D2[document AsyncAPI]
+  D1 --> V[reference : la page]
   D2 --> V`}
 />
 
-Les documents sont calculés depuis le registre : **rien n'est écrit à la main**, donc rien ne se périme. Le cœur refuse déjà de démarrer si un schéma ne sait pas se décrire.
+**Vous ne déclarez rien de plus.** Le cœur calcule les deux registres au démarrage, à partir de ce que les plugins déclarent déjà :
+
+| Registre | Calculé à partir de | Aujourd'hui |
+| --- | --- | --- |
+| des routes | chaque commande ou requête marquée `http` : méthode, chemin, schémas | calculé pour répondre aux appels, mais **pas visible** |
+| des événements | chaque événement du contrat d'un plugin | déjà visible : `$registry.events` |
+
+Rien n'est écrit à la main ni enregistré en base, donc rien ne se périme. Le cœur refuse déjà de démarrer si un schéma ne sait pas se décrire.
+
+## Titres et descriptions
+Les plugins, leurs fonctions et leurs événements peuvent porter un `title` et une `description`. Les documents les reprennent tels quels.
+
+```ts
+export const checkoutApi = contract('checkout', 1, {
+  title: 'Portail de paiement',
+  description: 'Un lien, une page, un paiement.',
+});
+
+export const pay = checkoutApi.command('pay', {
+  title: 'Payer',
+  description: 'Lance un essai avec le moyen choisi.',
+  input,
+  output,
+});
+```
+
+Les deux champs sont facultatifs. Sans eux, le document montre le nom : `checkout.pay`. Les plugins fournis avec la bibliothèque les remplissent tous.
 
 ### Du plugin au document OpenAPI
 | Dans la bibliothèque | Dans le document |
@@ -73,7 +100,7 @@ Seules les fonctions ouvertes en HTTP y sont. Une fonction réservée au serveur
 Le document le dit en tête : ces événements restent **dans** l'application. Les envoyer dehors viendra des webhooks sortants.
 
 ## Qui peut lire
-Ces adresses suivent la règle commune : il faut un appelant, et `authorize` doit dire oui. Sans règle de votre part, **tout est refusé**. Les actions : `openapi.document`, `asyncapi.document`.
+Ces adresses suivent la règle commune : il faut un appelant, et `authorize` doit dire oui. Sans règle de votre part, **tout est refusé**. Les actions : `openapi.document`, `asyncapi.document`, `reference.page`.
 
 La liste d'une route dans le document ne donne aucun droit : l'accès est vérifié à l'appel.
 
@@ -82,7 +109,7 @@ La liste d'une route dans le document ne donne aucun droit : l'accès est vérif
 | `title`, `version` | en tête du document | « Better Billing » |
 | `include` | choisit les routes ou les événements décrits | tout |
 | `security` | déclare comment **votre** application reconnaît l'appelant | rien |
-| `script` | adresse du code de la page | un CDN, version fixée |
+| `script`, sur `reference` | adresse du code de la page | un CDN, version fixée |
 
 ## La page
 La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
@@ -93,26 +120,25 @@ La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
 | Scalar annonce son rendu AsyncAPI comme inachevé | à essayer sur nos événements avant de le garder |
 
 ## Ce qui manque au cœur
-Un plugin ne peut pas faire cela aujourd'hui.
+Trois ajouts, tous petits.
 
-| Manque | Proposition | Sans elle |
+| Ajout | Ce qu'il faut | Sans lui |
 | --- | --- | --- |
-| Le registre ne contient pas les routes | `$registry.routes` : méthode, chemin, fonction | pas de document OpenAPI |
-| Un plugin ne lit pas le registre et ne répond que du JSON | un plugin déclare des **pages** : un chemin, et une fonction qui reçoit le registre et rend une réponse, après `authorize` | les plugins deviennent de simples fonctions que vous montez vous-même |
-| Ni titre ni description sur les plugins et les fonctions | `title` et `description`, facultatifs | les documents ne montrent que des noms comme `checkout.pay` |
-
-Les deux premiers sont nécessaires. Le troisième sert aussi aux agents et au futur serveur MCP.
+| Montrer les routes | `$registry.routes` : ce que le cœur calcule déjà | pas de document OpenAPI |
+| Servir une page | un plugin déclare un chemin et une fonction qui reçoit le registre et rend une réponse, après `authorize`. Aujourd'hui un plugin ne lit pas le registre et ne répond que du JSON | les trois plugins deviennent des fonctions que vous montez vous-même |
+| Titres et descriptions | deux champs facultatifs sur le contrat, les fonctions et les événements | des documents qui ne montrent que des noms |
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
-| Nombre de plugins | deux | un seul | on installe l'un sans l'autre | jamais utilisés séparément |
+| Nombre de plugins | deux documents et une page | la page dans `openapi` | aucun document ne dépend de l'autre | jamais utilisés séparément |
 | Source | le registre | un fichier écrit à la main | ne se périme pas | rien de prévu |
 | Versions | OpenAPI 3.1, AsyncAPI 3 | OpenAPI 3.0 | même JSON Schema que le cœur | un outil client indispensable sans 3.1 |
 | Page | Scalar pour les deux | un outil par standard | une seule page à apprendre | un rendu AsyncAPI insuffisant |
 | Code de la page | CDN, remplaçable | dépendance du paquet | paquet principal léger | des applications sans accès internet en majorité |
 
 ## Ce que les tests prouveront
+- Un titre et une description déclarés se retrouvent dans les documents.
 - Le document OpenAPI passe la validation de son standard, et décrit `checkout.pay` avec son corps et ses refus.
 - Une fonction non ouverte en HTTP n'y est pas.
 - Le document AsyncAPI contient les événements de `payments` et `invoicing` ; retirer `invoicing` retire les siens.
