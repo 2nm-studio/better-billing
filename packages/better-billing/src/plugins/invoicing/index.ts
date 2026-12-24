@@ -1,6 +1,6 @@
 /** `invoicing` : ce qui est dû. */
 import { definePlugin } from '../../core/index.js'
-import { invoicesTable, invoicingContract } from './contract/index.js'
+import { invoicesTable, invoicingContract, quotesTable } from './contract/index.js'
 import { invoicingTables } from './contract/tables.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
@@ -15,6 +15,16 @@ import {
   updateDraft,
   voidInvoice,
 } from './internal/use-cases/invoice.js'
+import {
+  cancelQuote,
+  convertQuote,
+  createQuoteDraft,
+  discardQuote,
+  issueQuote,
+  quoteSummaryOf,
+  quoteView,
+  updateQuoteDraft,
+} from './internal/use-cases/quote.js'
 import { summaryOf, viewOf } from './internal/view.js'
 
 export type {
@@ -42,6 +52,18 @@ export const invoicing = (options: InvoicingOptions = {}) => {
     action,
     concerns: async (ctx: Parameters<typeof concernedBy>[0], input: { invoiceId: string }) =>
       await concernedBy(ctx, input.invoiceId),
+  })
+  const onQuote = (action: string) => ({
+    action,
+    concerns: async (ctx: Parameters<typeof concernedBy>[0], input: { quoteId: string }) => {
+      const row = await ctx.db.find(quotesTable, { id: input.quoteId })
+      return row
+        ? [
+            { as: 'recipient', ref: row.recipient },
+            { as: 'issuer', ref: row.issuer },
+          ]
+        : null
+    },
   })
   return definePlugin(invoicingContract, {
     commands: {
@@ -80,6 +102,36 @@ export const invoicing = (options: InvoicingOptions = {}) => {
         access: onInvoice('invoicing.void'),
         handler: async (ctx, input) => await voidInvoice(ctx, input),
       },
+      cancelQuote: {
+        access: onQuote('invoicing.cancelQuote'),
+        handler: async (ctx, input) => await cancelQuote(ctx, input),
+      },
+      convertQuote: {
+        access: onQuote('invoicing.convertQuote'),
+        handler: async (ctx, input) => await convertQuote(options, ctx, input),
+      },
+      createQuoteDraft: {
+        access: { action: 'invoicing.createQuoteDraft', concerns: (_ctx, input) => asked(input) },
+        handler: async (ctx, input) => await createQuoteDraft(options, ctx, input),
+      },
+      discardQuote: {
+        access: onQuote('invoicing.discardQuote'),
+        handler: async (ctx, input) => await discardQuote(ctx, input),
+      },
+      issueQuote: {
+        access: {
+          action: 'invoicing.issueQuote',
+          concerns: async (ctx, input) =>
+            'quoteId' in input
+              ? await onQuote('invoicing.issueQuote').concerns(ctx, input)
+              : asked(input),
+        },
+        handler: async (ctx, input) => await issueQuote(options, ctx, input),
+      },
+      updateQuoteDraft: {
+        access: onQuote('invoicing.updateQuoteDraft'),
+        handler: async (ctx, input) => await updateQuoteDraft(options, ctx, input),
+      },
       updateDraft: {
         access: {
           action: 'invoicing.updateDraft',
@@ -89,6 +141,29 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       },
     },
     queries: {
+      getQuote: {
+        access: onQuote('invoicing.getQuote'),
+        handler: async (ctx, { quoteId }) => await quoteView(ctx.db, quoteId),
+      },
+      listQuotes: {
+        access: {
+          action: 'invoicing.listQuotes',
+          concerns: (_ctx, { recipient }) =>
+            recipient ? [{ as: 'recipient', ref: recipient }] : [],
+        },
+        handler: async (ctx, { limit, offset, recipient, status }) => {
+          const rows = await ctx.db.list(quotesTable, {
+            limit,
+            offset: offset ?? 0,
+            sortBy: { direction: 'desc', field: 'createdAt' },
+            where: {
+              ...(recipient ? { recipient } : {}),
+              ...(status ? { status } : {}),
+            },
+          })
+          return rows.map(quoteSummaryOf)
+        },
+      },
       get: {
         access: {
           action: 'invoicing.get',

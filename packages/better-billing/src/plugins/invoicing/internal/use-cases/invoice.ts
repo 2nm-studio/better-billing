@@ -46,8 +46,8 @@ export const prepare = async (
   options: InvoicingOptions,
   request: DocumentRequest,
   details: 'given' | 'resolved',
+  documentType: DocumentType = 'invoice',
 ): Promise<Prepared> => {
-  const documentType = 'invoice'
   // Un brouillon ne garde que les détails donnés : les autres sont pris à l'émission.
   const issuer =
     details === 'given' && request.issuer?.ref && !request.issuer.details

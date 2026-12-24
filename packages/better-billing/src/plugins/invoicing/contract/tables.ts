@@ -1,5 +1,5 @@
 import { contract, field } from '../../../core/index.js'
-import { Details, DiscountSchema, InvoiceStatus } from './schemas.js'
+import { Details, DiscountSchema, InvoiceStatus, QuoteStatus } from './schemas.js'
 
 export const invoicingApi = contract('invoicing', 1)
 
@@ -28,6 +28,28 @@ export const invoicesTable = invoicingApi.table('billing_invoices', {
   status: field.enum(InvoiceStatus.options, { index: true }),
   taxMinor: field.bigint(),
   totalMinor: field.bigint(),
+})
+
+export const quotesTable = invoicingApi.table('billing_quotes', {
+  context: field.ref({ index: true }).optional(),
+  createdAt: field.timestamp({ index: true }),
+  currency: field.string(),
+  discount: field.json(DiscountSchema).optional(),
+  discountMinor: field.bigint(),
+  grossMinor: field.bigint(),
+  id: field.id(),
+  invoiceId: field.string().optional(),
+  issuedAt: field.timestamp().optional(),
+  issuer: field.ref({ index: true }),
+  issuerDetails: field.json(Details).optional(),
+  netMinor: field.bigint(),
+  number: field.string({ index: true }).optional(),
+  recipient: field.ref({ index: true }),
+  recipientDetails: field.json(Details).optional(),
+  status: field.enum(QuoteStatus.options, { index: true }),
+  taxMinor: field.bigint(),
+  totalMinor: field.bigint(),
+  validUntil: field.date().optional(),
 })
 
 export const linesTable = invoicingApi.table('billing_document_lines', {
@@ -95,6 +117,7 @@ export const invoicingTables = [
   linesTable,
   taxesTable,
   adjustmentsTable,
+  quotesTable,
   sequencesTable,
   operationsTable,
 ] as const

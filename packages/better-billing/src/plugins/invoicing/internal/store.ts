@@ -63,9 +63,9 @@ export const rowOf = async (db: DbReader, invoiceId: string): Promise<InvoiceRow
   return row
 }
 
-export const load = async (db: DbReader, invoiceId: string): Promise<StoredInvoice> => {
-  const row = await rowOf(db, invoiceId)
-  const where = { documentId: invoiceId }
+/** Les lignes d'un document avec leurs taxes, quel que soit le document. */
+export const loadLines = async (db: DbReader, documentId: string) => {
+  const where = { documentId }
   const lines = await db.list(linesTable, {
     limit: MAX_LINES,
     sortBy: { direction: 'asc', field: 'position' },
@@ -92,16 +92,8 @@ export const load = async (db: DbReader, invoiceId: string): Promise<StoredInvoi
       .filter((tax) => tax.scope === scope)
       .map(({ code, label, rateBp }) => ({ code, label, rateBp }))
   const [first] = lines
-
-  const state: InvoiceState = {
-    creditedMinor: row.creditedMinor,
-    currency: row.currency,
-    debitedMinor: row.debitedMinor,
-    discount: row.discount ?? undefined,
-    discountMinor: row.discountMinor,
-    dueMinor: row.dueMinor,
-    grossMinor: row.grossMinor,
-    issuedAt: row.issuedAt ?? undefined,
+  return {
+    documentTaxes: first ? definitions(applied(first.id), 'document') : [],
     lines: lines.map((line) => {
       const appliedTaxes = applied(line.id)
       return {
@@ -121,13 +113,30 @@ export const load = async (db: DbReader, invoiceId: string): Promise<StoredInvoi
         unitAmountMinor: line.unitAmountMinor,
       }
     }),
+  }
+}
+
+export const load = async (db: DbReader, invoiceId: string): Promise<StoredInvoice> => {
+  const row = await rowOf(db, invoiceId)
+  const { documentTaxes, lines } = await loadLines(db, invoiceId)
+
+  const state: InvoiceState = {
+    creditedMinor: row.creditedMinor,
+    currency: row.currency,
+    debitedMinor: row.debitedMinor,
+    discount: row.discount ?? undefined,
+    discountMinor: row.discountMinor,
+    dueMinor: row.dueMinor,
+    grossMinor: row.grossMinor,
+    issuedAt: row.issuedAt ?? undefined,
+    lines,
     netMinor: row.netMinor,
     number: row.number ?? undefined,
     overpaidMinor: row.overpaidMinor,
     paidMinor: row.paidMinor,
     replacedById: row.replacedById ?? undefined,
     status: row.status,
-    taxes: first ? definitions(applied(first.id), 'document') : [],
+    taxes: documentTaxes,
     taxMinor: row.taxMinor,
     totalMinor: row.totalMinor,
   }
@@ -188,13 +197,21 @@ export const insert = async (
   return row.id
 }
 
+export const replaceLines = async (
+  tx: TransactionWriter,
+  document: Parameters<typeof insertLines>[1],
+  lines: Parameters<typeof insertLines>[2],
+): Promise<void> => {
+  await tx.deleteMany(taxesTable, { documentId: document.documentId })
+  await tx.deleteMany(linesTable, { documentId: document.documentId })
+  await insertLines(tx, document, lines)
+}
+
 /** Les lignes sont réécrites : un brouillon change, et le reste à payer de chacune aussi. */
 export const update = async (
   tx: TransactionWriter,
   { header, id, state }: StoredInvoice,
 ): Promise<void> => {
   await tx.updateMany(invoicesTable, { set: { ...header, ...columnsOf(state) }, where: { id } })
-  await tx.deleteMany(taxesTable, { documentId: id })
-  await tx.deleteMany(linesTable, { documentId: id })
-  await insertLines(tx, { documentId: id, documentType: 'invoice' }, state.lines)
+  await replaceLines(tx, { documentId: id, documentType: 'invoice' }, state.lines)
 }

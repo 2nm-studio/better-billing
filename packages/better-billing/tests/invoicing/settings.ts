@@ -12,6 +12,9 @@ export const settings: InvoicingOptions = {
   defaultTaxes: { document: [], lines: ['vat'] },
   issuer: clinic,
   numbering: ({ day, documentType, month, year }) => {
+    if (documentType === 'quote') {
+      return { format: 'DEV-{sequence:4}', sequenceId: documentType }
+    }
     if (documentType !== 'invoice') {
       return {
         format: documentType === 'credit-note' ? 'AV-{sequence:4}' : 'ND-{sequence:4}',

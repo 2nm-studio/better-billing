@@ -1,3 +1,4 @@
+import type { Line } from './domain/calculation.js'
 import type { InvoiceRow, StoredInvoice } from './store.js'
 
 export const summaryOf = (row: InvoiceRow) => ({
@@ -24,6 +25,19 @@ export const summaryOf = (row: InvoiceRow) => ({
   totalMinor: row.totalMinor,
 })
 
+export const lineOf = <Read extends Line>({
+  appliedTaxes,
+  taxes: _definitions,
+  discount,
+  source,
+  ...line
+}: Read) => ({
+  ...line,
+  discount: discount ?? null,
+  source: source ?? null,
+  taxes: [...appliedTaxes],
+})
+
 export const viewOf = ({ header, id, state }: StoredInvoice) => ({
   context: header.context,
   creditedMinor: state.creditedMinor,
@@ -37,12 +51,7 @@ export const viewOf = ({ header, id, state }: StoredInvoice) => ({
   invoiceId: id,
   issuedAt: state.issuedAt ?? null,
   issuer: { details: header.issuerDetails, ref: header.issuer },
-  lines: state.lines.map(({ appliedTaxes, taxes: _definitions, discount, source, ...line }) => ({
-    ...line,
-    discount: discount ?? null,
-    source: source ?? null,
-    taxes: [...appliedTaxes],
-  })),
+  lines: state.lines.map(lineOf),
   netMinor: state.netMinor,
   number: state.number ?? null,
   overpaidMinor: state.overpaidMinor,

@@ -9,6 +9,10 @@ import {
   InvoiceStatus,
   InvoiceSummary,
   InvoiceView,
+  QuoteInput,
+  QuoteStatus,
+  QuoteSummary,
+  QuoteView,
   RefSchema,
   Text,
 } from './schemas.js'
@@ -19,6 +23,7 @@ export {
   invoicesTable,
   linesTable,
   operationsTable,
+  quotesTable,
   sequencesTable,
   taxesTable,
 } from './tables.js'
@@ -71,6 +76,66 @@ export const list = invoicingApi.query('list', {
     status: InvoiceStatus.optional(),
   }),
   output: z.array(InvoiceSummary),
+})
+
+const ByQuote = z.object({ quoteId: Text })
+
+export const createQuoteDraft = invoicingApi.command('createQuoteDraft', {
+  input: QuoteInput.extend({ idempotencyKey: Key }),
+  output: QuoteView,
+})
+export const updateQuoteDraft = invoicingApi.command('updateQuoteDraft', {
+  input: QuoteInput.extend({ quoteId: Text }),
+  output: QuoteView,
+})
+export const discardQuote = invoicingApi.command('discardQuote', {
+  input: ByQuote,
+  output: QuoteView,
+})
+export const issueQuote = invoicingApi.command('issueQuote', {
+  input: z.union([
+    z.strictObject({ idempotencyKey: Key, quoteId: Text }),
+    z.strictObject({ ...QuoteInput.shape, idempotencyKey: Key }),
+  ]),
+  output: QuoteView,
+})
+export const cancelQuote = invoicingApi.command('cancelQuote', {
+  input: ByQuote,
+  output: QuoteView,
+})
+/** La facture est émise avec les lignes, les prix et les taux du devis. */
+export const convertQuote = invoicingApi.command('convertQuote', {
+  input: z.object({ dueOn: z.iso.date().optional(), idempotencyKey: Key, quoteId: Text }),
+  output: InvoiceView,
+})
+export const getQuote = invoicingApi.query('getQuote', { input: ByQuote, output: QuoteView })
+export const listQuotes = invoicingApi.query('listQuotes', {
+  input: z.object({
+    limit: z.number().int().positive().max(MAX_PAGE),
+    offset: z.number().int().min(0).optional(),
+    recipient: RefSchema.optional(),
+    status: QuoteStatus.optional(),
+  }),
+  output: z.array(QuoteSummary),
+})
+
+const QuoteData = z.object({
+  currency: Currency,
+  number: Text,
+  quoteId: Text,
+  recipient: RefSchema,
+  totalMinor: Amount,
+})
+
+export const QuoteIssued = invoicingApi.event('QuoteIssued', {
+  data: QuoteData,
+  type: 'billing.quote.issued',
+  version: 1,
+})
+export const QuoteConverted = invoicingApi.event('QuoteConverted', {
+  data: QuoteData.extend({ invoiceId: Text }),
+  type: 'billing.quote.converted',
+  version: 1,
 })
 
 const InvoiceData = z.object({
@@ -142,4 +207,14 @@ export const invoicingContract = invoicingApi.define([
   InvoiceReplaced,
   CreditNoteIssued,
   DebitNoteIssued,
+  createQuoteDraft,
+  updateQuoteDraft,
+  discardQuote,
+  issueQuote,
+  cancelQuote,
+  convertQuote,
+  getQuote,
+  listQuotes,
+  QuoteIssued,
+  QuoteConverted,
 ])

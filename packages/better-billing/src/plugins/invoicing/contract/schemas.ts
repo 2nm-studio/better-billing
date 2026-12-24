@@ -78,6 +78,12 @@ export const LineView = z.object({
 
 export const InvoiceStatus = z.enum(['discarded', 'draft', 'open', 'replaced', 'settled', 'void'])
 
+export const QuoteStatus = z.enum(['cancelled', 'converted', 'discarded', 'draft', 'open'])
+
+export const QuoteInput = DocumentInput.omit({ dueOn: true }).extend({
+  validUntil: z.iso.date().optional(),
+})
+
 const Party = z.object({ details: Details.nullable(), ref: RefSchema })
 
 export const InvoiceSummary = z.object({
@@ -128,3 +134,24 @@ export const AdjustmentView = z.object({
   taxMinor: Amount,
   totalMinor: Amount,
 })
+
+export const QuoteSummary = z.object({
+  context: RefSchema.nullable(),
+  currency: Currency,
+  discount: DiscountSchema.nullable(),
+  discountMinor: Amount,
+  grossMinor: Amount,
+  invoiceId: z.string().nullable(),
+  issuedAt: z.string().nullable(),
+  issuer: Party,
+  netMinor: Amount,
+  number: z.string().nullable(),
+  quoteId: Text,
+  recipient: Party,
+  status: QuoteStatus,
+  taxMinor: Amount,
+  totalMinor: Amount,
+  validUntil: z.string().nullable(),
+})
+
+export const QuoteView = QuoteSummary.extend({ lines: z.array(LineView.omit({ dueMinor: true })) })
