@@ -17,6 +17,9 @@ const TAKES = [
 const STATUS = { active: 'active', expired: 'expirée', pending: 'en attente du paiement' }
 const TAKEN = { released: 'rendu', reserved: 'réservé', used: 'pris' }
 
+/** Le temps qu'un paiement met ici à être confirmé. */
+const LATE = 5 * 86_400_000
+
 const money = (amount: number, currency: string) => `${amount.toLocaleString('fr')} ${currency}`
 const day = (at: string) => new Date(at).toLocaleDateString('fr')
 const nameOf = (id: string | undefined) =>
@@ -142,6 +145,20 @@ const Subscription = ({ data: { subscription }, pending, run }: Calls) => {
           type="button"
         >
           Ajouter une place
+        </button>
+        <button
+          disabled={pending || !due}
+          onClick={() =>
+            run(() => {
+              advanceClock(LATE)
+              return Promise.resolve(
+                `Nous sommes le ${day(clock().toISOString())} : un paiement confirmé maintenant compte à partir d’aujourd’hui.`,
+              )
+            })
+          }
+          type="button"
+        >
+          Laisser passer 5 jours
         </button>
         <button
           disabled={pending || !settled}
