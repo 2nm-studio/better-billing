@@ -2,6 +2,7 @@
 import {
   bigint,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -28,6 +29,72 @@ export const billing_notifications = pgTable(
     to: text('to').notNull(),
   },
   (table) => [index('billing_notifications_status_index').on(table.status)],
+)
+
+export const billing_payments = pgTable(
+  'billing_payments',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    currency: text('currency').notNull(),
+    decidedAt: timestamp('decided_at', { precision: 3 }),
+    id: text('id').primaryKey(),
+    payerId: text('payer_id').notNull(),
+    payerType: text('payer_type').notNull(),
+    status: text('status').notNull(),
+    targetId: text('target_id').notNull(),
+    targetType: text('target_type').notNull(),
+  },
+  (table) => [
+    index('billing_payments_status_index').on(table.status),
+    index('billing_payments_target_type_target_id_index').on(table.targetType, table.targetId),
+    index('billing_payments_payer_type_payer_id_index').on(table.payerType, table.payerId),
+  ],
+)
+
+export const billing_payment_attempts = pgTable(
+  'billing_payment_attempts',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    decidedAt: timestamp('decided_at', { precision: 3 }),
+    id: text('id').primaryKey(),
+    method: text('method'),
+    note: text('note'),
+    position: integer('position').notNull(),
+    paymentId: text('payment_id')
+      .notNull()
+      .references(() => billing_payments.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerStatus: text('provider_status').notNull(),
+    reference: text('reference'),
+    status: text('status').notNull(),
+  },
+  (table) => [
+    index('billing_payment_attempts_payment_id_index').on(table.paymentId),
+    index('billing_payment_attempts_provider_index').on(table.provider),
+  ],
+)
+
+export const billing_payment_transitions = pgTable(
+  'billing_payment_transitions',
+  {
+    at: timestamp('at', { precision: 3 }).notNull(),
+    attemptId: text('attempt_id').notNull(),
+    fromStatus: text('from_status'),
+    id: text('id').primaryKey(),
+    note: text('note'),
+    position: integer('position').notNull(),
+    status: text('status').notNull(),
+    toStatus: text('to_status').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_payment_transitions_attempt_id_billing_paym_a46bd8cc_fk',
+      columns: [table.attemptId],
+      foreignColumns: [billing_payment_attempts.id],
+    }).onDelete('cascade'),
+    index('billing_payment_transitions_attempt_id_index').on(table.attemptId),
+  ],
 )
 
 export const billing_invoices = pgTable(
@@ -270,6 +337,22 @@ export const billing_invoicing_operations = pgTable('billing_invoicing_operation
   documentId: text('document_id').notNull(),
   id: text('id').primaryKey(),
   key: text('key').notNull().unique(),
+})
+
+export const billing_checkout_sessions = pgTable('billing_checkout_sessions', {
+  amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+  cancelledAt: timestamp('cancelled_at', { precision: 3 }),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+  currency: text('currency').notNull(),
+  expiresAt: timestamp('expires_at', { precision: 3 }).notNull(),
+  id: text('id').primaryKey(),
+  partial: jsonb('partial'),
+  payerId: text('payer_id').notNull(),
+  payerType: text('payer_type').notNull(),
+  returnUrl: text('return_url'),
+  targetId: text('target_id').notNull(),
+  targetType: text('target_type').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
 })
 
 export const billing_workflow_runs = pgTable(

@@ -8,6 +8,7 @@
     "workflows",
     "invoicing",
     "notifications",
-    "invoicing-delivery"
+    "invoicing-delivery",
+    "checkout-portal"
   ]
 }

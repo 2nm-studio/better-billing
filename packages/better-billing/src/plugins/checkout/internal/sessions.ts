@@ -18,6 +18,10 @@ type Session = Row<(typeof sessions)['fields']>
 type Asked = ReturnType<(typeof sessionInput)['parse']>
 type Paying = ReturnType<(typeof payOperation.input)['parse']>
 
+type Option = SessionView['options'][number]
+/** Ordonner, renommer ou masquer les boutons proposés. */
+export type ArrangeOptions = (options: readonly Option[]) => readonly Option[]
+
 export type Needs = typeof listOptions | typeof listPayments | typeof startAttempt
 export type Uses =
   typeof getInvoice | typeof getDocument | typeof produceDocument | typeof settlementOfPayment
@@ -180,7 +184,11 @@ const shownPayments = async (ctx: Reading, listed: Awaited<ReturnType<typeof pay
       })),
   )
 
-export const view = async (ctx: Reading, sessionId: string): Promise<SessionView> => {
+export const view = async (
+  ctx: Reading,
+  sessionId: string,
+  arrange: ArrangeOptions,
+): Promise<SessionView> => {
   const found = await find(ctx, sessionId)
   const situation = await situationOf(ctx, found)
   const { due, invoice, next, paid, partial } = situation
@@ -195,7 +203,7 @@ export const view = async (ctx: Reading, sessionId: string): Promise<SessionView
       : null,
     nextMinor: next,
     options: PAYABLE.includes(state)
-      ? await ctx.use(listOptions)({ amountMinor: next, currency: found.currency })
+      ? [...arrange(await ctx.use(listOptions)({ amountMinor: next, currency: found.currency }))]
       : [],
     paidMinor: paid,
     partial,

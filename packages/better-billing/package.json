@@ -81,6 +81,10 @@
     "./checkout/contract": {
       "types": "./dist/plugins/checkout/contract/index.d.ts",
       "import": "./dist/plugins/checkout/contract/index.js"
+    },
+    "./checkout/react": {
+      "types": "./dist/plugins/checkout/react/index.d.ts",
+      "import": "./dist/plugins/checkout/react/index.js"
     }
   },
   "files": [
@@ -109,6 +113,7 @@
     "@prisma/client": "7.10.1",
     "@tanstack/oracles": "0.0.7",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
     "allure": "3.34.1",
     "allure-js-commons": "3.16.0",
     "allure-vitest": "3.16.0",
@@ -119,17 +124,22 @@
     "mysql2": "3.27.0",
     "pg": "8.23.1",
     "prisma": "7.10.1",
+    "react": "19.3.1",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "react": ">=19.0.0"
   },
   "peerDependenciesMeta": {
     "@prisma/client": {
       "optional": true
     },
     "drizzle-orm": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

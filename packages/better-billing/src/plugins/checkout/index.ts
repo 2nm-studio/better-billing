@@ -45,11 +45,13 @@ const own = (action: string) => ({
 })
 
 export interface CheckoutOptions {
+  /** Ordonne, renomme ou masque les boutons de la page. */
+  readonly options?: sessions.ArrangeOptions
   /** L'adresse de la page de paiement : le jeton y est ajouté. */
   readonly url: string
 }
 
-export const checkout = ({ url }: CheckoutOptions) =>
+export const checkout = ({ options: arrange = (offered) => offered, url }: CheckoutOptions) =>
   definePlugin(contract, {
     commands: {
       cancelSession: {
@@ -92,7 +94,7 @@ export const checkout = ({ url }: CheckoutOptions) =>
       },
       get: {
         access: own('checkout.get'),
-        handler: async (ctx, { sessionId }) => await sessions.view(ctx, sessionId),
+        handler: async (ctx, { sessionId }) => await sessions.view(ctx, sessionId, arrange),
         http: true,
       },
       resolve: {

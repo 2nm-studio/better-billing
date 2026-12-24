@@ -1,12 +1,15 @@
 // L'application de la page Factures : sa propre base, avec le schéma que la bibliothèque génère.
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
 import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders'
 import { notifications } from '@2nm-studio/better-billing/notifications'
 import type { EngineMessage } from '@2nm-studio/better-billing/notifications/contract'
 import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
+import { payments } from '@2nm-studio/better-billing/payments'
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { workflows } from '@2nm-studio/better-billing/workflows'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -30,6 +33,7 @@ const email = notificationChannel.fill('email', {
 
 export const billing = createBilling({
   advanced: { clock },
+  authorize: isOwnSession,
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
     notifications({ channels: [email], from: 'facturation@clinique.example' }),
@@ -55,5 +59,17 @@ export const billing = createBilling({
       variables: { payment: 'Par Mobile Money ou à la caisse.', terms: 'Acompte à l’admission.' },
     }),
     workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] })]),
+    payments({
+      providers: [
+        manualProvider({
+          instructions: () => ({
+            format: 'text',
+            value: 'Virez sur le compte de la Clinique Akwa : CM21 0000 1234 5678.',
+          }),
+        }),
+        manualProvider({ checkout: false, id: 'counter' }),
+      ],
+    }),
+    checkout({ url: `${location.origin}/paiement` }),
   ],
 })

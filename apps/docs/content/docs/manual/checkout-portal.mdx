@@ -1,0 +1,135 @@
+---
+title: Portail de paiement
+description: Envoyer un lien, laisser payer, montrer le reçu.
+---
+
+Le plugin `checkout` ouvre une **session de paiement** et donne un lien. La personne qui le reçoit paie sans compte. Il demande `payments`. Avec `invoicing`, la page montre aussi la facture et les reçus.
+
+## Installer
+```ts
+import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout';
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
+
+const billing = createBilling({
+  database,
+  authorize: (request) => isOwnSession(request) || yourRules(request),
+  plugins: [
+    payments({
+      providers: [
+        manualProvider({
+          instructions: () => ({ format: 'text', value: 'Virez sur le compte CM21 …' }),
+        }),
+        // Le guichet : encaisse, sans bouton sur la page.
+        manualProvider({ checkout: false, id: 'counter' }),
+      ],
+    }),
+    checkout({ url: 'https://clinique.example/payer' }),
+  ],
+});
+```
+
+`isOwnSession` laisse le porteur d'un lien agir sur **sa** session, et rien d'autre. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
+
+## Créer un lien
+Depuis votre serveur seulement : il n'y a pas d'adresse HTTP pour cela.
+
+```ts
+import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract';
+
+// Une facture : montant, devise et payeur sont lus dedans.
+const { url } = await billing.checkout.createSession({ target: invoiceTarget(invoiceId) });
+
+// Autre chose qu'une facture : dites tout.
+await billing.checkout.createSession({
+  amountMinor: 30_000,
+  currency: 'XAF',
+  payer: { id: 'awa', type: 'patient' },
+  target: { id: 'order-7', type: 'order' },
+});
+```
+
+| Champ | Effet | Par défaut |
+| --- | --- | --- |
+| `expiresInDays` | durée de vie du lien | 7 |
+| `partial` | autorise à payer en plusieurs fois | tout en une fois |
+| `returnUrl` | lien « Retour » sur la page | aucun |
+
+Le lien n'est rendu qu'une fois : la base n'en garde que l'empreinte. `billing.checkout.cancelSession({ sessionId })` le ferme.
+
+## Payer en plusieurs fois
+```ts
+// Montant libre, au moins 10 000 à chaque fois.
+partial: { mode: 'free', minimumMinor: 10_000 }
+// Tranches prévues : leur somme doit faire le total.
+partial: { mode: 'installments', amountsMinor: [20_000, 21_917] }
+```
+
+Un reste inférieur au minimum se paie en entier. Chaque paiement réussi a son reçu.
+
+## Servir la page
+Deux choses à écrire chez vous.
+
+**1. Le serveur** : transformer le jeton de l'en-tête en appelant.
+
+```ts
+import { sessionCaller } from '@2nm-studio/better-billing/checkout';
+
+app.all('/api/billing/*', async (c) => {
+  const token = c.req.header('x-checkout-token');
+  const found = token ? await billing.checkout.resolve({ token }) : null;
+  return billing.$handler(c.req.raw, {
+    caller: found ? sessionCaller(found.sessionId) : c.get('caller'),
+  });
+});
+```
+
+**2. La route React Router** à l'adresse donnée dans `url`, suivie du jeton.
+
+```tsx
+import { CheckoutPage, checkoutHttpClient } from '@2nm-studio/better-billing/checkout/react';
+
+export async function loader({ params }) {
+  const found = await billing.checkout.resolve({ token: params.token });
+  if (!found) throw new Response('Lien inconnu', { status: 404 });
+  return { sessionId: found.sessionId, token: params.token };
+}
+
+export default function Payer({ loaderData }) {
+  const client = useMemo(() => checkoutHttpClient(loaderData), [loaderData]);
+  return <CheckoutPage client={client} merchant="Clinique Akwa" />;
+}
+```
+
+`react` n'est demandé que si vous importez `…/checkout/react`.
+
+## Les boutons
+Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou les masquer :
+
+```ts
+checkout({
+  url,
+  options: (offered) => offered.filter(({ provider }) => provider !== 'sgc'),
+});
+```
+
+## La facture et les reçus
+La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
+
+## Changer l'apparence
+Les couleurs sont des variables CSS sur `.bb-pay` : `--bb-ink`, `--bb-ground`, `--bb-accent`, `--bb-on-accent`, `--bb-muted`, `--bb-line`, `--bb-edge`, `--bb-error`.
+
+```css
+.bb-pay { --bb-accent: #4338ca; --bb-on-accent: white; }
+```
+
+Les textes de la page sont en français pour l'instant.
+
+## Les refus
+| Code | Quand |
+| --- | --- |
+| `SESSION_UNKNOWN` | la session n'existe pas |
+| `SESSION_CLOSED` | payée, expirée, annulée ou déjà en vérification |
+| `AMOUNT_REFUSED` | montant hors de ce que la session permet |
+| `INSTALLMENTS_MISMATCH` | les tranches ne font pas le total |
+| `INVOICE_NOT_PAYABLE` | la facture n'est pas à payer |
+| `DOCUMENT_NOT_IN_SESSION` | ce document n'est pas celui de la session |

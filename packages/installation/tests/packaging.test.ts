@@ -193,6 +193,7 @@ describe('les paquets installés dans un projet à part', () => {
       './workflows/contract',
       './checkout',
       './checkout/contract',
+      './checkout/react',
     ])
   })
 

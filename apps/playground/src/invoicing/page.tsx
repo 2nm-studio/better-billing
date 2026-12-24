@@ -1,4 +1,5 @@
 import { BillingError } from '@2nm-studio/better-billing'
+import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
 import { useState, useTransition } from 'react'
 import { advanceClock, clock } from '../composition/clock.js'
 import { billing, outbox } from './billing.js'
@@ -143,14 +144,14 @@ const Invoices = ({ data, pending, run }: Calls) =>
                   disabled={pending || status !== 'open'}
                   onClick={() =>
                     run(async () => {
-                      const receipt = await billing.invoicing.recordPayment({
+                      const { paymentId } = await billing.payments.counter.record({
                         amountMinor: 20_000,
                         currency,
-                        idempotencyKey: key(),
-                        invoiceId,
-                        paymentId: key(),
+                        payer: patient.ref,
+                        target: invoiceTarget(invoiceId),
                       })
-                      return `Reçu ${receipt.number ?? 'Sans reçu'} : ${money(receipt.amountMinor, currency)}.`
+                      const receipt = await billing.invoicing.settlementOfPayment({ paymentId })
+                      return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`
                     })
                   }
                   type="button"
@@ -300,11 +301,17 @@ export const InvoicingPage = () => {
           disabled={pending}
           onClick={() =>
             run(async () => {
+              const { paymentId } = await billing.payments.counter.record({
+                amountMinor: 20_000,
+                currency: 'XAF',
+                payer: patient.ref,
+                target: { id: key(), type: 'advance' },
+              })
               const receipt = await billing.invoicing.recordAdvance({
                 amountMinor: 20_000,
                 currency: 'XAF',
                 idempotencyKey: key(),
-                paymentId: key(),
+                paymentId,
                 recipient: patient.ref,
               })
               return `Acompte ${receipt.number} reçu : il paiera la prochaine facture émise.`

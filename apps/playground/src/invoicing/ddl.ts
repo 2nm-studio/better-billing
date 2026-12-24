@@ -14,12 +14,32 @@ CREATE TABLE "billing_adjustments" (
 	"total_minor" bigint NOT NULL
 );
 
+
 CREATE TABLE "billing_allocations" (
 	"amount_minor" bigint NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
 	"invoice_id" text NOT NULL,
 	"settlement_id" text NOT NULL
 );
+
+
+CREATE TABLE "billing_checkout_sessions" (
+	"amount_minor" bigint NOT NULL,
+	"cancelled_at" timestamp (3),
+	"created_at" timestamp (3) NOT NULL,
+	"currency" text NOT NULL,
+	"expires_at" timestamp (3) NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"partial" jsonb,
+	"payer_id" text NOT NULL,
+	"payer_type" text NOT NULL,
+	"return_url" text,
+	"target_id" text NOT NULL,
+	"target_type" text NOT NULL,
+	"token_hash" text NOT NULL,
+	CONSTRAINT "billing_checkout_sessions_token_hash_unique" UNIQUE("token_hash")
+);
+
 
 CREATE TABLE "billing_document_files" (
 	"copy" integer NOT NULL,
@@ -31,6 +51,7 @@ CREATE TABLE "billing_document_files" (
 	"storage_key" text NOT NULL,
 	"template_version" text NOT NULL
 );
+
 
 CREATE TABLE "billing_document_lines" (
 	"description" text NOT NULL,
@@ -52,6 +73,7 @@ CREATE TABLE "billing_document_lines" (
 	"unit_amount_minor" bigint NOT NULL
 );
 
+
 CREATE TABLE "billing_document_taxes" (
 	"amount_minor" bigint NOT NULL,
 	"base_minor" bigint NOT NULL,
@@ -66,6 +88,7 @@ CREATE TABLE "billing_document_taxes" (
 	"scope" text NOT NULL
 );
 
+
 CREATE TABLE "billing_documents" (
 	"content" jsonb NOT NULL,
 	"content_hash" text NOT NULL,
@@ -76,12 +99,14 @@ CREATE TABLE "billing_documents" (
 	"version" integer NOT NULL
 );
 
+
 CREATE TABLE "billing_event_counters" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
 	"value" integer NOT NULL,
 	CONSTRAINT "billing_event_counters_name_unique" UNIQUE("name")
 );
+
 
 CREATE TABLE "billing_event_cursors" (
 	"consumer" text NOT NULL,
@@ -90,6 +115,7 @@ CREATE TABLE "billing_event_cursors" (
 	"position" integer NOT NULL,
 	CONSTRAINT "billing_event_cursors_consumer_unique" UNIQUE("consumer")
 );
+
 
 CREATE TABLE "billing_event_failures" (
 	"attempts" integer NOT NULL,
@@ -101,6 +127,7 @@ CREATE TABLE "billing_event_failures" (
 	"retry_at" text NOT NULL,
 	"subject" text
 );
+
 
 CREATE TABLE "billing_events" (
 	"auth_id" text,
@@ -115,6 +142,7 @@ CREATE TABLE "billing_events" (
 	"type" text NOT NULL,
 	CONSTRAINT "billing_events_position_unique" UNIQUE("position")
 );
+
 
 CREATE TABLE "billing_invoices" (
 	"context_type" text,
@@ -146,6 +174,7 @@ CREATE TABLE "billing_invoices" (
 	"total_minor" bigint NOT NULL
 );
 
+
 CREATE TABLE "billing_invoicing_operations" (
 	"command" text NOT NULL,
 	"document_id" text NOT NULL,
@@ -153,6 +182,7 @@ CREATE TABLE "billing_invoicing_operations" (
 	"key" text NOT NULL,
 	CONSTRAINT "billing_invoicing_operations_key_unique" UNIQUE("key")
 );
+
 
 CREATE TABLE "billing_notifications" (
 	"attempts" integer NOT NULL,
@@ -169,6 +199,48 @@ CREATE TABLE "billing_notifications" (
 	"to" text NOT NULL,
 	CONSTRAINT "billing_notifications_key_unique" UNIQUE("key")
 );
+
+
+CREATE TABLE "billing_payment_attempts" (
+	"created_at" timestamp (3) NOT NULL,
+	"decided_at" timestamp (3),
+	"id" text PRIMARY KEY NOT NULL,
+	"method" text,
+	"note" text,
+	"position" integer NOT NULL,
+	"payment_id" text NOT NULL,
+	"provider" text NOT NULL,
+	"provider_status" text NOT NULL,
+	"reference" text,
+	"status" text NOT NULL
+);
+
+
+CREATE TABLE "billing_payment_transitions" (
+	"at" timestamp (3) NOT NULL,
+	"attempt_id" text NOT NULL,
+	"from_status" text,
+	"id" text PRIMARY KEY NOT NULL,
+	"note" text,
+	"position" integer NOT NULL,
+	"status" text NOT NULL,
+	"to_status" text NOT NULL
+);
+
+
+CREATE TABLE "billing_payments" (
+	"amount_minor" bigint NOT NULL,
+	"created_at" timestamp (3) NOT NULL,
+	"currency" text NOT NULL,
+	"decided_at" timestamp (3),
+	"id" text PRIMARY KEY NOT NULL,
+	"payer_id" text NOT NULL,
+	"payer_type" text NOT NULL,
+	"status" text NOT NULL,
+	"target_id" text NOT NULL,
+	"target_type" text NOT NULL
+);
+
 
 CREATE TABLE "billing_quotes" (
 	"context_type" text,
@@ -195,12 +267,14 @@ CREATE TABLE "billing_quotes" (
 	"valid_until" date
 );
 
+
 CREATE TABLE "billing_sequences" (
 	"id" text PRIMARY KEY NOT NULL,
 	"last" integer NOT NULL,
 	"sequence_id" text NOT NULL,
 	CONSTRAINT "billing_sequences_sequence_id_unique" UNIQUE("sequence_id")
 );
+
 
 CREATE TABLE "billing_settlements" (
 	"amount_minor" bigint NOT NULL,
@@ -218,12 +292,14 @@ CREATE TABLE "billing_settlements" (
 	CONSTRAINT "billing_settlements_payment_id_unique" UNIQUE("payment_id")
 );
 
+
 CREATE TABLE "billing_turns" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
 	"value" integer NOT NULL,
 	CONSTRAINT "billing_turns_name_unique" UNIQUE("name")
 );
+
 
 CREATE TABLE "billing_workflow_runs" (
 	"anchor_on" date,
@@ -235,6 +311,7 @@ CREATE TABLE "billing_workflow_runs" (
 	"version" integer NOT NULL,
 	"workflow" text NOT NULL
 );
+
 
 CREATE TABLE "billing_workflow_steps" (
 	"attempts" integer NOT NULL,
@@ -248,38 +325,88 @@ CREATE TABLE "billing_workflow_steps" (
 	"step" text NOT NULL
 );
 
+
+ALTER TABLE "billing_payment_attempts" ADD CONSTRAINT "billing_payment_attempts_payment_id_billing_payments_id_fk" FOREIGN KEY ("payment_id") REFERENCES "public"."billing_payments"("id") ON DELETE cascade ON UPDATE no action;
+
+ALTER TABLE "billing_payment_transitions" ADD CONSTRAINT "billing_payment_transitions_attempt_id_billing_paym_a46bd8cc_fk" FOREIGN KEY ("attempt_id") REFERENCES "public"."billing_payment_attempts"("id") ON DELETE cascade ON UPDATE no action;
+
 CREATE INDEX "billing_adjustments_invoice_id_index" ON "billing_adjustments" USING btree ("invoice_id");
+
 CREATE INDEX "billing_allocations_invoice_id_index" ON "billing_allocations" USING btree ("invoice_id");
+
 CREATE INDEX "billing_allocations_settlement_id_index" ON "billing_allocations" USING btree ("settlement_id");
+
 CREATE UNIQUE INDEX "billing_allocations_settlement_id_invoice_id_unique" ON "billing_allocations" USING btree ("settlement_id","invoice_id");
+
 CREATE INDEX "billing_document_files_document_row_id_index" ON "billing_document_files" USING btree ("document_row_id");
+
 CREATE UNIQUE INDEX "billing_document_files_document_row_id_copy_unique" ON "billing_document_files" USING btree ("document_row_id","copy");
+
 CREATE INDEX "billing_document_lines_document_id_index" ON "billing_document_lines" USING btree ("document_id");
+
 CREATE INDEX "billing_document_taxes_document_id_index" ON "billing_document_taxes" USING btree ("document_id");
+
 CREATE INDEX "billing_documents_document_id_index" ON "billing_documents" USING btree ("document_id");
+
 CREATE UNIQUE INDEX "billing_documents_document_id_document_type_version_unique" ON "billing_documents" USING btree ("document_id","document_type","version");
+
 CREATE UNIQUE INDEX "billing_event_failures_consumer_event_id_unique" ON "billing_event_failures" USING btree ("consumer","event_id");
+
 CREATE INDEX "billing_events_type_index" ON "billing_events" USING btree ("type");
+
 CREATE INDEX "billing_invoices_context_type_context_id_index" ON "billing_invoices" USING btree ("context_type","context_id");
+
 CREATE INDEX "billing_invoices_created_at_index" ON "billing_invoices" USING btree ("created_at");
+
 CREATE INDEX "billing_invoices_due_on_index" ON "billing_invoices" USING btree ("due_on");
+
 CREATE INDEX "billing_invoices_issuer_type_issuer_id_index" ON "billing_invoices" USING btree ("issuer_type","issuer_id");
+
 CREATE INDEX "billing_invoices_number_index" ON "billing_invoices" USING btree ("number");
+
 CREATE INDEX "billing_invoices_recipient_type_recipient_id_index" ON "billing_invoices" USING btree ("recipient_type","recipient_id");
+
 CREATE INDEX "billing_invoices_status_index" ON "billing_invoices" USING btree ("status");
+
 CREATE INDEX "billing_notifications_status_index" ON "billing_notifications" USING btree ("status");
+
+CREATE INDEX "billing_payment_attempts_payment_id_index" ON "billing_payment_attempts" USING btree ("payment_id");
+
+CREATE INDEX "billing_payment_attempts_provider_index" ON "billing_payment_attempts" USING btree ("provider");
+
+CREATE INDEX "billing_payment_transitions_attempt_id_index" ON "billing_payment_transitions" USING btree ("attempt_id");
+
+CREATE INDEX "billing_payments_status_index" ON "billing_payments" USING btree ("status");
+
+CREATE INDEX "billing_payments_target_type_target_id_index" ON "billing_payments" USING btree ("target_type","target_id");
+
+CREATE INDEX "billing_payments_payer_type_payer_id_index" ON "billing_payments" USING btree ("payer_type","payer_id");
+
 CREATE INDEX "billing_quotes_context_type_context_id_index" ON "billing_quotes" USING btree ("context_type","context_id");
+
 CREATE INDEX "billing_quotes_created_at_index" ON "billing_quotes" USING btree ("created_at");
+
 CREATE INDEX "billing_quotes_issuer_type_issuer_id_index" ON "billing_quotes" USING btree ("issuer_type","issuer_id");
+
 CREATE INDEX "billing_quotes_number_index" ON "billing_quotes" USING btree ("number");
+
 CREATE INDEX "billing_quotes_recipient_type_recipient_id_index" ON "billing_quotes" USING btree ("recipient_type","recipient_id");
+
 CREATE INDEX "billing_quotes_status_index" ON "billing_quotes" USING btree ("status");
+
 CREATE INDEX "billing_settlements_received_at_index" ON "billing_settlements" USING btree ("received_at");
+
 CREATE INDEX "billing_settlements_recipient_type_recipient_id_index" ON "billing_settlements" USING btree ("recipient_type","recipient_id");
+
 CREATE INDEX "billing_workflow_runs_status_index" ON "billing_workflow_runs" USING btree ("status");
+
 CREATE UNIQUE INDEX "billing_workflow_runs_workflow_key_unique" ON "billing_workflow_runs" USING btree ("workflow","key");
+
 CREATE INDEX "billing_workflow_steps_due_at_index" ON "billing_workflow_steps" USING btree ("due_at");
+
 CREATE INDEX "billing_workflow_steps_run_id_index" ON "billing_workflow_steps" USING btree ("run_id");
+
 CREATE INDEX "billing_workflow_steps_status_index" ON "billing_workflow_steps" USING btree ("status");
+
 CREATE UNIQUE INDEX "billing_workflow_steps_run_id_step_unique" ON "billing_workflow_steps" USING btree ("run_id","step");
 `

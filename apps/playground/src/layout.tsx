@@ -12,6 +12,7 @@ const PAGES = [
   { label: 'Paiements', to: '/paiements' },
   { label: 'Événements', to: '/evenements' },
   { label: 'Factures', to: '/factures' },
+  { label: 'Portail de paiement', to: '/paiement' },
   { label: 'Notifications', to: '/notifications' },
 ] as const
 

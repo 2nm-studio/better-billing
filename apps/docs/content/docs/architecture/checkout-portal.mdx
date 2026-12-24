@@ -4,7 +4,7 @@ description: Un lien, une page, un paiement. La facture et le reçu s'affichent 
 ---
 
 <Callout type="info">
-**Validé le 24/12.** En cours de code. Aucun changement du cœur.
+**Livré le 24/12.** Aucun changement du cœur. Mode d'emploi : [Portail de paiement](/docs/manual/checkout-portal).
 </Callout>
 
 ## Ce que fait cette partie
@@ -31,7 +31,7 @@ Le [portail client](/docs/architecture/composition) (historique, factures, profi
 | --- | --- | --- | --- |
 | Session de paiement | `CheckoutSession` | une demande de paiement ouverte à un payeur, avec une échéance | un paiement : il naît au premier essai |
 | Lien de paiement | `url` | l'adresse qui porte le jeton de la session | un identifiant public |
-| Moyen de paiement | `CheckoutMethod` | ce que le payeur choisit : Orange Money Cameroun | le prestataire qui encaisse |
+| Moyen de paiement | `method` | ce que le payeur choisit : Orange Money Cameroun | le prestataire qui encaisse |
 | Bouton | `option` | un moyen chez un prestataire, tel qu'affiché | le moyen seul |
 | Famille | `family` | le regroupement à l'écran : argent mobile, carte, virement, espèces | une catégorie de statut |
 | Tranche | `installment` | une partie du montant, fixée à la création | une échéance datée |
@@ -77,9 +77,11 @@ L'état n'est pas recopié : il est **lu** dans `payments` à chaque affichage. 
 | --- | --- | --- |
 | `checkout.createSession` | le serveur seulement | crée la session, rend le lien |
 | `checkout.cancelSession` | le serveur seulement | ferme le lien |
-| `checkout.get` | le payeur | montant, moyens, état, facture, reçu |
+| `checkout.resolve` | le serveur seulement | retrouve la session depuis le jeton |
+| `checkout.get` | le payeur | montant, moyens, état, facture, reçus |
 | `checkout.pay` | le payeur | lance un essai avec le moyen choisi |
-| `checkout.regenerateReceipt` | le payeur | refait le PDF du reçu |
+| `checkout.document` | le payeur | rend le PDF de la facture ou d'un reçu |
+| `checkout.regenerateDocument` | le payeur | refait ce PDF |
 
 `createSession` n'a pas d'adresse HTTP : un navigateur ne doit ni fixer un montant ni choisir une cible.
 
@@ -89,7 +91,7 @@ const billing = createBilling({
   plugins: [
     payments({ providers: [manualProvider()] }),
     invoicing(),
-    checkout({ methods: [manualCheckout()], url: 'https://clinique.example/payer' }),
+    checkout({ url: 'https://clinique.example/payer' }),
   ],
 });
 
@@ -107,8 +109,8 @@ const { url } = await billing.checkout.createSession({
 - La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant. `invoiceTarget(invoiceId)` écrit la cible pour vous : le mot ne se tape pas à la main.
 - Pour une facture, le montant à payer est son **reste dû**, relu à chaque affichage. Sinon, c'est celui de la session.
 - Avant un essai, il revérifie le reste dû. Une facture déjà payée ferme la session ; un montant supérieur au reste dû est refusé.
-- Le reçu n'est cherché qu'**après** un paiement réussi, un reçu par paiement. Il manque une requête dans `invoicing` : le règlement d'un paiement donné.
-- Un document pas encore là : « en préparation ». Après une minute, un bouton « Régénérer », pour la facture comme pour chaque reçu.
+- Le reçu n'est cherché qu'**après** un paiement réussi, un reçu par paiement, trouvé par `invoicing.settlementOfPayment`.
+- Un document pas encore là : « en préparation ». Un bouton « Régénérer » existe pour la facture comme pour chaque reçu.
 - Le PDF arrive par `getDocument`, qui le rend déjà en base64 : rien à changer dans le serveur HTTP.
 
 ## Payer en plusieurs fois
@@ -129,11 +131,11 @@ C'est **celui qui crée la session** qui le permet. Sans rien dire, tout se paie
 
 ## Depuis une autre application
 
-Payflow n'est pas le serveur de facturation. Il lui demande un lien, comme on demande une connexion à un fournisseur OIDC.
+L'application cliente n'est pas le serveur de facturation. Il lui demande un lien, comme on demande une connexion à un fournisseur OIDC.
 
 <Mermaid
   chart={`sequenceDiagram
-  participant F as Payflow
+  participant F as Application cliente
   participant B as Votre backend de facturation
   participant N as Navigateur
   F->>B: je veux un lien (route et clé à vous)
@@ -144,7 +146,7 @@ Payflow n'est pas le serveur de facturation. Il lui demande un lien, comme on de
   F->>B: où en est la session ?`}
 />
 
-Le retour sur `returnUrl` ne prouve rien : Payflow redemande l'état. Être prévenu sans demander viendra des webhooks sortants.
+Le retour sur `returnUrl` ne prouve rien : l'application redemande l'état. Être prévenu sans demander viendra des webhooks sortants.
 
 ## Accès sans compte
 
@@ -168,9 +170,9 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 | Virement | `bank_transfer` | manuel | instructions et référence |
 
 - Le moyen porte son **pays** : Orange Money Cameroun et Orange Money Côte d'Ivoire sont deux moyens différents.
-- Chaque prestataire déclare ses boutons : libellé, logo, mention « via … », pays, devises, limites, et ce qui se passe après le clic.
+- Chaque prestataire déclare son bouton : libellé, logo, mention « via … », champs à saisir, instructions.
 - La page ne montre que les boutons possibles pour ce montant et cette devise, rangés par famille (argent mobile, carte, virement).
-- **Vous** les ordonnez, renommez ou masquez. Pour n'en garder qu'un par moyen, masquez l'autre.
+- **Vous** les ordonnez, renommez ou masquez, avec `checkout({ options })`.
 - Aucun second prestataire n'est appelé tout seul après un échec : le payeur pourrait être débité deux fois.
 
 | Après le clic | La page |
@@ -179,19 +181,21 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 | une demande sur le téléphone | demande le numéro, puis attend |
 | une adresse | y envoie le payeur |
 
-La première pièce est `manualCheckout()`. La forme exacte sera fixée par les tests, avec le manuel puis Notch Pay.
+Le premier prestataire est `manualProvider` (virement). Un prestataire déclare son bouton par `checkout: { options, start }` dans ses détails ; Notch Pay éprouvera cette forme.
 
 ## Données
 
 <Mermaid
   chart={`erDiagram
-  billing_checkout_session {
+  billing_checkout_sessions {
     string id PK
     string tokenHash UK
     int amountMinor
     string currency
-    json payer
-    json target
+    string payerType
+    string payerId
+    string targetType
+    string targetId
     json partial
     string returnUrl
     instant createdAt

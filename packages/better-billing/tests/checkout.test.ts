@@ -1,6 +1,12 @@
 /** Le portail de paiement : un lien, une page, un paiement (BB-14). */
-import { afterEach, describe, expect, it } from 'vitest'
-import { checkout, invoiceTarget, isOwnSession } from '../src/plugins/checkout/index.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  checkout,
+  invoiceTarget,
+  isOwnSession,
+  sessionCaller,
+} from '../src/plugins/checkout/index.js'
+import { checkoutHttpClient } from '../src/plugins/checkout/react/client.js'
 import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { payments } from '../src/plugins/payments/index.js'
@@ -289,6 +295,56 @@ describe('paying an invoice', () => {
     await expect(kit.billing.checkout.get({ sessionId })).resolves.toMatchObject({
       invoice: null,
       state: 'open',
+    })
+  })
+})
+
+describe('the application’s say on the page', () => {
+  it('orders, renames and hides the buttons', async () => {
+    const kit = await testBilling({
+      plugins: [
+        payments({ providers: [provider(), manualProvider({ id: 'sgc' })] }),
+        checkout({
+          options: (options) =>
+            options
+              .filter(({ provider: id }) => id === 'sgc')
+              .map((option) => ({ ...option, label: 'Virement SGC' })),
+          url: URL_BASE,
+        }),
+      ],
+    })
+    closers.push(kit.close)
+    const { sessionId } = await kit.billing.checkout.createSession(direct)
+
+    await expect(kit.billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      options: [{ label: 'Virement SGC', provider: 'sgc' }],
+    })
+  })
+})
+
+describe('the page over HTTP', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads and pays with the token of its link, and nothing without it', async () => {
+    const { billing } = await start()
+    const { sessionId, token } = await billing.checkout.createSession(direct)
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      const request = new Request(new URL(path, 'https://clinique.example'), init)
+      const sent = request.headers.get('x-checkout-token')
+      const found = sent ? await billing.checkout.resolve({ token: sent }) : null
+      return await billing.$handler(request, {
+        caller: found ? sessionCaller(found.sessionId) : null,
+      })
+    })
+    const client = checkoutHttpClient({ sessionId, token })
+
+    await expect(client.get()).resolves.toMatchObject({ state: 'open' })
+    await expect(client.pay(wire(sessionId, 30_000))).resolves.toMatchObject({
+      status: 'processing',
+    })
+    await expect(client.get()).resolves.toMatchObject({ state: 'processing' })
+    await expect(checkoutHttpClient({ sessionId, token: 'wrong' }).get()).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
     })
   })
 })

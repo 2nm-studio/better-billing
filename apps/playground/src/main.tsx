@@ -22,6 +22,12 @@ const router = createBrowserRouter([
       },
       {
         lazy: async () => ({
+          Component: (await import('./invoicing/checkout-page.js')).CheckoutDemoPage,
+        }),
+        path: 'paiement',
+      },
+      {
+        lazy: async () => ({
           Component: (await import('./notifications/page.js')).NotificationsPage,
         }),
         path: 'notifications',
