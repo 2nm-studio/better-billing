@@ -85,6 +85,18 @@
     "./checkout/react": {
       "types": "./dist/plugins/checkout/react/index.d.ts",
       "import": "./dist/plugins/checkout/react/index.js"
+    },
+    "./openapi": {
+      "types": "./dist/plugins/api-reference/openapi.d.ts",
+      "import": "./dist/plugins/api-reference/openapi.js"
+    },
+    "./asyncapi": {
+      "types": "./dist/plugins/api-reference/asyncapi.d.ts",
+      "import": "./dist/plugins/api-reference/asyncapi.js"
+    },
+    "./reference": {
+      "types": "./dist/plugins/api-reference/reference.d.ts",
+      "import": "./dist/plugins/api-reference/reference.js"
     }
   },
   "files": [
