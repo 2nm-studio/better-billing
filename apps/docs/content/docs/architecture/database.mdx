@@ -318,7 +318,7 @@ export const providerEventsTable = api.table(
 
 - De 1 à 16 champs, désignés par leur nom logique.
 - `unique: true` n'accepte que des champs obligatoires : les bases ne traitent pas l'absence de la même façon.
-- Nom en base : `<table>_<colonnes>_unique` ou `_index`, ou le vôtre avec `name` ; au-delà de 63 caractères, il est raccourci avec une empreinte.
+- Nom en base : `<table>_<colonnes>_unique` ou `_index`, ou le vôtre avec `name` ; au-delà de 63 caractères, il est raccourci avec une empreinte. Une clé étrangère dont le nom Drizzle dépasserait cette longueur est nommée de la même façon ; les autres gardent le nom de Drizzle. Prisma s'en charge lui-même.
 - `api.extend` accepte des `indexes` sur ses propres champs.
 
 ### Qui peut viser quoi
