@@ -4,10 +4,10 @@ title: Plugin notifications (NO-01, NO-02)
 status: In Progress
 assignee: []
 created_date: '2026-12-24T04:02:50Z'
-updated_date: '2026-12-24T04:36:50Z'
+updated_date: '2026-12-24T04:37:09Z'
 field_updated_at:
   status: '2026-12-24T04:05:31.689Z'
-  content: '2026-12-24T04:36:50.890Z'
+  content: '2026-12-24T04:37:09.338Z'
 labels:
   - notifications
 dependencies: []
@@ -22,6 +22,8 @@ workflow_history:
     checked: {ac: [1]}
   - at: '2026-12-24T04:36:50Z'
     checked: {ac: [3]}
+  - at: '2026-12-24T04:37:09Z'
+    checked: {ac: [2]}
 ---
 
 ## Description
@@ -33,7 +35,7 @@ Canaux et messages typés déclarés par les plugins métier. Le module ne réag
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Page validée par Mahmoud
-- [ ] #2 Tests d'abord, puis le code
+- [x] #2 Tests d'abord, puis le code
 - [x] #3 Parcours playground et manuel
 <!-- AC:END -->
 
