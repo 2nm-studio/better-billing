@@ -82,6 +82,13 @@ entitlements({
 });
 ```
 
+En mode automatique, une personne arrivée **après** le paiement est signalée par votre application ; elle reçoit une place s'il en reste.
+
+```ts
+await billing.entitlements.autoAssignSeat({ customer, beneficiary: nouvelEmploye });
+// plan 'manual' : ne fait rien
+```
+
 | `reassignment` | Une personne utilise 10 jours, puis on change |
 | --- | --- |
 | `free` | la suivante prend la place tout de suite, pour les 20 jours restants |
@@ -202,7 +209,7 @@ Sans place, Awa n'a aucun droit « par place ». Les droits partagés se demande
 | --- | --- | --- |
 | `check`, `list`, `listSeats` | `entitlements.read` | le client, le bénéficiaire |
 | `consume`, `reserve`, `confirm`, `release` | `entitlements.use` | le client |
-| `assignSeat`, `releaseSeat` | `entitlements.seats` | le client |
+| `assignSeat`, `autoAssignSeat`, `releaseSeat` | `entitlements.seats` | le client |
 | `grant`, `revoke` | `entitlements.manage` | l'administration |
 
 | Code | Quand |
@@ -256,6 +263,8 @@ Ce qui reste à prouver : que la mise à jour conditionnelle suffit sur MySQL sa
 | --- | --- | --- |
 | `entitlements` | a-t-il le droit, combien reste-t-il ? | bloquer le 11e examen |
 | `metering`, plus tard | combien a-t-il utilisé, pour le facturer ? | 1 240 SMS en janvier |
+
+Chacun a ses tables. `metering` n'écrit ni ne lit celles d'`entitlements` : s'il doit connaître la quantité incluse, il la demande par le contrat.
 
 ## Pas dans cette étape
 Le report des unités non consommées, les quotas par équipe, les alertes de seuil.

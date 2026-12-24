@@ -100,6 +100,8 @@ await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quant
 
 Une quantité supérieure à 1 sur un plan sans feature `per: 'seat'` est refusée.
 
+**Ajouter des places en cours de période** (`addSeats`) : on ne paie que les places ajoutées, pour les jours restants, et la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
+
 ### Changer un tarif
 Une version publiée ne change jamais.
 
@@ -201,6 +203,7 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | --- | --- | --- |
 | `SubscriptionPeriodOpened` | une période est due | votre application : facturer, rappeler |
 | `SubscriptionPeriodActivated` | elle est réglée | `entitlements` : accorder les droits |
+| `SubscriptionSeatsAdded` | le supplément de places est réglé | `entitlements` : ajouter les places |
 | `SubscriptionCancelled` | résiliation | arrêter les rappels |
 | `OfferCreated` | nouvelle offre | prévenir le souscripteur |
 | `SubscriptionPaymentUnmatched` | montant ou monnaie différents | l'administration |
@@ -229,7 +232,7 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `per`, `reset?` | **unique** `planVersionId` + les deux clés |
 | `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
 | `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `paidUntil?`, `cancelledAt?`, `createdAt` | |
-| `billing_periods` | `subscriptionId`, `planVersionId`, `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
+| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `supplement`, `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
 
 Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 
@@ -239,7 +242,7 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 | `listPublicPlans`, `getPublicPlan` | `subscriptions.browse` | personne en particulier |
 | `subscribe`, `acceptOffer` | `subscriptions.subscribe` | le souscripteur |
 | lectures d'un souscripteur, `getOffer` | `subscriptions.read` | le souscripteur |
-| `renew`, `changePlan`, `cancel` | `subscriptions.change` | le souscripteur |
+| `renew`, `changePlan`, `addSeats`, `removeSeats`, `cancel` | `subscriptions.change` | le souscripteur |
 | plans, offres, `activatePeriod`, `listSubscriptions` | `subscriptions.manage` | l'administration |
 
 | Code | Quand |
