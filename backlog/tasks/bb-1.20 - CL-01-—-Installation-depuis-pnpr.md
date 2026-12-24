@@ -1,13 +1,13 @@
 ---
 id: BB-1.20
 title: CL-01 — Installation depuis pnpr
-status: In Progress
+status: Verification
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T23:54:20Z'
+updated_date: '2026-12-24T00:01:54Z'
 field_updated_at:
-  status: '2026-12-23T23:54:20.681Z'
-  content: '2026-12-23T23:54:20.836Z'
+  status: '2026-12-24T00:01:54.878Z'
+  content: '2026-12-24T00:01:54.878Z'
 labels:
   - phase-0
 dependencies:
@@ -40,6 +40,10 @@ workflow_history:
     from: Shaping
     status: In Progress
     unchecked: {ac: [2]}
+  - at: '2026-12-24T00:01:54Z'
+    from: In Progress
+    status: Verification
+    checked: {ac: [1, 3]}
 ---
 
 ## Description
@@ -50,9 +54,9 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Publication sur pnpr et installation dans un projet consommateur
+- [x] #1 Publication sur pnpr et installation dans un projet consommateur
 - [x] #2 Aucun repli vers npmjs pour les paquets du scope
-- [ ] #3 Un seul paquet principal publié avec le cœur, ses points d'entrée et ses dépendances ; témoins privés
+- [x] #3 Un seul paquet principal publié avec le cœur, ses points d'entrée et ses dépendances ; témoins privés
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -71,4 +75,6 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 2026-12-23 : Mahmoud demande le cœur dans le paquet principal (@2nm-studio/better-billing/core). Page « Les paquets » récrite en proposition, à valider avant tout code.
 
 2026-12-24 : page validée par Mahmoud et codée. Cœur et plugins officiels dans le paquet principal (0.0.1), prestataires en paquets à part, packages/core supprimé. AC2 à refaire avec 0.0.1, publication à autoriser.
+
+2026-12-24 : 0.0.1 publié sur pnpr et installé dans un projet vide avec les témoins (mêmes réponses, une seule copie du paquet). Les paquets 0.0.0 restent sur le registre local.
 <!-- SECTION:NOTES:END -->
