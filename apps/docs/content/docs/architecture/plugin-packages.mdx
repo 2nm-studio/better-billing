@@ -89,12 +89,14 @@ Un prestataire est un plugin **officiel** dans **son propre paquet** : il parle 
 
 | Prestataire | Paquet (nom proposé) |
 | --- | --- |
-| NotchPay | `@2nm-studio/better-billing-notchpay` |
-| Maviance | `@2nm-studio/better-billing-maviance` |
-| Orange Money Cameroun, en direct | `@2nm-studio/better-billing-orange-money-cm` |
-| MTN Mobile Money Cameroun, en direct | `@2nm-studio/better-billing-mtn-momo-cm` |
-| Y-Note / Paynote | `@2nm-studio/better-billing-paynote` |
-| Flutterwave | `@2nm-studio/better-billing-flutterwave` |
+| NotchPay | `@2nm-studio/better-billing-notchpay-provider` |
+| Maviance | `@2nm-studio/better-billing-maviance-provider` |
+| Orange Money Cameroun, en direct | `@2nm-studio/better-billing-orange-money-cm-provider` |
+| MTN Mobile Money Cameroun, en direct | `@2nm-studio/better-billing-mtn-momo-cm-provider` |
+| Y-Note / Paynote | `@2nm-studio/better-billing-paynote-provider` |
+| Flutterwave | `@2nm-studio/better-billing-flutterwave-provider` |
+
+Le règlement **manuel** fait exception : il n'appelle aucun service, il est dans le paquet principal (`…/payments/manual`).
 
 **Aucun n'est écrit.** Sa dépendance partagée est le paquet principal, comme pour un plugin externe. La façon de se brancher sur `payments` sera décrite avec ce plugin.
 

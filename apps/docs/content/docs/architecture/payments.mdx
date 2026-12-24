@@ -1,0 +1,218 @@
+---
+title: Les paiements
+description: Le plugin payments et son premier prestataire, le règlement manuel.
+---
+
+<Callout type="warn">
+**Proposé le 24/12, à valider. Rien n'est codé.** Le plugin a besoin d'[une évolution du cœur](#ce-qui-manque-au-cœur), à valider aussi.
+</Callout>
+
+## Ce que fait cette partie
+`payments` garde la trace de l'argent : qui paie, combien, pour quoi, par quel moyen, et si c'est confirmé. Il ne sait pas ce qui est vendu et ne tient aucun solde : une facture et son reste à payer appartiennent à `invoicing`.
+
+Le premier prestataire est le règlement **manuel** : l'argent circule hors de la bibliothèque (virement, espèces, transfert mobile fait à la main), et une personne le constate. Aucun service extérieur n'est appelé.
+
+## Un exemple
+Bruno doit 30 000 F CFA pour la facture `FAC-0042` de son association.
+
+1. Il demande comment payer : votre texte d'instructions lui donne le numéro où envoyer l'argent.
+2. Il envoie, puis **déclare** son règlement avec la référence reçue, `MP241224.1532`. Le paiement est **en attente**.
+3. Awa, à la comptabilité, retrouve les 30 000 F sur le compte et **valide**. Le paiement est **confirmé**, et `PaymentConfirmed` est publié.
+4. `invoicing` écoute ce fait et solde la facture.
+
+Si Awa ne trouve rien, elle **rejette** avec un motif. Bruno peut déclarer à nouveau. Si Bruno paie au guichet, Awa **enregistre** directement un règlement confirmé.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant B as Bruno
+  participant M as payments.manual
+  participant P as payments
+  participant A as Awa
+  participant I as invoicing
+  B->>M: instructions(30 000 XAF)
+  M-->>B: « Envoyez au numéro… »
+  B->>M: declare(référence)
+  M->>P: paiement en attente
+  P-->>A: PaymentDeclared (alerte)
+  A->>M: confirm(paymentId)
+  M->>P: paiement confirmé
+  P-->>I: PaymentConfirmed`}
+/>
+
+## Vocabulaire
+| Terme (code) | En français | Définition | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| `Payment` | paiement | une tentative de règlement d'un montant, pour une cible, par un prestataire | une facture, ni un solde |
+| `target` | cible | ce que le paiement règle, `{ type, id }` | les lignes vendues |
+| `payer` | payeur | au nom de qui le règlement est fait, `{ type, id }` | forcément la personne connectée |
+| `provider` | prestataire | plugin branché dans `payments` qui sait encaisser d'une façon | un moyen de paiement |
+| `instance` | instance | un prestataire configuré : identifiant, monnaies, secrets | le code du prestataire |
+| `reference` | référence | le numéro de l'opération chez le prestataire ou la banque | l'identifiant du paiement |
+| `declare` | déclarer | le payeur dit avoir payé | une preuve : rien n'est confirmé |
+| `record` | enregistrer | une personne habilitée saisit un règlement déjà vérifié | un encaissement lancé par la bibliothèque |
+| `confirm` / `reject` | valider / rejeter | la décision sur une déclaration | un remboursement |
+| `pending` | en attente | déclaré, pas encore décidé | un échec |
+
+## Les états
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> pending : declare
+  [*] --> confirmed : record
+  pending --> confirmed : confirm
+  pending --> rejected : reject
+  confirmed --> [*]
+  rejected --> [*]`}
+/>
+
+`confirmed` et `rejected` sont définitifs. Corriger une confirmation est un remboursement, une autre opération, pas dans cette étape.
+
+## Les règles
+- **Une seule déclaration en attente par cible.** Bruno ne peut pas déclarer deux fois `FAC-0042`.
+- **Une référence ne compte qu'une fois** par instance, tant que son paiement n'est pas rejeté.
+- **Plusieurs paiements confirmés par cible sont permis** : 10 000 puis 20 000 F. Le reste à payer appartient à `invoicing`.
+- **Le montant ne change plus.** Bruno déclare 30 000 F et Awa n'en trouve que 25 000 : elle rejette, puis enregistre 25 000.
+- **La monnaie doit être acceptée par l'instance**, sinon le paiement est refusé avant d'être écrit.
+- Une règle tient même avec deux appels en même temps : les écritures de `payments` passent [une à la fois](/docs/architecture/database).
+
+## Ce que l'application écrit
+```ts
+import { payments } from '@2nm-studio/better-billing/payments';
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
+
+payments({
+  providers: [
+    manualProvider({
+      currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
+      instructions: ({ amountMinor, currency }) =>
+        `Envoyez ${amountMinor} ${currency} au numéro de la caisse.`,
+    }),
+  ],
+});
+```
+
+```ts
+// Bruno, puis Awa
+const { paymentId } = await billing.payments.manual.declare({
+  target: { type: 'invoice', id: 'FAC-0042' },
+  payer: { type: 'organization', id: 'org-17' },
+  amountMinor: 30_000,
+  currency: 'XAF',
+  reference: 'MP241224.1532',
+});
+await billing.payments.manual.confirm({ paymentId });
+```
+
+`manual` est l'identifiant de l'instance. Deux caisses distinctes : `manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.
+
+### Les fonctions
+| Fonction | Ce qu'elle fait | Action d'accès |
+| --- | --- | --- |
+| `payments.get` | un paiement | `payments.read` |
+| `payments.list` | les paiements, par cible, payeur ou état, page par page | `payments.read` |
+| `payments.manual.instructions` | le texte à montrer au payeur | `payments.declare` |
+| `payments.manual.declare` | crée un paiement en attente | `payments.declare` |
+| `payments.manual.record` | crée un paiement confirmé | `payments.record` |
+| `payments.manual.confirm` | valide une déclaration | `payments.validate` |
+| `payments.manual.reject` | rejette, avec un motif | `payments.validate` |
+
+`get` et `list` sont communes à tous les prestataires. Les autres appartiennent au prestataire manuel : un prestataire extérieur aura les siennes.
+
+La bibliothèque ne sait pas qui est Bruno ni Awa : [votre règle d'autorisation](/docs/architecture/authorization) répond pour chaque action.
+
+### Les événements
+| Événement | Type | Quand |
+| --- | --- | --- |
+| `PaymentDeclared` | `billing.payment.declared` | une déclaration attend une décision |
+| `PaymentConfirmed` | `billing.payment.confirmed` | l'argent est là (`confirm` ou `record`) |
+| `PaymentRejected` | `billing.payment.rejected` | la déclaration est refusée |
+
+Leurs données : `paymentId`, `provider`, `target`, `payer`, `amountMinor`, `currency`, `reference`, et le motif pour un rejet. Aucune pièce justificative ni secret.
+
+## Les monnaies
+Un montant s'écrit toujours avec sa monnaie : `amountMinor`, un entier dans la plus petite unité, et `currency`, son code à trois lettres. 30 000 F CFA s'écrit `30000`, `XAF` ; 30 € s'écrit `3000`, `EUR`. Rien n'est converti.
+
+Chaque instance dit ce qu'elle accepte :
+
+| `currencyPolicy.mode` | Accepte |
+| --- | --- |
+| `allow-all` (par défaut) | tout ce que le prestataire sait traiter |
+| `allow` | seulement la liste |
+| `exclude` | tout sauf la liste |
+
+Ce réglage restreint les capacités d'un prestataire, il ne les étend jamais. Le manuel sait traiter toute monnaie connue du moteur JavaScript ; un agrégateur n'en traitera que quelques-unes, selon le pays et le moyen de paiement. Ce calcul par pays et par moyen viendra avec le premier prestataire extérieur.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_payments {
+    string id PK
+    string status
+    string provider
+    string reference
+    bigint amountMinor
+    string currency
+    string note
+    string targetType
+    string targetId
+    string payerType
+    string payerId
+    timestamp createdAt
+    timestamp decidedAt
+  }`}
+/>
+
+| Colonne | Rôle |
+| --- | --- |
+| `status` | `pending`, `confirmed` ou `rejected` |
+| `provider` | identifiant de l'instance, gardé pour toujours |
+| `reference` | numéro donné par le prestataire ou la banque |
+| `amountMinor`, `currency` | le montant déclaré ou enregistré |
+| `target…`, `payer…` | deux [références](/docs/architecture/field-types) vers votre application |
+| `note` | ce que le payeur ajoute, ou le motif du rejet |
+| `createdAt`, `decidedAt` | les deux instants, donnés par `ctx.now()` |
+
+Une seule table. Trois essais pour la même facture font trois lignes, et l'historique est la liste des paiements de la cible. Le fichier d'une preuve (photo, reçu) reste dans votre stockage : la bibliothèque ne garde pas de fichiers.
+
+## Ce qui manque au cœur
+Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architecture/composition) : des fonctions appelées par `payments`, jamais visibles sur `billing`. `billing.payments.manual.declare` est donc impossible.
+
+La proposition :
+
+| Le cœur permettrait | Pourquoi |
+| --- | --- |
+| qu'un prestataire déclare ses commandes et requêtes, avec schémas, accès et adresse HTTP | `declare` pour le manuel, `handleWebhook` pour les autres |
+| de les exposer sous `billing.payments.<instance>` | deux prestataires ne se marchent pas dessus |
+| de donner à ces fonctions les opérations que `payments` leur prête : ouvrir, confirmer, rejeter | un prestataire n'écrit jamais dans les tables de `payments` |
+
+Sa conception détaillée fera l'objet d'une page à part, à valider avant le code. La réception des webhooks (corps brut, signature, sans appelant) est un autre besoin : le prestataire manuel n'en a pas.
+
+## Choix d'architecture
+### 1. Où vivent les fonctions d'un prestataire
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Sous `payments.<instance>`** (retenu) | chaque prestataire a ses fonctions et ses entrées | le cœur doit évoluer |
+| Toutes dans `payments`, avec un champ `provider` | aucun changement du cœur | une seule entrée pour des prestataires qui ne demandent pas la même chose ; le webhook ne rentre pas |
+| Chaque prestataire comme un plugin ordinaire, `billing.manual` | aucun changement du cœur | un prestataire existerait sans `payments`, et toucherait ses données |
+
+### 2. Une ligne par tentative
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Une table `payments`** (retenu) | simple ; l'historique est une liste | pas d'objet « demande de paiement » |
+| Une demande, et ses tentatives | un montant figé, un lien de paiement | une table et des états de plus, sans besoin aujourd'hui |
+
+**Ce qui ferait changer d'avis :** le lien de paiement sans compte, prévu avec le portail de paiement. La demande s'ajouterait à côté, sans changer `payments`.
+
+### 3. Une règle vérifiée dans le code, pas par un index
+Les deux règles d'unicité ignorent les paiements rejetés, ce qu'un index unique ne sait pas dire sur les trois bases. Elles sont vérifiées dans la transaction, ce qui est sûr parce que les écritures du plugin passent une à la fois. **Ce qui ferait changer d'avis :** un débit d'écritures mesuré que ce tour ne suit plus.
+
+## Pas dans cette étape
+Webhooks, vérification auprès d'un prestataire, collecte à distance, remboursements, routage entre prestataires, moyens de paiement par pays, lien de paiement sans compte, reprise d'un historique.
+
+## À prouver par les tests
+- Les quatre transitions permises, et le refus des autres.
+- Deux validations en même temps : une seule réussit, un seul `PaymentConfirmed`.
+- Deux déclarations en même temps sur la même cible : une seule passe.
+- Une référence rejetée peut être déclarée à nouveau.
+- Une monnaie refusée n'écrit rien.
+- Sans règle d'accès satisfaite, personne ne valide.
+- PostgreSQL et MySQL, avec Drizzle et Prisma.
