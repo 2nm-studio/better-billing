@@ -186,6 +186,18 @@ Sans la règle 5, ajouter des places la veille de l'échéance coûterait presqu
 
 Au changement de plan, une capacité qui passe de `per-seat` à `per-seat-pooled` n'a rien à recalculer : l'usage est toujours compté par place, et le pot les additionne.
 
+### Quand l'échéance se déplace
+<Callout>
+**À valider**, avec la règle [tout part de la confirmation](/docs/architecture/products-and-access/subscriptions#tout-part-de-la-confirmation).
+</Callout>
+
+Des places confirmées en retard repoussent l'échéance. Les droits en cours sont prolongés jusqu'à elle, sans remettre les compteurs à zéro. Les jours qui dépassent la fenêtre en cours forment une fenêtre courte, au prorata (règle 5). Acme, 20 000 crédits par place, 10 places confirmées le 25, échéance reportée du 30 à 3 jours 8 h plus tard :
+
+| Places | Jusqu'au 30 | Du 30 à la nouvelle échéance |
+| --- | --- | --- |
+| les 5 anciennes | leurs 20 000, inchangés | 2 222 chacune |
+| les 10 nouvelles | 3 333 chacune, à partir du 25 | 2 222 chacune |
+
 ## Les places
 <Mermaid
   chart={`sequenceDiagram

@@ -4,7 +4,7 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 ---
 
 <Callout>
-**Validé le 24/12**, implémentation en cours. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+**Validé le 24/12**, implémenté. Une règle ajoutée ensuite, [tout part de la confirmation](#tout-part-de-la-confirmation), est à valider. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -53,7 +53,8 @@ export const billing = createBilling({ database, plugins: [catalog(), subscripti
 | Quantité | `quantity` | le nombre de places achetées | une limite écrite dans le plan |
 | Période | `Period` | une tranche de temps, avec son montant | une facture |
 | Activer | `activate` | marquer une période réglée et lui donner ses dates | encaisser |
-| Crédit | `creditMinor` | la part non consommée, déduite au changement de plan | un porte-monnaie |
+| Confirmation | le règlement d'une période | le moment où le paiement est établi ; il déclenche dates, droits et prorata | la demande de paiement |
+| Crédit | `creditMinor` | la valeur payée et non consommée, reportée à un changement de plan ou de places | un porte-monnaie |
 
 Un montant est un entier dans la plus petite unité : `19,99 EUR` s'écrit `1999`, `5 000 XAF` s'écrit `5000`.
 
@@ -124,7 +125,7 @@ Sans `per: 'seat'`, tout est `per-customer` et `quantity` vaut 1. Avec, chaque f
 
 Non couverts : un forfait de base plus un prix par place, un tarif dégressif, plusieurs types de places.
 
-**Ajouter des places en cours de période** (`addSeats`) : on ne paie que les places ajoutées, pour les jours restants, et la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/products-and-access/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
+**Ajouter des places en cours de période** (`addSeats`) : le montant annoncé est le prix des seules places ajoutées pour les jours restants ; [confirmé sur-le-champ](#tout-part-de-la-confirmation), la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/products-and-access/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
 
 ### Changer un tarif
 Une version publiée ne change jamais.
@@ -203,6 +204,64 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 | plan à 0 XAF | tout de suite |
 
 Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un montant différent n'active rien et publie `SubscriptionPaymentUnmatched`.
+
+## Tout part de la confirmation
+<Callout>
+**À valider**, pas encore codé. Aujourd'hui le prorata est figé au moment de la demande.
+</Callout>
+
+**Rien ne s'active et rien ne se calcule tant que le paiement n'est pas confirmé**, qu'il soit manuel ou automatique. La confirmation est la date de début effective : ni le vendeur ni le client ne perd de jours.
+
+| Ce qui est confirmé | Ce qui se passe à cet instant |
+| --- | --- |
+| première période, ou renouvellement après l'échéance | une période entière commence |
+| renouvellement avant l'échéance | la période commence à l'échéance : aucun jour payé n'est perdu |
+| places ajoutées, ou changement de plan | ce qui reste payé est compté **à cet instant**, ajouté à l'argent confirmé, puis converti en durée |
+
+Pour les places et le changement de plan :
+
+```
+durée    = (reste payé + argent confirmé) / prix d'une période × durée d'une période
+échéance = confirmation + durée
+```
+
+Le prix d'une période est celui d'**après** l'opération (nouveau nombre de places, ou nouveau plan). Le montant à payer reste annoncé à la demande, comme décrit plus bas : confirmé sur-le-champ, il donne exactement l'échéance attendue. En retard, l'échéance s'ajuste.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant K as Client
+  participant S as subscriptions
+  participant E as entitlements
+  K->>S: demande (places, ou nouveau plan)
+  S-->>K: montant à payer
+  Note over S,E: rien ne change tant que ce n'est pas confirmé
+  K--)S: paiement confirmé
+  S->>S: compter le reste payé à cet instant
+  S->>S: fixer la nouvelle échéance
+  S--)E: droits jusqu'à la nouvelle échéance`}
+/>
+
+**Places ajoutées.** Acme paie 100 000 XAF pour 5 places et 30 jours. Le 20, elle demande 10 places : il reste 10 jours, le montant annoncé est 66 667 XAF. À 15 places, une période vaut 300 000 XAF.
+
+| Confirmé | Reste payé | Avec le paiement | Durée | Échéance |
+| --- | --- | --- | --- | --- |
+| le 20 | 33 333 | 100 000 | 10 jours | le 30, inchangée |
+| le 25 | 16 667 | 83 333 | 8 jours 8 h | 3 jours 8 h après le 30 |
+
+**Changement de plan.** 30 000 XAF payés pour 31 jours à partir du 01/01. Le 16/01, passage à 60 000 XAF : montant annoncé 44 517.
+
+| Confirmé | Reste payé | Avec le paiement | Nouveau plan |
+| --- | --- | --- | --- |
+| le 16/01 | 15 483 | 60 000 | du 16/01 au 16/02 |
+| le 26/01 | 5 806 | 50 323 | du 26/01 au 21/02 |
+
+| Cas | Résultat |
+| --- | --- |
+| jamais confirmé | rien ne change |
+| places confirmées après l'échéance | il ne reste rien de payé : 66 667 XAF donnent 6 jours 16 h à 15 places, à partir de la confirmation |
+| le reste payé dépasse le prix du nouveau plan | rien à payer, et la durée dépasse une période : 45 000 de reste sur un plan à 30 000 donnent une période et demie |
+| un renouvellement est déjà payé d'avance | il fait partie du reste payé |
+| renouvellements suivants | ils partent de la nouvelle échéance |
 
 ## Statut, renouvellement, changement
 | Statut | Condition |
@@ -322,5 +381,9 @@ La suspension, la période d'essai, les rappels, le prélèvement automatique, l
 - Deux règlements de la même période ne l'activent qu'une fois.
 - Deux `renew` au même instant ne créent qu'une période.
 - Le crédit : 30 000, 16 jours sur 31, donne 15 483.
+- Rien ne change avant la confirmation.
+- Un changement demandé le 16/01 et confirmé le 26/01 court jusqu'au 21/02.
+- 10 places demandées le 20 et confirmées le 25 repoussent l'échéance de 3 jours 8 h ; confirmées le 20, elle ne bouge pas.
+- Des places confirmées après l'échéance donnent des jours à partir de la confirmation.
 - Un souscripteur ne lit ni la souscription ni l'offre d'un autre.
 - Les mêmes réponses sur PostgreSQL et MySQL, avec Drizzle et Prisma.
