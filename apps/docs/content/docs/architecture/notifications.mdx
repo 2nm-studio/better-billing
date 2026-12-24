@@ -4,7 +4,7 @@ description: Envoyer un message au nom d'un module métier, sans doublon, avec r
 ---
 
 <Callout type="warn">
-**Validé le 24/12.** Rien n'est codé. Elle ne demande aucun changement du cœur.
+**Validé le 24/12 et codé**, sans changement du cœur. **Pas encore :** le branchement dans `invoicing`, le parcours du playground et le manuel.
 </Callout>
 
 ## Ce que fait cette partie
@@ -68,6 +68,7 @@ Chaque envoi a une **clé**. Le module la choisit ; depuis un écouteur, c'est l
 | `failed` | envoie à nouveau |
 | `sent` ou `rejected` | n'envoie rien, rend le résultat noté |
 | en cours d'envoi ailleurs | erreur `NOTIFICATION_IN_PROGRESS` |
+| `pending` depuis plus de 60 secondes (serveur tombé) | envoie à nouveau |
 | déjà employée pour un autre message ou destinataire | erreur `NOTIFICATION_KEY_REUSED` |
 
 **Ce qui n'est pas garanti :** si le serveur tombe entre l'envoi et la note, le message repart. La clé est alors transmise au moteur, qui peut refuser le doublon. Resend le fait pendant [24 heures](https://resend.com/docs/dashboard/emails/idempotency-keys) ; en SMTP simple, personne ne le fait.
@@ -98,7 +99,7 @@ export const invoiceIssued = defineMessage({
   }),
 });
 ```
-`defineMessage` est une simple fonction : elle vérifie l'entrée puis appelle `build`. Le message est **construit chez le module** ; `notifications` reçoit un contenu déjà écrit.
+`defineMessage` est une simple fonction : elle vérifie l'entrée puis appelle `build`, sans rien attendre : une entrée fausse donne `MESSAGE_INPUT_INVALID`. Elle vient de `@2nm-studio/better-billing/notifications/contract`, comme `sendNotification` et `notificationChannel`. Le message est **construit chez le module** ; `notifications` reçoit un contenu déjà écrit.
 
 ```ts
 const send = ctx.use(sendNotification); // undefined si notifications est absent
@@ -114,7 +115,7 @@ Ce que reçoit `send` :
 
 | Champ | Contenu |
 | --- | --- |
-| `key` | la clé qui empêche le doublon |
+| `key` | la clé qui empêche le doublon, 255 caractères au plus |
 | `message`, `channel`, `content` | rendus par `compose` : identifiant, canal, sujet, texte, `html` facultatif |
 | `to` | l'adresse |
 | `from`, `replyTo` | facultatifs ; sans `from`, celui configuré dans `notifications` |
@@ -130,7 +131,7 @@ Ce que reçoit `send` :
 `notifications` ouvre un [emplacement](/docs/architecture/composition#7-les-emplacements) `channel`. L'application le remplit ; l'identifiant du remplissage est le nom du canal.
 
 ```ts
-const email = channel.fill('email', {
+const email = notificationChannel.fill('email', {
   send: async ({ key, from, to, content, attachments }) => {
     await mailer.send({ from, to, ...content, attachments }, { idempotencyKey: key });
     return { outcome: 'sent' };
@@ -141,7 +142,7 @@ createBilling({
   database,
   plugins: [
     notifications({ from: 'facturation@clinique.example', channels: [email] }),
-    invoicing({ delivery: {} }),
+    invoicing(),
   ],
 });
 ```
@@ -181,6 +182,7 @@ Aucune n'est ouverte par HTTP : une route qui envoie un e-mail à n'importe qui 
 | Code | Quand |
 | --- | --- |
 | `CHANNEL_MISSING` | aucun moteur pour le canal demandé |
+| `MESSAGE_INPUT_INVALID` | `compose` reçoit une entrée qui ne respecte pas son schéma |
 | `NOTIFICATION_IN_PROGRESS` | la même clé est en cours d'envoi |
 | `NOTIFICATION_KEY_REUSED` | la même clé pour un autre envoi |
 
@@ -211,7 +213,7 @@ Aucune n'est ouverte par HTTP : une route qui envoie un e-mail à n'importe qui 
 | `attempts` | nombre d'essais |
 | `lockedUntil` | réservation pendant l'envoi ; un serveur tombé la laisse expirer |
 | `providerId` | la référence rendue par le moteur, facultative |
-| `error` | la dernière panne ou la raison du refus, facultative |
+| `error` | la dernière panne ou la raison du refus, 500 caractères au plus, facultative |
 | `createdAt`, `sentAt` | première demande, envoi |
 
 Le **contenu et les pièces jointes ne sont pas gardés** : un nouvel essai les reconstruit chez le module. L'adresse l'est : c'est une donnée personnelle.
@@ -274,10 +276,11 @@ L'application garde la troisième voie : un plugin à elle qui écoute et appell
 
 **Pas dans cette version :** SMS et autres canaux, éditeur de gabarits, suivi « arrivé » ou « lu », plusieurs destinataires, préférences et désabonnement, purge, envoi différé.
 
-## Ce que les tests devront prouver
+## Ce que les tests prouvent
 - La même clé rappelée : un seul envoi, y compris deux appels à la fois.
 - Une panne : l'écouteur est rappelé, et le message part une fois.
 - Un refus définitif : aucun nouvel essai, un événement publié.
-- Sans `notifications`, `invoicing` émet sa facture sans erreur.
+- Sans `notifications`, un module qui le déclare `optional` fonctionne.
 - `notifications` exigé et absent : l'application ne démarre pas.
+- Un envoi abandonné par un serveur tombé est repris.
 - Un module qui écoute son propre événement appelle bien `send`, avec Drizzle et Prisma, sur PostgreSQL et MySQL.

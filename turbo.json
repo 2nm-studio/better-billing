@@ -9,7 +9,8 @@
     "generate": {
       "outputs": [
         "tests/prisma/generated/**",
-        "tests/payments-db/*/prisma/generated/**"
+        "tests/payments-db/*/prisma/generated/**",
+        "tests/notifications-db/*/prisma/generated/**"
       ]
     },
     "lint": {

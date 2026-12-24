@@ -1,0 +1,83 @@
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Billing_notifications {
+  attempts    Int
+  channel     String
+  createdAt   DateTime  @map("created_at")
+  error       String?
+  id          String    @id
+  key         String    @unique(map: "billing_notifications_key_unique")
+  lockedUntil DateTime? @map("locked_until")
+  message     String
+  providerId  String?   @map("provider_id")
+  sentAt      DateTime? @map("sent_at")
+  status      String
+  to          String
+
+  @@index([status], map: "billing_notifications_status_index")
+  @@map("billing_notifications")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique")
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique")
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @map("auth_id")
+  authType    String? @map("auth_type")
+  causationId String? @map("causation_id")
+  data        String
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String
+  subject     String?
+  time        String
+  type        String
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique")
+  id          String @id
+  lockedUntil String @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String
+  error    String
+  eventId  String  @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @map("retry_at")
+  subject  String?
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
+}
