@@ -1,0 +1,86 @@
+---
+title: Voir la référence de votre API
+description: Les documents OpenAPI et AsyncAPI, et la page qui les affiche.
+---
+
+## Installer
+Trois plugins, sans rien à déclarer de plus :
+
+```ts
+import { asyncapi } from '@2nm-studio/better-billing/asyncapi';
+import { openapi } from '@2nm-studio/better-billing/openapi';
+import { reference } from '@2nm-studio/better-billing/reference';
+
+createBilling({
+  authorize,
+  database,
+  plugins: [payments({ providers }), openapi(), asyncapi(), reference()],
+});
+```
+| Adresse | Rend |
+| --- | --- |
+| `/api/billing/reference` | la page |
+| `/api/billing/openapi/document` | les fonctions ouvertes en HTTP, en OpenAPI 3.1 |
+| `/api/billing/asyncapi/document` | les événements, en AsyncAPI 3 |
+
+Vous pouvez n'en installer qu'un des deux : la page montre ce qui est là.
+
+## Autoriser la lecture
+Sans règle de votre part, ces trois adresses répondent « introuvable ». Il faut un appelant et l'accord d'`authorize` :
+
+```ts
+const authorize: Authorize = ({ action, caller }) =>
+  caller.type === 'staff' &&
+  ['reference.page', 'openapi.document', 'asyncapi.document'].includes(action);
+```
+
+## Régler
+```ts
+openapi({
+  title: 'Clinique Akwa',
+  version: '2.0.0',
+  include: (route) => route.plugin !== 'workflows',
+  security: { session: { type: 'apiKey', in: 'cookie', name: 'session' } },
+});
+```
+| Option | Sur | Effet |
+| --- | --- | --- |
+| `title`, `version` | `openapi`, `asyncapi` | en tête du document |
+| `include` | `openapi`, `asyncapi` | choisit les fonctions ou les événements décrits |
+| `security` | `openapi` | déclare comment votre application reconnaît l'appelant |
+| `title` | `reference` | titre de la page |
+| `script` | `reference` | adresse du code de la page |
+
+## Politique de sécurité du navigateur
+La page charge [Scalar](https://scalar.com) depuis `cdn.jsdelivr.net`, à une version fixée, et contient un court script écrit dans la page. Votre politique de sécurité doit autoriser les deux. Pour ne rien charger du dehors, servez le fichier vous-même et donnez son adresse dans `script`.
+
+## Titrer vos propres fonctions
+Vos plugins apparaissent avec les autres. Donnez-leur des titres :
+
+```ts
+const api = contract('orders', 1, {
+  title: 'Commandes',
+  description: 'De la commande à la livraison.',
+  tags: { returns: { title: 'Retours' } },
+});
+
+const refund = api.command('refund', {
+  title: 'Rembourser',
+  description: 'En **markdown** si vous voulez.',
+  tag: 'returns',
+  input,
+  output,
+});
+```
+| Champ | Sur | Sans lui |
+| --- | --- | --- |
+| `title` | contrat, fonction, événement | le nom s'affiche |
+| `description` | contrat, fonction, événement | rien |
+| `tag` | fonction, événement | rangée sous « Général » |
+
+Un `tag` doit être déclaré dans `tags`, sinon le démarrage échoue. Déclarez des tags dès qu'un plugin a beaucoup de fonctions : la page les range par plugin, puis par tag.
+
+## Ce qui n'y est pas
+- Les fonctions réservées au serveur : sans `http`, une fonction n'est pas décrite.
+- Les champs que vous [ajoutez à une table](/docs/manual/data) n'apparaissent pas dans les réponses décrites.
+- Sur la vue AsyncAPI, la page liste les événements par leur type technique, sans les ranger par tag.

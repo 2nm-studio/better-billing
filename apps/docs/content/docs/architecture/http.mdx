@@ -4,7 +4,7 @@ description: Appeler les fonctions depuis un navigateur ou un autre produit.
 ---
 
 <Callout type="info">
-Validé et codé le 23/12, éprouvé par les tests. Le SDK client, OpenAPI et AsyncAPI ont leur propre étape.
+Validé et codé le 23/12, éprouvé par les tests. Le SDK client a sa propre étape ; OpenAPI et AsyncAPI ont [leur page](/docs/architecture/api-reference).
 </Callout>
 
 
@@ -317,4 +317,4 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 
 - **Le SDK client** : des appels typés depuis le navigateur. La méthode et le chemin étant libres, sa page dira comment il les connaît.
 - **Les webhooks des prestataires de paiement** : ils demandent le corps brut et une signature, sans appelant. Ils seront conçus avec le premier prestataire, ce qui ajoutera une pièce au cœur ; l'adresse `/api/billing/webhooks/…` leur est réservée.
-- **OpenAPI** et les portails.
+- Les portails. Les documents OpenAPI ont [leur page](/docs/architecture/api-reference).

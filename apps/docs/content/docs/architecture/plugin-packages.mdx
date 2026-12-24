@@ -119,6 +119,8 @@ import { listInvoices } from '@2nm-studio/better-billing/invoicing/contract';
 ```
 **Le paquet principal est toujours une dépendance partagée.** Le serveur HTTP reconnaît un refus à sa classe. Avec deux copies du cœur, un refus métier (`BillingError`) répondrait `500` au lieu de `422`.
 
+Donnez un `title` à votre plugin, à ses fonctions et à ses événements, et des `tags` dès qu'il y en a beaucoup : la [référence de l'API](/docs/manual/api-reference#titrer-vos-propres-fonctions) les reprend. Rien n'oblige.
+
 ## Ce qu'un plugin officiel peut importer
 | Depuis son code | Permis | Qui refuse |
 | --- | --- | --- |

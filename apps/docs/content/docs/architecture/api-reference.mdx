@@ -3,8 +3,8 @@ title: OpenAPI et AsyncAPI
 description: Décrire ce que l'application composée expose et annonce, et l'afficher.
 ---
 
-<Callout type="warn">
-**Proposé, à valider.** Rien n'est codé. Il faut d'abord trois petits ajouts au [cœur](#ce-qui-manque-au-cœur).
+<Callout type="info">
+**Codé et testé, non publié.** Le [mode d'emploi](/docs/manual/api-reference) montre comment l'installer.
 </Callout>
 
 ## Ce que fait cette partie
@@ -53,8 +53,8 @@ La page n'appartient ni à `openapi` ni à `asyncapi` : OpenAPI et AsyncAPI sont
 
 | Registre | Calculé à partir de | Aujourd'hui |
 | --- | --- | --- |
-| des routes | chaque commande ou requête marquée `http` : méthode, chemin, schémas | calculé pour répondre aux appels, mais **pas visible** |
-| des événements | chaque événement du contrat d'un plugin | déjà visible : `$registry.events` |
+| des routes | chaque commande ou requête marquée `http` : méthode, chemin, schémas | visible : `$registry.routes` |
+| des événements | chaque événement du contrat d'un plugin | visible : `$registry.events` |
 
 Rien n'est écrit à la main ni enregistré en base, donc rien ne se périme. Le cœur refuse déjà de démarrer si un schéma ne sait pas se décrire.
 
@@ -101,10 +101,11 @@ Facturation
 | --- | --- |
 | Le cœur préfixe | `quotes` devient `invoicing.quotes` : deux plugins ne se mélangent jamais. La page affiche « Devis » |
 | Un tag par fonction ou événement | elle n'apparaît qu'à un endroit |
-| Sans tag | rangée sous « Général » ; un plugin sans aucun tag n'a pas de sous-niveau |
+| Sans tag | rangée sous « Général » |
+| Aucun tag employé | un seul niveau : les plugins. La page masque un tag hors groupe, donc tous sont groupés ou aucun |
 | Tag non déclaré | le démarrage échoue, et TypeScript le signale avant |
 
-Dans le document OpenAPI 3.1, les deux niveaux passent par `x-tagGroups` (un groupe par plugin) et `x-displayName`, deux extensions que Scalar lit. OpenAPI 3.2 le fera sans extension. Le regroupement de la page AsyncAPI reste à essayer.
+Dans le document OpenAPI 3.1, les deux niveaux passent par `x-tagGroups` (un groupe par plugin) et `x-displayName`, deux extensions que Scalar lit. OpenAPI 3.2 le fera sans extension. La page AsyncAPI ne les range pas : voir les [limites](#limites).
 
 Conseil aux auteurs de plugins, à écrire dans leur guide : **déclarez des tags dès que vous avez beaucoup de fonctions**. Rien n'oblige.
 
@@ -116,7 +117,7 @@ Conseil aux auteurs de plugins, à écrire dans leur guide : **déclarez des tag
 | méthode et chemin, `:id` | chemin, `{id}` |
 | schéma d'entrée | paramètres ou corps |
 | schéma de sortie | réponse `200` |
-| refus d'accès, entrée illisible, refus métier | `401`, `404`, `400`, `415`, `422`, `500` |
+| refus d'accès, entrée illisible, refus métier | `400`, `401`, `403`, `404`, `415`, `422`, `500` |
 
 Seules les fonctions ouvertes en HTTP y sont. Une fonction réservée au serveur, comme `checkout.createSession`, n'y figure pas.
 
@@ -137,9 +138,9 @@ La liste d'une route dans le document ne donne aucun droit : l'accès est vérif
 
 | Option | Effet | Par défaut |
 | --- | --- | --- |
-| `title`, `version` | en tête du document | « Better Billing » |
+| `title`, `version` | en tête du document | « Better Billing », `1.0.0` |
 | `include` | choisit les routes ou les événements décrits | tout |
-| `security` | déclare comment **votre** application reconnaît l'appelant | rien |
+| `security`, sur `openapi` | déclare comment **votre** application reconnaît l'appelant | rien |
 | `script`, sur `reference` | adresse du code de la page | un CDN, version fixée |
 
 ## La page
@@ -148,16 +149,16 @@ La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
 | Point | Conséquence |
 | --- | --- |
 | La page charge son code depuis un CDN | aucune dépendance ajoutée ; il faut l'autoriser dans votre politique de sécurité, ou servir le fichier vous-même avec `script` |
-| Scalar annonce son rendu AsyncAPI comme inachevé | à essayer sur nos événements avant de le garder |
+| Scalar annonce son rendu AsyncAPI comme inachevé | essayé : adresse, message et exemple s'affichent |
+| Assistant, mesure d'usage et offres de Scalar | désactivés : la page n'envoie pas vos documents ailleurs |
 
-## Ce qui manque au cœur
-Trois ajouts, tous petits.
-
-| Ajout | Ce qu'il faut | Sans lui |
-| --- | --- | --- |
-| Montrer les routes | `$registry.routes` : ce que le cœur calcule déjà | pas de document OpenAPI |
-| Servir une page | un plugin déclare un chemin et une fonction qui reçoit le registre et rend une réponse, après `authorize`. Aujourd'hui un plugin ne lit pas le registre et ne répond que du JSON | les trois plugins deviennent des fonctions que vous montez vous-même |
-| Titres, descriptions et tags | des champs facultatifs sur le contrat, les fonctions et les événements | des documents qui ne montrent que des noms, sans sous-groupes |
+## Ajouts au cœur
+| Ajout | Ce que c'est |
+| --- | --- |
+| `$registry.routes` | les fonctions ouvertes en HTTP : méthode, chemin complet, schémas |
+| `$registry.contracts` | titre, description et tags de chaque plugin |
+| `pages` | un plugin déclare un chemin en lecture et une fonction qui reçoit le registre ; `authorize` passe avant |
+| `title`, `description`, `tag` | facultatifs sur le contrat, les fonctions, les événements et les fonctions d'un prestataire |
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
@@ -168,16 +169,19 @@ Trois ajouts, tous petits.
 | Page | Scalar pour les deux | un outil par standard | une seule page à apprendre | un rendu AsyncAPI insuffisant |
 | Code de la page | CDN, remplaçable | dépendance du paquet | paquet principal léger | des applications sans accès internet en majorité |
 
-## Ce que les tests prouveront
-- Un titre et une description déclarés se retrouvent dans les documents.
-- Deux plugins avec un tag de même nom donnent deux groupes ; un tag non déclaré est refusé au démarrage.
-- Le document OpenAPI passe la validation de son standard, et décrit `checkout.pay` avec son corps et ses refus.
-- Une fonction non ouverte en HTTP n'y est pas.
-- Le document AsyncAPI contient les événements de `payments` et `invoicing` ; retirer `invoicing` retire les siens.
+## Ce que les tests prouvent
+- Titres, descriptions et tags se retrouvent dans les documents ; un tag non déclaré est refusé au démarrage.
+- Seules les fonctions ouvertes en HTTP sont dans le document OpenAPI.
+- Chaque référence d'un schéma, dans les deux documents, mène quelque part.
+- Les fonctions ouvertes et les événements des plugins officiels ont tous un titre.
 - Sans appelant ou sans accord d'`authorize`, rien n'est rendu.
-- La page s'affiche dans le playground avec les deux documents.
 
-Valider avec un standard demande un outil de validation, ajouté pour les tests seulement.
+## Limites
+| Limite | Détail |
+| --- | --- |
+| Pas de validateur des standards | les documents ne sont pas passés dans un outil OpenAPI ou AsyncAPI ; ils s'affichent dans la page |
+| Champs ajoutés | ceux qu'une application ajoute à une table ne sont pas dans les réponses décrites |
+| Vue AsyncAPI | Scalar liste les événements par type technique et ne les range pas par tag, seulement en filtre |
 
 ## Pas dans cette étape
 Webhooks entrants (ils n'existent pas encore dans le cœur), client TypeScript généré, webhooks sortants, broker.

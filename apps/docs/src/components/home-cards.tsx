@@ -5,6 +5,7 @@ const ICONS = {
   bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',
   blocks: 'M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM14 3l7 7',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   database:
     'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   file: 'M6 3h9l4 4v14H6zM15 3v4h4M9 13h7M9 17h5',
@@ -45,6 +46,7 @@ const GROUPS = [
         'Vos tables, dans votre base, avec votre ORM.',
         'data',
       ],
+      ['code', 'Voir votre API', 'OpenAPI et AsyncAPI, sur une page.', 'api-reference'],
     ],
     title: 'Démarrer',
   },
