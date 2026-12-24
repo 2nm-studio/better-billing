@@ -30,7 +30,9 @@ Chaque prestataire a sa page :
 ## Vocabulaire
 | Terme (code) | En français | Définition | Ce que ce n'est pas |
 | --- | --- | --- | --- |
-| `Payment` | paiement | une tentative de règlement d'un montant, pour une cible, par une instance | une facture, ni un solde |
+| `Payment` | paiement | un montant à encaisser pour une cible, de la part d'un payeur | une facture, ni un solde |
+| `PaymentAttempt` | tentative | un essai pour encaisser ce paiement, chez une instance | le paiement |
+| `PaymentTransition` | transition | le passage d'une tentative d'un état à un autre, daté | un événement publié |
 | `target` | cible | ce que le paiement règle, `{ type, id }` | les lignes vendues |
 | `payer` | payeur | au nom de qui le règlement est fait, `{ type, id }` | forcément la personne connectée |
 | `provider` | prestataire | plugin branché dans `payments` qui sait encaisser d'une façon | un moyen de paiement |
@@ -68,10 +70,10 @@ Comme dans un outil de tickets : quelques **catégories** communes, et les état
 
 Les règles, valables pour tous :
 
-- Un prestataire déclare ses états (`providerStatus`), et **range chacun dans exactement une catégorie**. Il peut en avoir quatorze.
+- Un prestataire déclare ses états (`providerStatus`), et **range chacun dans exactement une catégorie**.
 - Il n'est pas obligé d'utiliser les quatre catégories.
 - Passer d'un état à un autre **dans la même catégorie** est libre pour le prestataire. Changer de catégorie suit le schéma ci-dessus.
-- `succeeded` et `failed` sont définitifs.
+- Pour une **tentative**, `succeeded` et `failed` sont définitifs.
 - **Dans le doute, on reste `processing`.** Un délai dépassé n'est pas un échec.
 - Un agrégateur peut avoir un cycle de vie **par moyen de paiement** : il en déclare un par moyen, chacun rangé dans les mêmes catégories.
 - Votre code métier et `invoicing` ne lisent que `status`. `providerStatus` sert à l'affichage et au diagnostic.
@@ -85,12 +87,40 @@ Les règles, valables pour tous :
 | ses états, et la catégorie de chacun | `rejected` → `failed` |
 | ses fonctions | `declare`, `confirm` ; plus tard `handleWebhook` |
 
+## Paiement et tentatives
+Bruno doit 30 000 F. Il déclare une référence, Awa ne la trouve pas, il en déclare une autre.
+
+| Ce qui arrive | Tentative | Paiement |
+| --- | --- | --- |
+| Bruno déclare `MP…1532` | n° 1 `processing` | créé, `processing` |
+| Awa rejette | n° 1 `failed` | revient à `initiated` |
+| Bruno déclare `MP…1607` | n° 2 `processing` | `processing` |
+| Awa valide | n° 2 `succeeded` | `succeeded` |
+
+Chaque essai reste enregistré, **y compris pour le règlement manuel**.
+
+Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa tentative échoue, il redevient `initiated`.
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> initiated
+  initiated --> processing : une tentative part
+  processing --> initiated : elle échoue
+  processing --> succeeded : elle réussit
+  initiated --> succeeded : saisie directe
+  initiated --> failed : remplacé
+  succeeded --> [*]
+  failed --> [*]`}
+/>
+
 ## Les règles des paiements
-- **Un seul paiement non terminé par cible.** Pas de double collecte.
-- **Une référence ne compte qu'une fois** par instance, hors paiements échoués.
+- **Une seule tentative en cours par cible.** Pas de double collecte.
+- Un nouvel essai avec le même payeur, le même montant et la même monnaie rejoint le paiement ouvert. S'ils changent, l'ancien paiement passe à `failed` (remplacé) et un nouveau est créé.
+- **Une référence ne compte qu'une fois** par instance, hors tentatives échouées.
 - **Plusieurs paiements réussis par cible sont permis** : 10 000 puis 20 000 F.
-- **Le montant ne change plus** après la création.
+- **Le montant d'un paiement ne change pas.**
 - **La monnaie doit être acceptée** par l'instance, sinon rien n'est écrit.
+- Chaque changement d'état d'une tentative écrit une ligne d'historique, dans la même transaction. L'historique n'est jamais modifié.
 - Deux appels en même temps ne contournent pas une règle : les écritures de `payments` passent [une à la fois](/docs/architecture/database).
 
 La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`).
@@ -113,46 +143,65 @@ payments({ providers: [manualProvider(), notchPayProvider({ id: 'notch-test' /* 
 
 | Fonction commune | Ce qu'elle rend | Action d'accès |
 | --- | --- | --- |
-| `payments.get` | `status`, `providerStatus`, `provider`, `amountMinor`, `currency`, `payer`, `target`, `reference` | `payments.read` |
+| `payments.get` | `status`, `amountMinor`, `currency`, `payer`, `target`, et les tentatives avec leur historique | `payments.read` |
 | `payments.list` | les paiements par cible, payeur ou statut, page par page | `payments.read` |
 
 Les autres fonctions appartiennent à chaque prestataire, sous `billing.payments.<instance>`. [Votre règle d'autorisation](/docs/architecture/authorization) répond pour chaque action.
 
 ## Les événements
-Un événement par changement de **catégorie**, le même pour tous les prestataires.
+Les mêmes pour tous les prestataires.
 
 | Événement | Type | Quand |
 | --- | --- | --- |
-| `PaymentInitiated` | `billing.payment.initiated` | le paiement entre en `initiated` |
-| `PaymentProcessing` | `billing.payment.processing` | il entre en `processing` |
+| `PaymentInitiated` | `billing.payment.initiated` | un paiement est créé sans tentative en cours |
+| `PaymentProcessing` | `billing.payment.processing` | une tentative part |
+| `PaymentAttemptFailed` | `billing.payment.attempt_failed` | une tentative échoue, le paiement reste ouvert |
 | `PaymentSucceeded` | `billing.payment.succeeded` | l'argent est là |
-| `PaymentFailed` | `billing.payment.failed` | il n'aboutira pas |
+| `PaymentFailed` | `billing.payment.failed` | le paiement n'aboutira pas |
 
-Leurs données : `paymentId`, `provider`, `providerStatus`, `target`, `payer`, `amountMinor`, `currency`, `reference`. La date de réception est l'instant de `PaymentSucceeded`.
+Leurs données : `paymentId`, `target`, `payer`, `amountMinor`, `currency`, et pour une tentative `attemptId`, `provider`, `providerStatus`, `reference`. La date de réception est l'instant de `PaymentSucceeded`.
 
 ## Modèle de données
 <Mermaid
   chart={`erDiagram
+  billing_payments ||--o{ billing_payment_attempts : a
+  billing_payment_attempts ||--o{ billing_payment_transitions : raconte
   billing_payments {
     string id PK
     string status
-    string providerStatus
-    string provider
-    string method
-    string reference
     bigint amountMinor
     string currency
     string targetType
     string targetId
     string payerType
     string payerId
+    timestamp createdAt
+    timestamp decidedAt
+  }
+  billing_payment_attempts {
+    string id PK
+    string paymentId FK
+    string status
+    string providerStatus
+    string provider
+    string method
+    string reference
     string note
     timestamp createdAt
     timestamp decidedAt
+  }
+  billing_payment_transitions {
+    string id PK
+    string attemptId FK
+    string fromStatus
+    string toStatus
+    string status
+    string note
+    timestamp at
   }`}
 />
 
-`method`, `reference`, `note` et `decidedAt` sont facultatifs. Une table : trois essais pour une facture font trois lignes.
+`fromStatus` et `toStatus` sont des `providerStatus` ; `status` est la catégorie d'arrivée. `method`, `reference`, `note`, `fromStatus` et `decidedAt` sont facultatifs.
 
 ## Ce qui manque au cœur
 Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architecture/composition) : des fonctions appelées par `payments`, jamais visibles sur `billing`. La proposition :
@@ -170,18 +219,41 @@ Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architect
 | --- | --- | --- | --- |
 | Statuts | catégories communes et états par prestataire | un seul jeu d'états pour tous : impossible à tenir avec des cycles différents | un prestataire dont un état n'entre dans aucune catégorie |
 | Fonctions d'un prestataire | sous `payments.<instance>` | toutes dans `payments` avec un champ `provider` : une seule entrée pour des besoins différents | aucun changement du cœur accepté |
-| Tentatives | une ligne par tentative | une demande et ses tentatives | le lien de paiement sans compte |
+| Essais | paiement, tentatives et historique | une ligne par essai : rien ne relie les essais, et les changements d'état se perdent | (choix de la conception) |
 | Unicité | vérifiée dans la transaction | index unique : il ne sait pas ignorer les échecs sur les trois bases | un débit d'écritures que le tour ne suit plus |
 
-**Écart avec la conception du 23/12 :** elle prévoyait une seconde table, `billing_payment_attempts`, et un historique des transitions. Valider cette page les reporte.
+## Choix d'implémentation
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Cas d'usage et agrégat riche** (retenu) | les transitions et les règles sont à un seul endroit, testables sans base | plus de fichiers |
+| Code direct dans chaque commande (Active Record) | court | les règles se répètent entre prestataires, un état interdit finit par passer |
+| Event sourcing | historique complet | tout l'état se recalcule : trop lourd pour ce besoin, l'historique suffit |
+
+- **Agrégat `Payment`** : le paiement et ses tentatives. Lui seul change un état ; il rend les transitions à enregistrer et les événements à publier. Il ne lit ni base ni horloge : `ctx.now()` lui est donné.
+- **Cas d'usage** : un par fonction et par opération prêtée aux prestataires (ouvrir une tentative, la faire avancer). Chacun charge l'agrégat, l'appelle, enregistre et publie dans une transaction.
+- **Repository** : un port écrit pour `payments`, avec une version Drizzle et une Prisma.
+- **Prestataires** : ils ne voient que les opérations prêtées, jamais l'agrégat ni les tables.
+
+```text
+src/plugins/payments/
+  contract/      pièces, schémas, ce qu'un prestataire doit fournir
+  internal/
+    domain/      Payment, PaymentAttempt, les catégories
+    use-cases/
+  repository/    drizzle/, prisma/
+  manual/        le prestataire manuel
+```
+
+**Ce qui ferait changer d'avis :** un agrégat qui ne fait que recopier des champs ; les commandes directes suffiraient.
 
 ## Pas dans cette étape
 Webhooks, vérification auprès d'un prestataire, collecte à distance, remboursements, routage, calcul des moyens par pays, lien de paiement sans compte, reprise d'un historique. Le cas d'un succès arrivant après un échec sera traité avec le premier prestataire extérieur.
 
 ## À prouver par les tests
-- Les transitions de catégorie permises, et le refus des autres.
+- Les transitions permises d'une tentative et d'un paiement, et le refus des autres.
+- Chaque changement d'état laisse une ligne d'historique.
 - Un prestataire dont un état n'a pas de catégorie est refusé au démarrage.
 - Deux décisions en même temps : une seule réussit, un seul événement.
-- Deux créations en même temps sur la même cible : une seule passe.
+- Deux tentatives en même temps sur la même cible : une seule passe.
 - Une monnaie refusée n'écrit rien.
 - PostgreSQL et MySQL, avec Drizzle et Prisma.
