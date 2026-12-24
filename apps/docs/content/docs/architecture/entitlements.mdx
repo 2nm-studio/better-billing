@@ -1,0 +1,244 @@
+---
+title: Le plugin entitlements
+description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste, et qui occupe ses places.
+---
+
+<Callout type="warn">
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Les trois pages se lisent ensemble : [`catalog`](/docs/architecture/catalog), [`subscriptions`](/docs/architecture/subscriptions), `entitlements`.
+</Callout>
+
+## Ce que fait cette partie
+C'est le portier. Votre application pose **une seule question**, sans savoir si le droit vient d'un abonnement, d'un achat ou d'un geste commercial.
+
+```ts
+const answer = await billing.entitlements.check({
+  customer: { type: 'company', id: 'clinique-akwa' },
+  product: 'payroll',
+  feature: 'employees',
+});
+// { allowed: true, limit: 50, used: 42, remaining: 8, until: '2027-02-03T…' }
+```
+
+| D'où vient le droit | Exemple |
+| --- | --- |
+| Une période d'abonnement réglée | 50 employés du 3 janvier au 3 février |
+| Un achat unique (`orders`, à venir) | 10 examens, sans date de fin |
+| Un geste commercial | un mois d'export Excel offert |
+
+`entitlements` ne connaît ni les prix ni les paiements. Sans `subscriptions`, il fonctionne avec les seuls droits accordés à la main.
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Droit | `Grant` | ce qu'un client a reçu, d'une date à une autre | la promesse du plan |
+| Client | `customer` | à qui le droit appartient : entreprise ou personne | celui qui utilise |
+| Bénéficiaire | `beneficiary` | la personne qui utilise une place | le payeur ; un compte avec permissions |
+| Place | `Seat` | une des N parts d'un abonnement, qu'une personne occupe | un employé à payer |
+| Partagé | `per: 'shared'` | pour tout le client, ensemble | pour chaque personne |
+| Par place | `per: 'seat'` | pour chaque occupant d'une place | pour le client |
+| Remise à zéro | `reset` | le rythme auquel un consommable redevient entier | le rythme de paiement |
+| Consommer | `consume` | utiliser une part d'un droit | facturer |
+| Réserver | `reserve` | mettre de côté avant une action incertaine | consommer |
+| Restant | `remaining` | limite moins utilisé et réservé | un solde d'argent |
+
+## Les quatre types de feature
+| Type | Question | Ce qu'on enregistre | Au renouvellement |
+| --- | --- | --- | --- |
+| `boolean` | « a-t-il l'export Excel ? » | rien | suit le nouveau droit |
+| `capacity` | « peut-il ajouter un employé ? » | +1 à l'ajout, −1 au retrait | **les 42 employés restent** |
+| `consumable` | « reste-t-il un document à envoyer ? » | chaque envoi | repart de zéro |
+| `value` | « quel délai de réponse ? » | rien | suit le nouveau droit |
+
+Si un plan inférieur limite à 30 employés alors que 42 existent, rien n'est supprimé : `remaining` vaut 0 et aucun ajout n'est accepté.
+
+## Une entreprise, plusieurs bénéficiaires
+La Clinique Akwa prend 3 places du plan « Formation » : 10 examens **par place** et une bibliothèque **partagée**.
+
+| Étape | Résultat |
+| --- | --- |
+| la période est réglée | 3 places libres, payées avant d'être attribuées |
+| `assignSeat(Awa)`, `assignSeat(Bruno)` | 2 places occupées, 1 libre |
+| Awa passe 4 examens | Awa : 6 restants. Bruno : 10 |
+| Awa part, `releaseSeat`, puis `assignSeat(Claire)` | Claire reprend la place : **6 restants**, pas 10 |
+| au renouvellement | Awa et Bruno n'ont rien à refaire : les places suivent l'abonnement |
+
+Le compteur appartient à **la place**, pas à la personne : changer d'occupant ne redonne pas d'examens.
+
+| `reassignment`, fixé par le plan | `releaseSeat` |
+| --- | --- |
+| `free` | la place est libre tout de suite |
+| `period-end` | l'occupant la garde jusqu'à la fin de la période |
+
+```ts
+await billing.entitlements.check({ customer, beneficiary: awa, product: 'training', feature: 'exams' });
+```
+
+Sans place, Awa n'a aucun droit « par place ». Les droits partagés se demandent au niveau du client. Qui a le droit d'agir pour l'entreprise reste l'affaire de votre `authorize`.
+
+## Compter
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> reserved: reserve
+  [*] --> used: consume
+  reserved --> used: confirm
+  reserved --> released: release
+  used --> released: release (capacity seulement)`}
+/>
+
+- `check` ne réserve rien.
+- Chaque appel porte une `operationKey` : le rejouer ne compte pas deux fois.
+- Deux appels pour la dernière unité : un seul réussit.
+- Une issue incertaine (le fournisseur d'e-mail ne répond pas) laisse la réservation en place.
+
+**Plusieurs droits sur la même feature** s'additionnent : deux packs de 10 examens font 20. On consomme d'abord celui qui expire le premier. Pour `boolean`, un seul suffit. Pour `value`, le droit le plus récent l'emporte.
+
+## D'où viennent les droits
+<Mermaid
+  chart={`sequenceDiagram
+  participant S as subscriptions
+  participant E as entitlements
+  participant A as Application
+  S--)E: SubscriptionPeriodActivated (client, places, dates, inclus)
+  E->>E: créer le droit, une fois par période
+  A->>E: assignSeat
+  A->>E: check, consume
+  Note over S,E: changement de plan : le droit de la période remplacée s'arrête`}
+/>
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_grants ||--|{ billing_grant_values : "contient"
+  billing_grants }o--o{ billing_seats : "même source"
+  billing_counters ||--o{ billing_consumptions : "compte"`}
+/>
+
+**`billing_grants`** : un droit reçu.
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `customer` | `ref` | index |
+| `source` | `ref` | `subscription`, `order`, `manual` |
+| `sourceKey` | `string` | **unique** : la période, pour ne pas accorder deux fois |
+| `seats` | `integer` | au moins 1 |
+| `reassignment` | `free`, `period-end` | |
+| `startsAt` | `timestamp` | |
+| `endsAt` | `timestamp`, facultatif | vide : sans fin |
+| `createdAt` | `timestamp` | |
+
+**`billing_grant_values`**
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `grantId` | `string` | lien, index |
+| `productKey`, `featureKey` | `string` | recopiés du catalogue : les clés ne changent pas |
+| `type` | les quatre types | |
+| `value` | `string` | `true`, `50`, `48h` |
+| `per` | `shared`, `seat` | |
+| `reset` | `day`, `week`, `month`, `year`, facultatif | consommables |
+
+**`billing_seats`**
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `seatKey` | `string` | **unique** : abonnement et numéro de place |
+| `source` | `ref` | l'abonnement, pas la période |
+| `holder` | `ref`, facultatif | |
+| `holderKey` | `string`, facultatif, **unique** | une personne n'occupe qu'une place par abonnement |
+| `since`, `until` | `timestamp`, facultatifs | `until` : libération en fin de période |
+
+**`billing_counters`** : ce qui est déjà pris, mis à jour sous condition.
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `counterKey` | `string` | **unique** : voir ci-dessous |
+| `used` | `bigint` | utilisé et réservé |
+
+| Compteur | Sa clé |
+| --- | --- |
+| capacité partagée | client, produit, feature |
+| capacité par place | abonnement, place, produit, feature |
+| consommable | droit, produit, feature, début de la fenêtre, et la place s'il y en a une |
+
+**`billing_consumptions`** : le journal.
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `customer` | `ref` | |
+| `beneficiary` | `ref`, facultatif | |
+| `counterId` | `string` | lien |
+| `operationKey` | `string` | index |
+| `lineKey` | `string` | **unique** : opération et compteur |
+| `amount` | `bigint` | |
+| `status` | `reserved`, `used`, `released` | |
+| `createdAt`, `updatedAt` | `timestamp` | |
+
+## Cas d'usage et droits
+| Fonction | Action | Concerné |
+| --- | --- | --- |
+| `check`, `list`, `listSeats` | `entitlements.read` | le client, le bénéficiaire |
+| `consume`, `reserve`, `confirm`, `release` | `entitlements.use` | le client |
+| `assignSeat`, `releaseSeat` | `entitlements.seats` | le client |
+| `grant`, `revoke` | `entitlements.manage` | l'administration |
+
+| Code | Quand |
+| --- | --- |
+| `NOT_ENTITLED` | aucun droit en cours |
+| `LIMIT_REACHED` | plus assez |
+| `NO_SEAT_AVAILABLE` | toutes les places sont prises |
+| `ALREADY_SEATED` | la personne a déjà une place |
+| `SEAT_REQUIRED` | droit par place demandé sans occupant |
+| `OPERATION_CONFLICT` | même `operationKey`, autre quantité |
+
+## Le modèle éprouvé sur des cas
+Éprouvé sur le papier, pas encore par des tests.
+
+| Cas | Ce qui le porte |
+| --- | --- |
+| renouvellement payé d'avance | un droit qui commence au terme actuel |
+| renouvellement payé en retard | pas de droit entre les deux ; places et compteurs de capacité conservés |
+| changement de plan | le droit remplacé s'arrête, le nouveau commence |
+| 10 places dont 3 attribuées | 7 lignes de places sans occupant |
+| passer de 10 à 5 places | les places 6 à 10 ne donnent plus de droit |
+| abonnement annuel, 200 documents **par mois** | `reset: 'month'` |
+| pack d'examens acheté deux fois | les droits s'additionnent |
+| plan gratuit | période de 0 XAF, réglée tout de suite, même chemin |
+| événement rejoué | `sourceKey` unique |
+| deux personnes prennent la dernière place | mise à jour conditionnelle : une seule gagne |
+
+## Choix d'architecture
+
+### 1. À quoi accrocher les places et les compteurs
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. À l'abonnement et à la place** (proposé) | survit aux renouvellements ; pas d'abus en changeant d'occupant | deux notions de plus |
+| B. Au droit de la période | plus simple | chaque mois, places et employés à ressaisir |
+
+La conception du 23/12 accrochait tout au droit : c'est le changement que les cas imposent.
+
+### 2. Vérifier la limite
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Un compteur mis à jour sous condition** (proposé) | une seule ligne à lire | on recommence si un autre est passé avant |
+| B. Additionner le journal | rien à tenir à jour | des milliers de lignes à lire ; deux appels peuvent dépasser la limite |
+
+Ce qui reste à prouver : que la mise à jour conditionnelle suffit sur MySQL sans changer le cœur.
+
+### 3. La forme du code
+**Un agrégat pour les places et le calcul du restant, des lignes pour le reste** (proposé), testé sans base.
+
+## Pas dans cette étape
+La mesure de l'usage pour le facturer (`metering`), le report des unités non consommées, les quotas par équipe, les alertes de seuil.
+
+## Ce que les tests devront prouver
+- Jamais plus d'occupants que de places, jamais plus de consommé que la limite, même en même temps.
+- Une opération rejouée compte une fois.
+- Changer l'occupant d'une place ne redonne rien.
+- Un renouvellement garde places et capacités, et remet les consommables à zéro.
+- Un client ne lit pas les droits d'un autre.
+- Les mêmes réponses sur PostgreSQL et MySQL, avec Drizzle et Prisma.

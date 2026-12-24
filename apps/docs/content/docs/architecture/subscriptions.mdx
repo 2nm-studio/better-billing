@@ -4,11 +4,11 @@ description: Qui a souscrit quoi, jusqu'à quand. Souscriptions, périodes, reno
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. La page suppose que [les plans vivent dans `catalog`](/docs/architecture/catalog#1-où-vivent-les-plans).
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. La page suppose que [les plans vivent dans `catalog`](/docs/architecture/catalog#1-où-vivent-les-plans). Les trois pages se lisent ensemble : [`catalog`](/docs/architecture/catalog), `subscriptions`, [`entitlements`](/docs/architecture/entitlements).
 </Callout>
 
 ## Ce que fait cette partie
-`catalog` dit ce qu'on vend. `subscriptions` suit **le contrat** : qui, quel plan, quelle période, à payer ou payée.
+`catalog` dit ce qu'on vend. `subscriptions` suit **le contrat** : qui, quelle version de quel plan, quelle période, à payer ou payée. Ce que le client peut faire ensuite relève d'[`entitlements`](/docs/architecture/entitlements).
 
 | 1er janvier, la Clinique Akwa | Ce qui existe |
 | --- | --- |
@@ -22,9 +22,9 @@ description: Qui a souscrit quoi, jusqu'à quand. Souscriptions, périodes, reno
 ## Langage omniprésent
 | Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
 | --- | --- | --- | --- |
-| Souscription | `Subscription` | l'engagement d'un souscripteur sur un plan | le plan lui-même ; les droits |
+| Souscription | `Subscription` | l'engagement d'un souscripteur sur une [version de plan](/docs/architecture/catalog#un-plan-et-ses-versions) | le plan lui-même ; les droits |
 | Souscripteur | `subscriber` | la référence de celui qui souscrit | le payeur, l'utilisateur |
-| Quantité | `quantity` | combien de fois le plan est pris | les features incluses |
+| Quantité | `quantity` | le nombre de [places](/docs/architecture/entitlements#une-entreprise-plusieurs-bénéficiaires) | un multiplicateur des droits partagés |
 | Période | `Period` | une tranche de temps, avec son montant | une facture |
 | Période due | `due` | demandée, pas encore réglée | en retard |
 | Activer | `activate` | marquer une période réglée et lui donner ses dates | encaisser |
@@ -49,9 +49,9 @@ Il est **calculé** avec `ctx.now()`, jamais mis à jour par une tâche de nuit.
   participant S as subscriptions
   participant C as catalog
   participant P as payments
-  participant E as entitlements (à venir)
-  A->>S: subscribe(clinique, planId)
-  S->>C: getPlan(planId)
+  participant E as entitlements
+  A->>S: subscribe(clinique, planVersionId, quantity)
+  S->>C: getPlanVersion(planVersionId)
   C-->>S: 50000 XAF par mois, produits inclus
   S-->>A: période due, 50000 XAF
   S--)A: SubscriptionPeriodOpened
@@ -74,7 +74,7 @@ Les trois aboutissent à la même opération, qui ne s'applique **qu'une fois**.
 `invoicing` devra porter la référence de la période dans son événement ; c'est à confirmer avec sa page.
 
 ## Renouveler et résilier
-`renew` crée la période suivante. Votre tâche planifiée l'appelle, par exemple sept jours avant le terme : `listSubscriptions({ paidBefore })` les trouve.
+`renew` crée la période suivante, sur la même version, ou sur la plus récente publiée avec `move-at-renewal`. Votre tâche planifiée l'appelle, par exemple sept jours avant le terme : `listSubscriptions({ paidBefore })` les trouve.
 
 | Règlement | La période commence |
 | --- | --- |
@@ -91,7 +91,7 @@ Un mois après le 31 janvier est le 28 février (29 les années bissextiles). Un
   participant S as subscriptions
   participant K as Clinique Akwa
   A->>C: createPlan privé, 60000 XAF, 80 employés
-  A->>S: createOffer(clinique, planId, jusqu'au 15/01)
+  A->>S: createOffer(clinique, planVersionId, jusqu'au 15/01)
   S--)A: OfferCreated
   K->>S: acceptOffer
   S-->>K: souscription et période due`}
@@ -102,8 +102,12 @@ Un mois après le 31 janvier est le 28 février (29 les années bissextiles). Un
 | Le plan d'une offre est privé | un plan public se souscrit sans offre |
 | Une nouvelle offre remplace celles encore ouvertes du même souscripteur | une seule proposition à la fois |
 | Accepter deux fois rend la même souscription | un double clic ne crée rien |
-| L'offre acceptée sert aux renouvellements | la souscription garde le plan |
+| L'offre acceptée sert aux renouvellements | la souscription garde sa version |
+| Une renégociation est une nouvelle version du plan privé | avec une nouvelle offre |
 | Passé `validUntil`, elle ne s'accepte plus | calculé, comme le statut |
+
+## Les places
+Le prix d'une période est le prix de la version × `quantity`. Les droits « par place » vont à chaque occupant ; les droits partagés sont donnés une fois, sans multiplication. Une quantité supérieure à 1 sur un plan sans droit par place est refusée.
 
 ## Changer de plan
 La Clinique Akwa a payé 30 000 XAF pour 31 jours. Il en reste 16, elle passe à un plan de 60 000 XAF.
@@ -126,7 +130,7 @@ La Clinique Akwa a payé 30 000 XAF pour 31 jours. Il en reste 16, elle passe à
 | `OfferCreated` | `billing.subscription.offer-created` | nouvelle offre | prévenir le souscripteur |
 | `SubscriptionPaymentUnmatched` | `billing.subscription.payment-unmatched` | montant ou monnaie différents | l'administration |
 
-`SubscriptionPeriodActivated` porte de quoi agir : `subscriber`, `quantity`, `startsAt`, `endsAt` et les produits avec leurs `includes`. `entitlements` n'a rien à relire.
+`SubscriptionPeriodActivated` porte de quoi agir : `subscriber`, `quantity`, `reassignment`, `startsAt`, `endsAt`, `replacesPeriodId` et les produits avec leurs `includes`. [`entitlements`](/docs/architecture/entitlements#doù-viennent-les-droits) n'a rien à relire.
 
 ```ts
 // subscriptions/contract : ce qu'il faut pour facturer ou encaisser une période
@@ -142,15 +146,15 @@ export const Period = z.object({
 });
 ```
 
-`subscriptions` requiert `catalog` (`getPlan`). `payments` et `invoicing` sont facultatifs : il écoute leurs événements, sans les appeler.
+`subscriptions` requiert `catalog` (`getPlanVersion`). `payments` et `invoicing` sont facultatifs : il écoute leurs événements, sans les appeler.
 
 ## Modèle de données
 <Mermaid
   chart={`erDiagram
   billing_subscriptions ||--|{ billing_periods : "a"
   billing_offers |o--o| billing_subscriptions : "donne"
-  billing_plans ||--o{ billing_subscriptions : "est suivi par"
-  billing_plans ||--o{ billing_offers : "est proposé par"`}
+  billing_plan_versions ||--o{ billing_subscriptions : "est suivie par"
+  billing_plan_versions ||--o{ billing_offers : "est proposée par"`}
 />
 
 **`billing_subscriptions`**
@@ -159,7 +163,7 @@ export const Period = z.object({
 | --- | --- | --- |
 | `id` | `id` | |
 | `subscriber` | `ref` | index |
-| `planId` | `string` | lien vers `billing_plans`, suppression refusée |
+| `planVersionId` | `string` | lien vers `billing_plan_versions`, suppression refusée |
 | `quantity` | `integer` | au moins 1 |
 | `paidUntil` | `timestamp`, facultatif | index |
 | `cancelledAt` | `timestamp`, facultatif | |
@@ -171,7 +175,7 @@ export const Period = z.object({
 | --- | --- | --- |
 | `id` | `id` | |
 | `subscriptionId` | `string` | lien, index |
-| `planId` | `string` | le plan de **cette** période |
+| `planVersionId` | `string` | la version de **cette** période |
 | `amountMinor`, `currency` | `bigint`, `string` | figés à l'ouverture |
 | `creditMinor` | `bigint` | 0 sauf changement de plan |
 | `status` | `due`, `paid`, `void` | |
@@ -186,7 +190,7 @@ export const Period = z.object({
 | --- | --- | --- |
 | `id` | `id` | |
 | `subscriber` | `ref` | index |
-| `planId` | `string` | plan privé |
+| `planVersionId` | `string` | version d'un plan privé |
 | `validUntil` | `timestamp` | |
 | `status` | `open`, `accepted`, `replaced`, `withdrawn` | l'expiration est calculée |
 | `subscriptionId` | `string`, facultatif | remplie à l'acceptation |
@@ -210,7 +214,8 @@ export const Period = z.object({
 | `SUBSCRIPTION_CANCELLED` | renouveler ou changer après résiliation |
 | `OFFER_NOT_OPEN`, `OFFER_EXPIRED` | offre utilisée, remplacée ou périmée |
 | `CURRENCY_MISMATCH` | changement vers une autre monnaie |
-| `NOTHING_TO_CHANGE` | le même plan |
+| `NOTHING_TO_CHANGE` | la même version et la même quantité |
+| `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans droit par place |
 
 ## Choix d'architecture
 
@@ -222,7 +227,7 @@ export const Period = z.object({
 | C. Event sourcing | tout l'historique | les périodes le donnent déjà |
 
 ### 2. Garder le plan ou le recopier
-**Garder `planId`, figer le montant sur la période** (proposé) : un plan ne change jamais. Recopier les conditions serait nécessaire s'il changeait.
+**Garder `planVersionId`, figer le montant sur la période** (proposé) : une version ne change jamais, il n'y a rien à recopier.
 
 ### 3. L'expiration
 | Option | Pour | Contre |
@@ -245,7 +250,7 @@ Ce qui ferait changer d'avis : un plugin qui doit réagir à l'instant de l'expi
 4. Offres privées, changement de plan.
 
 ## Pas dans cette étape
-La suspension, la période d'essai, l'attribution des places à des personnes, les rappels, le prélèvement automatique, le retour automatique au plan gratuit, la reprise d'un ancien système.
+La suspension, la période d'essai, les rappels, le prélèvement automatique, le retour automatique au plan gratuit, la reprise d'un ancien système.
 
 ## Ce que les tests devront prouver
 - Deux règlements de la même période ne l'activent qu'une fois.

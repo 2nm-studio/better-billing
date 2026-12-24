@@ -13,6 +13,7 @@
     "authorization",
     "http",
     "catalog",
-    "subscriptions"
+    "subscriptions",
+    "entitlements"
   ]
 }
