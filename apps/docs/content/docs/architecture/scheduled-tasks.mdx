@@ -12,7 +12,7 @@ Chaque nuit, il faut chercher les factures impayées et relancer Bruno. Aucun ap
 **Le module déclare la tâche, l'application branche l'horloge.**
 
 ```mermaid
-flowchart LR
+flowchart TD
   M[Modules : tâches déclarées] --> B[billing]
   B -->|"$schedule(moteur)"| E[Moteur de l'application : croner, pg-boss, BullMQ, cron du système]
   E -->|à l'heure dite| R["$runTask(nom)"]
