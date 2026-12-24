@@ -3,8 +3,8 @@ title: Workflows
 description: Enchaîner des actions dans le temps, comme les relances d'une facture.
 ---
 
-<Callout type="warn">
-Proposition du 24/12, **à valider**. Rien n'est codé. Elle ne change pas le cœur.
+<Callout type="info">
+**Validé et codé le 24/12**, sans changement du cœur. Voir le [manuel](/docs/manual/workflows). **Pas encore :** le workflow tout prêt `invoiceRemindersWorkflow`, qui attend `notifications` sur `develop`.
 </Callout>
 
 ## Ce que fait cette partie
@@ -241,7 +241,8 @@ Les règles ci-dessous restent donc les mêmes avec ou sans moteur. La première
 | Le même événement arrive deux fois | un seul parcours par `(workflow, key)` |
 | Facture émise la veille de l'échéance | le rappel « 3 jours avant », déjà passé, est **sauté** |
 | Serveur arrêté une semaine | seule la dernière étape due part ; les précédentes sont sautées, pas envoyées d'un coup |
-| Une étape échoue | notée, retentée à la passe suivante, jusqu'à ce que la suivante soit due |
+| Une étape échoue | notée, retentée à la passe suivante, jusqu'à ce que la suivante soit due, au plus 7 jours |
+| Étape due dès le départ par un événement | exécutée à la passe suivante : un écouteur ne peut écrire qu'une transaction |
 | Deux serveurs passent en même temps | chaque étape est réservée par un seul |
 | La facture est payée | parcours `stopped`, rien d'autre ne part |
 

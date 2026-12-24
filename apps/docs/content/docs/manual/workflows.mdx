@@ -1,0 +1,97 @@
+---
+title: Workflows
+description: Relancer à des dates précises, et s'arrêter quand c'est réglé.
+---
+
+Relancer la facture d'Awa 3 jours avant l'échéance, puis 1 et 7 jours après, et ne plus rien envoyer dès qu'elle paie.
+
+## Décrire le workflow
+```ts
+import {
+  InvoiceIssued, InvoiceSettled, InvoiceVoided, get as getInvoice,
+} from '@2nm-studio/better-billing/invoicing/contract';
+import { defineWorkflow, when } from '@2nm-studio/better-billing/workflows';
+import { z } from 'zod';
+
+export const invoiceReminders = defineWorkflow({
+  id: 'invoice-reminders',
+  version: 1,
+  input: z.object({ invoiceId: z.string() }),
+  uses: [getInvoice],
+  at: { time: '09:00', timeZone: 'Africa/Douala' }, // 09:00 UTC si absent
+  start: [
+    when(InvoiceIssued, async (ctx, { data }) => {
+      const { dueOn } = await ctx.use(getInvoice)({ invoiceId: data.invoiceId });
+      return dueOn
+        ? { key: data.invoiceId, anchorOn: dueOn, input: { invoiceId: data.invoiceId } }
+        : undefined;
+    }),
+  ],
+  stop: [
+    when(InvoiceSettled, (_ctx, { data }) => data.invoiceId),
+    when(InvoiceVoided, (_ctx, { data }) => data.invoiceId),
+  ],
+  steps: [
+    { id: 'before-due', offsetDays: -3, run: remind },
+    { id: 'overdue', offsetDays: 1, run: remind },
+    { id: 'last-call', offsetDays: 7, run: remind },
+  ],
+});
+```
+
+## Écrire une étape
+```ts
+export const remind = async (ctx, { input, key }) => {
+  const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId });
+  if (invoice.status !== 'open') return 'skipped';
+  await envoyer(invoice, key); // `key` empêche le double envoi
+};
+```
+`ctx` vient de la bibliothèque : `ctx.use` (les fonctions de `uses`) et `ctx.now`. `input` est ce que le départ a noté. Une étape qui lance une erreur est retentée ; rendre `'skipped'` la note comme sans objet.
+
+## Brancher
+```ts
+import { workflows } from '@2nm-studio/better-billing/workflows';
+
+const billing = createBilling({
+  database,
+  plugins: [invoicing(), workflows([invoiceReminders])],
+});
+await billing.$schedule(cronerScheduler()); // fait avancer les parcours
+```
+Deux tables s'ajoutent : générez et appliquez votre migration. Sans [moteur de tâches](/docs/manual/scheduled-tasks), appelez `billing.$runTask('workflows.advance')` toutes les 15 minutes.
+
+## À la main
+```ts
+await billing.workflows.start(
+  invoiceReminders.prepare({ key: invoiceId, anchorOn: '2027-01-31', input: { invoiceId } }),
+); // { runId, created }
+await billing.workflows.stop({ workflow: 'invoice-reminders', key: invoiceId });
+await billing.workflows.getRun({ workflow: 'invoice-reminders', key: invoiceId });
+```
+Un seul parcours par `(workflow, key)` : le relancer ne change rien.
+
+Sans `anchorOn`, les jours se comptent depuis maintenant, et une étape à `offsetDays: 0` part avant que `start` réponde.
+
+## Ce qu'il faut savoir
+| Situation | Ce qui se passe |
+| --- | --- |
+| Départ par un événement | les étapes dues tout de suite partent à la passe suivante |
+| Date déjà passée au départ | étape sautée |
+| Serveur arrêté longtemps | seule la dernière étape due part |
+| Une étape échoue | retentée jusqu'à la suivante, ou 7 jours ; puis `WorkflowRunFailed` |
+
+## Réveiller à l'heure exacte
+Facultatif. Un moteur de workflow reçoit chaque étape à venir et la rappelle :
+
+```ts
+const driver: WorkflowDriver = {
+  schedule: async ({ stepId, runAt }) => {
+    await queue.add('step', { stepId }, { jobId: stepId, delay: runAt.getTime() - Date.now() });
+  },
+};
+// Chez le consommateur de la file :
+const report = await billing.workflows.runStep({ stepId });
+if (report.outcome === 'failed') throw new Error(report.message);
+```
+Un réveil perdu est rattrapé par la tâche.
