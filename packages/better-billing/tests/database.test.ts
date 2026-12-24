@@ -232,11 +232,17 @@ describe.each(databases)('with $name', ({ open }) => {
 
   describe('an atomic command', () => {
     const api = contract('tally', 1)
-    const tallied = api.table('ledger_lines', { id: field.id(), orderId: field.string() })
+    const tallied = api.table('billing_payments', {
+      amountMinor: field.string(),
+      id: field.id(),
+      note: field.string().optional(),
+      orderId: field.string(),
+      status: field.enum(['pending', 'confirmed', 'failed']),
+    })
     const accepted = z.string().refine((answer) => answer !== 'refused')
     const add = api.command('add', { atomic: true, input: z.string(), output: accepted })
 
-    const tally = (handler: (ctx: Context<typeof add>, answer: string) => Promise<string>) =>
+    const tally = (handler: (ctx: Context, answer: string) => Promise<string>) =>
       createBilling({
         database: database.adapter,
         plugins: [
@@ -244,11 +250,11 @@ describe.each(databases)('with $name', ({ open }) => {
         ],
       })
 
-    const written = () => database.rows('ledger_lines')
+    const written = () => database.rows('billing_payments')
 
-    const twice = async (ctx: Context<typeof add>, answer: string) => {
-      await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
-      await ctx.transaction((tx) => tx.create(tallied, { orderId: 'second' }))
+    const twice = async (ctx: Context, answer: string) => {
+      await ctx.transaction((tx) => tx.create(tallied, pending))
+      await ctx.transaction((tx) => tx.create(tallied, pending))
       return answer
     }
 
@@ -266,7 +272,7 @@ describe.each(databases)('with $name', ({ open }) => {
 
     it('stays undone when the handler catches a failed block', async () => {
       const billing = tally(async (ctx, answer) => {
-        await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
+        await ctx.transaction((tx) => tx.create(tallied, pending))
         await ctx.transaction(() => Promise.reject(new Error('boom'))).catch(() => 'swallowed')
         return answer
       })
@@ -278,7 +284,7 @@ describe.each(databases)('with $name', ({ open }) => {
     it('reads with ctx.db before it writes, not after', async () => {
       const billing = tally(async (ctx, answer) => {
         await ctx.db.count(tallied)
-        await ctx.transaction((tx) => tx.create(tallied, { orderId: 'first' }))
+        await ctx.transaction((tx) => tx.create(tallied, pending))
         await ctx.db.count(tallied)
         return answer
       })
