@@ -1,0 +1,294 @@
+/** Le portail de paiement : un lien, une page, un paiement (BB-14). */
+import { afterEach, describe, expect, it } from 'vitest'
+import { checkout, invoiceTarget, isOwnSession } from '../src/plugins/checkout/index.js'
+import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
+import { invoicing } from '../src/plugins/invoicing/index.js'
+import { payments } from '../src/plugins/payments/index.js'
+import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { settings, stay } from './invoicing/settings.js'
+import { testBilling, testClock } from './kit/index.js'
+
+const NOW = '2027-01-15T08:00:00.000Z'
+const URL_BASE = 'https://clinique.example/pay'
+const awa = { id: 'awa', type: 'patient' }
+const order = { id: 'order-7', type: 'order' }
+const direct = { amountMinor: 30_000, currency: 'XAF', payer: awa, target: order }
+
+const closers: (() => Promise<void>)[] = []
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map(async (close) => await close()))
+})
+
+const renderer = (): DocumentRenderer => {
+  const template = { format: 'jsx' as const, value: 'any', version: 'default-1' }
+  return {
+    defaults: { invoice: template, quote: template, receipt: template },
+    format: 'jsx',
+    render: (_template, data) => Promise.resolve(new TextEncoder().encode(JSON.stringify(data))),
+  }
+}
+
+const memory = (): DocumentStorage => {
+  const files = new Map<string, Uint8Array>()
+  return {
+    get: (key) => Promise.resolve(files.get(key)),
+    put: (key, bytes) => {
+      files.set(key, bytes)
+      return Promise.resolve()
+    },
+  }
+}
+
+const provider = () =>
+  manualProvider({ instructions: () => ({ format: 'text', value: 'IBAN 123' }) })
+
+const start = async () => {
+  const clock = testClock(NOW)
+  const kit = await testBilling({
+    authorize: isOwnSession,
+    clock,
+    plugins: [
+      payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),
+      invoicing({ ...settings, renderers: [renderer()], storage: memory() }),
+      checkout({ url: URL_BASE }),
+    ],
+  })
+  closers.push(kit.close)
+  return { ...kit, clock }
+}
+
+type App = Awaited<ReturnType<typeof start>>['billing']
+
+const issue = async (billing: App) =>
+  await billing.invoicing.issue({ ...stay, dueOn: '2027-01-31', idempotencyKey: 'a' })
+
+const wire = (sessionId: string, amountMinor: number, reference = 'VIR-1') => ({
+  amountMinor,
+  fields: { reference },
+  method: 'bank_transfer',
+  provider: 'manual',
+  sessionId,
+})
+
+describe('paying from a link', () => {
+  it('gives a link and finds the session back from its token only', async () => {
+    const { billing } = await start()
+    const { sessionId, token, url } = await billing.checkout.createSession(direct)
+
+    expect(url).toBe(`${URL_BASE}/${token}`)
+    await expect(billing.checkout.resolve({ token })).resolves.toStrictEqual({ sessionId })
+    await expect(billing.checkout.resolve({ token: `${token}x` })).resolves.toBeNull()
+  })
+
+  it('shows one button per method and provider, then follows the payment', async () => {
+    const { billing } = await start()
+    const { sessionId } = await billing.checkout.createSession(direct)
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 30_000,
+      invoice: null,
+      options: [
+        {
+          family: 'bank',
+          fields: [{ name: 'reference' }],
+          instructions: { value: 'IBAN 123' },
+          method: 'bank_transfer',
+          provider: 'manual',
+        },
+      ],
+      state: 'open',
+    })
+
+    const { attemptId } = await billing.checkout.pay(wire(sessionId, 30_000))
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      options: [],
+      state: 'processing',
+    })
+
+    await billing.payments.manual.confirm({ attemptId })
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 0,
+      paidMinor: 30_000,
+      payments: [{ amountMinor: 30_000, receipt: null, status: 'succeeded' }],
+      state: 'paid',
+    })
+    await expect(billing.checkout.pay(wire(sessionId, 1, 'VIR-2'))).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    })
+  })
+
+  it('asks for the whole amount when nothing else was allowed', async () => {
+    const { billing } = await start()
+    const { sessionId } = await billing.checkout.createSession(direct)
+
+    await expect(billing.checkout.pay(wire(sessionId, 10_000))).rejects.toMatchObject({
+      code: 'AMOUNT_REFUSED',
+    })
+  })
+
+  it('closes on its date and when the application cancels it', async () => {
+    const { billing, clock } = await start()
+    const first = await billing.checkout.createSession({ ...direct, expiresInDays: 1 })
+    const second = await billing.checkout.createSession(direct)
+    await billing.checkout.cancelSession({ sessionId: second.sessionId })
+    clock.set('2027-01-17T08:00:00.000Z')
+
+    await expect(billing.checkout.get({ sessionId: first.sessionId })).resolves.toMatchObject({
+      options: [],
+      state: 'expired',
+    })
+    await expect(billing.checkout.get({ sessionId: second.sessionId })).resolves.toMatchObject({
+      state: 'cancelled',
+    })
+    await expect(billing.checkout.pay(wire(first.sessionId, 30_000))).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    })
+  })
+
+  it('opens its own session to the holder of the link, and nothing else', async () => {
+    const { billing } = await start()
+    const mine = await billing.checkout.createSession(direct)
+    const other = await billing.checkout.createSession({
+      ...direct,
+      target: { id: 'order-8', type: 'order' },
+    })
+    const caller = { id: mine.sessionId, type: 'checkout-session' }
+
+    await expect(
+      billing.$as(caller).checkout.get({ sessionId: mine.sessionId }),
+    ).resolves.toMatchObject({ state: 'open' })
+    await expect(
+      billing.$as(caller).checkout.get({ sessionId: other.sessionId }),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+    await expect(billing.$as(caller).payments.list({ payer: awa })).rejects.toMatchObject({
+      code: 'ACCESS_DENIED',
+    })
+  })
+})
+
+describe('paying in several times', () => {
+  it('lets the payer choose above the floor, and takes the remainder below it', async () => {
+    const { billing } = await start()
+    const { sessionId } = await billing.checkout.createSession({
+      ...direct,
+      partial: { minimumMinor: 10_000, mode: 'free' },
+    })
+
+    await expect(billing.checkout.pay(wire(sessionId, 5000))).rejects.toMatchObject({
+      code: 'AMOUNT_REFUSED',
+    })
+    const first = await billing.checkout.pay(wire(sessionId, 25_000))
+    await billing.payments.manual.confirm({ attemptId: first.attemptId })
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 5000,
+      nextMinor: 5000,
+      state: 'partially_paid',
+    })
+    const rest = await billing.checkout.pay(wire(sessionId, 5000, 'VIR-2'))
+    await billing.payments.manual.confirm({ attemptId: rest.attemptId })
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({ state: 'paid' })
+  })
+
+  it('follows the planned instalments, even after money taken at the counter', async () => {
+    const { billing } = await start()
+    const { sessionId } = await billing.checkout.createSession({
+      ...direct,
+      partial: { amountsMinor: [20_000, 10_000], mode: 'installments' },
+    })
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({ nextMinor: 20_000 })
+    await billing.payments.counter.record({ ...direct, amountMinor: 25_000 })
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 5000,
+      nextMinor: 5000,
+    })
+  })
+
+  it('refuses instalments that do not make the total', async () => {
+    const { billing } = await start()
+
+    await expect(
+      billing.checkout.createSession({
+        ...direct,
+        partial: { amountsMinor: [20_000, 5000], mode: 'installments' },
+      }),
+    ).rejects.toMatchObject({ code: 'INSTALLMENTS_MISMATCH' })
+  })
+})
+
+describe('paying an invoice', () => {
+  it('reads amount and payer from the invoice, then shows one receipt per payment', async () => {
+    const { billing } = await start()
+    const { invoiceId, number, totalMinor } = await issue(billing)
+    const { sessionId } = await billing.checkout.createSession({
+      partial: { mode: 'free' },
+      target: invoiceTarget(invoiceId),
+    })
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: totalMinor,
+      invoice: { number },
+    })
+    const first = await billing.checkout.pay(wire(sessionId, 20_000))
+    await billing.payments.manual.confirm({ attemptId: first.attemptId })
+
+    const view = await billing.checkout.get({ sessionId })
+    expect(view).toMatchObject({ dueMinor: totalMinor - 20_000, state: 'partially_paid' })
+    const receipt = view.payments[0]?.receipt
+    expect(receipt?.number).toBeTruthy()
+
+    const file = await billing.checkout.document({
+      id: receipt?.settlementId ?? '',
+      sessionId,
+      type: 'receipt',
+    })
+    expect(file.base64).toBeTruthy()
+    await expect(
+      billing.checkout.regenerateDocument({ id: invoiceId, sessionId, type: 'invoice' }),
+    ).resolves.toMatchObject({ status: 'ready' })
+  })
+
+  it('closes the session of an invoice paid at the counter', async () => {
+    const { billing } = await start()
+    const { invoiceId, recipient, totalMinor } = await issue(billing)
+    const { sessionId } = await billing.checkout.createSession({
+      target: invoiceTarget(invoiceId),
+    })
+    await billing.payments.counter.record({
+      amountMinor: totalMinor,
+      currency: 'XAF',
+      payer: recipient.ref,
+      target: invoiceTarget(invoiceId),
+    })
+
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({ state: 'paid' })
+  })
+
+  it('refuses the documents of another invoice', async () => {
+    const { billing } = await start()
+    const { invoiceId } = await issue(billing)
+    const { sessionId } = await billing.checkout.createSession(direct)
+
+    await expect(
+      billing.checkout.document({ id: invoiceId, sessionId, type: 'invoice' }),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_NOT_IN_SESSION' })
+  })
+
+  it('pays without invoicing, with neither invoice nor receipt', async () => {
+    const kit = await testBilling({
+      plugins: [payments({ providers: [provider()] }), checkout({ url: URL_BASE })],
+    })
+    closers.push(kit.close)
+    const { sessionId } = await kit.billing.checkout.createSession({
+      ...direct,
+      target: invoiceTarget('inv_1'),
+    })
+
+    await expect(kit.billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      invoice: null,
+      state: 'open',
+    })
+  })
+})

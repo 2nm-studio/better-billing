@@ -1,6 +1,17 @@
 /** Les pièces publiques des paiements : événements, requêtes et l'emplacement d'un prestataire. */
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
+import type { ProviderCheckout } from './checkout.js'
+import { paymentOption } from './checkout.js'
+
+export type {
+  AskedOptions,
+  AskedStart,
+  PaymentOption,
+  ProviderCheckout,
+  Started,
+} from './checkout.js'
+export { paymentOption } from './checkout.js'
 
 export const paymentsApi = contract('payments', 1)
 
@@ -25,6 +36,8 @@ export type CurrencyPolicy = z.infer<typeof currencyPolicy>
 
 /** Ce qu'un prestataire déclare, vérifié au démarrage. */
 export const providerDetails = z.object({
+  /** Absent : le prestataire ne s'affiche pas sur le portail de paiement. */
+  checkout: z.custom<ProviderCheckout>().optional(),
   /** Ce qu'il sait traiter. */
   currencies: z.union([z.literal('iso-4217'), z.array(currency).min(1)]),
   /** Ce que l'application restreint. */
@@ -116,6 +129,25 @@ export const listPayments = paymentsApi.query('list', {
     target: ref.optional(),
   }),
   output: z.array(summary),
+})
+
+/** Les boutons possibles pour ce montant, tous prestataires confondus. */
+export const listOptions = paymentsApi.query('listOptions', {
+  input: z.object(money),
+  output: z.array(paymentOption.extend({ provider: z.string() })),
+})
+
+/** Lancer un essai depuis un bouton. */
+export const startAttempt = paymentsApi.command('startAttempt', {
+  input: z.object({
+    ...money,
+    fields: z.record(z.string(), z.string()).default({}),
+    method: z.string().min(1),
+    payer: ref,
+    provider: z.string().min(1),
+    target: ref,
+  }),
+  output: attemptRef.extend({ redirectUrl: z.string().optional() }),
 })
 
 const paymentData = z.object({ ...money, payer: ref, paymentId: z.string(), target: ref })

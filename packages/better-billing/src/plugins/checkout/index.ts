@@ -1,0 +1,104 @@
+/** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
+import type { AccessRequest } from '../../core/index.js'
+import { definePlugin } from '../../core/index.js'
+import {
+  getDocument,
+  get as getInvoice,
+  produceDocument,
+  settlementOfPayment,
+} from '../invoicing/contract/index.js'
+import { listOptions, listPayments, startAttempt } from '../payments/contract/index.js'
+import * as contracts from './contract/index.js'
+import * as sessions from './internal/sessions.js'
+import { sessions as sessionsTable } from './repository/tables.js'
+
+export type { PartialPayment, SessionView } from './contract/index.js'
+export { invoiceTarget } from './contract/index.js'
+
+const SESSION = 'checkout-session'
+
+/** À passer à `authorize` : le porteur d'un lien n'agit que sur sa session. */
+export const isOwnSession = ({ action, caller, concerned }: AccessRequest): boolean =>
+  action.startsWith('checkout.') &&
+  caller.type === SESSION &&
+  concerned.some(({ ref }) => ref.type === SESSION && ref.id === caller.id)
+
+/** L'appelant d'une requête qui porte le jeton d'un lien. */
+export const sessionCaller = (sessionId: string) => ({ id: sessionId, type: SESSION })
+
+const contract = contracts.checkoutApi.define([
+  contracts.createSession,
+  contracts.cancelSession,
+  contracts.resolve,
+  contracts.get,
+  contracts.pay,
+  contracts.document,
+  contracts.regenerateDocument,
+])
+
+const own = (action: string) => ({
+  action,
+  concerns: async (ctx: sessions.Reading, { sessionId }: { sessionId: string }) => {
+    await sessions.find(ctx, sessionId)
+    return [{ as: 'session', ref: sessionCaller(sessionId) }]
+  },
+})
+
+export interface CheckoutOptions {
+  /** L'adresse de la page de paiement : le jeton y est ajouté. */
+  readonly url: string
+}
+
+export const checkout = ({ url }: CheckoutOptions) =>
+  definePlugin(contract, {
+    commands: {
+      cancelSession: {
+        handler: async (ctx, { sessionId }) => await sessions.cancelSession(ctx, sessionId),
+      },
+      createSession: {
+        handler: async (ctx, input) => await sessions.createSession(url, ctx, input),
+      },
+      pay: {
+        access: own('checkout.pay'),
+        handler: async (ctx, input) => await sessions.pay(ctx, input),
+        http: true,
+      },
+      regenerateDocument: {
+        access: own('checkout.document'),
+        handler: async (ctx, input) => {
+          const owned = await sessions.documentOfSession(ctx, input)
+          const produce = ctx.use(produceDocument)
+          if (!produce) {
+            throw sessions.refusal('DOCUMENT_NOT_IN_SESSION', 'invoicing is not installed')
+          }
+          return await produce(owned)
+        },
+        http: true,
+      },
+    },
+    optional: [getInvoice, settlementOfPayment, getDocument, produceDocument],
+    queries: {
+      document: {
+        access: own('checkout.document'),
+        handler: async (ctx, input) => {
+          const owned = await sessions.documentOfSession(ctx, input)
+          const read = ctx.use(getDocument)
+          if (!read) {
+            throw sessions.refusal('DOCUMENT_NOT_IN_SESSION', 'invoicing is not installed')
+          }
+          return await read(owned)
+        },
+        http: true,
+      },
+      get: {
+        access: own('checkout.get'),
+        handler: async (ctx, { sessionId }) => await sessions.view(ctx, sessionId),
+        http: true,
+      },
+      resolve: {
+        handler: async (ctx, { token }) => await sessions.resolveToken(ctx, token),
+      },
+    },
+    requires: [listOptions, listPayments, startAttempt],
+    tables: [sessionsTable],
+  })

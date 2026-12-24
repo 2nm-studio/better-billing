@@ -1,7 +1,8 @@
 /** Le règlement manuel : l'argent circule hors de la bibliothèque, une personne le constate. */
 import { z } from 'zod'
 import type { FillerContext } from '../../../core/index.js'
-import type { CurrencyPolicy } from '../contract/index.js'
+import { BillingError } from '../../../core/index.js'
+import type { CurrencyPolicy, ProviderCheckout } from '../contract/index.js'
 import { attemptRef, money, paymentProvider, ref } from '../contract/index.js'
 
 const FORMATS = ['text', 'markdown', 'html'] as const
@@ -13,6 +14,8 @@ export interface Instructions {
 }
 
 export interface ManualOptions {
+  /** Le bouton du portail de paiement ; `false` le retire (un guichet). */
+  readonly checkout?: false | { readonly label?: string }
   readonly currencyPolicy?: CurrencyPolicy
   readonly instructions?: (asked: { amountMinor: number; currency: string }) => Instructions
 }
@@ -32,8 +35,32 @@ const payerAsked = (_ctx: Owner, { payer }: { payer: z.infer<typeof ref> }) => [
   { as: 'payer', ref: payer },
 ]
 
-const build = <const Id extends string>(id: Id, { currencyPolicy, instructions }: ManualOptions) =>
-  paymentProvider.fill(id, {
+/** Le virement : le payeur vire, puis donne sa référence ; une personne confirme. */
+const transfer = ({ checkout, instructions }: ManualOptions): ProviderCheckout | undefined =>
+  checkout === false
+    ? undefined
+    : {
+        options: (asked) => [
+          {
+            family: 'bank',
+            fields: [{ label: 'Référence du virement', name: 'reference' }],
+            instructions: instructions?.(asked) ?? null,
+            label: checkout?.label ?? 'Virement',
+            method: 'bank_transfer',
+          },
+        ],
+        start: ({ fields }) => {
+          const reference = fields.reference?.trim()
+          if (!reference) {
+            throw new BillingError('REFERENCE_REQUIRED', 'REFERENCE_REQUIRED: bank_transfer')
+          }
+          return { providerStatus: 'declared', reference }
+        },
+      }
+
+const build = <const Id extends string>(id: Id, options: ManualOptions) => {
+  const { currencyPolicy, instructions } = options
+  return paymentProvider.fill(id, {
     commands: {
       confirm: {
         access: { action: 'payments.validate', concerns: payerOfAttempt },
@@ -69,6 +96,7 @@ const build = <const Id extends string>(id: Id, { currencyPolicy, instructions }
       },
     },
     details: {
+      checkout: transfer(options),
       currencies: 'iso-4217',
       currencyPolicy,
       states: { confirmed: 'succeeded', declared: 'processing', rejected: 'failed' },
@@ -84,6 +112,7 @@ const build = <const Id extends string>(id: Id, { currencyPolicy, instructions }
       },
     },
   })
+}
 
 /** `manual` par défaut ; un autre identifiant pour une seconde caisse. */
 export function manualProvider(

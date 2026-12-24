@@ -385,3 +385,8 @@ export const listSettlements = async (
   })
   return await Promise.all(rows.map(async (row) => await viewOf(ctx.db, row)))
 }
+
+export const settlementOfPayment = async (ctx: { readonly db: DbReader }, paymentId: string) => {
+  const row = await ctx.db.find(settlementsTable, { paymentId })
+  return row ? await viewOf(ctx.db, row) : null
+}

@@ -73,6 +73,14 @@
     "./workflows/contract": {
       "types": "./dist/plugins/workflows/contract/index.d.ts",
       "import": "./dist/plugins/workflows/contract/index.js"
+    },
+    "./checkout": {
+      "types": "./dist/plugins/checkout/index.d.ts",
+      "import": "./dist/plugins/checkout/index.js"
+    },
+    "./checkout/contract": {
+      "types": "./dist/plugins/checkout/contract/index.d.ts",
+      "import": "./dist/plugins/checkout/contract/index.js"
     }
   },
   "files": [

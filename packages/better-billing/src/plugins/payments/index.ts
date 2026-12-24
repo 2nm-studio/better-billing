@@ -3,6 +3,7 @@ import type { Filler } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   getPayment,
+  listOptions,
   listPayments,
   PaymentAttemptFailed,
   PaymentFailed,
@@ -11,7 +12,9 @@ import {
   PaymentSucceeded,
   paymentProvider,
   paymentsApi,
+  startAttempt,
 } from './contract/index.js'
+import * as collect from './internal/use-cases/collect.js'
 import { moveAttempt } from './internal/use-cases/move-attempt.js'
 import { openAttempt } from './internal/use-cases/open-attempt.js'
 import * as read from './internal/use-cases/read.js'
@@ -22,6 +25,8 @@ const READ = 'payments.read'
 const contract = paymentsApi.define([
   getPayment,
   listPayments,
+  listOptions,
+  startAttempt,
   paymentProvider,
   PaymentInitiated,
   PaymentProcessing,
@@ -34,8 +39,15 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
   providers,
 }: {
   readonly providers: Providers
-}) =>
-  definePlugin(contract, {
+}) => {
+  const offering = () => collect.declared(providers)
+  return definePlugin(contract, {
+    // Sans règle d'accès : seule l'application, ou un plugin, lance un essai ainsi.
+    commands: {
+      startAttempt: {
+        handler: async (ctx, input) => await collect.start(offering(), ctx, input),
+      },
+    },
     lends: {
       provider: {
         getAttempt: (ctx, { attemptId }, instance) => read.getAttempt(ctx, attemptId, instance),
@@ -44,6 +56,9 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       },
     },
     queries: {
+      listOptions: {
+        handler: (_ctx, input) => collect.listOptions(offering(), input),
+      },
       get: {
         access: {
           action: READ,
@@ -71,3 +86,4 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
     slots: { provider: providers },
     tables: [paymentsTable, attempts, transitions],
   })
+}

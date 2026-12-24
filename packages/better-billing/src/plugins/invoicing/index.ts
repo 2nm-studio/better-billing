@@ -47,6 +47,7 @@ import {
   paymentSucceeded,
   recordAdvance,
   recordPayment,
+  settlementOfPayment,
 } from './internal/use-cases/settlement.js'
 import { summaryOf, viewOf } from './internal/view.js'
 
@@ -274,6 +275,16 @@ const build = <const Required extends readonly Dependency[]>(
             recipient ? [{ as: 'recipient', ref: recipient }] : [],
         },
         handler: async (ctx, input) => await listSettlements(ctx, input),
+      },
+      settlementOfPayment: {
+        access: {
+          action: 'invoicing.listSettlements',
+          concerns: async (ctx, { paymentId }) => {
+            const found = await settlementOfPayment(ctx, paymentId)
+            return found ? [{ as: 'recipient', ref: found.recipient }] : null
+          },
+        },
+        handler: async (ctx, { paymentId }) => await settlementOfPayment(ctx, paymentId),
       },
       receivables: {
         access: {

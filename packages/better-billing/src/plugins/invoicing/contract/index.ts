@@ -177,6 +177,12 @@ export const listSettlements = invoicingApi.query('listSettlements', {
   output: z.array(SettlementView),
 })
 
+/** Le règlement d'un paiement, donc son reçu. `null` : pas encore pris en compte. */
+export const settlementOfPayment = invoicingApi.query('settlementOfPayment', {
+  input: z.object({ paymentId: Text }),
+  output: SettlementView.nullable(),
+})
+
 const SettlementData = z.object({
   amountMinor: Amount,
   currency: Currency,
@@ -304,6 +310,7 @@ export const invoicingContract = invoicingApi.define([
   recordPayment,
   recordAdvance,
   listSettlements,
+  settlementOfPayment,
   ReceiptIssued,
   SettlementUnallocated,
   getDocument,
