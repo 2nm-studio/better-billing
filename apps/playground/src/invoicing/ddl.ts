@@ -154,7 +154,7 @@ CREATE TABLE "billing_settlements" (
 	"currency" text NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
 	"kind" text NOT NULL,
-	"number" text NOT NULL,
+	"number" text,
 	"payment_id" text NOT NULL,
 	"received_at" timestamp (3) NOT NULL,
 	"recipient_type" text NOT NULL,

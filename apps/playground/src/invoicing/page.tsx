@@ -100,7 +100,7 @@ const Invoices = ({ data, pending, run }: Calls) =>
                         invoiceId,
                         paymentId: key(),
                       })
-                      return `Reçu ${receipt.number} : ${money(receipt.amountMinor, currency)}.`
+                      return `Reçu ${receipt.number ?? 'Sans reçu'} : ${money(receipt.amountMinor, currency)}.`
                     })
                   }
                   type="button"
@@ -266,8 +266,8 @@ export const InvoicingPage = () => {
           <ul>
             {data.settlements.map((receipt) => (
               <li key={receipt.settlementId}>
-                {receipt.number} : {money(receipt.amountMinor, receipt.currency)}, disponible{' '}
-                {money(receipt.availableMinor, receipt.currency)}
+                {receipt.number ?? 'Sans reçu'} : {money(receipt.amountMinor, receipt.currency)},
+                disponible {money(receipt.availableMinor, receipt.currency)}
               </li>
             ))}
           </ul>

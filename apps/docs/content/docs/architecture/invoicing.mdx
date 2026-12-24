@@ -355,7 +355,7 @@ L'heure vient de `ctx.now()`. L'échéance (`dueOn`) est un jour donné par l'ap
 | `billing_document_taxes` | taxe appliquée à une ligne | `documentType`, `documentId`, `lineId`, `code`, `label`, `rateBp`, `scope` (`line`, `document`), `baseMinor`, `amountMinor` |
 | `billing_quotes` | devis | comme une facture, avec `validUntil` et `invoiceId?` |
 | `billing_adjustments` | avoir ou note de débit | `kind`, `number`, `invoiceId`, `reason`, montants, `issuedAt` |
-| `billing_settlements` | argent reçu et son reçu | `paymentId` **unique**, `kind` (`payment`, `advance`), `number`, `recipient`, `context?`, `currency`, `amountMinor`, `availableMinor`, `receivedAt` |
+| `billing_settlements` | argent reçu et son reçu | `paymentId` **unique**, `kind` (`payment`, `advance`), `number?` (`null` : aucun émetteur connu), `recipient`, `context?`, `currency`, `amountMinor`, `availableMinor`, `receivedAt` |
 | `billing_allocations` | imputation | `settlementId`, `invoiceId`, `amountMinor` ; unique ensemble |
 | `billing_sequences` | séquence | `sequenceId` **unique**, `last` |
 | `billing_invoicing_operations` | clé déjà employée | `key` **unique**, `command`, `documentId` |

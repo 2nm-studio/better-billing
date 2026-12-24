@@ -20,7 +20,7 @@ export default defineConfig({
       'tests/repository.test.ts',
       'tests/processing.test.ts',
       'tests/concurrency.postgres.ts',
-      'tests/invoicing/concurrency.db.ts',
+      'tests/invoicing-db/invoicing.test.ts',
       'tests/payments-db/payments.test.ts',
     ],
   },

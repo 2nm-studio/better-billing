@@ -1,0 +1,296 @@
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Billing_payments {
+  amountMinor              BigInt                     @map("amount_minor")
+  createdAt                DateTime                   @map("created_at")
+  currency                 String                     @db.Text
+  decidedAt                DateTime?                  @map("decided_at")
+  id                       String                     @id
+  payerId                  String                     @db.VarChar(255) @map("payer_id")
+  payerType                String                     @db.VarChar(255) @map("payer_type")
+  status                   String
+  targetId                 String                     @db.VarChar(255) @map("target_id")
+  targetType               String                     @db.VarChar(255) @map("target_type")
+  billing_payment_attempts Billing_payment_attempts[]
+
+  @@index([status], map: "billing_payments_status_index")
+  @@index([targetType, targetId], map: "billing_payments_target_type_target_id_index")
+  @@index([payerType, payerId], map: "billing_payments_payer_type_payer_id_index")
+  @@map("billing_payments")
+}
+
+model Billing_payment_attempts {
+  createdAt                   DateTime                      @map("created_at")
+  decidedAt                   DateTime?                     @map("decided_at")
+  id                          String                        @id
+  method                      String?                       @db.Text
+  note                        String?                       @db.Text
+  position                    Int
+  paymentId                   String                        @map("payment_id")
+  provider                    String                        @db.VarChar(255)
+  providerStatus              String                        @db.Text @map("provider_status")
+  reference                   String?                       @db.Text
+  status                      String
+  payment                     Billing_payments              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  billing_payment_transitions Billing_payment_transitions[]
+
+  @@index([paymentId], map: "billing_payment_attempts_payment_id_index")
+  @@index([provider], map: "billing_payment_attempts_provider_index")
+  @@map("billing_payment_attempts")
+}
+
+model Billing_payment_transitions {
+  at         DateTime
+  attemptId  String                   @map("attempt_id")
+  fromStatus String?                  @db.Text @map("from_status")
+  id         String                   @id
+  note       String?                  @db.Text
+  position   Int
+  status     String
+  toStatus   String                   @db.Text @map("to_status")
+  attempt    Billing_payment_attempts @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId], map: "billing_payment_transitions_attempt_id_index")
+  @@map("billing_payment_transitions")
+}
+
+model Billing_invoices {
+  contextType      String?   @db.VarChar(255) @map("context_type")
+  contextId        String?   @db.VarChar(255) @map("context_id")
+  createdAt        DateTime  @map("created_at")
+  creditedMinor    BigInt    @map("credited_minor")
+  currency         String    @db.Text
+  debitedMinor     BigInt    @map("debited_minor")
+  discount         Json?
+  discountMinor    BigInt    @map("discount_minor")
+  dueMinor         BigInt    @map("due_minor")
+  dueOn            DateTime? @db.Date @map("due_on")
+  grossMinor       BigInt    @map("gross_minor")
+  id               String    @id
+  issuedAt         DateTime? @map("issued_at")
+  issuerType       String    @db.VarChar(255) @map("issuer_type")
+  issuerId         String    @db.VarChar(255) @map("issuer_id")
+  issuerDetails    Json?     @map("issuer_details")
+  netMinor         BigInt    @map("net_minor")
+  number           String?   @db.VarChar(255)
+  overpaidMinor    BigInt    @map("overpaid_minor")
+  paidMinor        BigInt    @map("paid_minor")
+  recipientType    String    @db.VarChar(255) @map("recipient_type")
+  recipientId      String    @db.VarChar(255) @map("recipient_id")
+  recipientDetails Json?     @map("recipient_details")
+  replacedById     String?   @db.Text @map("replaced_by_id")
+  status           String
+  taxMinor         BigInt    @map("tax_minor")
+  totalMinor       BigInt    @map("total_minor")
+
+  @@index([contextType, contextId], map: "billing_invoices_context_type_context_id_index")
+  @@index([createdAt], map: "billing_invoices_created_at_index")
+  @@index([dueOn], map: "billing_invoices_due_on_index")
+  @@index([issuerType, issuerId], map: "billing_invoices_issuer_type_issuer_id_index")
+  @@index([number], map: "billing_invoices_number_index")
+  @@index([recipientType, recipientId], map: "billing_invoices_recipient_type_recipient_id_index")
+  @@index([status], map: "billing_invoices_status_index")
+  @@map("billing_invoices")
+}
+
+model Billing_document_lines {
+  description         String  @db.Text
+  discount            Json?
+  discountMinor       BigInt  @map("discount_minor")
+  documentId          String  @db.VarChar(255) @map("document_id")
+  documentType        String  @db.Text @map("document_type")
+  dueMinor            BigInt  @map("due_minor")
+  grossMinor          BigInt  @map("gross_minor")
+  id                  String  @id
+  netMinor            BigInt  @map("net_minor")
+  position            Int
+  quantity            Int
+  sharedDiscountMinor BigInt  @map("shared_discount_minor")
+  sourceType          String? @db.Text @map("source_type")
+  sourceId            String? @db.Text @map("source_id")
+  taxMinor            BigInt  @map("tax_minor")
+  totalMinor          BigInt  @map("total_minor")
+  unitAmountMinor     BigInt  @map("unit_amount_minor")
+
+  @@index([documentId], map: "billing_document_lines_document_id_index")
+  @@map("billing_document_lines")
+}
+
+model Billing_document_taxes {
+  amountMinor  BigInt @map("amount_minor")
+  baseMinor    BigInt @map("base_minor")
+  code         String @db.Text
+  documentId   String @db.VarChar(255) @map("document_id")
+  documentType String @db.Text @map("document_type")
+  id           String @id
+  label        String @db.Text
+  lineId       String @db.Text @map("line_id")
+  position     Int
+  rateBp       Int    @map("rate_bp")
+  scope        String
+
+  @@index([documentId], map: "billing_document_taxes_document_id_index")
+  @@map("billing_document_taxes")
+}
+
+model Billing_adjustments {
+  discountMinor BigInt   @map("discount_minor")
+  grossMinor    BigInt   @map("gross_minor")
+  id            String   @id
+  invoiceId     String   @db.VarChar(255) @map("invoice_id")
+  issuedAt      DateTime @map("issued_at")
+  kind          String
+  netMinor      BigInt   @map("net_minor")
+  number        String   @db.Text
+  reason        String   @db.Text
+  taxMinor      BigInt   @map("tax_minor")
+  totalMinor    BigInt   @map("total_minor")
+
+  @@index([invoiceId], map: "billing_adjustments_invoice_id_index")
+  @@map("billing_adjustments")
+}
+
+model Billing_quotes {
+  contextType      String?   @db.VarChar(255) @map("context_type")
+  contextId        String?   @db.VarChar(255) @map("context_id")
+  createdAt        DateTime  @map("created_at")
+  currency         String    @db.Text
+  discount         Json?
+  discountMinor    BigInt    @map("discount_minor")
+  grossMinor       BigInt    @map("gross_minor")
+  id               String    @id
+  invoiceId        String?   @db.Text @map("invoice_id")
+  issuedAt         DateTime? @map("issued_at")
+  issuerType       String    @db.VarChar(255) @map("issuer_type")
+  issuerId         String    @db.VarChar(255) @map("issuer_id")
+  issuerDetails    Json?     @map("issuer_details")
+  netMinor         BigInt    @map("net_minor")
+  number           String?   @db.VarChar(255)
+  recipientType    String    @db.VarChar(255) @map("recipient_type")
+  recipientId      String    @db.VarChar(255) @map("recipient_id")
+  recipientDetails Json?     @map("recipient_details")
+  status           String
+  taxMinor         BigInt    @map("tax_minor")
+  totalMinor       BigInt    @map("total_minor")
+  validUntil       DateTime? @db.Date @map("valid_until")
+
+  @@index([contextType, contextId], map: "billing_quotes_context_type_context_id_index")
+  @@index([createdAt], map: "billing_quotes_created_at_index")
+  @@index([issuerType, issuerId], map: "billing_quotes_issuer_type_issuer_id_index")
+  @@index([number], map: "billing_quotes_number_index")
+  @@index([recipientType, recipientId], map: "billing_quotes_recipient_type_recipient_id_index")
+  @@index([status], map: "billing_quotes_status_index")
+  @@map("billing_quotes")
+}
+
+model Billing_settlements {
+  amountMinor    BigInt   @map("amount_minor")
+  availableMinor BigInt   @map("available_minor")
+  contextType    String?  @db.Text @map("context_type")
+  contextId      String?  @db.Text @map("context_id")
+  currency       String   @db.Text
+  id             String   @id
+  kind           String
+  number         String?  @db.Text
+  paymentId      String   @unique(map: "billing_settlements_payment_id_unique") @db.VarChar(255) @map("payment_id")
+  receivedAt     DateTime @map("received_at")
+  recipientType  String   @db.VarChar(255) @map("recipient_type")
+  recipientId    String   @db.VarChar(255) @map("recipient_id")
+
+  @@index([receivedAt], map: "billing_settlements_received_at_index")
+  @@index([recipientType, recipientId], map: "billing_settlements_recipient_type_recipient_id_index")
+  @@map("billing_settlements")
+}
+
+model Billing_allocations {
+  amountMinor  BigInt @map("amount_minor")
+  id           String @id
+  invoiceId    String @db.VarChar(255) @map("invoice_id")
+  settlementId String @db.VarChar(255) @map("settlement_id")
+
+  @@index([invoiceId], map: "billing_allocations_invoice_id_index")
+  @@index([settlementId], map: "billing_allocations_settlement_id_index")
+  @@unique([settlementId, invoiceId], map: "billing_allocations_settlement_id_invoice_id_unique")
+  @@map("billing_allocations")
+}
+
+model Billing_sequences {
+  id         String @id
+  last       Int
+  sequenceId String @unique(map: "billing_sequences_sequence_id_unique") @db.VarChar(255) @map("sequence_id")
+
+  @@map("billing_sequences")
+}
+
+model Billing_invoicing_operations {
+  command    String @db.Text
+  documentId String @db.Text @map("document_id")
+  id         String @id
+  key        String @unique(map: "billing_invoicing_operations_key_unique") @db.VarChar(255)
+
+  @@map("billing_invoicing_operations")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @db.Text @map("auth_id")
+  authType    String? @db.Text @map("auth_type")
+  causationId String? @db.Text @map("causation_id")
+  data        String  @db.Text
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String  @db.Text
+  subject     String? @db.Text
+  time        String  @db.Text
+  type        String  @db.VarChar(255)
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique") @db.VarChar(255)
+  id          String @id
+  lockedUntil String @db.Text @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String  @db.VarChar(255)
+  error    String  @db.Text
+  eventId  String  @db.VarChar(255) @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @db.Text @map("retry_at")
+  subject  String? @db.Text
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
+}

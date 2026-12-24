@@ -165,7 +165,7 @@ export const billing_settlements = pgTable(
     currency: text('currency').notNull(),
     id: text('id').primaryKey(),
     kind: text('kind').notNull(),
-    number: text('number').notNull(),
+    number: text('number'),
     paymentId: text('payment_id').notNull().unique(),
     receivedAt: timestamp('received_at', { precision: 3 }).notNull(),
     recipientType: text('recipient_type').notNull(),

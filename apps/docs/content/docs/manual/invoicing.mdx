@@ -135,7 +135,7 @@ await billing.invoicing.recordAdvance({
 
 L'argent qui ne peut pas être imputé (facture annulée ou inconnue, autre devise, trop-perçu) n'est pas perdu : il reste dans `availableMinor`. Voir `listSettlements`.
 
-Si un paiement vise une facture inconnue, le reçu est émis au nom de l'émetteur des réglages : configurez `issuer`.
+Si un paiement vise une facture inconnue, le reçu est signé par l'émetteur des réglages. Sans émetteur connu (`issuer` absent ou dynamique sans valeur), l'argent est gardé quand même, sans reçu : `number` vaut `null`.
 
 ## 5. Corriger
 
