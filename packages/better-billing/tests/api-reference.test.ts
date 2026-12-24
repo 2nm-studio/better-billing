@@ -158,6 +158,7 @@ describe('reference', () => {
     const html = await response.text()
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
     expect(html).not.toContain('asyncapi/document')
+    expect(html).toContain('"agent":{"disabled":true}')
     expect(html).toContain('src="/scalar.js&quot;&gt;&lt;b&gt;"')
   })
 
@@ -186,6 +187,11 @@ describe('with the official plugins', () => {
     const events = await (await ask(billing, 'asyncapi/document')).json()
     const api = await (await ask(billing, 'openapi/document')).json()
 
+    // Aucune fonction ouverte n'emploie ici un tag : un seul niveau.
+    expect(api['x-tagGroups']).toBeUndefined()
+    expect(api.tags).toContainEqual(expect.objectContaining({ 'x-displayName': 'Paiements' }))
+    const record = api.paths['/api/billing/payments/counter/record'].post
+    expect(record.summary).toBe('Noter un paiement reçu (counter)')
     expect(Object.keys(events.operations)).toContain('payments.PaymentSucceeded')
     expect(Object.keys(events.operations).some((id) => id.startsWith('invoicing.'))).toBe(true)
     for (const document of [events, api]) {

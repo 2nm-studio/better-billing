@@ -16,6 +16,9 @@ const DOCUMENTS = [
   { plugin: 'asyncapi', title: 'AsyncAPI' },
 ]
 
+/** Ni assistant, ni mesure d'usage, ni offres : la page n'envoie pas vos documents ailleurs. */
+const QUIET = { agent: { disabled: true }, showDeveloperTools: 'never', telemetry: false }
+
 const ENTITIES: Readonly<Record<string, string>> = {
   '"': '&quot;',
   '&': '&amp;',
@@ -34,7 +37,7 @@ const pageOf = (
     (document) => ({ title: document.title, url: `${basePath}/${document.plugin}/document` }),
   )
   // `<` échappé : aucune valeur ne peut fermer la balise.
-  const configuration = JSON.stringify({ sources }).replaceAll('<', '\\u003c')
+  const configuration = JSON.stringify({ ...QUIET, sources }).replaceAll('<', '\\u003c')
   return `<!doctype html>
 <html lang="fr">
 <head>

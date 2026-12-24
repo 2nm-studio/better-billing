@@ -2,7 +2,7 @@
 import type { PublishedRoute, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
-import { embedded, infoOf, jsonPage, TARGET, tagGroups, tagName } from './shared.js'
+import { embedded, infoOf, jsonPage, nests, TARGET, tagGroups, tagName } from './shared.js'
 
 export interface OpenApiOptions extends DocumentOptions {
   /** Choisit les fonctions décrites ; toutes par défaut. */
@@ -42,7 +42,8 @@ interface ObjectSchema {
 }
 
 const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): Json => {
-  const { description, input, method, operation, output, path, plugin, tag, title } = route
+  const { description, input, instance, method, operation, output, path, plugin, tag, title } =
+    route
   const source = input['~standard'].jsonSchema.input(TARGET)
   const { properties = {}, required = [] } = source as ObjectSchema
   const inPath = new Set([...path.matchAll(PATH_PARAM)].map((found) => found.groups?.name))
@@ -78,7 +79,8 @@ const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): J
       },
       ...refusalsFor(method),
     },
-    summary: title ?? operation,
+    // Deux prestataires du même code ont les mêmes titres.
+    summary: title && instance ? `${title} (${instance})` : (title ?? operation),
     tags: [tagName(plugin, tag)],
   }
 }
@@ -114,7 +116,10 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
         'x-displayName': displayName,
       })),
     ),
-    'x-tagGroups': groups.map(({ name, tags }) => ({ name, tags: tags.map((tag) => tag.name) })),
+    // Un lecteur masque les tags hors groupe : tous sont groupés, ou aucun.
+    'x-tagGroups': nests(routes)
+      ? groups.map(({ name, tags }) => ({ name, tags: tags.map((tag) => tag.name) }))
+      : undefined,
   }
 }
 

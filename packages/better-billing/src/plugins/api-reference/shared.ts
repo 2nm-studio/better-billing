@@ -33,24 +33,33 @@ export interface TagEntry {
   readonly name: string
 }
 
-const entryOf = (plugin: string, tag: string, about: ContractSummary): TagEntry => {
-  const title = about.title ?? plugin
+const entryOf = (
+  plugin: string,
+  tag: string,
+  about: ContractSummary,
+  nested: boolean,
+): TagEntry => {
   if (tag === tagName(plugin, undefined)) {
-    // Sans aucun tag déclaré, le groupe du plugin est le seul niveau.
-    return about.tags
+    // Sans groupes, le tag du plugin est le seul niveau : il porte son nom.
+    return nested
       ? { displayName: 'Général', name: tag }
-      : { description: about.description, displayName: title, name: tag }
+      : { description: about.description, displayName: about.title ?? plugin, name: tag }
   }
   const declared = about.tags?.[tag.slice(plugin.length + 1)]
   return { description: declared?.description, displayName: declared?.title ?? tag, name: tag }
 }
 
+/** Vrai quand un tag déclaré sert : sinon le document reste à un seul niveau. */
+export const nests = (used: readonly { readonly tag?: string | undefined }[]): boolean =>
+  used.some(({ tag }) => tag)
+
 /** Un groupe par plugin, avec les seuls tags employés, « Général » en dernier. */
 export const tagGroups = (
   contracts: Registry['contracts'],
   used: readonly { readonly plugin: string; readonly tag?: string | undefined }[],
-): readonly TagGroup[] =>
-  [...contracts].flatMap(([plugin, about]) => {
+): readonly TagGroup[] => {
+  const nested = nests(used)
+  return [...contracts].flatMap(([plugin, about]) => {
     const names = new Set(
       used.filter((piece) => piece.plugin === plugin).map(({ tag }) => tagName(plugin, tag)),
     )
@@ -61,9 +70,10 @@ export const tagGroups = (
     const declared = Object.keys(about.tags ?? {}).map((tag) => tagName(plugin, tag))
     const tags = [...declared, general]
       .filter((name) => names.has(name))
-      .map((name) => entryOf(plugin, name, about))
+      .map((name) => entryOf(plugin, name, about, nested))
     return [{ name: about.title ?? plugin, tags }]
   })
+}
 
 const REFERENCE = /^#(?=\/|$)/u
 const DEFINITION = /^#\/\$defs\//u

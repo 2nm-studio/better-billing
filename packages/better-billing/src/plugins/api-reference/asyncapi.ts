@@ -65,6 +65,7 @@ const documentOf = (registry: Registry, options: AsyncApiOptions): Json => {
     }
     channels[type] = {
       address: type,
+      title: title ?? name,
       messages: { [id]: { $ref: `#/components/messages/${id}` } },
     }
     operations[id] = {
