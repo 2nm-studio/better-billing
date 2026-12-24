@@ -1,7 +1,7 @@
 /** Les documents dans un dossier du disque : pour un seul serveur. */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
-import type { DocumentStorage } from '../internal/documents/types.js'
+import type { DocumentStorage } from '../contract/documents.js'
 
 export const folderStorage = (folder: string): DocumentStorage => {
   const root = resolve(folder)

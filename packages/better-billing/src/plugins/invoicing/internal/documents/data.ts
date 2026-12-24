@@ -1,5 +1,10 @@
 /** La mise en forme : montants et dates selon la langue, avant le gabarit. */
-import type { DocumentContent, DocumentData, PartyContent, Signatory } from './types.js'
+import type {
+  DocumentContent,
+  DocumentData,
+  PartyContent,
+  Signatory,
+} from '../../contract/documents.js'
 
 export interface Presentation {
   readonly locale: string

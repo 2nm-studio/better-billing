@@ -1,13 +1,13 @@
 /** Produire le fichier d'un document figé, et le relire sans le croire. */
 import type { Context, DbReader, Row } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
+import type { DocumentContent, DocumentData, DocumentKind } from '../../contract/documents.js'
 import { DocumentProduced } from '../../contract/index.js'
 import { documentFilesTable, documentsTable } from '../../contract/tables.js'
 import { dataOf } from '../documents/data.js'
 import { sha256 } from '../documents/hash.js'
 import { logoOf } from '../documents/logo.js'
 import { drawerOf } from '../documents/settings.js'
-import type { DocumentContent, DocumentData, DocumentKind } from '../documents/types.js'
 import type { InvoicingOptions } from '../settings.js'
 
 type Version = Row<typeof documentsTable.fields>

@@ -1,5 +1,5 @@
 /** Ce qu'un moteur, un stockage et un gabarit se disent. */
-import type { Ref } from '../../../../core/index.js'
+import type { Ref } from '../../../core/index.js'
 
 export type DocumentKind = 'invoice' | 'quote' | 'receipt'
 export type TemplateFormat = 'jsx' | 'typst'

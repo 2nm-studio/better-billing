@@ -1,6 +1,7 @@
 /** `invoicing` : ce qui est dû. */
 import { definePlugin, on } from '../../core/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
+import type { DocumentKind } from './contract/documents.js'
 import {
   InvoiceIssued,
   InvoiceReplaced,
@@ -13,7 +14,6 @@ import {
   ReceiptIssued,
 } from './contract/index.js'
 import { invoicingTables, settlementsTable } from './contract/tables.js'
-import type { DocumentKind } from './internal/documents/types.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
@@ -57,7 +57,7 @@ export type {
   Signatory,
   Template,
   TemplateFormat,
-} from './internal/documents/types.js'
+} from './contract/documents.js'
 export type {
   DefaultTaxes,
   DocumentType,

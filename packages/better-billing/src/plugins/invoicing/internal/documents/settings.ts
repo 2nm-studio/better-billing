@@ -9,7 +9,7 @@ import type {
   Logo,
   Template,
   TemplateFormat,
-} from './types.js'
+} from '../../contract/documents.js'
 
 export interface DocumentOptions {
   readonly colors?: DocumentColors | undefined

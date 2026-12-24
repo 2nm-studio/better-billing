@@ -310,3 +310,16 @@ export const invoicingContract = invoicingApi.define([
   produceDocument,
   DocumentProduced,
 ])
+
+export type {
+  DocumentColors,
+  DocumentContent,
+  DocumentData,
+  DocumentRenderer,
+  DocumentState,
+  DocumentStorage,
+  Logo,
+  Signatory,
+  Template,
+  TemplateFormat,
+} from './documents.js'

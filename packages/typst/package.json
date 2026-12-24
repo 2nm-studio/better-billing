@@ -1,0 +1,38 @@
+{
+  "name": "@2nm-studio/better-billing-typst",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Better Billing \u2014 facture, re\u00e7u et devis en PDF avec Typst.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "fonts",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing": "workspace:*",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing": "workspace:^"
+  }
+}

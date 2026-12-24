@@ -2,6 +2,7 @@
 import type { Context, DbReader, Ref, Row, TransactionWriter } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
 import { getPayment } from '../../../payments/contract/index.js'
+import type { DocumentContent, PartyContent } from '../../contract/documents.js'
 import { ReceiptIssued, SettlementUnallocated } from '../../contract/index.js'
 import {
   allocationsTable,
@@ -10,7 +11,6 @@ import {
   settlementsTable,
 } from '../../contract/tables.js'
 import { freeze } from '../documents/freeze.js'
-import type { DocumentContent, PartyContent } from '../documents/types.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import { Settlement } from '../domain/settlement.js'

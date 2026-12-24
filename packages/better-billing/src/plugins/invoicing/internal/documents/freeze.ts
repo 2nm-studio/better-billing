@@ -1,11 +1,11 @@
 /** Dans la transaction du fait : le contenu figé et son empreinte. */
 import type { TransactionWriter } from '../../../../core/index.js'
+import type { DocumentContent, DocumentKind, DocumentState } from '../../contract/documents.js'
 import { documentsTable } from '../../contract/tables.js'
 import type { AppliedTax } from '../domain/calculation.js'
 import type { InvoiceState } from '../domain/invoice.js'
 import type { Header } from '../store.js'
 import { hashOfContent } from './hash.js'
-import type { DocumentContent, DocumentKind, DocumentState } from './types.js'
 
 interface Priced {
   readonly appliedTaxes: readonly AppliedTax[]
