@@ -128,6 +128,16 @@ Tous ses `ctx.transaction` ne font alors qu'une transaction, validée quand la r
 
 N'écrivez **pas** `atomic` quand un fournisseur est appelé entre deux écritures : un paiement « en attente » doit être enregistré avant l'appel.
 
+### Lire l'heure
+
+Dans un plugin, l'instant présent est `ctx.now()`, jamais `new Date()`. L'application peut alors le fixer, par exemple pour tester une échéance :
+
+```ts
+createBilling({ advanced: { clock: () => new Date('2027-01-16T08:00:00Z') }, plugins });
+```
+
+Sans `advanced.clock`, c'est l'heure de la machine. Les événements et les reprises suivent la même horloge.
+
 ### Publier votre plugin dans son paquet
 
 Un plugin livré à part importe `@2nm-studio/better-billing/core` et déclare `@2nm-studio/better-billing` en dépendance de pair : l'application n'en a ainsi qu'une copie.

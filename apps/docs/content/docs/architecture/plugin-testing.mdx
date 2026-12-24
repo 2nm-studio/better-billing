@@ -4,7 +4,7 @@ description: Éprouver un plugin seul, avec une vraie base en mémoire et une ho
 ---
 
 <Callout type="warn">
-Proposition du 24/12, à valider. Rien n'est codé.
+Validé et codé le 24/12. Le banc est gardé dans le dépôt (`packages/better-billing/tests/kit`), il n'est pas publié.
 </Callout>
 
 La facture `inv_12` est due le 15 janvier. Le test doit vérifier qu'elle est en retard le 16, sans attendre trois semaines, et sans monter une base à la main.
@@ -57,7 +57,8 @@ sequenceDiagram
 | Jouer un appelant et ses droits | `billing.$as` et `authorize`, qui existent |
 | Lire les événements écrits | `kit.events()` |
 | Rejouer une reprise | avancer l'horloge puis `billing.$processEvents()` |
-| Frontières d'import | le test du dépôt, qui existe ; le banc ne s'en occupe pas |
+| Frontières d'import | le test du dépôt ; le banc ne s'en occupe pas |
+| Fermer la base | `kit.close()` |
 
 ## Modèle de données
 
@@ -72,7 +73,7 @@ Aucune table nouvelle. Le banc crée celles des plugins composés et celles du c
 | **Option `advanced.clock`, et `ctx.now()` dans les plugins** (proposé) | le même temps pour le cœur et les plugins ; utile aussi hors test | un plugin qui écrit `new Date()` y échappe |
 | Fausses horloges de l'outil de test | rien à changer dans le cœur | dépend de l'outil ; gêne les pilotes de base |
 
-Une règle du linter refusera `new Date()` et `Date.now()` dans les plugins.
+Un test du dépôt refuse `new Date()` et `Date.now()` dans les plugins ; `new Date(valeur)` reste permis. Le linter ne pouvait pas porter la règle : il cherche son fichier depuis le dossier de chaque paquet.
 
 ### La base
 
@@ -84,9 +85,11 @@ Une règle du linter refusera `new Date()` et `Date.now()` dans les plugins.
 
 **Ce qui ferait changer** : un premier auteur de plugin extérieur au dépôt ; le banc deviendrait alors `/testing`.
 
-## Ce qu'il faudra prouver
+## Ce que les tests prouvent
 
-- Deux plugins témoins éprouvés avec le banc.
+- Deux plugins témoins sont éprouvés avec le banc.
 - Une date posée par le cœur suit l'horloge, y compris le prochain essai d'un écouteur en échec.
+- `ctx.now()` suit l'horloge même sans table, et l'heure de la machine sans l'option.
 - Deux bancs ne partagent aucune donnée.
+- Aucun plugin du dépôt ne lit l'heure de la machine.
 - Dans le playground, page « Événements » : avancer l'horloge fait passer la reprise.
