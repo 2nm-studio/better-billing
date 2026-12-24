@@ -1,5 +1,5 @@
 /** À l'émission, la facture prend ce qui attend pour le même destinataire, dossier et devise. */
-import type { Ref, TransactionWriter } from '../../../../core/index.js'
+import type { TransactionWriter } from '../../../../core/index.js'
 import { allocationsTable, settlementsTable } from '../../contract/tables.js'
 import type { Invoice } from '../domain/invoice.js'
 import { Settlement } from '../domain/settlement.js'
@@ -13,9 +13,6 @@ export interface Imputation {
   readonly settlementId: string
 }
 
-const sameCase = (left: Ref | null, right: Ref | null): boolean =>
-  left?.type === right?.type && left?.id === right?.id
-
 /** Le montant pris est décidé avant d'écrire la facture, qui n'a pas encore d'identifiant. */
 export const imputeAvailable = async (
   tx: TransactionWriter,
@@ -27,19 +24,18 @@ export const imputeAvailable = async (
     sortBy: { direction: 'asc', field: 'receivedAt' },
     where: {
       availableMinor: { gt: 0 },
+      context: header.context,
       currency: invoice.state.currency,
       recipient: header.recipient,
     },
   })
-  return waiting
-    .filter((row) => sameCase(row.context, header.context))
-    .flatMap((row) => {
-      const settlement = Settlement.restore(row)
-      const amountMinor = settlement.imputeTo(invoice)
-      return amountMinor > 0
-        ? [{ amountMinor, availableMinor: settlement.availableMinor, settlementId: row.id }]
-        : []
-    })
+  return waiting.flatMap((row) => {
+    const settlement = Settlement.restore(row)
+    const amountMinor = settlement.imputeTo(invoice)
+    return amountMinor > 0
+      ? [{ amountMinor, availableMinor: settlement.availableMinor, settlementId: row.id }]
+      : []
+  })
 }
 
 export const allocate = async (

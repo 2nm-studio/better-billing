@@ -14,12 +14,13 @@ const context = { id: 'sejour-1', type: 'stay' }
 const refusal = (code: string) => expect.objectContaining({ code })
 
 const alone = async () => {
+  const clock = testClock('2027-01-15T08:00:00.000Z')
   const kit = await testBilling({
-    clock: testClock('2027-01-15T08:00:00.000Z'),
+    clock,
     plugins: [invoicing(settings)],
   })
   open.push(kit)
-  return { billing: kit.billing.invoicing, kit }
+  return { billing: kit.billing.invoicing, clock, kit }
 }
 
 const withPayments = async () => {
@@ -101,6 +102,31 @@ describe('money announced by payments', () => {
     expect(seen.filter((type) => type === 'billing.settlement.unallocated.v1')).toHaveLength(3)
   })
 
+  it('keeps money for an unknown invoice even when no issuer can sign a receipt', async () => {
+    const kit = await testBilling({
+      plugins: [
+        payments({ providers: [manualProvider()] }),
+        invoicing({ ...settings, issuer: undefined }),
+      ],
+    })
+    open.push(kit)
+    await kit.billing.payments.manual.record({
+      amountMinor: 7000,
+      currency: 'XAF',
+      payer: awa,
+      target: { id: 'unknown', type: 'invoice' },
+    })
+
+    await kit.billing.$processEvents()
+
+    await expect(kit.billing.invoicing.listSettlements({ limit: 10 })).resolves.toMatchObject([
+      { availableMinor: 7000, number: null, recipient: awa },
+    ])
+    const seen = await types(kit)
+    expect(seen).toContain('billing.settlement.unallocated.v1')
+    expect(seen).not.toContain('billing.receipt.issued.v1')
+  })
+
   it('refuses to record by hand a payment that did not succeed', async () => {
     const { billing, kit } = await withPayments()
     const { invoiceId } = await billing.issue({ ...stay, idempotencyKey: 'a' })
@@ -168,6 +194,26 @@ describe('money recorded without payments', () => {
       { availableMinor: 3083 },
     ])
   })
+
+  it('finds the advance of a case behind a hundred others', async () => {
+    const { billing, clock } = await alone()
+    await Promise.all(
+      Array.from({ length: 101 }, (_, index) =>
+        billing.recordAdvance({
+          ...advance,
+          context: { id: 'autre', type: 'stay' },
+          idempotencyKey: `o${index}`,
+          paymentId: `o${index}`,
+        }),
+      ),
+    )
+    clock.set('2027-01-16T08:00:00.000Z')
+    await billing.recordAdvance(advance)
+
+    const invoice = await billing.issue({ ...stay, context, idempotencyKey: 'a' })
+
+    expect(invoice.paidMinor).toBe(20_000)
+  }, 60_000)
 
   it('needs the amount when nothing else can tell it', async () => {
     const { billing } = await alone()

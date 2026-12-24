@@ -56,16 +56,33 @@ const viewById = async (db: DbReader, settlementId: string) => {
   return await viewOf(db, row)
 }
 
-/** Le reçu porte le numéro de l'émetteur de la facture, ou de celui des réglages. */
+const configuredIssuer = async (options: InvoicingOptions): Promise<Ref | undefined> => {
+  try {
+    return (await resolveIssuer(options, undefined, 'receipt')).ref
+  } catch (error) {
+    if (error instanceof BillingError && error.code === 'ISSUER_MISSING') {
+      return
+    }
+    throw error
+  }
+}
+
+/**
+ * Le reçu porte le numéro de l'émetteur de la facture, ou de celui des réglages.
+ * Sans aucun des deux, pas de reçu : l'argent est gardé quand même.
+ */
 const numberingFor = async (
   options: InvoicingOptions,
   db: DbReader,
   invoiceId: string | undefined,
   now: Date,
-): Promise<Numbering> => {
+): Promise<Numbering | undefined> => {
   const invoice =
     invoiceId === undefined ? undefined : await db.find(invoicesTable, { id: invoiceId })
-  const issuer = invoice?.issuer ?? (await resolveIssuer(options, undefined, 'receipt')).ref
+  const issuer = invoice?.issuer ?? (await configuredIssuer(options))
+  if (!issuer) {
+    return
+  }
   return await resolveNumbering(options, {
     ...dayOf(now, options.timeZone ?? 'UTC'),
     documentType: 'receipt',
@@ -74,7 +91,11 @@ const numberingFor = async (
 }
 
 /** Dans la transaction : le règlement, son imputation et son reçu, ensemble. */
-const take = async (tx: TransactionWriter, money: Money, numbering: Numbering): Promise<string> => {
+const take = async (
+  tx: TransactionWriter,
+  money: Money,
+  numbering: Numbering | undefined,
+): Promise<string> => {
   const known = await tx.find(settlementsTable, { paymentId: money.paymentId })
   if (known) {
     return known.id
@@ -87,7 +108,9 @@ const take = async (tx: TransactionWriter, money: Money, numbering: Numbering): 
   const settlement = Settlement.restore({ availableMinor: amountMinor })
   const taken = invoice ? settlement.imputeTo(invoice) : 0
   const recipient = target?.recipient ?? money.recipient
-  const number = formatNumber(numbering.format, await nextRank(tx, numbering.sequenceId))
+  const number = numbering
+    ? formatNumber(numbering.format, await nextRank(tx, numbering.sequenceId))
+    : null
   const row = await tx.create(settlementsTable, {
     amountMinor,
     availableMinor: settlement.availableMinor,
@@ -101,7 +124,9 @@ const take = async (tx: TransactionWriter, money: Money, numbering: Numbering): 
   })
   const data = { amountMinor, currency, paymentId, recipient, settlementId: row.id }
   const about = { subject: `settlement/${row.id}` }
-  await tx.publish(ReceiptIssued, { ...data, kind, number }, about)
+  if (number !== null) {
+    await tx.publish(ReceiptIssued, { ...data, kind, number }, about)
+  }
   if (stored && invoice && taken > 0) {
     await tx.create(allocationsTable, {
       amountMinor: taken,

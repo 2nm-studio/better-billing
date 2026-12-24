@@ -192,7 +192,8 @@ export const SettlementView = z.object({
   context: RefSchema.nullable(),
   currency: Currency,
   kind: SettlementKind,
-  number: Text,
+  /** `null` : aucun émetteur connu n'a pu signer de reçu. */
+  number: Text.nullable(),
   paymentId: Text,
   receivedAt: Text,
   recipient: RefSchema,

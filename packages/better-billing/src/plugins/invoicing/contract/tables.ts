@@ -106,7 +106,7 @@ export const settlementsTable = invoicingApi.table('billing_settlements', {
   currency: field.string(),
   id: field.id(),
   kind: field.enum(SettlementKind.options),
-  number: field.string(),
+  number: field.string().optional(),
   paymentId: field.string({ unique: true }),
   receivedAt: field.timestamp({ index: true }),
   recipient: field.ref({ index: true }),
