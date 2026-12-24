@@ -202,6 +202,8 @@ Sa conception détaillée fera l'objet d'une page à part, à valider avant le c
 | **Une table `payments`** (retenu) | simple ; l'historique est une liste | pas d'objet « demande de paiement » |
 | Une demande, et ses tentatives | un montant figé, un lien de paiement | une table et des états de plus, sans besoin aujourd'hui |
 
+**Écart avec la conception du 23/12 :** elle prévoyait une seconde table, `billing_payment_attempts`, et un historique des transitions. Valider cette page les reporte.
+
 **Ce qui ferait changer d'avis :** le lien de paiement sans compte, prévu avec le portail de paiement. La demande s'ajouterait à côté, sans changer `payments`.
 
 ### 3. Une règle vérifiée dans le code, pas par un index
