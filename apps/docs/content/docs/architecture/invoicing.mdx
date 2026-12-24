@@ -384,8 +384,8 @@ Sans `payments`, `invoicing` fonctionne : vous enregistrez l'argent avec `record
 
 | Pièce attendue | Ce qu'elle doit porter | Usage |
 | --- | --- | --- |
-| Événement `PaymentSucceeded` (`billing.payment.succeeded`) | `paymentId`, `provider`, `target`, `payer`, `amountMinor`, `currency`, `reference` | si `target` est `{ type: 'invoice', id }`, imputer et émettre le reçu. La date de réception est celle de l'événement |
-| Requête `payments.get` (dépendance facultative) | les mêmes champs et `status` | refuser un `recordPayment` ou un `recordAdvance` dont le `status` n'est pas `succeeded` |
+| Événement `PaymentSucceeded` (`billing.payment.succeeded`) | `paymentId`, `attemptId`, `provider`, `target`, `payer`, `amountMinor`, `currency`, `reference` | si `target` est `{ type: 'invoice', id }`, imputer et émettre le reçu. La date de réception est celle de l'événement |
+| Requête `payments.get` (dépendance facultative) | `status`, `amountMinor`, `currency`, `payer`, `target` | refuser un `recordPayment` ou un `recordAdvance` dont le `status` n'est pas `succeeded` |
 
 `id` est **l'identifiant** de la facture, pas son numéro : un brouillon n'en a pas, et deux séquences peuvent produire le même. Une cible inconnue ne perd rien : le règlement reste non imputé et un événement prévient.
 
