@@ -58,10 +58,10 @@ Sans `feature`, la question est « a-t-il accès au produit ? ».
 | `allocation` | Qui peut prendre | Avec une place de plus |
 | --- | --- | --- |
 | `per-seat` | l'occupant de la place, sur sa part | une part de plus, pour la nouvelle place |
-| `per-seat-pooled` | tout le monde chez le client, sur le pot commun | le pot grandit |
+| `per-seat-pooled` | toute personne qui a une place, sur le pot commun | le pot grandit |
 | `per-customer` | tout le monde chez le client | rien |
 
-« Tout le monde » comprend une personne sans place : elle voit et peut prendre le pot commun. Si ce n'est pas ce que vous voulez, vérifiez d'abord son accès au produit avec `check` sans `feature`.
+Sans place, une personne n'a ni sa part ni le pot : `check` répond `allowed: false`. La même question sans `beneficiary` donne le pot du client.
 
 ## 5. Consommer
 ```ts
@@ -118,7 +118,7 @@ await billing.entitlements.revoke({ grantId })
 | Code | Quand |
 | --- | --- |
 | `NOT_ENTITLED` | le droit n'existe pas pour cette personne |
-| `SEAT_REQUIRED` | il faut une place pour prendre |
+| `SEAT_REQUIRED` | prendre ce qui va par place sans dire pour qui |
 | `LIMIT_REACHED` | il ne reste pas assez |
 | `NO_SEAT_AVAILABLE`, `ALREADY_SEATED` | plus de place, ou déjà installé |
 | `OPERATION_CONFLICT` | même clé, autre quantité ; ou rendre un consommable utilisé |

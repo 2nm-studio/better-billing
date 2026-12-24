@@ -63,15 +63,15 @@ interface Share {
   readonly seat: number | null
 }
 
-/** Une place est exigée pour sa part, et pour puiser dans le pot par place. */
-const usable = ({ allocation, grant, seat }: Share, taking: boolean): boolean => {
+/** Une place est exigée pour sa part et pour le pot par place ; le client, lui, le voit. */
+const usable = ({ allocation, grant, seat }: Share, seatNeeded: boolean): boolean => {
   if (allocation === 'per-customer') {
     return true
   }
   if (allocation === 'per-seat') {
     return seat !== null && seat >= grant.firstSeat && seat < grant.firstSeat + grant.seats
   }
-  return taking ? seat !== null : true
+  return seatNeeded ? seat !== null : true
 }
 
 const scopeOf = ({ allocation, grant }: Share): string => {
@@ -220,7 +220,8 @@ export const standing = async (
     return access(held, asked)
   }
   const found = sharesOf(held, asked.feature)
-  const shares = found.filter((share) => usable(share, taking))
+  const seatNeeded = taking || asked.beneficiary !== undefined
+  const shares = found.filter((share) => usable(share, seatNeeded))
   const [first] = shares
   if (!first?.row.type) {
     const needsSeat = !asked.beneficiary && found.length > 0

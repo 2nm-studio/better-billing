@@ -245,6 +245,21 @@ describe('reading and granting', () => {
     ).resolves.toMatchObject({ allowed: true, value: '4 h' })
   })
 
+  it('keeps the pool for those who hold a seat', async () => {
+    const { billing, poolId } = await studio(2)
+    await billing.entitlements.assignSeat({ beneficiary: awa, poolId })
+
+    await expect(billing.entitlements.check(who(bruno, 'storage'))).resolves.toMatchObject({
+      allowed: false,
+    })
+    await expect(use(billing, bruno, 'storage', 1, 'file-1')).rejects.toMatchObject({
+      code: 'NOT_ENTITLED',
+    })
+    await expect(
+      billing.entitlements.check({ customer: acme, feature: 'storage', product: 'studio' }),
+    ).resolves.toMatchObject({ allowed: true, limit: 2048 })
+  })
+
   it('tells what a customer has and has used', async () => {
     const { billing, poolId } = await studio(1)
     await billing.entitlements.assignSeat({ beneficiary: awa, poolId })
