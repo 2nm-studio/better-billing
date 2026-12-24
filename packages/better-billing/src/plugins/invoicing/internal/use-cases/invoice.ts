@@ -1,13 +1,18 @@
 /** Les commandes de la facture : charger, demander à l'agrégat, enregistrer, publier. */
 import type { Context, Ref, TransactionWriter } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
-import { InvoiceIssued, InvoiceSettled } from '../../contract/index.js'
+import {
+  InvoiceIssued,
+  InvoiceReplaced,
+  InvoiceSettled,
+  InvoiceVoided,
+} from '../../contract/index.js'
 import { operationsTable, sequencesTable } from '../../contract/tables.js'
 import type { Discount } from '../domain/calculation.js'
 import type { InvoiceContent, InvoiceState } from '../domain/invoice.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
-import type { InvoicingOptions, Numbering, Party, PartyInput } from '../settings.js'
+import type { DocumentType, InvoicingOptions, Numbering, Party, PartyInput } from '../settings.js'
 import { resolveIssuer, resolveNumbering, resolveRecipient, resolveRules } from '../settings.js'
 import type { Header, StoredInvoice } from '../store.js'
 import { insert, load, rowOf, update } from '../store.js'
@@ -31,13 +36,13 @@ export interface DocumentRequest {
   readonly taxes?: readonly string[] | undefined
 }
 
-interface Prepared {
+export interface Prepared {
   readonly content: InvoiceContent
   readonly header: Header
 }
 
 /** Tout ce que les réglages disent d'un document, lu avant la transaction. */
-const prepare = async (
+export const prepare = async (
   options: InvoicingOptions,
   request: DocumentRequest,
   details: 'given' | 'resolved',
@@ -82,7 +87,7 @@ const prepare = async (
 }
 
 /** La même clé rend le premier résultat ; pour une autre commande, elle est refusée. */
-const replayed = async (
+export const replayed = async (
   ctx: Pick<Context, 'db'>,
   command: string,
   key: string,
@@ -95,7 +100,7 @@ const replayed = async (
 }
 
 /** Dans la transaction : le tour du plugin garantit un rang sans trou ni doublon. */
-const nextRank = async (tx: TransactionWriter, sequenceId: string): Promise<number> => {
+export const nextRank = async (tx: TransactionWriter, sequenceId: string): Promise<number> => {
   const sequence = await tx.find(sequencesTable, { sequenceId })
   if (!sequence) {
     await tx.create(sequencesTable, { last: 1, sequenceId })
@@ -106,7 +111,7 @@ const nextRank = async (tx: TransactionWriter, sequenceId: string): Promise<numb
   return last
 }
 
-const announce = async (
+export const announce = async (
   tx: TransactionWriter,
   invoice: Invoice,
   { header, id }: Pick<StoredInvoice, 'header' | 'id'>,
@@ -129,12 +134,24 @@ const announce = async (
   if (facts.includes('settled')) {
     await tx.publish(InvoiceSettled, data, about)
   }
+  if (facts.includes('voided')) {
+    await tx.publish(InvoiceVoided, data, about)
+  }
+  const { replacedById } = invoice.state
+  if (facts.includes('replaced') && replacedById !== undefined) {
+    await tx.publish(InvoiceReplaced, { ...data, replacedById }, about)
+  }
 }
 
-const numberingOf = async (options: InvoicingOptions, issuer: Ref, now: Date): Promise<Numbering> =>
+export const numberingOf = async (
+  options: InvoicingOptions,
+  issuer: Ref,
+  now: Date,
+  documentType: DocumentType = 'invoice',
+): Promise<Numbering> =>
   await resolveNumbering(options, {
     ...dayOf(now, options.timeZone ?? 'UTC'),
-    documentType: 'invoice',
+    documentType,
     issuer,
   })
 
@@ -249,6 +266,52 @@ export const issue = async (options: InvoicingOptions, ctx: Context, request: Is
     return id
   })
   return viewOf(await load(ctx.db, invoiceId))
+}
+
+export const voidInvoice = async (ctx: Context, { invoiceId }: { readonly invoiceId: string }) => {
+  await ctx.transaction(async (tx) => {
+    const stored = await load(tx, invoiceId)
+    const invoice = Invoice.restore(stored.state)
+    invoice.void()
+    await update(tx, { ...stored, state: invoice.state })
+    await announce(tx, invoice, stored)
+  })
+  return viewOf(await load(ctx.db, invoiceId))
+}
+
+export const replace = async (
+  options: InvoicingOptions,
+  ctx: Context,
+  request: DocumentRequest & { readonly idempotencyKey: string; readonly invoiceId: string },
+) => {
+  const key = request.idempotencyKey
+  const before = await replayed(ctx, 'replace', key)
+  if (before !== undefined) {
+    return viewOf(await load(ctx.db, before))
+  }
+  const prepared = await prepare(options, request, 'resolved')
+  const now = ctx.now()
+  const numbering = await numberingOf(options, prepared.header.issuer, now)
+
+  const nextId = await ctx.transaction(async (tx) => {
+    const done = await replayed({ db: tx }, 'replace', key)
+    if (done !== undefined) {
+      return done
+    }
+    const stored = await load(tx, request.invoiceId)
+    const old = Invoice.restore(stored.state)
+    const next = Invoice.draft(prepared.content)
+    const rank = await nextRank(tx, numbering.sequenceId)
+    next.issue({ at: now.toISOString(), number: formatNumber(numbering.format, rank) })
+    const id = await insert(tx, prepared.header, next.state, now.toISOString())
+    old.replaceBy(id)
+    await update(tx, { ...stored, state: old.state })
+    await tx.create(operationsTable, { command: 'replace', documentId: id, key })
+    await announce(tx, old, stored)
+    await announce(tx, next, { header: prepared.header, id })
+    return id
+  })
+  return viewOf(await load(ctx.db, nextId))
 }
 
 export const concernedBy = async (ctx: Pick<Context, 'db'>, invoiceId: string) => {

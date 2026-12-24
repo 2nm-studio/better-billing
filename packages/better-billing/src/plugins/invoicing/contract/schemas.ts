@@ -105,3 +105,26 @@ export const InvoiceSummary = z.object({
 })
 
 export const InvoiceView = InvoiceSummary.extend({ lines: z.array(LineView) })
+
+export const AdjustmentInput = z.object({
+  idempotencyKey: Text,
+  invoiceId: Text,
+  lines: z.array(LineInput).min(1).max(MAX_LINES),
+  reason: Text,
+})
+
+export const AdjustmentView = z.object({
+  adjustmentId: Text,
+  currency: Currency,
+  discountMinor: Amount,
+  grossMinor: Amount,
+  invoiceId: Text,
+  issuedAt: Text,
+  kind: z.enum(['credit', 'debit']),
+  lines: z.array(LineView.omit({ dueMinor: true })),
+  netMinor: Amount,
+  number: Text,
+  reason: Text,
+  taxMinor: Amount,
+  totalMinor: Amount,
+})

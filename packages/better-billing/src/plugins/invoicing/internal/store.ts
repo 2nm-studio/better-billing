@@ -3,11 +3,10 @@ import type { DbReader, Ref, Row, TransactionWriter } from '../../../core/index.
 import { BillingError } from '../../../core/index.js'
 import { MAX_LINES } from '../contract/schemas.js'
 import { invoicesTable, linesTable, taxesTable } from '../contract/tables.js'
-import type { AppliedTax, Tax } from './domain/calculation.js'
+import type { AppliedTax, Line, Tax } from './domain/calculation.js'
 import type { InvoiceState } from './domain/invoice.js'
-import type { PartyDetails } from './settings.js'
+import type { DocumentType, PartyDetails } from './settings.js'
 
-const TYPE = 'invoice'
 const MAX_TAX_ROWS = MAX_LINES * 10
 
 /** Ce que la facture ne calcule pas : les parties et le dossier. */
@@ -135,19 +134,23 @@ export const load = async (db: DbReader, invoiceId: string): Promise<StoredInvoi
   return { header: headerOf(row), id: invoiceId, state }
 }
 
-const insertLines = async (
+/** Les lignes d'un document et leurs taxes, quel que soit le document. */
+export const insertLines = async (
   tx: TransactionWriter,
-  invoiceId: string,
-  state: InvoiceState,
+  {
+    documentId,
+    documentType,
+  }: { readonly documentId: string; readonly documentType: DocumentType },
+  lines: readonly (Line & { readonly dueMinor: number })[],
 ): Promise<void> => {
   const created = await tx.createMany(
     linesTable,
-    state.lines.map((line, position) => ({
+    lines.map((line, position) => ({
       description: line.description,
       discount: line.discount ?? null,
       discountMinor: line.discountMinor,
-      documentId: invoiceId,
-      documentType: TYPE,
+      documentId,
+      documentType,
       dueMinor: line.dueMinor,
       grossMinor: line.grossMinor,
       netMinor: line.netMinor,
@@ -162,11 +165,11 @@ const insertLines = async (
   )
   await tx.createMany(
     taxesTable,
-    state.lines.flatMap((line, index) =>
+    lines.flatMap((line, index) =>
       line.appliedTaxes.map((tax, position) => ({
         ...tax,
-        documentId: invoiceId,
-        documentType: TYPE,
+        documentId,
+        documentType,
         lineId: created[index]?.id ?? '',
         position,
       })),
@@ -181,7 +184,7 @@ export const insert = async (
   createdAt: string,
 ): Promise<string> => {
   const row = await tx.create(invoicesTable, { ...header, ...columnsOf(state), createdAt })
-  await insertLines(tx, row.id, state)
+  await insertLines(tx, { documentId: row.id, documentType: 'invoice' }, state.lines)
   return row.id
 }
 
@@ -193,5 +196,5 @@ export const update = async (
   await tx.updateMany(invoicesTable, { set: { ...header, ...columnsOf(state) }, where: { id } })
   await tx.deleteMany(taxesTable, { documentId: id })
   await tx.deleteMany(linesTable, { documentId: id })
-  await insertLines(tx, id, state)
+  await insertLines(tx, { documentId: id, documentType: 'invoice' }, state.lines)
 }

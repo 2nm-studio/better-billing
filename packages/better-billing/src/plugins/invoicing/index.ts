@@ -5,12 +5,15 @@ import { invoicingTables } from './contract/tables.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
+import { issueAdjustment } from './internal/use-cases/adjustment.js'
 import {
   concernedBy,
   createDraft,
   discardDraft,
   issue,
+  replace,
   updateDraft,
+  voidInvoice,
 } from './internal/use-cases/invoice.js'
 import { summaryOf, viewOf } from './internal/view.js'
 
@@ -35,6 +38,11 @@ const asked = ({ recipient }: Recipients) => [{ as: 'recipient', ref: recipient.
 
 export const invoicing = (options: InvoicingOptions = {}) => {
   checkOptions(options)
+  const onInvoice = (action: string) => ({
+    action,
+    concerns: async (ctx: Parameters<typeof concernedBy>[0], input: { invoiceId: string }) =>
+      await concernedBy(ctx, input.invoiceId),
+  })
   return definePlugin(invoicingContract, {
     commands: {
       createDraft: {
@@ -55,6 +63,22 @@ export const invoicing = (options: InvoicingOptions = {}) => {
             'invoiceId' in input ? await concernedBy(ctx, input.invoiceId) : asked(input),
         },
         handler: async (ctx, input) => await issue(options, ctx, input),
+      },
+      issueCreditNote: {
+        access: onInvoice('invoicing.issueCreditNote'),
+        handler: async (ctx, input) => await issueAdjustment(options, ctx, 'credit', input),
+      },
+      issueDebitNote: {
+        access: onInvoice('invoicing.issueDebitNote'),
+        handler: async (ctx, input) => await issueAdjustment(options, ctx, 'debit', input),
+      },
+      replace: {
+        access: onInvoice('invoicing.replace'),
+        handler: async (ctx, input) => await replace(options, ctx, input),
+      },
+      void: {
+        access: onInvoice('invoicing.void'),
+        handler: async (ctx, input) => await voidInvoice(ctx, input),
       },
       updateDraft: {
         access: {

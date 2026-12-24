@@ -63,6 +63,20 @@ export const taxesTable = invoicingApi.table('billing_document_taxes', {
   scope: field.enum(['document', 'line']),
 })
 
+export const adjustmentsTable = invoicingApi.table('billing_adjustments', {
+  discountMinor: field.bigint(),
+  grossMinor: field.bigint(),
+  id: field.id(),
+  invoiceId: field.string({ index: true }),
+  issuedAt: field.timestamp(),
+  kind: field.enum(['credit', 'debit']),
+  netMinor: field.bigint(),
+  number: field.string(),
+  reason: field.string(),
+  taxMinor: field.bigint(),
+  totalMinor: field.bigint(),
+})
+
 export const sequencesTable = invoicingApi.table('billing_sequences', {
   id: field.id(),
   last: field.integer(),
@@ -80,6 +94,7 @@ export const invoicingTables = [
   invoicesTable,
   linesTable,
   taxesTable,
+  adjustmentsTable,
   sequencesTable,
   operationsTable,
 ] as const

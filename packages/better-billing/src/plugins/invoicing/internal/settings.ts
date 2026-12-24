@@ -10,7 +10,7 @@ import type { Tax } from './domain/calculation.js'
 import type { Day } from './domain/numbering.js'
 import { dayOf } from './domain/numbering.js'
 
-export type DocumentType = 'invoice'
+export type DocumentType = 'credit-note' | 'debit-note' | 'invoice'
 
 export type PartyDetails = z.infer<typeof Details>
 
@@ -198,6 +198,12 @@ export const resolveRules = async (
   }
 }
 
+const PREFIXES: Readonly<Record<DocumentType, string>> = {
+  'credit-note': 'CN',
+  'debit-note': 'DN',
+  invoice: 'INV',
+}
+
 export const resolveNumbering = async (
   options: InvoicingOptions,
   context: NumberingContext,
@@ -205,7 +211,7 @@ export const resolveNumbering = async (
   check(
     Schemas.numbering,
     (await read(options.numbering, context)) ?? {
-      format: 'INV-{sequence:6}',
+      format: `${PREFIXES[context.documentType]}-{sequence:6}`,
       sequenceId: `${context.issuer.type}-${context.issuer.id}-${context.documentType}`,
     },
     'numbering',

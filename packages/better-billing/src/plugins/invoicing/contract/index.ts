@@ -1,6 +1,8 @@
 /** Ce que les autres voient d'invoicing : ses fonctions, ses événements et ses tables. */
 import { z } from 'zod'
 import {
+  AdjustmentInput,
+  AdjustmentView,
   Amount,
   Currency,
   DocumentInput,
@@ -13,6 +15,7 @@ import {
 import { invoicingApi } from './tables.js'
 
 export {
+  adjustmentsTable,
   invoicesTable,
   linesTable,
   operationsTable,
@@ -43,6 +46,21 @@ export const issue = invoicingApi.command('issue', {
     z.strictObject({ ...DocumentInput.shape, idempotencyKey: Key }),
   ]),
   output: InvoiceView,
+})
+/** Annule une facture que personne n'a payée. */
+export const voidInvoice = invoicingApi.command('void', { input: ById, output: InvoiceView })
+/** La nouvelle facture est émise et l'ancienne fermée, ensemble. */
+export const replace = invoicingApi.command('replace', {
+  input: DocumentInput.extend({ idempotencyKey: Key, invoiceId: Text }),
+  output: InvoiceView,
+})
+export const issueCreditNote = invoicingApi.command('issueCreditNote', {
+  input: AdjustmentInput,
+  output: AdjustmentView,
+})
+export const issueDebitNote = invoicingApi.command('issueDebitNote', {
+  input: AdjustmentInput,
+  output: AdjustmentView,
 })
 export const get = invoicingApi.query('get', { input: ById, output: InvoiceView })
 export const list = invoicingApi.query('list', {
@@ -76,13 +94,52 @@ export const InvoiceSettled = invoicingApi.event('InvoiceSettled', {
   version: 1,
 })
 
+export const InvoiceVoided = invoicingApi.event('InvoiceVoided', {
+  data: InvoiceData,
+  type: 'billing.invoice.voided',
+  version: 1,
+})
+export const InvoiceReplaced = invoicingApi.event('InvoiceReplaced', {
+  data: InvoiceData.extend({ replacedById: Text }),
+  type: 'billing.invoice.replaced',
+  version: 1,
+})
+
+const AdjustmentData = z.object({
+  adjustmentId: Text,
+  currency: Currency,
+  invoiceId: Text,
+  number: Text,
+  recipient: RefSchema,
+  totalMinor: Amount,
+})
+
+export const CreditNoteIssued = invoicingApi.event('CreditNoteIssued', {
+  data: AdjustmentData,
+  type: 'billing.credit-note.issued',
+  version: 1,
+})
+export const DebitNoteIssued = invoicingApi.event('DebitNoteIssued', {
+  data: AdjustmentData,
+  type: 'billing.debit-note.issued',
+  version: 1,
+})
+
 export const invoicingContract = invoicingApi.define([
   createDraft,
   updateDraft,
   discardDraft,
   issue,
+  voidInvoice,
+  replace,
+  issueCreditNote,
+  issueDebitNote,
   get,
   list,
   InvoiceIssued,
   InvoiceSettled,
+  InvoiceVoided,
+  InvoiceReplaced,
+  CreditNoteIssued,
+  DebitNoteIssued,
 ])

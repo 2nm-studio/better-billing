@@ -2,40 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { InvoicingOptions } from '../../src/plugins/invoicing/index.js'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-
-const clinic = {
-  details: { name: 'Clinique Akwa', taxId: 'M0123456789' },
-  ref: { id: 'akwa', type: 'company' },
-}
-const awa = { id: 'p-42', type: 'patient' }
-
-const settings: InvoicingOptions = {
-  currencies: ['XAF', 'EUR'],
-  defaultCurrency: 'XAF',
-  defaultTaxes: { document: [], lines: ['vat'] },
-  issuer: clinic,
-  numbering: ({ day, month, year }) => ({
-    format: `FAC-${year}${month}${day}-{sequence:4}`,
-    sequenceId: `invoice-${year}`,
-  }),
-  recipient: ({ recipient }) => (recipient.id === 'p-42' ? { name: 'Awa' } : undefined),
-  taxes: { vat: { label: 'TVA', rateBp: 1925 } },
-  timeZone: 'Africa/Douala',
-}
-
-const stay = {
-  discount: { rateBp: 500 },
-  lines: [
-    {
-      description: 'Chambre, nuit',
-      discount: { rateBp: 1000 },
-      quantity: 2,
-      unitAmountMinor: 15_000,
-    },
-    { description: 'Analyses', quantity: 1, unitAmountMinor: 10_000 },
-  ],
-  recipient: { ref: awa },
-}
+import { awa, clinic, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
