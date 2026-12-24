@@ -3,8 +3,8 @@ title: Le plugin entitlements
 description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste, et qui occupe ses places.
 ---
 
-<Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+<Callout>
+**Validé le 24/12**, implémentation en cours. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -21,6 +21,30 @@ await billing.entitlements.release({ operationKey: 'file-77' }); // fichier supp
 ```
 
 `check` lit **les droits enregistrés ici**, jamais les souscriptions. `entitlements` ne connaît ni les prix ni les paiements.
+
+## Où le trouver
+| | |
+| --- | --- |
+| Paquet | `@2nm-studio/better-billing`, le paquet principal : rien d'autre à installer |
+| Plugin | `import { entitlements } from '@2nm-studio/better-billing/entitlements'` |
+| Contrat | `@2nm-studio/better-billing/entitlements/contract` |
+| Espace de noms | `billing.entitlements.*` |
+| Code | `packages/better-billing/src/plugins/entitlements/` |
+| Tables | `billing_seat_pools`, `billing_assignments`, `billing_grants`, `billing_counters`, `billing_consumptions` |
+| Événements | aucun dans cette étape |
+| Actions d'autorisation | `entitlements.read`, `.use`, `.seats`, `.manage` |
+| Dépendances | requiert `catalog` ; écoute `subscriptions` s'il est installé |
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { entitlements } from '@2nm-studio/better-billing/entitlements';
+import { catalog } from '@2nm-studio/better-billing/catalog';
+
+export const billing = createBilling({
+  database,
+  plugins: [catalog(), entitlements({ beneficiariesOf })],
+});
+```
 
 ## Langage omniprésent
 | Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |

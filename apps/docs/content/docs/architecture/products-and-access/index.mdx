@@ -3,9 +3,20 @@ title: Produits, abonnements et droits
 description: Ce qu'on vend, à qui, et ce qu'il a le droit de faire. Trois plugins, leurs frontières et ce qui passe de l'un à l'autre.
 ---
 
-<Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code.
+<Callout>
+**Validé le 24/12**, implémentation en cours.
 </Callout>
+
+## Où trouver les plugins
+Les trois sont officiels et livrés dans le paquet principal, `@2nm-studio/better-billing`.
+
+| Plugin | Import | Espace de noms | Requiert |
+| --- | --- | --- | --- |
+| [`catalog`](/docs/architecture/products-and-access/catalog) | `…/catalog` | `billing.catalog` | rien |
+| [`subscriptions`](/docs/architecture/products-and-access/subscriptions) | `…/subscriptions` | `billing.subscriptions` | `catalog` |
+| [`entitlements`](/docs/architecture/products-and-access/entitlements) | `…/entitlements` | `billing.entitlements` | `catalog` |
+
+Les offres privées font partie de `subscriptions` : `billing.subscriptions.createOffer`.
 
 ## Qui possède quoi
 Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés traverse une frontière : il passe par un contrat ou un événement, jamais par les tables d'un autre.

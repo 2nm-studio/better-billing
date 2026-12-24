@@ -3,8 +3,8 @@ title: Le plugin subscriptions
 description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. Plans, offres privées, souscriptions, périodes.
 ---
 
-<Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+<Callout>
+**Validé le 24/12**, implémentation en cours. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -18,6 +18,27 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 | ne paie pas | le 3 février, la souscription est expirée |
 
 **Rien n'est prélevé tout seul** : une période est demandée, puis payée.
+
+## Où le trouver
+| | |
+| --- | --- |
+| Paquet | `@2nm-studio/better-billing`, le paquet principal : rien d'autre à installer |
+| Plugin | `import { subscriptions } from '@2nm-studio/better-billing/subscriptions'` |
+| Contrat | `@2nm-studio/better-billing/subscriptions/contract` |
+| Espace de noms | `billing.subscriptions.*` |
+| Code | `packages/better-billing/src/plugins/subscriptions/` |
+| Tables | `billing_plans`, `billing_plan_versions`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
+| Événements | `billing.subscription.*` |
+| Actions d'autorisation | `subscriptions.browse`, `.subscribe`, `.read`, `.change`, `.manage` |
+| Dépendances | requiert `catalog` ; écoute `payments` et `invoicing` s'ils sont installés |
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { subscriptions } from '@2nm-studio/better-billing/subscriptions';
+import { catalog } from '@2nm-studio/better-billing/catalog';
+
+export const billing = createBilling({ database, plugins: [catalog(), subscriptions()] });
+```
 
 ## Langage omniprésent
 | Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
