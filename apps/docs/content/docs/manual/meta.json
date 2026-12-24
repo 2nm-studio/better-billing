@@ -1,14 +1,19 @@
 {
-  "title": "Manuel",
+  "title": "Guides",
+  "defaultOpen": true,
   "pages": [
+    "---Démarrer---",
     "composition",
     "data",
+    "---Encaisser---",
     "payments",
+    "checkout-portal",
+    "---Facturer---",
+    "invoicing",
+    "invoicing-delivery",
+    "---Automatiser et prévenir---",
     "scheduled-tasks",
     "workflows",
-    "invoicing",
-    "notifications",
-    "invoicing-delivery",
-    "checkout-portal"
+    "notifications"
   ]
 }
