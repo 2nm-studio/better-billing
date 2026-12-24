@@ -53,6 +53,11 @@ describe('apps/playground', { tags: ['browser:fast'] }, () => {
     await screen.getByRole('button', 'Lancer la relance').tap()
     await expect(screen.getByText('Passe 1 :', { exact: false })).toBeVisible()
 
+    await screen.getByRole('button', 'Démarrer le suivi').tap()
+    await expect(screen.getByText('Parcours running', { exact: false })).toBeVisible()
+    await screen.getByRole('button', 'Arrêter le suivi').tap()
+    await expect(screen.getByText('Parcours stopped', { exact: false })).toBeVisible()
+
     await screen.getByRole('link', 'Données').tap()
     await expect(screen.getByRole('button', 'Envoyer GET')).not.toBeVisible()
 

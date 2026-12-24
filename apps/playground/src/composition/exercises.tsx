@@ -8,7 +8,7 @@ import { useActionState, useState } from 'react'
 import { advanceClock, clock } from './clock.js'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
-import { chased, outages } from './plugins.js'
+import { chased, outages, reminded } from './plugins.js'
 
 type Result = { readonly failed: boolean; readonly text: string } | undefined
 
@@ -796,6 +796,59 @@ export const ScheduledTasks = ({ billing }: { readonly billing: Billing }) => {
         <input name="task" type="hidden" value="bills.chaseOpen" />
         <button disabled={pending} type="submit">
           Lancer la relance
+        </button>
+      </form>
+      <Outcome result={result} />
+    </section>
+  )
+}
+
+/** Démarre ou arrête le suivi de la facture d'Awa, puis dit où il en est. */
+const followUp = async (billing: Billing, action: string): Promise<string> => {
+  const billId = await billing.bills.issue({})
+  if (action === 'void') {
+    if ((await billing.bills.void({ billId })) !== 'annulée') {
+      return 'La facture était déjà annulée : aucun nouvel événement.'
+    }
+  } else if (action === 'stop') {
+    await billing.workflows.stop({ key: billId, workflow: 'bill-follow-up' })
+  } else {
+    await billing.workflows.start({ input: { billId }, key: billId, workflow: 'bill-follow-up' })
+  }
+  const run = await billing.workflows.getRun({ key: billId, workflow: 'bill-follow-up' })
+  if (!run) {
+    return 'Aucun parcours.'
+  }
+  const steps = run.steps.map(({ status, step }) => `${step} : ${status}`).join(', ')
+  return `Parcours ${run.status}. ${steps}. Envoyées : ${reminded.length}.`
+}
+
+export const Workflows = ({ billing }: { readonly billing: Billing }) => {
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await attempt(async () => await followUp(billing, String(data.get('action')))),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="workflows-title">
+      <h2 id="workflows-title">Les workflows</h2>
+      <p>
+        Trois relances à des dates différentes. La première part tout de suite ; annuler la facture
+        arrête le reste.
+      </p>
+      <pre>
+        <code>await billing.workflows.start(billFollowUp.prepare({'{ key, input }'}))</code>
+      </pre>
+      <form action={submit}>
+        <button disabled={pending} name="action" type="submit" value="start">
+          Démarrer le suivi
+        </button>
+        <button disabled={pending} name="action" type="submit" value="void">
+          Annuler la facture
+        </button>
+        <button disabled={pending} name="action" type="submit" value="stop">
+          Arrêter le suivi
         </button>
       </form>
       <Outcome result={result} />

@@ -2,7 +2,7 @@
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { PGlite } from '@electric-sql/pglite'
 import { asc } from 'drizzle-orm'
-import { bigint, date, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { bigint, date, integer, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
 
 const billingTurns = pgTable('billing_turns', {
@@ -79,6 +79,37 @@ const demoRenewals = pgTable('demo_renewals', {
 
 const instant = (name: string) => timestamp(name, { precision: 3 })
 
+const billingWorkflowRuns = pgTable(
+  'billing_workflow_runs',
+  {
+    anchorOn: date('anchor_on', { mode: 'string' }),
+    createdAt: instant('created_at').notNull(),
+    id: text('id').primaryKey(),
+    input: jsonb('input').notNull(),
+    key: text('key').notNull(),
+    status: text('status').notNull(),
+    version: integer('version').notNull(),
+    workflow: text('workflow').notNull(),
+  },
+  (table) => [unique().on(table.workflow, table.key)],
+)
+
+const billingWorkflowSteps = pgTable(
+  'billing_workflow_steps',
+  {
+    attempts: integer('attempts').notNull(),
+    doneAt: instant('done_at'),
+    dueAt: instant('due_at').notNull(),
+    error: text('error'),
+    id: text('id').primaryKey(),
+    lockedUntil: instant('locked_until'),
+    runId: text('run_id').notNull(),
+    status: text('status').notNull(),
+    step: text('step').notNull(),
+  },
+  (table) => [unique().on(table.runId, table.step)],
+)
+
 const billingPayments = pgTable('billing_payments', {
   amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
   createdAt: instant('created_at').notNull(),
@@ -126,6 +157,8 @@ const schema = {
   billing_event_failures: billingEventFailures,
   billing_events: billingEvents,
   billing_turns: billingTurns,
+  billing_workflow_runs: billingWorkflowRuns,
+  billing_workflow_steps: billingWorkflowSteps,
   demo_bills: demoBills,
   demo_debts: demoDebts,
   demo_renewals: demoRenewals,
@@ -134,6 +167,29 @@ const schema = {
 
 const client = new PGlite('memory://')
 await client.exec(`
+  create table billing_workflow_runs (
+    anchor_on date,
+    created_at timestamp(3) not null,
+    id text primary key,
+    input jsonb not null,
+    key text not null,
+    status text not null,
+    version integer not null,
+    workflow text not null,
+    unique (workflow, key)
+  );
+  create table billing_workflow_steps (
+    attempts integer not null,
+    done_at timestamp(3),
+    due_at timestamp(3) not null,
+    error text,
+    id text primary key,
+    locked_until timestamp(3),
+    run_id text not null,
+    status text not null,
+    step text not null,
+    unique (run_id, step)
+  );
   create table billing_turns (
     id text primary key,
     name text not null unique,

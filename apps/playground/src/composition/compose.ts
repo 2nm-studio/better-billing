@@ -2,13 +2,14 @@ import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
+import { workflows } from '@2nm-studio/better-billing/workflows'
 import { digest } from '@2nm-studio/better-billing-digest'
 import { drizzleDigest } from '@2nm-studio/better-billing-digest/drizzle'
 import { notes } from '@2nm-studio/better-billing-notes'
 import { clock } from './clock.js'
 import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
-import { bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
+import { billFollowUp, bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
 
 /** La règle de l'application : Claire fait tout, un client lit ses factures. */
 const authorize: Authorize = ({ action, caller, concerned }) =>
@@ -37,7 +38,15 @@ const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle
     advanced: { clock },
     authorize,
     database,
-    plugins: [summarised(), notes(), bills(), debts(code), renewals(), settled()],
+    plugins: [
+      summarised(),
+      notes(),
+      bills(),
+      debts(code),
+      renewals(),
+      settled(),
+      workflows([billFollowUp]),
+    ],
   })
 
 const composeWithoutNotes = () =>

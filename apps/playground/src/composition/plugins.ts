@@ -3,6 +3,8 @@
 import type { QueryContext, RepositorySettings } from '@2nm-studio/better-billing'
 import { contract, definePlugin, field } from '@2nm-studio/better-billing'
 import type {} from '@2nm-studio/better-billing/adapters/drizzle'
+import type { StepContext } from '@2nm-studio/better-billing/workflows'
+import { defineWorkflow, when } from '@2nm-studio/better-billing/workflows'
 import { desc, eq, sum } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -253,3 +255,28 @@ export const renewals = () =>
     },
     tables: [demoRenewals],
   })
+
+/** Les relances parties, pour la page. */
+export const reminded: string[] = []
+
+const remind =
+  (label: string) =>
+  async (ctx: StepContext, { input }: { input: z.output<typeof oneBill> }) => {
+    if ((await ctx.use(getBill)({ billId: input.billId })) === 'annulée') {
+      return 'skipped'
+    }
+    reminded.push(label)
+  }
+
+export const billFollowUp = defineWorkflow({
+  id: 'bill-follow-up',
+  input: oneBill,
+  steps: [
+    { id: 'now', offsetDays: 0, run: remind('Première relance') },
+    { id: 'in-3-days', offsetDays: 3, run: remind('Deuxième relance') },
+    { id: 'in-7-days', offsetDays: 7, run: remind('Dernière relance') },
+  ],
+  stop: [when(BillVoided, (_ctx, { data }) => data.billId)],
+  uses: [getBill],
+  version: 1,
+})

@@ -10,6 +10,7 @@ import {
   Renewal,
   ScheduledTasks,
   Summary,
+  Workflows,
 } from './composition/exercises.js'
 import { useBilling } from './layout.js'
 
@@ -79,6 +80,7 @@ export const EventsPage = () => {
       <EventLog />
       <Listener billing={billing} />
       <ScheduledTasks billing={billing} />
+      <Workflows billing={billing} />
     </>
   )
 }
