@@ -9,7 +9,7 @@ description: Gabarit, fichier conservé, empreintes et téléchargement des fact
 
 ## Ce que ça fait
 
-La facture `FAC-000001` de 41 917 XAF est émise. Better Billing fige son contenu, puis produit son fichier. Dans six mois, vous téléchargez **le même fichier**, même si le nom de votre société, l'adresse du client ou le gabarit ont changé.
+La facture `FAC-000001` de 41 917 XAF est émise. Better Billing fige son contenu, puis produit son **PDF**. Dans six mois, vous téléchargez **le même fichier**, même si le nom de votre société, l'adresse du client ou le gabarit ont changé.
 
 Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et notes de débit suivront le même chemin.
 
@@ -22,7 +22,9 @@ Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et not
 | Gabarit | `template` | la fonction qui met le contenu en page (HTML) | un calcul : il n'invente aucun montant |
 | Version de gabarit | `templateVersion` | le nom que porte un gabarit | la version du paquet |
 | Moteur de rendu | `renderer` | ce qui fabrique le fichier | le gabarit |
-| Fichier | `file` | les octets conservés | une vue recalculée à chaque lecture |
+| Fichier | `file` | le PDF conservé | une vue recalculée à chaque lecture |
+| Stockage | `storage` | où les PDF sont rangés (dossier, S3…) | la base de données |
+| Exemplaire | `copy` | un PDF produit pour un document | une nouvelle facture |
 | Empreinte du contenu | `contentHash` | SHA-256 du contenu | une signature électronique |
 | Empreinte du fichier | `fileHash` | SHA-256 des octets | une preuve juridique |
 
@@ -42,21 +44,24 @@ sequenceDiagram
   participant App
   participant I as invoicing
   participant DB as Base
-  participant R as Moteur de rendu
+  participant R as Moteur PDF
+  participant S as Stockage
   App->>I: issue
   I->>DB: facture + contenu figé + contentHash (même transaction)
   I-->>App: facture émise
   Note over I,DB: billing.invoice.issued
   I->>I: écouteur
-  I->>R: contenu + HTML du gabarit
-  R-->>I: octets
-  I->>DB: fichier + fileHash + version du gabarit
+  I->>R: HTML du gabarit
+  R-->>I: PDF
+  I->>S: put(clé, PDF)
+  I->>DB: clé, fileHash, taille, version du gabarit
   Note over I,DB: billing.document.produced
   App->>I: getDocument
-  I-->>App: fichier et empreintes
+  I->>S: get(clé)
+  I-->>App: PDF et empreintes
 ```
 
-Le contenu est figé **dans la transaction d'émission** : il ne peut pas diverger de la facture. Le fichier est produit **après**, par un écouteur : un moteur de rendu en panne ne bloque pas l'émission. L'écouteur est [retenté](/docs/architecture/delivery), et n'écrit le fichier qu'une fois.
+Le contenu est figé **dans la transaction d'émission** : il ne peut pas diverger de la facture. Le fichier est produit **après**, par un écouteur : un moteur PDF ou un stockage en panne ne bloque pas l'émission. L'écouteur est [retenté](/docs/architecture/delivery), et n'écrit le fichier qu'une fois.
 
 ```mermaid
 stateDiagram-v2
@@ -66,38 +71,52 @@ stateDiagram-v2
   ready --> [*]
 ```
 
-## Gabarit et moteur de rendu
+## Gabarit, moteur PDF et stockage
+
+Une seule chaîne : **contenu figé → HTML → PDF**. Le PDF est le format d'échange, le seul fichier rangé et haché ; le HTML n'est qu'une étape, jamais conservée.
 
 ```ts
 invoicing({
   templates: {
     invoice: { version: 'clinique-2', render: (content) => `<h1>${escapeHtml(content.number)}</h1>…` },
   },
-  renderer: pdfRenderer(), // facultatif
+  renderer: pdfRenderer({ browser }), // paquet séparé
+  storage: folderStorage('./documents'), // ou le vôtre
 })
 ```
 
-- Sans rien configurer : un gabarit HTML par défaut, et le fichier **est** ce HTML.
-- Un gabarit est une fonction TypeScript typée. `escapeHtml` est fourni ; tout ce qui vient des données doit y passer.
-- Le moteur de rendu est un **emplacement** : un seul, facultatif. Il reçoit le contenu et le HTML, et rend `{ bytes, contentType, extension }`.
-- Changer de gabarit ne réécrit **aucun** fichier déjà produit. Changez `version` quand vous changez le gabarit.
+- **Gabarit** : une fonction TypeScript typée qui rend du HTML. Un gabarit par défaut est fourni. `escapeHtml` est fourni ; tout ce qui vient des données doit y passer.
+- **Moteur PDF** : un emplacement. `render(html)` rend les octets du PDF.
+- **Stockage** : un emplacement, deux fonctions : `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
+- Sans moteur **ou** sans stockage, le contenu et son empreinte sont quand même figés ; aucun PDF n'est produit (`status: 'pending'`).
+- Changer de gabarit ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
+- La clé contient l'empreinte (`invoice/<id>/<fileHash>.pdf`) : un PDF rangé n'est jamais écrasé.
 - Les montants sont mis en forme avec `Intl`, selon les décimales de la devise (0 pour XAF).
 
 ## Empreintes
 
-`contentHash` porte sur le contenu écrit en JSON canonique (clés triées, pour que la base puisse les réordonner). `fileHash` porte sur les octets. Les deux utilisent Web Crypto : aucune dépendance.
+| Empreinte | Porte sur | Répond à | Si on régénère |
+| --- | --- | --- | --- |
+| `contentHash` | le contenu figé, en JSON canonique (clés triées) | est-ce la même information ? | identique |
+| `fileHash` | les octets du PDF | est-ce exactement le fichier remis ? | en général différent |
 
-`getDocument` recalcule les deux et refuse un écart (`DOCUMENT_ALTERED`).
+Un PDF contient sa date de création et un identifiant : deux productions du même contenu donnent deux fichiers différents. On ne régénère donc **jamais** pour vérifier. `getDocument` relit le PDF rangé, recalcule son empreinte et refuse un écart (`DOCUMENT_ALTERED`).
+
+Le PDF vit hors de la base : il peut être modifié ou écrasé sans qu'elle le sache. Si on remplace 41 917 par 1 917 dans le fichier, `contentHash` ne voit rien, `fileHash` le voit.
+
+Un PDF **perdu** peut être refait avec le même contenu : c'est un nouvel **exemplaire**, avec sa propre empreinte. L'ancienne ligne reste.
+
+Les deux utilisent Web Crypto : aucune dépendance.
 
 <Callout type="info">
-  Les empreintes sont dans la même base que le document : elles détectent une modification partielle ou accidentelle, pas quelqu'un qui réécrit tout. `billing.document.produced` porte les deux empreintes : gardez-les ailleurs si vous voulez une preuve extérieure.
+  Les empreintes sont dans la base : elles détectent un fichier modifié ou abîmé, pas quelqu'un qui réécrit le fichier **et** la base. `billing.document.produced` porte les deux empreintes : gardez-les ailleurs si vous voulez une preuve extérieure.
 </Callout>
 
 ## Télécharger
 
 ```ts
 const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
-// { status: 'ready', fileName: 'FAC-000001.html', contentType: 'text/html',
+// { status: 'ready', fileName: 'FAC-000001.pdf', contentType: 'application/pdf',
 //   base64: '…', contentHash, fileHash, templateVersion }
 
 return new Response(Buffer.from(file.base64, 'base64'), {
@@ -122,29 +141,34 @@ erDiagram
 | --- | --- | --- |
 | `billing_documents` | `documentType`, `documentId` (uniques ensemble) | `invoice` ou `receipt`, et la facture ou le règlement |
 | | `content`, `contentHash` | contenu figé et son empreinte |
-| `billing_document_files` | `documentId` (unique) | un fichier par document |
-| | `base64`, `contentType`, `fileName`, `fileHash` | le fichier |
-| | `templateVersion`, `renderer`, `producedAt` | avec quoi il a été produit |
+| `billing_document_files` | `documentId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
+| | `storageKey`, `fileName`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
+| | `templateVersion`, `producedAt` | avec quoi il a été produit |
 
 ## Choix d'architecture
 
 | Sujet | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
-| Fichier | conservé | recalculé à chaque lecture | un PDF recalculé n'a pas les mêmes octets, `fileHash` ne voudrait rien dire | — |
-| Lieu | la base, en base64 | stockage de fichiers (disque, S3) | rien à configurer, sauvegardé avec le reste | volume : un emplacement `storage` |
+| Format | PDF seul | garder aussi le HTML | le PDF est le format d'échange | un autre format légal (XML de facturation) |
+| Fichier | conservé | recalculé à chaque lecture | un PDF recalculé n'a pas les mêmes octets | — |
+| Lieu | stockage de fichiers | la base de données | la base ne grossit pas, chacun choisit son stockage | — |
 | Production | écouteur après l'émission | dans la transaction d'émission | le rendu est lent et peut échouer | — |
 | Gabarit | fonction TypeScript | moteur de gabarits (Liquid, Handlebars) | pas de dépendance, typé | des gabarits modifiables sans déploiement |
-| Moteur de rendu | emplacement | dépendance PDF dans le paquet | le paquet principal reste léger | — |
+| Moteur PDF | emplacement, HTML vers PDF avec un navigateur sans écran | dessiner le PDF depuis les données | le gabarit HTML reste la seule mise en page | des serveurs sans navigateur possible |
 | Fichier au téléchargement | requête JSON, base64 | réponse binaire HTTP | les routes du cœur ne répondent qu'en JSON | une route de fichiers dans le cœur |
+
+## Ce que ça vous demande
+
+- Un **navigateur sans écran** accessible depuis votre serveur, que le paquet PDF pilote. Le paquet principal n'ajoute aucune dépendance. La bibliothèque de pilotage sera choisie, et soumise à accord, au moment de l'écrire.
+- Un **stockage** que vous sauvegardez avec la base : l'un sans l'autre ne sert à rien.
 
 ## Ce qui n'est pas dans cette étape
 
-- **Le PDF.** L'emplacement est prêt, le paquet vient ensuite : il faut choisir entre transformer le HTML (fidèle au gabarit, mais demande un navigateur sans écran chez vous) et dessiner depuis le contenu (léger, mais ignore le gabarit HTML).
-- Signature électronique, archivage légal, plusieurs langues, envoi par courriel (voir les notifications), reproduction d'un fichier déjà produit.
+Signature électronique, archivage légal, plusieurs langues, envoi par courriel (voir les notifications), stockage S3 fourni.
 
 ## Ordre de construction
 
 1. Contenu figé et `contentHash`.
-2. Gabarit par défaut, écouteur, fichier, `getDocument`.
-3. Emplacement `renderer`.
-4. Paquet PDF, après le choix ci-dessus.
+2. Gabarit par défaut, emplacements `renderer` et `storage`, stockage en dossier.
+3. Écouteur, `fileHash`, `getDocument`.
+4. Paquet PDF.
