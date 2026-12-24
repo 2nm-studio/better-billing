@@ -9,7 +9,7 @@ Better Billing est en développement et **n'est pas encore publié**. La composi
 
 Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
 
-Ce manuel écrit deux plugins, `payments` et `orders`. **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
+Ce manuel écrit deux plugins, `payments` et `orders`, qui gardent tout en mémoire ([Les données d'un plugin](/docs/manual/data) ajoute les tables). **Ce sont des exemples que vous écrivez vous-même** : la bibliothèque ne fournit pas encore de plugins. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
 
 ## 1. Écrire un contrat
 
@@ -115,6 +115,22 @@ export const payments = (options: { providers: Filler<'payments', 'provider'>[] 
 - `input` est déjà vérifié et typé : une entrée invalide n'arrive jamais jusqu'à vous.
 - La réponse est vérifiée aussi : si elle ne respecte pas `output`, l'appel échoue.
 - `ctx.slot(…)` rend ce qui remplit l'emplacement, rangé par identifiant.
+
+### Tout ou rien : `atomic`
+
+Une réponse qui ne respecte pas son schéma donne `OUTPUT_INVALID`, mais ce qui est déjà écrit le reste. Pour qu'une commande n'écrive rien quand elle échoue, déclarez-la atomique dans le contrat :
+
+```ts
+const add = api.command('add', { atomic: true, input: note, output: saved });
+```
+
+Tous ses `ctx.transaction` ne font alors qu'une transaction, validée quand la réponse est acceptée. Lisez avec `ctx.db` avant le premier bloc et avec `tx` après ; `ctx.use` est refusé après le premier bloc.
+
+N'écrivez **pas** `atomic` quand un fournisseur est appelé entre deux écritures : un paiement « en attente » doit être enregistré avant l'appel.
+
+### Publier votre plugin dans son paquet
+
+Un plugin livré à part importe `@2nm-studio/better-billing/core` et déclare `@2nm-studio/better-billing` en dépendance de pair : l'application n'en a ainsi qu'une copie.
 
 ## 3. Remplir un emplacement
 
@@ -433,7 +449,6 @@ La liste complète est dans [Refus au démarrage](/docs/architecture/composition
 
 ## Ce qui n'est pas encore là
 
-- La base de données dans ces deux plugins : ils gardent tout en mémoire. Voir [Les données d'un plugin](/docs/manual/data).
 - Le SDK client, OpenAPI et AsyncAPI.
 - Les webhooks des prestataires de paiement.
 - Les plugins officiels et la publication du paquet.
