@@ -14,6 +14,11 @@ const router = createBrowserRouter([
       { Component: DataPage, path: 'donnees' },
       { Component: AccessPage, path: 'acces' },
       { Component: EventsPage, path: 'evenements' },
+      {
+        // Chargée à la demande : la page a sa propre base.
+        lazy: async () => ({ Component: (await import('./invoicing/page.js')).InvoicingPage }),
+        path: 'factures',
+      },
     ],
     Component: Layout,
     path: '/',
