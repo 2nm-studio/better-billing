@@ -3,8 +3,9 @@
  * transaction. Ce qu'une fonction rend est vérifié comme le reste.
  */
 import { z } from 'zod'
-import type { Ref } from '../../../core/index.js'
+import type { Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
+import type { invoicingRepository } from '../contract/index.js'
 import { Currency, Details, RefSchema, TaxDefinition, Text } from '../contract/schemas.js'
 import type { Tax } from './domain/calculation.js'
 import type { Day } from './domain/numbering.js'
@@ -61,6 +62,8 @@ export interface InvoicingOptions {
         readonly recipient: Ref
       }) => PartyDetails | undefined | Promise<PartyDetails | undefined>)
     | undefined
+  /** Le code de `receivables` pour votre ORM. */
+  readonly repository?: RepositorySettings<typeof invoicingRepository> | undefined
   readonly taxes?: Setting<Taxes, TaxContext> | undefined
   /** Pour l'année, le mois et le jour d'un numéro. */
   readonly timeZone?: string | undefined

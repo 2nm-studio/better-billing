@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { settings, stay } from './settings.js'
+import { awa, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -123,5 +123,26 @@ describe('voiding and replacing', () => {
         recipient: stay.recipient,
       }),
     ).resolves.toEqual(next)
+  })
+})
+
+describe('receivables', () => {
+  it('says who owes how much, per currency', async () => {
+    const { billing } = await bench()
+    await billing.issue({ ...stay, idempotencyKey: 'b' })
+    await billing.issue({
+      currency: 'EUR',
+      idempotencyKey: 'e',
+      lines: [{ description: 'Soin', quantity: 1, taxes: [], unitAmountMinor: 1999 }],
+      recipient: stay.recipient,
+    })
+    const paid = await billing.issue({ ...stay, idempotencyKey: 'v' })
+    await billing.void({ invoiceId: paid.invoiceId })
+
+    await expect(billing.receivables({ limit: 10 })).resolves.toEqual([
+      { currency: 'EUR', dueMinor: 1999, invoices: 1, recipient: awa },
+      { currency: 'XAF', dueMinor: 83_834, invoices: 2, recipient: awa },
+    ])
+    await expect(billing.receivables({ currency: 'EUR', limit: 10 })).resolves.toHaveLength(1)
   })
 })

@@ -13,10 +13,12 @@ import {
   QuoteStatus,
   QuoteSummary,
   QuoteView,
+  Receivables,
+  ReceivablesQuery,
   RefSchema,
   Text,
 } from './schemas.js'
-import { invoicingApi } from './tables.js'
+import { invoicesTable, invoicingApi } from './tables.js'
 
 export {
   adjustmentsTable,
@@ -66,6 +68,15 @@ export const issueCreditNote = invoicingApi.command('issueCreditNote', {
 export const issueDebitNote = invoicingApi.command('issueDebitNote', {
   input: AdjustmentInput,
   output: AdjustmentView,
+})
+/** Le seul accès écrit par ORM : il additionne par destinataire. */
+export const invoicingRepository = invoicingApi.repository(
+  { openBalances: { input: ReceivablesQuery, output: Receivables } },
+  { invoices: invoicesTable },
+)
+export const receivables = invoicingApi.query('receivables', {
+  input: ReceivablesQuery,
+  output: Receivables,
 })
 export const get = invoicingApi.query('get', { input: ById, output: InvoiceView })
 export const list = invoicingApi.query('list', {
@@ -217,4 +228,6 @@ export const invoicingContract = invoicingApi.define([
   listQuotes,
   QuoteIssued,
   QuoteConverted,
+  invoicingRepository,
+  receivables,
 ])

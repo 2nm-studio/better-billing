@@ -29,6 +29,14 @@
     "./invoicing/contract": {
       "types": "./dist/plugins/invoicing/contract/index.d.ts",
       "import": "./dist/plugins/invoicing/contract/index.js"
+    },
+    "./invoicing/drizzle": {
+      "types": "./dist/plugins/invoicing/repository/drizzle/index.d.ts",
+      "import": "./dist/plugins/invoicing/repository/drizzle/index.js"
+    },
+    "./invoicing/prisma": {
+      "types": "./dist/plugins/invoicing/repository/prisma/index.d.ts",
+      "import": "./dist/plugins/invoicing/repository/prisma/index.js"
     }
   },
   "files": [

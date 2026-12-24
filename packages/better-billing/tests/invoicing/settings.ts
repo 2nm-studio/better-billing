@@ -1,4 +1,5 @@
 import type { InvoicingOptions } from '../../src/plugins/invoicing/index.js'
+import { drizzleInvoicing } from '../../src/plugins/invoicing/repository/drizzle/index.js'
 
 export const clinic = {
   details: { name: 'Clinique Akwa', taxId: 'M0123456789' },
@@ -7,6 +8,7 @@ export const clinic = {
 export const awa = { id: 'p-42', type: 'patient' }
 
 export const settings: InvoicingOptions = {
+  repository: { drizzle: drizzleInvoicing },
   currencies: ['XAF', 'EUR'],
   defaultCurrency: 'XAF',
   defaultTaxes: { document: [], lines: ['vat'] },

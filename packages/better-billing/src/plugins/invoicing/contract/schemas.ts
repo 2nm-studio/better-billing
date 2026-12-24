@@ -155,3 +155,14 @@ export const QuoteSummary = z.object({
 })
 
 export const QuoteView = QuoteSummary.extend({ lines: z.array(LineView.omit({ dueMinor: true })) })
+
+export const ReceivablesQuery = z.object({
+  currency: Currency.optional(),
+  limit: z.number().int().positive().max(100),
+  offset: z.number().int().min(0).optional(),
+  recipient: RefSchema.optional(),
+})
+
+export const Receivables = z.array(
+  z.object({ currency: Currency, dueMinor: Amount, invoices: Amount, recipient: RefSchema }),
+)

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { drizzleAdapter, drizzleSchema } from '../../src/adapters/drizzle.js'
 import { createBilling } from '../../src/core/index.js'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
+import { drizzleInvoicing } from '../../src/plugins/invoicing/repository/drizzle/index.js'
 import { openMysql } from '../mysql-fixtures.js'
 
 const EMISSIONS = 50
@@ -18,6 +19,7 @@ const EMISSIONS = 50
 const options = {
   plugins: [
     invoicing({
+      repository: { drizzle: drizzleInvoicing },
       currencies: ['XAF'],
       defaultCurrency: 'XAF',
       issuer: { details: { name: 'Clinique' }, ref: { id: 'akwa', type: 'company' } },
@@ -100,4 +102,15 @@ describe('invoices issued at the same time', () => {
 
     expect(new Set(invoices.map((invoice) => invoice.invoiceId)).size).toBe(1)
   }, 60_000)
+
+  it('are added up per recipient by the repository', async () => {
+    const [group] = await billing().receivables({ limit: 10 })
+
+    expect(group).toEqual({
+      currency: 'XAF',
+      dueMinor: (EMISSIONS + 1) * 1000,
+      invoices: EMISSIONS + 1,
+      recipient: { id: 'p-42', type: 'patient' },
+    })
+  })
 })

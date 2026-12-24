@@ -141,6 +141,14 @@ export const invoicing = (options: InvoicingOptions = {}) => {
       },
     },
     queries: {
+      receivables: {
+        access: {
+          action: 'invoicing.receivables',
+          concerns: (_ctx, { recipient }) =>
+            recipient ? [{ as: 'recipient', ref: recipient }] : [],
+        },
+        handler: async (ctx, input) => await ctx.repository.openBalances(input),
+      },
       getQuote: {
         access: onQuote('invoicing.getQuote'),
         handler: async (ctx, { quoteId }) => await quoteView(ctx.db, quoteId),
@@ -191,6 +199,7 @@ export const invoicing = (options: InvoicingOptions = {}) => {
         },
       },
     },
+    repository: options.repository,
     tables: invoicingTables,
   })
 }
