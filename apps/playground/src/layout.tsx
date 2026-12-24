@@ -9,6 +9,7 @@ const PAGES = [
   { label: 'Composition', to: '/' },
   { label: 'Données', to: '/donnees' },
   { label: 'Accès et HTTP', to: '/acces' },
+  { label: 'Paiements', to: '/paiements' },
   { label: 'Événements', to: '/evenements' },
 ] as const
 

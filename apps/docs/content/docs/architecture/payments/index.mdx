@@ -3,8 +3,8 @@ title: Les paiements
 description: Le système de paiement, ses prestataires, les monnaies et les statuts.
 ---
 
-<Callout type="warn">
-**Validé le 24/12. Rien n'est codé.** [L'évolution du cœur](/docs/architecture/payments/provider-functions) est faite.
+<Callout type="info">
+**Validé et codé le 24/12.** Voir le [manuel](/docs/manual/payments). Une limite reste : avec Drizzle sur MySQL, un nom de clé étrangère est trop long pour créer les tables.
 </Callout>
 
 ## Ce que fait cette partie
@@ -144,7 +144,7 @@ payments({ providers: [manualProvider(), notchPayProvider({ id: 'notch-test' /* 
 | Fonction commune | Ce qu'elle rend | Action d'accès |
 | --- | --- | --- |
 | `payments.get` | `status`, `amountMinor`, `currency`, `payer`, `target`, et les tentatives avec leur historique | `payments.read` |
-| `payments.list` | les paiements par cible, payeur ou statut, page par page | `payments.read` |
+| `payments.list` | les paiements par cible, payeur ou statut, page par page (50 par défaut, 100 au plus) | `payments.read` |
 
 Les autres fonctions appartiennent à chaque prestataire, sous `billing.payments.<instance>`. [Votre règle d'autorisation](/docs/architecture/authorization) répond pour chaque action.
 
@@ -184,6 +184,7 @@ Leurs données : `paymentId`, `target`, `payer`, `amountMinor`, `currency`, et p
     string status
     string providerStatus
     string provider
+    int position
     string method
     string reference
     string note
@@ -195,15 +196,16 @@ Leurs données : `paymentId`, `target`, `payer`, `amountMinor`, `currency`, et p
     string attemptId FK
     string fromStatus
     string toStatus
+    int position
     string status
     string note
     timestamp at
   }`}
 />
 
-`fromStatus` et `toStatus` sont des `providerStatus` ; `status` est la catégorie d'arrivée. `method`, `reference`, `note`, `fromStatus` et `decidedAt` sont facultatifs.
+`fromStatus` et `toStatus` sont des `providerStatus` ; `status` est la catégorie d'arrivée. `method`, `reference`, `note`, `fromStatus` et `decidedAt` sont facultatifs. `position` donne l'ordre des tentatives et de l'historique : deux lignes peuvent porter la même milliseconde.
 
-## Ce qui manque au cœur
+## Ce que le cœur a dû apprendre
 Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architecture/composition) : des fonctions appelées par `payments`, jamais visibles sur `billing`. La proposition :
 
 | Le cœur permettrait | Pourquoi |
@@ -212,7 +214,7 @@ Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architect
 | de les exposer sous `billing.payments.<instance>` | deux prestataires ne se marchent pas dessus |
 | de donner à ces fonctions les opérations que `payments` leur prête : créer un paiement, changer son état | un prestataire n'écrit jamais dans les tables de `payments` |
 
-`payments` vérifie à chaque changement d'état la catégorie et les règles. Cette évolution aura sa page, à valider avant le code.
+`payments` vérifie à chaque changement d'état la catégorie et les règles. Voir [Les fonctions d'un prestataire](/docs/architecture/payments/provider-functions).
 
 ## Choix d'architecture
 | Sujet | Retenu | Autre option | Ce qui ferait changer d'avis |
@@ -231,7 +233,7 @@ Aujourd'hui, un prestataire ne peut que [remplir un emplacement](/docs/architect
 
 - **Agrégat `Payment`** : le paiement et ses tentatives. Lui seul change un état ; il rend les transitions à enregistrer et les événements à publier. Il ne lit ni base ni horloge : `ctx.now()` lui est donné.
 - **Cas d'usage** : un par fonction et par opération prêtée aux prestataires (ouvrir une tentative, la faire avancer). Chacun charge l'agrégat, l'appelle, enregistre et publie dans une transaction.
-- **Repository** : un port écrit pour `payments`, avec une version Drizzle et une Prisma.
+- **Repository** : les trois tables et les accès de base du cœur, qui valent pour Drizzle et Prisma. Une requête écrite par ORM viendra seulement si ces accès ne suffisent plus.
 - **Prestataires** : ils ne voient que les opérations prêtées, jamais l'agrégat ni les tables.
 
 ```text
@@ -240,7 +242,7 @@ src/plugins/payments/
   internal/
     domain/      Payment, PaymentAttempt, les catégories
     use-cases/
-  repository/    drizzle/, prisma/
+  repository/    les tables
   manual/        le prestataire manuel
 ```
 

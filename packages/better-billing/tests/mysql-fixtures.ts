@@ -77,17 +77,27 @@ export const openMysql = async (options: BillingOptions, extra: boolean) => {
 }
 
 /** Le client Prisma d'une base. MySQL 8 sans TLS demande à livrer sa clé publique. */
-const prismaOn = (url: string) => {
+const connectionOf = (url: string) => {
   const target = new URL(url)
   target.searchParams.set('allowPublicKeyRetrieval', 'true')
-  return new PrismaClient({ adapter: new PrismaMariaDb(target.href) })
+  return new PrismaMariaDb(target.href)
 }
 
+const prismaOn = (url: string) => new PrismaClient({ adapter: connectionOf(url) })
+
 /** Prisma sur MySQL : les tables sont celles de `mysql/prisma`, créées par `create`. */
-export const openPrismaMysql = async (create: string) => {
+export const openPrismaMysql = async (
+  create: string,
+  /** Le client d'un autre schéma : ses tables ne sont pas celles de `mysql/prisma`. */
+  client: (
+    adapter: PrismaMariaDb,
+  ) => Parameters<typeof prismaAdapter>[0] & { readonly $disconnect: () => Promise<void> } = (
+    adapter,
+  ) => new PrismaClient({ adapter }),
+) => {
   const { close, exec, rows, url } = await openDatabase()
   await exec(create)
-  const prisma = prismaOn(url)
+  const prisma = client(connectionOf(url))
   return {
     adapter: prismaAdapter(prisma, { provider: 'mysql' }),
     close: async () => {

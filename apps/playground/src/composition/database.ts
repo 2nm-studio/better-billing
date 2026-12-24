@@ -77,7 +77,50 @@ const demoRenewals = pgTable('demo_renewals', {
   issuedAt: timestamp('issued_at', { precision: 3 }).notNull(),
 })
 
+const instant = (name: string) => timestamp(name, { precision: 3 })
+
+const billingPayments = pgTable('billing_payments', {
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  createdAt: instant('created_at').notNull(),
+  currency: text('currency').notNull(),
+  decidedAt: instant('decided_at'),
+  id: text('id').primaryKey(),
+  payerId: text('payer_id').notNull(),
+  payerType: text('payer_type').notNull(),
+  status: text('status').notNull(),
+  targetId: text('target_id').notNull(),
+  targetType: text('target_type').notNull(),
+})
+
+const billingPaymentAttempts = pgTable('billing_payment_attempts', {
+  createdAt: instant('created_at').notNull(),
+  decidedAt: instant('decided_at'),
+  id: text('id').primaryKey(),
+  method: text('method'),
+  note: text('note'),
+  paymentId: text('payment_id').notNull(),
+  position: integer('position').notNull(),
+  provider: text('provider').notNull(),
+  providerStatus: text('provider_status').notNull(),
+  reference: text('reference'),
+  status: text('status').notNull(),
+})
+
+const billingPaymentTransitions = pgTable('billing_payment_transitions', {
+  at: instant('at').notNull(),
+  attemptId: text('attempt_id').notNull(),
+  fromStatus: text('from_status'),
+  id: text('id').primaryKey(),
+  note: text('note'),
+  position: integer('position').notNull(),
+  status: text('status').notNull(),
+  toStatus: text('to_status').notNull(),
+})
+
 const schema = {
+  billing_payment_attempts: billingPaymentAttempts,
+  billing_payment_transitions: billingPaymentTransitions,
+  billing_payments: billingPayments,
   billing_event_counters: billingEventCounters,
   billing_event_cursors: billingEventCursors,
   billing_event_failures: billingEventFailures,
@@ -130,6 +173,41 @@ await client.exec(`
     retry_at text not null,
     subject text,
     unique (consumer, event_id)
+  );
+  create table billing_payments (
+    amount_minor bigint not null,
+    created_at timestamp(3) not null,
+    currency text not null,
+    decided_at timestamp(3),
+    id text primary key,
+    payer_id text not null,
+    payer_type text not null,
+    status text not null,
+    target_id text not null,
+    target_type text not null
+  );
+  create table billing_payment_attempts (
+    created_at timestamp(3) not null,
+    decided_at timestamp(3),
+    id text primary key,
+    method text,
+    note text,
+    payment_id text not null references billing_payments (id) on delete cascade,
+    position integer not null,
+    provider text not null,
+    provider_status text not null,
+    reference text,
+    status text not null
+  );
+  create table billing_payment_transitions (
+    at timestamp(3) not null,
+    attempt_id text not null references billing_payment_attempts (id) on delete cascade,
+    from_status text,
+    id text primary key,
+    note text,
+    position integer not null,
+    status text not null,
+    to_status text not null
   );
   create table demo_bills (
     id text primary key,
