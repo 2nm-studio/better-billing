@@ -4,7 +4,7 @@ description: Ce qui existe à la vente. Des produits et leurs features, sans pri
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [le modèle des modules](/docs/architecture/billing-model).
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -20,9 +20,9 @@ Le catalogue répond à **« qu'est-ce qui existe, et que sait-il faire ? »**. 
 | Question | Qui répond |
 | --- | --- |
 | Qu'est-ce qui existe ? | `catalog` |
-| À quel prix par mois, pour qui ? | [`subscriptions`](/docs/architecture/subscriptions) |
+| À quel prix par mois, pour qui ? | [`subscriptions`](/docs/architecture/products-and-access/subscriptions) |
 | À quel prix à l'unité ? | `orders`, plus tard |
-| Ce client a-t-il le droit ? | [`entitlements`](/docs/architecture/entitlements) |
+| Ce client a-t-il le droit ? | [`entitlements`](/docs/architecture/products-and-access/entitlements) |
 
 ## Langage omniprésent
 | Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |

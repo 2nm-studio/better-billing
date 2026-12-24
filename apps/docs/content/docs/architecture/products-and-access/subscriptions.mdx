@@ -4,11 +4,11 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [le modèle des modules](/docs/architecture/billing-model).
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
-[`catalog`](/docs/architecture/catalog) dit ce qui existe. `subscriptions` dit **comment on le vend dans la durée** (les plans) et **qui l'a pris** (les souscriptions). Ce que le client peut faire ensuite relève d'[`entitlements`](/docs/architecture/entitlements).
+[`catalog`](/docs/architecture/products-and-access/catalog) dit ce qui existe. `subscriptions` dit **comment on le vend dans la durée** (les plans) et **qui l'a pris** (les souscriptions). Ce que le client peut faire ensuite relève d'[`entitlements`](/docs/architecture/products-and-access/entitlements).
 
 | 1er janvier, la Clinique Akwa | Ce qui existe |
 | --- | --- |
@@ -99,11 +99,11 @@ await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quant
 | stockage (`per-seat-pooled`) | 1 Go | 5 Go en commun |
 | projets (`per-customer`) | 5 | 5 |
 
-Sans `per: 'seat'`, tout est `per-customer` et `quantity` vaut 1. Avec, chaque feature dit son `allocation` ; les [combinaisons permises](/docs/architecture/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
+Sans `per: 'seat'`, tout est `per-customer` et `quantity` vaut 1. Avec, chaque feature dit son `allocation` ; les [combinaisons permises](/docs/architecture/products-and-access/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
 
 Non couverts : un forfait de base plus un prix par place, un tarif dégressif, plusieurs types de places.
 
-**Ajouter des places en cours de période** (`addSeats`) : on ne paie que les places ajoutées, pour les jours restants, et la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
+**Ajouter des places en cours de période** (`addSeats`) : on ne paie que les places ajoutées, pour les jours restants, et la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/products-and-access/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
 
 ### Changer un tarif
 Une version publiée ne change jamais.
@@ -211,7 +211,7 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | `OfferCreated` | nouvelle offre | prévenir le souscripteur |
 | `SubscriptionPaymentUnmatched` | montant ou monnaie différents | l'administration |
 
-`SubscriptionPeriodActivated` porte `subscriber`, `quantity`, `assignment`, `reassignment`, `startsAt`, `endsAt`, `replacesPeriodId` et les produits avec leurs `includes` : [`entitlements`](/docs/architecture/entitlements) n'a rien à relire.
+`SubscriptionPeriodActivated` porte `subscriber`, `quantity`, `assignment`, `reassignment`, `startsAt`, `endsAt`, `replacesPeriodId` et les produits avec leurs `includes` : [`entitlements`](/docs/architecture/products-and-access/entitlements) n'a rien à relire.
 
 `subscriptions` requiert `catalog` (`getProduct`, pour vérifier les clés et les valeurs). `payments` et `invoicing` sont facultatifs : il les écoute, sans les appeler.
 

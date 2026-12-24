@@ -12,9 +12,6 @@
     "delivery",
     "authorization",
     "http",
-    "billing-model",
-    "catalog",
-    "subscriptions",
-    "entitlements"
+    "products-and-access"
   ]
 }

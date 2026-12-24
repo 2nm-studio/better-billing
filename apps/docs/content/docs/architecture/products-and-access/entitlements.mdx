@@ -4,7 +4,7 @@ description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste,
 ---
 
 <Callout type="warn">
-**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [le modèle des modules](/docs/architecture/billing-model).
+**Proposé le 24/12, à valider.** Rien n'est écrit : ni test, ni code. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
 </Callout>
 
 ## Ce que fait cette partie
@@ -118,7 +118,7 @@ Deux questions indépendantes. **Le type** de la feature dit ce qu'on fait avec 
 | `capacity` | oui | oui | oui |
 | `consumable` | oui | oui | oui |
 
-40 fois « oui » n'a pas de sens : la combinaison est refusée dès la [création du plan](/docs/architecture/subscriptions#les-places). Un plan sans places n'a que du `per-customer`. `per-seat` exige une personne qui occupe une place ; `per-seat-pooled` aussi, pour puiser dans le pot ; `per-customer` se demande au niveau du client.
+40 fois « oui » n'a pas de sens : la combinaison est refusée dès la [création du plan](/docs/architecture/products-and-access/subscriptions#les-places). Un plan sans places n'a que du `per-customer`. `per-seat` exige une personne qui occupe une place ; `per-seat-pooled` aussi, pour puiser dans le pot ; `per-customer` se demande au niveau du client.
 
 ### Les invariants
 | № | Règle | Exemple |

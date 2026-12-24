@@ -1,6 +1,6 @@
 ---
-title: Le modèle des modules
-description: Ce que possède catalog, subscriptions et entitlements, et ce qui passe de l'un à l'autre.
+title: Produits, abonnements et droits
+description: Ce qu'on vend, à qui, et ce qu'il a le droit de faire. Trois plugins, leurs frontières et ce qui passe de l'un à l'autre.
 ---
 
 <Callout type="warn">
@@ -70,6 +70,6 @@ Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés trav
 ## Une phrase par module
 | Module | Sait | Ignore |
 | --- | --- | --- |
-| [`catalog`](/docs/architecture/catalog) | les produits et ce qu'ils permettent | les prix, les durées, les clients |
-| [`subscriptions`](/docs/architecture/subscriptions) | les plans, les offres, les périodes | ce que le client consomme |
-| [`entitlements`](/docs/architecture/entitlements) | les droits reçus, les places, les compteurs | les prix et les paiements |
+| [`catalog`](/docs/architecture/products-and-access/catalog) | les produits et ce qu'ils permettent | les prix, les durées, les clients |
+| [`subscriptions`](/docs/architecture/products-and-access/subscriptions) | les plans, les offres, les périodes | ce que le client consomme |
+| [`entitlements`](/docs/architecture/products-and-access/entitlements) | les droits reçus, les places, les compteurs | les prix et les paiements |
