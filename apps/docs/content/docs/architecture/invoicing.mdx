@@ -119,20 +119,70 @@ Un **règlement** (`settlement`) est un paiement confirmé que `invoicing` conna
 Le montant disponible n'est pas un porte-monnaie : il ne sert qu'au même destinataire, dans le même contexte et la même devise. Il n'y a jamais de conversion.
 
 ## La configuration
-Elle donne les **valeurs par défaut** ; un appel peut les remplacer.
+Chaque réglage est **une valeur fixe** écrite dans le code, **ou une fonction** appelée au moment voulu (`resolve`), qui lit par exemple vos réglages en base.
 
 ```ts
 invoicing({
-  currencies: ['XAF', 'EUR'], // les devises acceptées
+  // valeurs fixes
+  currencies: ['XAF', 'EUR'],
   defaultCurrency: 'XAF',
-  taxes: {
-    vat: { label: 'TVA', rateBp: 1925 },
-    tourism: { label: 'Taxe de séjour', rateBp: 200 },
-  },
+
+  // ou résolues à l'exécution
+  issuer: ({ issuer }) => db.company.details(issuer?.id),
+  recipient: ({ recipient }) => db.customer.details(recipient),
+  taxes: ({ issuer }) => db.taxSettings.for(issuer),
   defaultTaxes: { lines: ['vat'], document: [] },
-  numbering: { /* voir plus bas */ },
+  numbering: ({ documentType, year }) => ({ /* voir plus bas */ }),
 });
 ```
+
+| Réglage | Fixe | Résolu | Ce que la fonction reçoit |
+| --- | --- | --- | --- |
+| `issuer` | une société | plusieurs sociétés ou agences | la référence demandée, le type de document |
+| `recipient` | non : il change à chaque document | la fiche du client | la référence du destinataire |
+| `currencies`, `defaultCurrency` | oui | oui | l'émetteur |
+| `taxes`, `defaultTaxes` | oui | oui | l'émetteur, le destinataire, le type de document |
+| `numbering` | oui | oui | le type de document, l'émetteur, l'année, le mois, le jour |
+
+- **Ce que l'appel donne l'emporte** sur la configuration.
+- Une fonction est appelée **avant** la transaction : elle peut être lente sans bloquer les autres écritures.
+- Une valeur fixe fausse empêche le démarrage. Une valeur résolue fausse refuse l'appel (`SETTINGS_INVALID`).
+
+## L'émetteur et le destinataire
+Chacun est une **référence** (qui c'est chez vous) et des **détails** (ce qui est imprimé) :
+
+```ts
+{
+  ref: { type: 'company', id: 'clinique-akwa' },
+  details: {
+    name: 'Clinique Akwa',
+    address: 'Rue Joss, Douala',
+    taxId: 'M0123456789', // identifiant fiscal
+    email: 'compta@clinique.example',
+    phone: '+237 6 00 00 00 00',
+  },
+}
+```
+
+Seul `name` est obligatoire ; vous pouvez ajouter vos champs.
+
+| | Émetteur (`issuer`) | Destinataire (`recipient`) |
+| --- | --- | --- |
+| Qui c'est | celui qui facture | celui qui doit |
+| Référence | celle de l'appel, sinon celle que rend la configuration | **toujours** donnée par l'appel |
+| Détails | l'appel, sinon la configuration | l'appel, sinon la configuration |
+| Introuvable | `ISSUER_MISSING` | `RECIPIENT_DETAILS_MISSING` |
+
+```ts
+// une seule société : rien à passer pour l'émetteur
+await billing.invoicing.issue({
+  recipient: { ref: { type: 'patient', id: 'p-42' } },
+  lines,
+  idempotencyKey,
+});
+```
+
+Les détails sont **copiés dans le document à l'émission**. Le client déménage ensuite : la facture garde l'ancienne adresse. Un brouillon, lui, reprend les détails du moment quand il est émis.
 
 | Réglage | Par défaut | Ce qu'un appel peut faire |
 | --- | --- | --- |
@@ -140,10 +190,10 @@ invoicing({
 | Taxes d'une ligne | `defaultTaxes.lines` | en donner d'autres ; `[]` exonère la ligne |
 | Taxes de toute la facture | `defaultTaxes.document` | en donner d'autres |
 
-Un taux est en centièmes de pour cent : `1925` vaut 19,25 %. À l'émission, le nom et le taux sont **copiés dans le document** : changer la configuration ne change aucune facture émise.
+Une taxe s'écrit `{ vat: { label: 'TVA', rateBp: 1925 } }`. Un taux est en centièmes de pour cent : `1925` vaut 19,25 %. À l'émission, le nom et le taux sont **copiés dans le document** : changer la configuration ne change aucune facture émise.
 
 ### Les devises
-Un document a **une** devise, et tous les montants qu'on lui donne sont dans cette devise. Une devise absente de `currencies` est refusée (`CURRENCY_UNSUPPORTED`). `invoicing` **ne convertit rien** : vous convertissez avant d'appeler. Un futur module de change ferait cette conversion au même endroit, avant lui.
+Un document a **une** devise, et tous les montants qu'on lui donne sont dans cette devise. Une devise non acceptée est refusée (`CURRENCY_UNSUPPORTED`). `invoicing` **ne convertit rien** : vous convertissez avant d'appeler. Un futur module de change ferait cette conversion au même endroit, avant lui.
 
 ### Les taxes
 Une taxe s'applique à **une ligne** (`lines[].taxes`) ou à **toute la facture** (`taxes`), selon le métier. Une taxe de facture porte sur la somme des nets, puis se répartit sur les lignes : chacune garde son TTC.
@@ -157,6 +207,20 @@ Le calcul des taxes est **une seule fonction** du domaine, et chaque taxe appliq
 | Toute la facture | `discount` | se répartit sur les lignes, au prorata de leur net |
 
 Une réduction est un pourcentage, `{ rateBp: 1000 }`, ou un montant, `{ amountMinor: 3000 }`, avec un libellé facultatif. Elle ne peut pas dépasser ce qu'elle réduit (`DISCOUNT_TOO_LARGE`).
+
+### Pourquoi répartir la réduction de facture
+À cause des taxes, quand les lignes n'ont pas le même taux. Chambre 30 000 (TVA 19,25 %), médicaments 10 000 (exonérés), réduction de 4 000 sur la facture : sur quelle somme calculer la TVA ? Il faut dire quelle part de la réduction touche la chambre. Au prorata, 3 000 ; la TVA porte sur 27 000, soit 5 198.
+
+**Rien n'est écrasé.** Le document reste reconstructible tel qu'il a été saisi :
+
+| Ce qui est rangé | Où | Exemple |
+| --- | --- | --- |
+| La réduction de facture, telle que saisie | sur la facture, `discount` | `{ amountMinor: 4000 }` |
+| Le prix saisi de la ligne | `unitAmountMinor`, `grossMinor` | 30 000, inchangé |
+| La réduction propre à la ligne | `discount`, `discountMinor` | 0 |
+| La part reçue de la réduction de facture | `sharedDiscountMinor` | 3 000 |
+
+À l'affichage, vous montrez les prix saisis, puis la réduction de 4 000 en bas. La part par ligne ne sert qu'au calcul : TVA et reste à payer de chaque ligne.
 
 ## Les règles de calcul
 Dans cet ordre :
@@ -345,7 +409,7 @@ Sans `payments`, `invoicing` fonctionne : vous enregistrez l'argent avec `record
 | Modèle riche sans cas d'usage | la commande appelle l'objet, qui fait aussi le reste | peu de fichiers | l'objet finit par connaître la base et les événements |
 | **Cas d'usage et agrégats riches** (retenu) | règles dans l'agrégat, déroulé dans le cas d'usage | une règle à un seul endroit, testable sans base | il faut reconstruire et réenregistrer l'agrégat |
 
-**Ferait changer :** un plugin sans règles, du simple enregistrement : les cas d'usage seuls suffiraient.
+Choix confirmé le 24/12. **Ferait changer :** un plugin sans règles, du simple enregistrement : les cas d'usage seuls suffiraient.
 
 ### 2. Les documents : une table ou plusieurs
 | Option | Pour | Contre |
@@ -380,7 +444,7 @@ Sans `payments`, `invoicing` fonctionne : vous enregistrez l'argent avec `record
 **Par ligne** (retenu) : chaque ligne porte son TTC, et la somme des lignes est la facture. Par taux sur le total, on s'écarte parfois d'un centime des lignes. **Ferait changer :** un pays qui impose l'arrondi sur le total.
 
 ### 7. La réduction de facture
-**Répartie au prorata sur les lignes** (retenu) : les taxes se calculent ligne par ligne, et une ligne exonérée reste juste. La garder en bas de facture obligerait à la répartir quand même pour la TVA.
+**Gardée telle quelle sur la facture, et sa part notée sur chaque ligne** (retenu) : voir [pourquoi répartir](#pourquoi-répartir-la-réduction-de-facture). Laissée seulement en bas de facture, on ne saurait pas quelle part est taxée.
 
 ### 8. D'où viennent les taxes
 | Option | Pour | Contre |
