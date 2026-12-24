@@ -75,25 +75,27 @@ stateDiagram-v2
 
 Une seule chaîne : **contenu figé → gabarit → PDF**. Aucun navigateur, aucun HTML. Le PDF est le format d'échange, le seul fichier rangé et haché.
 
-Vous choisissez **un** moteur, chacun dans son paquet, avec son format de gabarit :
+Un gabarit est donné par son **format et sa valeur**, ou par un **fichier** dont l'extension dit le format :
 
 ```ts
-// Gabarits JSX, avec React PDF
-invoicing({
-  renderer: reactPdfRenderer({
-    templates: { invoice: { version: 'clinique-2', component: Invoice } }, // import d'un .tsx
-  }),
-  storage: folderStorage('./documents'),
-})
+import Receipt from './receipt.jsx'
 
-// Gabarits .typ, avec Typst
 invoicing({
-  renderer: typstRenderer({
-    templates: { invoice: { version: 'clinique-2', file: './invoice.typ' } },
-  }),
+  renderers: [typstRenderer(), reactPdfRenderer()], // ceux dont vous avez besoin
+  templates: {
+    invoice: { file: './invoice.typ', version: 'clinique-2' },          // .typ : Typst
+    receipt: { format: 'jsx', value: Receipt, version: 'clinique-1' },  // React PDF
+  },
   storage: folderStorage('./documents'),
 })
 ```
+
+| Format | `value` | `file` |
+| --- | --- | --- |
+| `typst` | le texte du gabarit | un `.typ` |
+| `jsx` | le composant importé | un `.js` déjà compilé |
+
+Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX s'**importe** dans votre code, et votre outil de build le compile.
 
 | Moteur | Gabarit | À installer | Pour qui |
 | --- | --- | --- | --- |
@@ -101,7 +103,9 @@ invoicing({
 | Typst | fichier `.typ` | un moteur natif d'environ 45 à 50 Mo, pour votre plateforme | vous voulez un vrai langage de mise en page, sans React |
 
 - Chaque paquet fournit un **gabarit par défaut** de facture et de reçu, remplaçable.
-- Un gabarit reçoit le contenu figé, avec les montants **déjà mis en forme** selon la devise (0 décimale pour XAF). Il ne calcule rien.
+- Un gabarit reçoit un objet `data` : le contenu figé, les montants **déjà mis en forme** selon la devise (0 décimale pour XAF), et vos `variables`. Il ne calcule rien et ne lit pas `process.env` : ce dont il a besoin, vous le mettez dans `variables`. Elles sont figées avec le contenu.
+- JSX : `({ data }) => …`. Typst : `#let data = json(bytes(sys.inputs.data))`.
+- Un texte reçu (nom, description) s'affiche tel quel dans les deux moteurs ; il n'est jamais interprété.
 - **Moteur** : un emplacement, `render(document)` rend les octets du PDF. Vous pouvez brancher le vôtre.
 - **Stockage** : un emplacement, `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
 - Sans moteur **ou** sans stockage, le contenu et son empreinte sont quand même figés ; aucun PDF n'est produit (`status: 'pending'`).
@@ -110,16 +114,16 @@ invoicing({
 
 ## Empreintes
 
-| Empreinte | Porte sur | Répond à | Si on régénère |
-| --- | --- | --- | --- |
-| `contentHash` | le contenu figé, en JSON canonique (clés triées) | est-ce la même information ? | identique |
-| `fileHash` | les octets du PDF | est-ce exactement le fichier remis ? | en général différent |
+| Empreinte | Porte sur | Répond à |
+| --- | --- | --- |
+| `contentHash` | le contenu figé, en JSON canonique (clés triées) | est-ce la même information ? |
+| `fileHash` | les octets du PDF | est-ce exactement le fichier remis ? |
 
-Un PDF contient sa date de création et un identifiant : deux productions du même contenu donnent deux fichiers différents. On ne régénère donc **jamais** pour vérifier. `getDocument` relit le PDF rangé, recalcule son empreinte et refuse un écart (`DOCUMENT_ALTERED`).
+Un PDF porte sa date de création. Les deux moteurs permettent de la fixer : Better Billing prend la date d'émission. Essayé sur une même machine : deux productions du même contenu, avec le même gabarit, donnent le **même** `fileHash`. Il peut changer avec la version du moteur, les polices ou la machine : on ne régénère donc **jamais** pour vérifier. `getDocument` relit le PDF rangé, recalcule son empreinte et refuse un écart (`DOCUMENT_ALTERED`).
 
 Le PDF vit hors de la base : il peut être modifié ou écrasé sans qu'elle le sache. Si on remplace 41 917 par 1 917 dans le fichier, `contentHash` ne voit rien, `fileHash` le voit.
 
-Un PDF **perdu** peut être refait avec le même contenu : c'est un nouvel **exemplaire**, avec sa propre empreinte. L'ancienne ligne reste.
+Un PDF **perdu** peut être refait avec le même contenu : c'est un nouvel **exemplaire**, avec son empreinte. L'ancienne ligne reste.
 
 Les deux utilisent Web Crypto : aucune dépendance.
 
@@ -169,12 +173,12 @@ erDiagram
 | Lieu | stockage de fichiers | la base de données | la base ne grossit pas, chacun choisit son stockage | — |
 | Production | écouteur après l'émission | dans la transaction d'émission | le rendu est lent et peut échouer | — |
 | Gabarit | JSX ou `.typ`, selon le moteur | HTML | un PDF fidèle au HTML demande un navigateur, ou un moteur encore jeune | un moteur HTML sans navigateur devenu mûr |
-| Moteur PDF | emplacement, React PDF ou Typst | navigateur sans écran | léger à faire tourner, rien d'autre à héberger | — |
+| Moteur PDF | emplacement, React PDF et Typst | navigateur sans écran | léger à faire tourner, rien d'autre à héberger | — |
 | Fichier au téléchargement | requête JSON, base64 | réponse binaire HTTP | les routes du cœur ne répondent qu'en JSON | une route de fichiers dans le cœur |
 
 ## Ce que ça vous demande
 
-- Installer **un** des deux paquets de rendu. Le paquet principal n'ajoute aucune dépendance.
+- Installer le ou les paquets de rendu dont vos gabarits ont besoin. Le paquet principal n'ajoute aucune dépendance.
 - Un **stockage** que vous sauvegardez avec la base : l'un sans l'autre ne sert à rien.
 
 ## Ce qui n'est pas dans cette étape
@@ -187,6 +191,10 @@ Signature électronique, archivage légal, plusieurs langues, envoi par courriel
 2. Emplacements `renderer` et `storage`, stockage en dossier.
 3. Écouteur, `fileHash`, `getDocument`.
 4. Paquet React PDF, puis paquet Typst, chacun avec ses gabarits par défaut.
+
+## Essais faits
+
+Hors du dépôt, avec `@react-pdf/renderer` 4.9.2 et `typst-ts-node-compiler` 0.7.0 : variables passées, gabarit remplacé (fichier, texte, JSX), 200 lignes sur plusieurs pages, texte piégé affiché tel quel, même hash à deux productions. Durées observées : quelques dizaines de millisecondes, environ 300 pour le premier rendu Typst.
 
 ## Liens
 
