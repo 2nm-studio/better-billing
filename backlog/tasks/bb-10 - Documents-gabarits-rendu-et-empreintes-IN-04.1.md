@@ -4,6 +4,9 @@ title: 'Documents : gabarits, rendu et empreintes (IN-04.1)'
 status: Backlog
 assignee: []
 created_date: '2026-12-24T04:02:50Z'
+updated_date: '2026-12-24T04:04:20Z'
+field_updated_at:
+  content: '2026-12-24T04:04:20.276Z'
 labels:
   - invoicing
 dependencies: []
@@ -25,3 +28,9 @@ Prévu en vague 1, non fait. Gabarit HTML par défaut remplaçable, renderer en 
 - [ ] #2 Tests d'abord, puis le code
 - [ ] #3 Parcours playground et manuel
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+24/12 : page architecture/invoicing-documents proposée, à valider. Brouillon cœur créé (fichier en HTTP).
+<!-- SECTION:NOTES:END -->

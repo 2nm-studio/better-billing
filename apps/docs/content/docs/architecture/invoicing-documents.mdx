@@ -1,0 +1,150 @@
+---
+title: Documents de facturation
+description: Gabarit, fichier conservé, empreintes et téléchargement des factures et des reçus.
+---
+
+<Callout type="warn">
+  **Proposition, à valider. Rien n'est codé.** Cette page complète [Facturation](/docs/architecture/invoicing).
+</Callout>
+
+## Ce que ça fait
+
+La facture `FAC-000001` de 41 917 XAF est émise. Better Billing fige son contenu, puis produit son fichier. Dans six mois, vous téléchargez **le même fichier**, même si le nom de votre société, l'adresse du client ou le gabarit ont changé.
+
+Deux documents au départ : la **facture** et le **reçu**. Devis, avoirs et notes de débit suivront le même chemin.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Document | `document` | la forme remise d'une facture ou d'un reçu | la facture elle-même, qui continue de vivre (payée, annulée) |
+| Contenu figé | `content` | les données du document au moment où il devient définitif | l'état courant |
+| Gabarit | `template` | la fonction qui met le contenu en page (HTML) | un calcul : il n'invente aucun montant |
+| Version de gabarit | `templateVersion` | le nom que porte un gabarit | la version du paquet |
+| Moteur de rendu | `renderer` | ce qui fabrique le fichier | le gabarit |
+| Fichier | `file` | les octets conservés | une vue recalculée à chaque lecture |
+| Empreinte du contenu | `contentHash` | SHA-256 du contenu | une signature électronique |
+| Empreinte du fichier | `fileHash` | SHA-256 des octets | une preuve juridique |
+
+## Quand un document devient définitif
+
+| Document | Moment | Figé | Ne figure pas (change ensuite) |
+| --- | --- | --- | --- |
+| Facture | émission (`issue`, `replace`, `convertQuote`) | numéro, dates, émetteur, destinataire, lignes, réductions, taxes, totaux | état, payé, reste dû |
+| Reçu | enregistrement de l'argent | numéro, date, émetteur, destinataire, montant, devise, référence du paiement, facture payée à ce moment | disponible, imputations ultérieures |
+
+Un brouillon n'a pas de document. Une facture annulée **garde** son fichier : l'annulation est un état, qu'on lit par l'API. Un règlement sans reçu (`number: null`) n'a pas de document.
+
+## Comment ça se passe
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant I as invoicing
+  participant DB as Base
+  participant R as Moteur de rendu
+  App->>I: issue
+  I->>DB: facture + contenu figé + contentHash (même transaction)
+  I-->>App: facture émise
+  Note over I,DB: billing.invoice.issued
+  I->>I: écouteur
+  I->>R: contenu + HTML du gabarit
+  R-->>I: octets
+  I->>DB: fichier + fileHash + version du gabarit
+  Note over I,DB: billing.document.produced
+  App->>I: getDocument
+  I-->>App: fichier et empreintes
+```
+
+Le contenu est figé **dans la transaction d'émission** : il ne peut pas diverger de la facture. Le fichier est produit **après**, par un écouteur : un moteur de rendu en panne ne bloque pas l'émission. L'écouteur est [retenté](/docs/architecture/delivery), et n'écrit le fichier qu'une fois.
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: contenu figé
+  pending --> ready: fichier produit
+  pending --> pending: échec, nouvel essai
+  ready --> [*]
+```
+
+## Gabarit et moteur de rendu
+
+```ts
+invoicing({
+  templates: {
+    invoice: { version: 'clinique-2', render: (content) => `<h1>${escapeHtml(content.number)}</h1>…` },
+  },
+  renderer: pdfRenderer(), // facultatif
+})
+```
+
+- Sans rien configurer : un gabarit HTML par défaut, et le fichier **est** ce HTML.
+- Un gabarit est une fonction TypeScript typée. `escapeHtml` est fourni ; tout ce qui vient des données doit y passer.
+- Le moteur de rendu est un **emplacement** : un seul, facultatif. Il reçoit le contenu et le HTML, et rend `{ bytes, contentType, extension }`.
+- Changer de gabarit ne réécrit **aucun** fichier déjà produit. Changez `version` quand vous changez le gabarit.
+- Les montants sont mis en forme avec `Intl`, selon les décimales de la devise (0 pour XAF).
+
+## Empreintes
+
+`contentHash` porte sur le contenu écrit en JSON canonique (clés triées, pour que la base puisse les réordonner). `fileHash` porte sur les octets. Les deux utilisent Web Crypto : aucune dépendance.
+
+`getDocument` recalcule les deux et refuse un écart (`DOCUMENT_ALTERED`).
+
+<Callout type="info">
+  Les empreintes sont dans la même base que le document : elles détectent une modification partielle ou accidentelle, pas quelqu'un qui réécrit tout. `billing.document.produced` porte les deux empreintes : gardez-les ailleurs si vous voulez une preuve extérieure.
+</Callout>
+
+## Télécharger
+
+```ts
+const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
+// { status: 'ready', fileName: 'FAC-000001.html', contentType: 'text/html',
+//   base64: '…', contentHash, fileHash, templateVersion }
+
+return new Response(Buffer.from(file.base64, 'base64'), {
+  headers: { 'content-type': file.contentType },
+})
+```
+
+Tant que le fichier n'est pas produit, `status` vaut `pending`. L'accès suit l'action `invoicing.getDocument`, qui concerne le destinataire.
+
+Une page de paiement affiche le **montant à payer** depuis `get` (il change), et propose le **fichier** depuis `getDocument` (il ne change pas). Le lien public sans compte est un autre sujet, non traité ici.
+
+## Modèle de données
+
+```mermaid
+erDiagram
+  billing_invoices ||--o| billing_documents : "a"
+  billing_settlements ||--o| billing_documents : "a"
+  billing_documents ||--o| billing_document_files : "donne"
+```
+
+| Table | Colonne | Contenu |
+| --- | --- | --- |
+| `billing_documents` | `documentType`, `documentId` (uniques ensemble) | `invoice` ou `receipt`, et la facture ou le règlement |
+| | `content`, `contentHash` | contenu figé et son empreinte |
+| `billing_document_files` | `documentId` (unique) | un fichier par document |
+| | `base64`, `contentType`, `fileName`, `fileHash` | le fichier |
+| | `templateVersion`, `renderer`, `producedAt` | avec quoi il a été produit |
+
+## Choix d'architecture
+
+| Sujet | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Fichier | conservé | recalculé à chaque lecture | un PDF recalculé n'a pas les mêmes octets, `fileHash` ne voudrait rien dire | — |
+| Lieu | la base, en base64 | stockage de fichiers (disque, S3) | rien à configurer, sauvegardé avec le reste | volume : un emplacement `storage` |
+| Production | écouteur après l'émission | dans la transaction d'émission | le rendu est lent et peut échouer | — |
+| Gabarit | fonction TypeScript | moteur de gabarits (Liquid, Handlebars) | pas de dépendance, typé | des gabarits modifiables sans déploiement |
+| Moteur de rendu | emplacement | dépendance PDF dans le paquet | le paquet principal reste léger | — |
+| Fichier au téléchargement | requête JSON, base64 | réponse binaire HTTP | les routes du cœur ne répondent qu'en JSON | une route de fichiers dans le cœur |
+
+## Ce qui n'est pas dans cette étape
+
+- **Le PDF.** L'emplacement est prêt, le paquet vient ensuite : il faut choisir entre transformer le HTML (fidèle au gabarit, mais demande un navigateur sans écran chez vous) et dessiner depuis le contenu (léger, mais ignore le gabarit HTML).
+- Signature électronique, archivage légal, plusieurs langues, envoi par courriel (voir les notifications), reproduction d'un fichier déjà produit.
+
+## Ordre de construction
+
+1. Contenu figé et `contentHash`.
+2. Gabarit par défaut, écouteur, fichier, `getDocument`.
+3. Emplacement `renderer`.
+4. Paquet PDF, après le choix ci-dessus.

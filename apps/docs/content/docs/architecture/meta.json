@@ -14,6 +14,7 @@
     "authorization",
     "http",
     "invoicing",
+    "invoicing-documents",
     "payments"
   ]
 }
