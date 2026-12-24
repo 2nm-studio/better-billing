@@ -186,6 +186,8 @@ describe('les paquets installés dans un projet à part', () => {
       './payments',
       './payments/contract',
       './payments/manual',
+      './workflows',
+      './workflows/contract',
     ])
   })
 

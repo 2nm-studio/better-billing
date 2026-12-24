@@ -1,7 +1,14 @@
 /** La description d'un workflow : quand partir, quoi faire, quand s'arrêter. */
-import type { CloudEvent, Context, EventDefinition, Operation } from '../../../core/index.js'
+import type {
+  CloudEvent,
+  Context,
+  EventDefinition,
+  InferInput,
+  InferOutput,
+  Operation,
+  StandardSchema,
+} from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
-import type { InferInput, InferOutput, StandardSchema } from '../../../core/schema.js'
 
 export type Dependency = Operation | EventDefinition
 
