@@ -751,11 +751,13 @@ export function createBilling(
         throw new CompositionError('OPERATION_NAME_CONFLICT', `${id}.${instance}`)
       }
       const operation: Operation = {
+        description: definition.description,
         input: definition.input,
         kind,
         name,
         output: definition.output,
         plugin: id,
+        title: definition.title,
         version: plugin.contract.version,
       }
       const call = invoke(

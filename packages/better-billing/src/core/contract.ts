@@ -89,7 +89,7 @@ export type SlotHandlers<Operations extends SlotOperations> = {
 export type OperationSchemas = Readonly<Record<string, Schemas>>
 
 /** Une fonction qu'un prestataire apporte, telle que le cœur la range. */
-export interface FillerOperation {
+export interface FillerOperation extends Described {
   readonly access?: AccessRule<never, never> | undefined
   readonly handler: SlotHandler
   readonly http?: HttpRoute | undefined
@@ -131,7 +131,7 @@ export interface FillerDefinition<
   Input extends Schemas['input'],
   Output extends Schemas['output'],
   Received,
-> {
+> extends Described {
   /** Sans règle, seule l'application peut appeler. */
   readonly access?: AccessRule<Received, InferOutput<Input>> | undefined
   readonly handler: (

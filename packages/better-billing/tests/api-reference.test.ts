@@ -6,9 +6,12 @@ import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
 import { openapi } from '../src/plugins/api-reference/openapi.js'
 import { reference } from '../src/plugins/api-reference/reference.js'
+import { checkout } from '../src/plugins/checkout/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
+import { notifications } from '../src/plugins/notifications/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { workflows } from '../src/plugins/workflows/index.js'
 import { settings } from './invoicing/settings.js'
 import { testBilling } from './kit/index.js'
 
@@ -195,5 +198,24 @@ describe('with the official plugins', () => {
         expect(found, at).toBeDefined()
       }
     }
+  })
+})
+
+describe('official titles', () => {
+  it('titles every opened function and every event', async () => {
+    const billing = await compose([
+      payments({ providers: [manualProvider({ id: 'counter' })] }),
+      invoicing(settings),
+      checkout({ url: 'https://shop.test/pay' }),
+      notifications({ channels: [] }),
+      workflows([]),
+    ])
+    const { contracts, events, routes } = billing.$registry
+    const untitled = [
+      ...routes.filter(({ title }) => !title).map(({ operation }) => operation),
+      ...[...events.values()].filter(({ title }) => !title).map(({ type }) => type),
+      ...[...contracts].filter(([, { title }]) => !title).map(([id]) => id),
+    ]
+    expect(untitled).toStrictEqual([])
   })
 })

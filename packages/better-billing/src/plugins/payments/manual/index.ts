@@ -63,6 +63,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
   return paymentProvider.fill(id, {
     commands: {
       confirm: {
+        title: 'Confirmer un virement',
         access: { action: 'payments.validate', concerns: payerOfAttempt },
         handler: (ctx, { attemptId, note }) =>
           ctx.owner.moveAttempt({ attemptId, note, providerStatus: 'confirmed' }),
@@ -71,6 +72,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       declare: {
+        title: 'Déclarer un virement',
         access: { action: 'payments.declare', concerns: payerAsked },
         handler: (ctx, declared) =>
           ctx.owner.openAttempt({ ...declared, providerStatus: 'declared' }),
@@ -79,6 +81,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       record: {
+        title: 'Noter un paiement reçu',
         access: { action: 'payments.record', concerns: payerAsked },
         handler: (ctx, recorded) =>
           ctx.owner.openAttempt({ ...recorded, providerStatus: 'confirmed' }),
@@ -87,6 +90,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       reject: {
+        title: 'Rejeter un virement',
         access: { action: 'payments.validate', concerns: payerOfAttempt },
         handler: (ctx, { attemptId, note }) =>
           ctx.owner.moveAttempt({ attemptId, note, providerStatus: 'rejected' }),
@@ -103,6 +107,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
     },
     queries: {
       instructions: {
+        title: 'Lire les consignes de virement',
         access: { action: 'payments.declare', concerns: payerAsked },
         handler: (_ctx, { amountMinor, currency }) =>
           instructions?.({ amountMinor, currency }) ?? null,

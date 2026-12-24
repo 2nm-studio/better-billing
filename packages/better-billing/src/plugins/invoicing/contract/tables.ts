@@ -2,7 +2,16 @@ import { z } from 'zod'
 import { contract, field } from '../../../core/index.js'
 import { Details, DiscountSchema, InvoiceStatus, QuoteStatus, SettlementKind } from './schemas.js'
 
-export const invoicingApi = contract('invoicing', 1)
+export const invoicingApi = contract('invoicing', 1, {
+  title: 'Facturation',
+  description: 'Devis, factures, règlements et leurs documents.',
+  tags: {
+    quotes: { title: 'Devis' },
+    invoices: { title: 'Factures' },
+    settlements: { title: 'Règlements' },
+    documents: { title: 'Documents' },
+  },
+})
 
 export const invoicesTable = invoicingApi.table('billing_invoices', {
   context: field.ref({ index: true }).optional(),

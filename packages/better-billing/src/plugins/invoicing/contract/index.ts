@@ -46,19 +46,27 @@ const ById = z.object({ invoiceId: Text })
 const MAX_PAGE = 100
 
 export const createDraft = invoicingApi.command('createDraft', {
+  title: 'Créer un brouillon de facture',
+  tag: 'invoices',
   input: DocumentInput.extend({ idempotencyKey: Key }),
   output: InvoiceView,
 })
 export const updateDraft = invoicingApi.command('updateDraft', {
+  title: 'Modifier un brouillon de facture',
+  tag: 'invoices',
   input: DocumentInput.extend({ invoiceId: Text }),
   output: InvoiceView,
 })
 export const discardDraft = invoicingApi.command('discardDraft', {
+  title: 'Abandonner un brouillon de facture',
+  tag: 'invoices',
   input: ById,
   output: InvoiceView,
 })
 /** Une facture neuve, ou le brouillon désigné par `invoiceId`. */
 export const issue = invoicingApi.command('issue', {
+  title: 'Émettre une facture',
+  tag: 'invoices',
   input: z.union([
     z.strictObject({ idempotencyKey: Key, invoiceId: Text }),
     z.strictObject({ ...DocumentInput.shape, idempotencyKey: Key }),
@@ -66,17 +74,28 @@ export const issue = invoicingApi.command('issue', {
   output: InvoiceView,
 })
 /** Annule une facture que personne n'a payée. */
-export const voidInvoice = invoicingApi.command('void', { input: ById, output: InvoiceView })
+export const voidInvoice = invoicingApi.command('void', {
+  title: 'Annuler une facture',
+  tag: 'invoices',
+  input: ById,
+  output: InvoiceView,
+})
 /** La nouvelle facture est émise et l'ancienne fermée, ensemble. */
 export const replace = invoicingApi.command('replace', {
+  title: 'Remplacer une facture',
+  tag: 'invoices',
   input: DocumentInput.extend({ idempotencyKey: Key, invoiceId: Text }),
   output: InvoiceView,
 })
 export const issueCreditNote = invoicingApi.command('issueCreditNote', {
+  title: 'Émettre un avoir',
+  tag: 'invoices',
   input: AdjustmentInput,
   output: AdjustmentView,
 })
 export const issueDebitNote = invoicingApi.command('issueDebitNote', {
+  title: 'Émettre une note de débit',
+  tag: 'invoices',
   input: AdjustmentInput,
   output: AdjustmentView,
 })
@@ -86,11 +105,20 @@ export const invoicingRepository = invoicingApi.repository(
   { invoices: invoicesTable },
 )
 export const receivables = invoicingApi.query('receivables', {
+  title: 'Voir ce qui reste dû',
+  tag: 'invoices',
   input: ReceivablesQuery,
   output: Receivables,
 })
-export const get = invoicingApi.query('get', { input: ById, output: InvoiceView })
+export const get = invoicingApi.query('get', {
+  title: 'Lire une facture',
+  tag: 'invoices',
+  input: ById,
+  output: InvoiceView,
+})
 export const list = invoicingApi.query('list', {
+  title: 'Lister les factures',
+  tag: 'invoices',
   input: z.object({
     limit: z.number().int().positive().max(MAX_PAGE),
     offset: z.number().int().min(0).optional(),
@@ -103,18 +131,26 @@ export const list = invoicingApi.query('list', {
 const ByQuote = z.object({ quoteId: Text })
 
 export const createQuoteDraft = invoicingApi.command('createQuoteDraft', {
+  title: 'Créer un brouillon de devis',
+  tag: 'quotes',
   input: QuoteInput.extend({ idempotencyKey: Key }),
   output: QuoteView,
 })
 export const updateQuoteDraft = invoicingApi.command('updateQuoteDraft', {
+  title: 'Modifier un brouillon de devis',
+  tag: 'quotes',
   input: QuoteInput.extend({ quoteId: Text }),
   output: QuoteView,
 })
 export const discardQuote = invoicingApi.command('discardQuote', {
+  title: 'Abandonner un brouillon de devis',
+  tag: 'quotes',
   input: ByQuote,
   output: QuoteView,
 })
 export const issueQuote = invoicingApi.command('issueQuote', {
+  title: 'Émettre un devis',
+  tag: 'quotes',
   input: z.union([
     z.strictObject({ idempotencyKey: Key, quoteId: Text }),
     z.strictObject({ ...QuoteInput.shape, idempotencyKey: Key }),
@@ -122,16 +158,27 @@ export const issueQuote = invoicingApi.command('issueQuote', {
   output: QuoteView,
 })
 export const cancelQuote = invoicingApi.command('cancelQuote', {
+  title: 'Annuler un devis',
+  tag: 'quotes',
   input: ByQuote,
   output: QuoteView,
 })
 /** La facture est émise avec les lignes, les prix et les taux du devis. */
 export const convertQuote = invoicingApi.command('convertQuote', {
+  title: 'Convertir un devis en facture',
+  tag: 'quotes',
   input: z.object({ dueOn: z.iso.date().optional(), idempotencyKey: Key, quoteId: Text }),
   output: InvoiceView,
 })
-export const getQuote = invoicingApi.query('getQuote', { input: ByQuote, output: QuoteView })
+export const getQuote = invoicingApi.query('getQuote', {
+  title: 'Lire un devis',
+  tag: 'quotes',
+  input: ByQuote,
+  output: QuoteView,
+})
 export const listQuotes = invoicingApi.query('listQuotes', {
+  title: 'Lister les devis',
+  tag: 'quotes',
   input: z.object({
     limit: z.number().int().positive().max(MAX_PAGE),
     offset: z.number().int().min(0).optional(),
@@ -150,25 +197,35 @@ const QuoteData = z.object({
 })
 
 export const QuoteIssued = invoicingApi.event('QuoteIssued', {
+  title: 'Devis émis',
+  tag: 'quotes',
   data: QuoteData,
   type: 'billing.quote.issued',
   version: 1,
 })
 export const QuoteConverted = invoicingApi.event('QuoteConverted', {
+  title: 'Devis converti',
+  tag: 'quotes',
   data: QuoteData.extend({ invoiceId: Text }),
   type: 'billing.quote.converted',
   version: 1,
 })
 
 export const recordPayment = invoicingApi.command('recordPayment', {
+  title: 'Imputer un paiement',
+  tag: 'settlements',
   input: PaymentInput,
   output: SettlementView,
 })
 export const recordAdvance = invoicingApi.command('recordAdvance', {
+  title: 'Enregistrer une avance',
+  tag: 'settlements',
   input: AdvanceInput,
   output: SettlementView,
 })
 export const listSettlements = invoicingApi.query('listSettlements', {
+  title: 'Lister les règlements',
+  tag: 'settlements',
   input: z.object({
     limit: z.number().int().positive().max(MAX_PAGE),
     offset: z.number().int().min(0).optional(),
@@ -179,6 +236,8 @@ export const listSettlements = invoicingApi.query('listSettlements', {
 
 /** Le règlement d'un paiement, donc son reçu. `null` : pas encore pris en compte. */
 export const settlementOfPayment = invoicingApi.query('settlementOfPayment', {
+  title: 'Retrouver le règlement d’un paiement',
+  tag: 'settlements',
   input: z.object({ paymentId: Text }),
   output: SettlementView.nullable(),
 })
@@ -192,12 +251,16 @@ const SettlementData = z.object({
 })
 
 export const ReceiptIssued = invoicingApi.event('ReceiptIssued', {
+  title: 'Reçu émis',
+  tag: 'settlements',
   data: SettlementData.extend({ kind: SettlementKind, number: Text }),
   type: 'billing.receipt.issued',
   version: 1,
 })
 /** De l'argent destiné à une facture, gardé sans y être imputé. */
 export const SettlementUnallocated = invoicingApi.event('SettlementUnallocated', {
+  title: 'Règlement non imputé',
+  tag: 'settlements',
   data: SettlementData.extend({
     invoiceId: Text,
     reason: z.enum(['currency-mismatch', 'invoice-not-found', 'invoice-not-open']),
@@ -207,14 +270,20 @@ export const SettlementUnallocated = invoicingApi.event('SettlementUnallocated',
 })
 
 export const getDocument = invoicingApi.query('getDocument', {
+  title: 'Lire un document',
+  tag: 'documents',
   input: DocumentQuery,
   output: DocumentOutput,
 })
 export const produceDocument = invoicingApi.command('produceDocument', {
+  title: 'Produire un document',
+  tag: 'documents',
   input: DocumentQuery,
   output: DocumentOutput,
 })
 export const DocumentProduced = invoicingApi.event('DocumentProduced', {
+  title: 'Document produit',
+  tag: 'documents',
   data: z.object({
     contentHash: Text,
     documentId: Text,
@@ -237,22 +306,30 @@ const InvoiceData = z.object({
 })
 
 export const InvoiceIssued = invoicingApi.event('InvoiceIssued', {
+  title: 'Facture émise',
+  tag: 'invoices',
   data: InvoiceData,
   type: 'billing.invoice.issued',
   version: 1,
 })
 export const InvoiceSettled = invoicingApi.event('InvoiceSettled', {
+  title: 'Facture réglée',
+  tag: 'invoices',
   data: InvoiceData,
   type: 'billing.invoice.settled',
   version: 1,
 })
 
 export const InvoiceVoided = invoicingApi.event('InvoiceVoided', {
+  title: 'Facture annulée',
+  tag: 'invoices',
   data: InvoiceData,
   type: 'billing.invoice.voided',
   version: 1,
 })
 export const InvoiceReplaced = invoicingApi.event('InvoiceReplaced', {
+  title: 'Facture remplacée',
+  tag: 'invoices',
   data: InvoiceData.extend({ replacedById: Text }),
   type: 'billing.invoice.replaced',
   version: 1,
@@ -268,11 +345,15 @@ const AdjustmentData = z.object({
 })
 
 export const CreditNoteIssued = invoicingApi.event('CreditNoteIssued', {
+  title: 'Avoir émis',
+  tag: 'invoices',
   data: AdjustmentData,
   type: 'billing.credit-note.issued',
   version: 1,
 })
 export const DebitNoteIssued = invoicingApi.event('DebitNoteIssued', {
+  title: 'Note de débit émise',
+  tag: 'invoices',
   data: AdjustmentData,
   type: 'billing.debit-note.issued',
   version: 1,

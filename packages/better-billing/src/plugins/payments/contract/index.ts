@@ -13,7 +13,10 @@ export type {
 } from './checkout.js'
 export { paymentOption } from './checkout.js'
 
-export const paymentsApi = contract('payments', 1)
+export const paymentsApi = contract('payments', 1, {
+  title: 'Paiements',
+  description: 'Les paiements reçus ou tentés, et leurs prestataires.',
+})
 
 /** Les quatre catégories, communes à tous les prestataires. */
 export const paymentStatus = z.enum(['initiated', 'processing', 'succeeded', 'failed'])
@@ -116,11 +119,13 @@ const summary = z.object({
 })
 
 export const getPayment = paymentsApi.query('get', {
+  title: 'Lire un paiement',
   input: z.object({ paymentId: z.string() }),
   output: summary.extend({ attempts: z.array(attempt) }).nullable(),
 })
 
 export const listPayments = paymentsApi.query('list', {
+  title: 'Lister les paiements',
   input: z.object({
     limit: z.number().int().min(1).max(100).default(50),
     offset: z.number().int().min(0).default(0),
@@ -133,12 +138,14 @@ export const listPayments = paymentsApi.query('list', {
 
 /** Les boutons possibles pour ce montant, tous prestataires confondus. */
 export const listOptions = paymentsApi.query('listOptions', {
+  title: 'Lister les moyens de payer',
   input: z.object(money),
   output: z.array(paymentOption.extend({ provider: z.string() })),
 })
 
 /** Lancer un essai depuis un bouton. */
 export const startAttempt = paymentsApi.command('startAttempt', {
+  title: 'Lancer un essai de paiement',
   input: z.object({
     ...money,
     fields: z.record(z.string(), z.string()).default({}),
@@ -161,27 +168,32 @@ const attemptData = paymentData.extend({
 })
 
 export const PaymentInitiated = paymentsApi.event('PaymentInitiated', {
+  title: 'Paiement lancé',
   data: attemptData,
   type: 'billing.payment.initiated',
   version: 1,
 })
 export const PaymentProcessing = paymentsApi.event('PaymentProcessing', {
+  title: 'Paiement en cours',
   data: attemptData,
   type: 'billing.payment.processing',
   version: 1,
 })
 export const PaymentAttemptFailed = paymentsApi.event('PaymentAttemptFailed', {
+  title: 'Essai de paiement raté',
   data: attemptData,
   type: 'billing.payment.attempt_failed',
   version: 1,
 })
 export const PaymentSucceeded = paymentsApi.event('PaymentSucceeded', {
+  title: 'Paiement réussi',
   data: attemptData,
   type: 'billing.payment.succeeded',
   version: 1,
 })
 /** Le paiement entier n'aboutira pas : aucune tentative n'est en cause. */
 export const PaymentFailed = paymentsApi.event('PaymentFailed', {
+  title: 'Paiement échoué',
   data: paymentData,
   type: 'billing.payment.failed',
   version: 1,

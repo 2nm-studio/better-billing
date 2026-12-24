@@ -3,7 +3,10 @@ import { z } from 'zod'
 import { contract } from '../../../core/index.js'
 import { paymentOption, paymentStatus, ref } from '../../payments/contract/index.js'
 
-export const checkoutApi = contract('checkout', 1)
+export const checkoutApi = contract('checkout', 1, {
+  title: 'Portail de paiement',
+  description: 'Un lien, une page, un paiement.',
+})
 
 /** La cible d'une facture : le mot ne s'écrit pas à la main. */
 export const invoiceTarget = (invoiceId: string) => ({ id: invoiceId, type: 'invoice' })
@@ -79,19 +82,27 @@ const documentOutput = z.object({
 })
 
 export const createSession = checkoutApi.command('createSession', {
+  title: 'Créer un lien de paiement',
   input: sessionInput,
   output: z.object({ sessionId: z.string(), token: z.string(), url: z.string() }),
 })
 export const cancelSession = checkoutApi.command('cancelSession', {
+  title: 'Annuler un lien',
   input: session,
   output: session,
 })
 export const resolve = checkoutApi.query('resolve', {
+  title: 'Retrouver un lien par son jeton',
   input: z.object({ token: z.string().min(1) }),
   output: session.nullable(),
 })
-export const get = checkoutApi.query('get', { input: session, output: sessionView })
+export const get = checkoutApi.query('get', {
+  title: 'Afficher la page de paiement',
+  input: session,
+  output: sessionView,
+})
 export const pay = checkoutApi.command('pay', {
+  title: 'Payer',
   input: session.extend({
     amountMinor: amount,
     fields: z.record(z.string(), z.string()).default({}),
@@ -106,10 +117,12 @@ export const pay = checkoutApi.command('pay', {
   }),
 })
 export const document = checkoutApi.query('document', {
+  title: 'Télécharger le document',
   input: documentInput,
   output: documentOutput,
 })
 export const regenerateDocument = checkoutApi.command('regenerateDocument', {
+  title: 'Régénérer le document',
   input: documentInput,
   output: documentOutput,
 })

@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { contract, field } from '../../../core/index.js'
 
-export const workflowsApi = contract('workflows', 1)
+export const workflowsApi = contract('workflows', 1, {
+  title: 'Workflows',
+  description: 'Des suites d’actions qui attendent et reprennent.',
+})
 
 export const RUN_STATUSES = ['running', 'done', 'stopped'] as const
 export const STEP_STATUSES = ['pending', 'done', 'skipped', 'failed'] as const
@@ -71,14 +74,17 @@ const Step = z.object({
 })
 
 export const startWorkflow = workflowsApi.command('start', {
+  title: 'Démarrer un workflow',
   input: StartInput,
   output: z.object({ created: z.boolean(), runId: z.string() }),
 })
 export const stopWorkflow = workflowsApi.command('stop', {
+  title: 'Arrêter un workflow',
   input: Target,
   output: z.object({ stopped: z.boolean() }),
 })
 export const runStep = workflowsApi.command('runStep', {
+  title: 'Exécuter l’étape suivante',
   input: z.object({ stepId: z.string().min(1) }),
   output: z.object({
     message: z.string().optional(),
@@ -86,10 +92,12 @@ export const runStep = workflowsApi.command('runStep', {
   }),
 })
 export const getRun = workflowsApi.query('getRun', {
+  title: 'Lire une exécution',
   input: Target,
   output: Run.extend({ steps: z.array(Step) }).nullable(),
 })
 export const listRuns = workflowsApi.query('listRuns', {
+  title: 'Lister les exécutions',
   input: z.object({
     limit: z.number().int().positive().max(200),
     offset: z.number().int().min(0).optional(),
@@ -98,6 +106,7 @@ export const listRuns = workflowsApi.query('listRuns', {
   output: z.array(Run),
 })
 export const describeWorkflows = workflowsApi.query('describe', {
+  title: 'Décrire les workflows',
   input: z.object({}),
   output: z.array(
     z.object({
@@ -118,6 +127,7 @@ export const describeWorkflows = workflowsApi.query('describe', {
 })
 
 export const WorkflowRunFailed = workflowsApi.event('WorkflowRunFailed', {
+  title: 'Workflow en échec',
   data: z.object({
     error: z.string(),
     key: z.string(),

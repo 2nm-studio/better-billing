@@ -4,7 +4,10 @@ import { contract, field } from '../../../core/index.js'
 
 export { defineMessage, type EmailContent } from './message.js'
 
-export const notificationsApi = contract('notifications', 1)
+export const notificationsApi = contract('notifications', 1, {
+  title: 'Notifications',
+  description: 'Vos messages, envoyés par vos canaux.',
+})
 
 const Text = z.string().min(1)
 
@@ -70,16 +73,19 @@ const view = z.object({
 })
 
 export const sendNotification = notificationsApi.command('send', {
+  title: 'Envoyer un message',
   input: z.object({ ...envelope, channel: Text, from: Text.optional() }),
   output: z.object({ id: z.string(), status: z.enum(['sent', 'rejected']) }),
 })
 
 export const getNotification = notificationsApi.query('get', {
+  title: 'Lire un message',
   input: z.object({ key: Key }),
   output: view.nullable(),
 })
 
 export const listNotifications = notificationsApi.query('list', {
+  title: 'Lister les messages',
   input: z.object({
     limit: z.number().int().min(1).max(100).default(50),
     offset: z.number().int().min(0).default(0),
@@ -90,6 +96,7 @@ export const listNotifications = notificationsApi.query('list', {
 
 /** Un message qui ne partira jamais. L'adresse n'y est pas : c'est une donnée personnelle. */
 export const NotificationRejected = notificationsApi.event('NotificationRejected', {
+  title: 'Message refusé',
   data: z.object({
     channel: z.string(),
     key: z.string(),
