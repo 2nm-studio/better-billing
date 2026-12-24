@@ -21,6 +21,18 @@
     "./adapters/prisma": {
       "types": "./dist/adapters/prisma.d.ts",
       "import": "./dist/adapters/prisma.js"
+    },
+    "./payments": {
+      "types": "./dist/plugins/payments/index.d.ts",
+      "import": "./dist/plugins/payments/index.js"
+    },
+    "./payments/contract": {
+      "types": "./dist/plugins/payments/contract/index.d.ts",
+      "import": "./dist/plugins/payments/contract/index.js"
+    },
+    "./payments/manual": {
+      "types": "./dist/plugins/payments/manual/index.d.ts",
+      "import": "./dist/plugins/payments/manual/index.js"
     }
   },
   "files": [
@@ -37,7 +49,8 @@
     "typecheck": "pnpm run generate && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@mrleebo/prisma-ast": "0.16.0"
+    "@mrleebo/prisma-ast": "0.16.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",
@@ -58,8 +71,7 @@
     "mysql2": "3.27.0",
     "pg": "8.23.1",
     "prisma": "7.10.1",
-    "vitest": "5.1.2",
-    "zod": "4.6.7"
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",

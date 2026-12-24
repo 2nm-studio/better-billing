@@ -1,0 +1,160 @@
+/** Les pièces publiques des paiements : événements, requêtes et l'emplacement d'un prestataire. */
+import { z } from 'zod'
+import { contract } from '../../../core/index.js'
+
+export const paymentsApi = contract('payments', 1)
+
+/** Les quatre catégories, communes à tous les prestataires. */
+export const paymentStatus = z.enum(['initiated', 'processing', 'succeeded', 'failed'])
+export type PaymentStatus = z.infer<typeof paymentStatus>
+
+/** Un objet de l'application : la cible d'un paiement, ou son payeur. */
+export const ref = z.object({ id: z.string().min(1), type: z.string().min(1) })
+
+const currency = z.string().regex(/^[A-Z]{3}$/u, 'three uppercase letters')
+
+/** La plus petite unité de la monnaie : 30 000 F CFA s'écrit `30000`, 30 € s'écrit `3000`. */
+export const money = { amountMinor: z.number().int().positive(), currency }
+
+export const currencyPolicy = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('allow-all') }),
+  z.object({ currencies: z.array(currency).min(1), mode: z.literal('allow') }),
+  z.object({ currencies: z.array(currency).min(1), mode: z.literal('exclude') }),
+])
+export type CurrencyPolicy = z.infer<typeof currencyPolicy>
+
+/** Ce qu'un prestataire déclare, vérifié au démarrage. */
+export const providerDetails = z.object({
+  /** Ce qu'il sait traiter. */
+  currencies: z.union([z.literal('iso-4217'), z.array(currency).min(1)]),
+  /** Ce que l'application restreint. */
+  currencyPolicy: currencyPolicy.default({ mode: 'allow-all' }),
+  /** Ses états, chacun rangé dans une catégorie. */
+  states: z.record(z.string().min(1), paymentStatus),
+})
+export type ProviderDetails = z.infer<typeof providerDetails>
+
+const note = z.string().min(1).optional()
+const reference = z.string().min(1).optional()
+
+export const attemptRef = z.object({
+  attemptId: z.string(),
+  paymentId: z.string(),
+  providerStatus: z.string(),
+  status: paymentStatus,
+})
+
+/** Ce que les paiements prêtent à un prestataire, et rien d'autre. */
+export const paymentProvider = paymentsApi.slot('provider', {
+  details: providerDetails,
+  lends: {
+    getAttempt: {
+      input: z.object({ attemptId: z.string() }),
+      output: attemptRef.extend({ ...money, payer: ref, target: ref }).nullable(),
+    },
+    moveAttempt: {
+      input: z.object({ attemptId: z.string(), note, providerStatus: z.string(), reference }),
+      output: attemptRef,
+    },
+    openAttempt: {
+      input: z.object({
+        ...money,
+        method: z.string().min(1).optional(),
+        note,
+        payer: ref,
+        providerStatus: z.string(),
+        reference,
+        target: ref,
+      }),
+      output: attemptRef,
+    },
+  },
+})
+
+const transition = z.object({
+  at: z.string(),
+  fromStatus: z.string().nullable(),
+  note: z.string().nullable(),
+  status: paymentStatus,
+  toStatus: z.string(),
+})
+
+const attempt = z.object({
+  createdAt: z.string(),
+  decidedAt: z.string().nullable(),
+  history: z.array(transition),
+  id: z.string(),
+  method: z.string().nullable(),
+  note: z.string().nullable(),
+  provider: z.string(),
+  providerStatus: z.string(),
+  reference: z.string().nullable(),
+  status: paymentStatus,
+})
+
+const summary = z.object({
+  ...money,
+  createdAt: z.string(),
+  decidedAt: z.string().nullable(),
+  id: z.string(),
+  payer: ref,
+  status: paymentStatus,
+  target: ref,
+})
+
+export const getPayment = paymentsApi.query('get', {
+  input: z.object({ paymentId: z.string() }),
+  output: summary.extend({ attempts: z.array(attempt) }).nullable(),
+})
+
+export const listPayments = paymentsApi.query('list', {
+  input: z.object({
+    limit: z.number().int().min(1).max(100).default(50),
+    offset: z.number().int().min(0).default(0),
+    payer: ref.optional(),
+    status: paymentStatus.optional(),
+    target: ref.optional(),
+  }),
+  output: z.array(summary),
+})
+
+const paymentData = z.object({ ...money, payer: ref, paymentId: z.string(), target: ref })
+
+/** `reference` manque quand le prestataire n'en a pas : au guichet, par exemple. */
+const attemptData = paymentData.extend({
+  attemptId: z.string(),
+  provider: z.string(),
+  providerStatus: z.string(),
+  reference: z.string().optional(),
+})
+
+export const PaymentInitiated = paymentsApi.event('PaymentInitiated', {
+  data: attemptData,
+  type: 'billing.payment.initiated',
+  version: 1,
+})
+export const PaymentProcessing = paymentsApi.event('PaymentProcessing', {
+  data: attemptData,
+  type: 'billing.payment.processing',
+  version: 1,
+})
+export const PaymentAttemptFailed = paymentsApi.event('PaymentAttemptFailed', {
+  data: attemptData,
+  type: 'billing.payment.attempt_failed',
+  version: 1,
+})
+export const PaymentSucceeded = paymentsApi.event('PaymentSucceeded', {
+  data: attemptData,
+  type: 'billing.payment.succeeded',
+  version: 1,
+})
+/** Le paiement entier n'aboutira pas : aucune tentative n'est en cause. */
+export const PaymentFailed = paymentsApi.event('PaymentFailed', {
+  data: paymentData,
+  type: 'billing.payment.failed',
+  version: 1,
+})
+
+export type OpenAttemptInput = z.output<typeof paymentProvider.lends.openAttempt.input>
+export type MoveAttemptInput = z.output<typeof paymentProvider.lends.moveAttempt.input>
+export type ListPaymentsInput = z.output<typeof listPayments.input>
