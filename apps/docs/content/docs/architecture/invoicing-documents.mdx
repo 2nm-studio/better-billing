@@ -3,8 +3,8 @@ title: Documents de facturation
 description: Gabarit, fichier conservé, empreintes et téléchargement des factures et des reçus.
 ---
 
-<Callout type="warn">
-  **Proposition, à valider. Rien n'est codé.** Cette page complète [Facturation](/docs/architecture/invoicing).
+<Callout type="info">
+  **Validé le 24/12, en cours de codage.** Cette page complète [Facturation](/docs/architecture/invoicing).
 </Callout>
 
 ## Ce que ça fait
@@ -131,18 +131,20 @@ Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX 
 invoicing({
   colors: { primary: '#4338CA' }, // secondary, facultative, est tirée de primary
   paymentUrl: async ({ invoiceId }) => await links.forInvoice(invoiceId), // votre base, par exemple
-  issuer: { ref, details: { name: 'Clinique', logo: 'data:image/png;base64,…' } },
+  logo: ({ issuer }) => `https://cdn.example.com/logos/${issuer.id}.png`,
 })
 ```
 
 | Réglage | Sert à | Sans lui |
 | --- | --- | --- |
-| `issuer.details.logo` | le logo de l'entreprise émettrice, en haut à droite (PNG ou JPEG, 50 Ko au plus) | rien à cet endroit |
+| `logo` | le logo de l'émetteur, en haut à droite (PNG ou JPEG) | rien à cet endroit |
 | `colors.primary` | le bouton « Payer en ligne » ; le texte posé dessus passe en clair ou en foncé tout seul | quasi noir |
 | `colors.secondary` | le fond du bloc du montant | une teinte très claire de `primary` |
 | `paymentUrl` | sur la facture, un bouton « Payer en ligne » et l'adresse écrite en clair, pour l'impression | ni bouton ni adresse |
 
-Tout est **figé avec le contenu** : changer de logo ou de couleur ne réécrit aucun PDF. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
+`logo` accepte une adresse `https`, une image en `data:…;base64`, les octets d'un fichier que vous lisez (`await readFile('./logo.png')`), ou une fonction qui rend l'un des trois selon l'émetteur. La fonction et le téléchargement ont lieu **à la production du PDF**, pas à l'émission : un logo injoignable ne bloque jamais une facture, la production est retentée. `contentHash` couvre les données de la facture, `fileHash` couvre l'image telle qu'elle est dans le PDF.
+
+Tout le reste est **figé avec le contenu** : changer de logo ou de couleur ne réécrit aucun PDF. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
 
 ## Empreintes
 
@@ -228,6 +230,10 @@ Signature électronique, archivage légal, plusieurs langues, envoi par courriel
 ## Essais faits
 
 Hors du dépôt, avec `@react-pdf/renderer` 4.9.2 et `typst-ts-node-compiler` 0.7.0 : variables passées, gabarit remplacé (fichier, texte, JSX), 200 lignes sur plusieurs pages, texte piégé affiché tel quel, même hash à deux productions. Durées observées : quelques dizaines de millisecondes, environ 300 pour le premier rendu Typst.
+
+## Dans un conteneur
+
+Essayé dans les images `node:26-slim` (Debian) et `node:26-alpine` nues : les deux moteurs tournent **sans aucun paquet système** à installer (ni navigateur, ni polices). Typst apporte son binaire avec son paquet, choisi selon la plateforme. Les trois PDF d'essai avaient les mêmes empreintes que sur macOS (processeurs ARM 64 ; x86 non essayé).
 
 ## Liens
 
