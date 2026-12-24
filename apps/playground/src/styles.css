@@ -8,6 +8,7 @@
   --muted: light-dark(oklch(0.45 0 0), oklch(0.74 0 0));
   --ok: light-dark(oklch(0.45 0.11 150), oklch(0.82 0.14 150));
   --error: light-dark(oklch(0.48 0.18 27), oklch(0.77 0.14 27));
+  --bar: 3.5rem;
   font:
     100% / 1.55 ui-sans-serif,
     system-ui,
@@ -78,21 +79,44 @@ pre {
 }
 
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  align-items: baseline;
-  padding: 0.75rem 1.5rem;
+  gap: 0 1rem;
+  align-items: center;
+  min-height: var(--bar);
+  padding: 0 1.5rem;
+  background: var(--ground);
   border-bottom: 1px solid var(--line);
 }
 
 .bar nav {
+  display: flex;
+  gap: 1.5rem;
   margin-left: auto;
+  overflow-x: auto;
 }
 
 .bar a {
-  color: inherit;
-  text-underline-offset: 0.25em;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+  text-decoration: none;
+  text-underline-offset: 0.4em;
+}
+
+.bar a:hover {
+  color: var(--ink);
+}
+
+.bar a[aria-current="page"] {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline 2px;
 }
 
 .layout {
@@ -103,8 +127,13 @@ pre {
 }
 
 aside {
+  position: sticky;
+  top: calc(var(--bar) + 1rem);
   align-self: start;
+  /* 5rem : elle reste entière sous la barre jusqu'en bas de page. */
+  max-height: calc(100dvh - var(--bar) - 5rem);
   padding: 1rem 1.25rem;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
 }
@@ -250,6 +279,22 @@ th {
   }
 
   aside {
+    position: static;
     order: 2;
+    max-height: none;
+  }
+
+  /* La barre passe sur deux lignes : seule la navigation reste utile en haut. */
+  .bar {
+    padding: 0 1rem;
+  }
+
+  .bar .muted {
+    display: none;
+  }
+
+  .bar nav {
+    width: 100%;
+    margin-left: 0;
   }
 }

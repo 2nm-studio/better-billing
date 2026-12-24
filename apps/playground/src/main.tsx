@@ -2,13 +2,22 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { CompositionPage } from './composition/page.js'
 import { Layout } from './layout.js'
+import { AccessPage, CompositionPage, DataPage, EventsPage } from './pages.js'
 import './styles.css'
 
-// Une route par parcours, au fil des capacités livrées.
+// Une route par famille d'essais, au fil des capacités livrées.
 const router = createBrowserRouter([
-  { children: [{ Component: CompositionPage, index: true }], Component: Layout, path: '/' },
+  {
+    children: [
+      { Component: CompositionPage, index: true },
+      { Component: DataPage, path: 'donnees' },
+      { Component: AccessPage, path: 'acces' },
+      { Component: EventsPage, path: 'evenements' },
+    ],
+    Component: Layout,
+    path: '/',
+  },
 ])
 
 const root = document.querySelector('#root')
