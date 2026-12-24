@@ -7,6 +7,7 @@ import type {
   Operation,
   OperationKind,
   Piece,
+  ProviderShape,
   Schemas,
   SlotDefinition,
 } from './contract.js'
@@ -81,6 +82,7 @@ export type Dependency = Operation | EventDefinition
  * Le cœur appelle un traitement avec `Reflect.apply`, sur une entrée validée.
  */
 export type Handler = (context: never, input: never) => unknown
+export type LentHandler = (context: never, input: never, instance: never) => unknown
 export interface Listener<Received = never> {
   readonly event: EventDefinition
   readonly handler: (context: Received, event: never) => unknown
@@ -112,11 +114,14 @@ export interface Plugin<
   Pieces extends Piece = Piece,
   Needs extends string = string,
   Added extends Addition = Addition,
+  Fillers extends Filler = Filler,
 > {
   /** Type seulement : les champs que ce plugin ajoute à des tables. */
   readonly additions?: Added
   readonly commands: Handlers
   readonly contract: Contract<Id, Version, Pieces>
+  /** Le code des opérations que chaque emplacement prête. */
+  readonly lends: Readonly<Record<string, Readonly<Record<string, LentHandler>> | undefined>>
   /** Type seulement : ce que `createBilling` doit trouver dans la liste. */
   readonly needs?: Needs
   readonly on: readonly Listener[]
@@ -126,7 +131,7 @@ export interface Plugin<
   readonly repository: Readonly<Record<string, BoundRepository | undefined>>
   readonly requires: readonly Dependency[]
   readonly schema: SchemaOptions
-  readonly slots: Readonly<Record<string, readonly Filler[] | undefined>>
+  readonly slots: Readonly<Record<string, readonly Fillers[] | undefined>>
   readonly tables: readonly Declared[]
 }
 
@@ -152,6 +157,22 @@ type NeedOf<D> = D extends Dependency ? `${D['plugin']}@${D['version']}` : never
 
 type SlotNames<Pieces> = Extract<Pieces, SlotDefinition>['name']
 
+/** Le prestataire qui appelle l'opération prêtée. */
+export interface Instance<Details> {
+  readonly details: Details
+  readonly id: string
+}
+
+type LendsOf<Pieces, Received> = {
+  readonly [X in Extract<Pieces, ProviderShape> as X extends SlotDefinition ? X['name'] : never]: {
+    readonly [Name in keyof X['lends']]: (
+      context: Received,
+      input: InferOutput<X['lends'][Name]['input']>,
+      instance: Instance<InferOutput<X['details']>>,
+    ) => InferInput<X['lends'][Name]['output']> | Promise<InferInput<X['lends'][Name]['output']>>
+  }
+}
+
 type RepositoryOf<Pieces> = Extract<Pieces, RepositoryPiece>
 
 type CallsOf<Pieces> = [RepositoryOf<Pieces>] extends [never]
@@ -166,6 +187,10 @@ export const definePlugin = <
   const Optional extends readonly Dependency[] = readonly [],
   const Tables extends readonly Declared[] = readonly [],
   const Schema extends SchemaOptions = Record<never, never>,
+  const Slots extends Readonly<Record<string, readonly Filler<Id>[] | undefined>> = Record<
+    never,
+    never
+  >,
 >(
   contract: Contract<Id, Version, Pieces>,
   definition: {
@@ -177,16 +202,20 @@ export const definePlugin = <
     /** Ce que l'application dit des tables : noms et champs de plus. */
     readonly schema?: Schema | undefined
     readonly tables?: Tables
-    readonly slots?: Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
+    readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
-    'commands',
-    HandlersOf<
-      Pieces,
-      'command',
-      Context<Required[number], Optional[number], CallsOf<Pieces>>,
-      QueryContext<Required[number], Optional[number], CallsOf<Pieces>>
-    >
+    'lends',
+    LendsOf<Pieces, Context<Required[number], Optional[number], CallsOf<Pieces>>>
   > &
+    Section<
+      'commands',
+      HandlersOf<
+        Pieces,
+        'command',
+        Context<Required[number], Optional[number], CallsOf<Pieces>>,
+        QueryContext<Required[number], Optional[number], CallsOf<Pieces>>
+      >
+    > &
     Section<
       'queries',
       HandlersOf<
@@ -201,10 +230,12 @@ export const definePlugin = <
   Version,
   Pieces,
   NeedOf<Required[number]>,
-  FromSchema<Schema> | FromTables<Tables[number]>
+  FromSchema<Schema> | FromTables<Tables[number]>,
+  NonNullable<Slots[keyof Slots]>[number]
 > => ({
   commands: definition.commands ?? {},
   contract,
+  lends: definition.lends ?? {},
   on: definition.on ?? [],
   optional: definition.optional ?? [],
   queries: definition.queries ?? {},

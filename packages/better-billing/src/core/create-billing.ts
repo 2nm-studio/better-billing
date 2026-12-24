@@ -5,13 +5,18 @@ import type { CloudEvent } from './cloud-event.js'
 import type {
   EventDefinition,
   Filler,
+  FillerOperation,
   Operation,
+  OperationKind,
+  Piece,
+  ProviderShape,
   Schemas,
   SlotDefinition,
   SlotHandler,
 } from './contract.js'
 import type { DatabaseScope, Guard, Origin, Pending } from './database/access.js'
 import { databaseOf } from './database/access.js'
+import type { Addition } from './database/additions.js'
 import { takeAdded, withReturned } from './database/additions.js'
 import { describeTables } from './database/describe.js'
 import { DatabaseError } from './database/errors.js'
@@ -33,6 +38,7 @@ import type { HttpRoute } from './http/routes.js'
 import { routeOf } from './http/routes.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { resolveRepository } from './repository.js'
+import type { InferInput, InferOutput } from './schema.js'
 import { validate } from './validation.js'
 
 export interface Registry {
@@ -59,8 +65,29 @@ type Api<Pieces, Added> = {
 /** Ce que tous les plugins composés ajoutent aux tables. */
 type AdditionsOf<Plugins extends readonly Plugin[]> = NonNullable<Plugins[number]['additions']>
 
+type FillersOf<P> =
+  P extends Plugin<string, number, Piece, string, Addition, infer Fillers> ? Fillers : never
+
+type FillerApi<Calls> = {
+  readonly [Name in keyof Calls]: Calls[Name] extends Schemas
+    ? (input: InferInput<Calls[Name]['input']>) => Promise<InferOutput<Calls[Name]['output']>>
+    : never
+}
+
+/** `billing.<plugin>.<instance>` ; un identifiant inconnu à la compilation n'ajoute rien. */
+type InstanceApis<Fillers> = {
+  readonly [F in Fillers as F extends Filler<string, string, infer Id, infer Calls>
+    ? string extends Id
+      ? never
+      : keyof Calls extends never
+        ? never
+        : Id
+    : never]: F extends Filler<string, string, string, infer Calls> ? FillerApi<Calls> : never
+}
+
 type Apis<Plugins extends readonly Plugin[]> = {
-  readonly [P in Plugins[number] as P['contract']['id']]: Api<PiecesOf<P>, AdditionsOf<Plugins>>
+  readonly [P in Plugins[number] as P['contract']['id']]: Api<PiecesOf<P>, AdditionsOf<Plugins>> &
+    InstanceApis<FillersOf<P>>
 }
 
 export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
@@ -100,13 +127,22 @@ const openedOperation = (
   plugin: string,
   operation: Operation,
   { call, check }: Exposed,
-  { access, http }: { readonly access?: unknown; readonly http: HttpRoute },
+  {
+    access,
+    http,
+    instance,
+  }: {
+    readonly access?: unknown
+    readonly http: HttpRoute
+    readonly instance?: string | undefined
+  },
 ): OpenedOperation => {
   if (!access) {
-    throw new CompositionError('HTTP_ACCESS_MISSING', `${plugin}.${operation.name}`)
+    const name = [plugin, instance, operation.name].filter(Boolean).join('.')
+    throw new CompositionError('HTTP_ACCESS_MISSING', name)
   }
   return {
-    route: routeOf(plugin, operation, http),
+    route: routeOf(plugin, operation, http, instance),
     run: (input, caller, accepted) =>
       call(input, {
         author: authorOf(caller),
@@ -205,9 +241,12 @@ const fillSlot = (slot: SlotDefinition, fillers: readonly Filler[], taken: Reado
     if (taken.has(filler.id)) {
       throw new CompositionError('PLUGIN_ID_DUPLICATE', filler.id)
     }
+    if (filler.plugin !== slot.plugin || filler.slot !== slot.name) {
+      throw new CompositionError('SLOT_FILLER_INVALID', filler.id)
+    }
     const calls = Object.entries(slot.operations).map(([name, schemas]) => {
       const handler = Object.hasOwn(filler.handlers, name) ? filler.handlers[name] : undefined
-      if (filler.plugin !== slot.plugin || filler.slot !== slot.name || !handler) {
+      if (!handler) {
         throw new CompositionError('SLOT_FILLER_INVALID', `${filler.id}.${name}`)
       }
       return [name, invoke(`${filler.id}.${name}`, schemas, handler)] as const
@@ -234,6 +273,82 @@ const slotsOf = (plugin: Plugin, taken: Set<string>) => {
     }),
   )
 }
+
+const isProviderSlot = (slot: SlotDefinition): slot is SlotDefinition & ProviderShape =>
+  'lends' in slot && 'details' in slot
+
+/** La fiche est lue au démarrage, qui n'attend rien. */
+const detailsOf = (slot: ProviderShape, filler: Filler): unknown => {
+  const result = slot.details['~standard'].validate(filler.details)
+  if (result instanceof Promise) {
+    throw new CompositionError('SLOT_DETAILS_INVALID', `${filler.id}: validate synchronously`)
+  }
+  if (result.issues) {
+    const issues = result.issues.map(({ message }) => message).join(', ')
+    throw new CompositionError('SLOT_DETAILS_INVALID', `${filler.id}: ${issues}`)
+  }
+  return result.value
+}
+
+type Context = ReturnType<typeof contextFor>
+
+interface ProviderFunction {
+  readonly context: (author?: Ref) => unknown
+  readonly definition: FillerOperation
+  readonly instance: string
+  readonly kind: OperationKind
+  readonly name: string
+}
+
+/** Les fonctions des prestataires d'un plugin, chacune avec ce qu'elle reçoit. */
+const providerFunctions = (
+  plugin: Plugin,
+  context: Context,
+  now: Clock,
+): readonly ProviderFunction[] =>
+  plugin.contract.pieces
+    .filter((piece) => piece.kind === 'slot')
+    .filter(isProviderSlot)
+    .flatMap((slot) =>
+      (plugin.slots[slot.name] ?? []).flatMap((filler) => {
+        const instance = { details: detailsOf(slot, filler), id: filler.id }
+        // Chaque opération prêtée est une transaction entière du propriétaire.
+        const lent = Object.entries(slot.lends).map(([name, schemas]) => {
+          const handler = plugin.lends[slot.name]?.[name]
+          if (!handler) {
+            const missing = `${plugin.contract.id}.${slot.name}.${name}`
+            throw new CompositionError('OPERATION_HANDLER_MISSING', missing)
+          }
+          const call = invoke(
+            `${plugin.contract.id}.${name}`,
+            schemas,
+            (input: unknown, pending: Pending, author?: Ref, keep?: (settle: Settle) => void) => {
+              const scope = context(pending, { author }, true)
+              keep?.(scope.settle)
+              return Reflect.apply(handler, undefined, [scope.command, input, instance])
+            },
+          )
+          return [name, call] as const
+        })
+        const received = (author?: Ref) =>
+          Object.freeze({
+            instance: filler.id,
+            now,
+            owner: Object.fromEntries(
+              lent.map(([name, call]) => [name, (input: unknown) => call(input, { author })]),
+            ),
+          })
+        const provided = (kind: OperationKind, entries: Filler['commands']) =>
+          Object.entries(entries).map(([name, definition]) => ({
+            context: received,
+            definition,
+            instance: filler.id,
+            kind,
+            name,
+          }))
+        return [...provided('command', filler.commands), ...provided('query', filler.queries)]
+      }),
+    )
 
 /** Ce qu'un traitement reçoit : uniquement ce que son plugin a déclaré. */
 const contextFor = (
@@ -468,6 +583,42 @@ export function createBilling(
     await task
   }
 
+  /** Ouvre une fonction à l'application : registre, accès, suite et HTTP. */
+  const open = (
+    plugin: Plugin,
+    context: Context,
+    operation: Operation,
+    call: Invoke,
+    {
+      access,
+      context: concerned = () => context().query,
+      http,
+      instance,
+    }: {
+      readonly access?: AccessRule<never, never> | undefined
+      readonly context?: (() => unknown) | undefined
+      readonly http?: HttpRoute | undefined
+      readonly instance?: string | undefined
+    },
+  ): Exposed => {
+    const { id } = plugin.contract
+    const name = [id, instance, operation.name].filter(Boolean).join('.')
+    if (operations.has(name)) {
+      throw new CompositionError('OPERATION_NAME_CONFLICT', name)
+    }
+    operations.set(name, operation)
+    const check = admission({ authorize, context: concerned, operation: name, rule: access })
+    // Seul l'appel de l'application fait suivre ; une requête ne publie pas, sauf
+    // celle d'un prestataire, qui passe par ce qu'on lui prête.
+    const follows = operation.kind === 'command' || instance !== undefined
+    const entry = follows ? followedBy(call, () => publications, process) : call
+    const api: Exposed = { call: entry, check }
+    if (http) {
+      opened.push(openedOperation(id, operation, api, { access, http, instance }))
+    }
+    return api
+  }
+
   const exposed = plugins.map((plugin) => {
     const { id } = plugin.contract
     const context = contextFor(
@@ -481,9 +632,6 @@ export function createBilling(
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation): readonly [string, Exposed] => {
       const name = `${id}.${operation.name}`
-      if (operations.has(name)) {
-        throw new CompositionError('OPERATION_NAME_CONFLICT', name)
-      }
       const { access, handler, http } = definitionOf(plugin, operation)
       const call = invoke(
         name,
@@ -499,37 +647,62 @@ export function createBilling(
           writes: operation.writes && described.get(operation.writes),
         },
       )
-      operations.set(name, operation)
+      // `ctx.use` garde l'appel nu.
       calls.set(name, call)
-      // `ctx.use` garde l'appel nu : seul celui de l'application fait suivre.
-      // Seule une commande publie ; une requête ne fait rien suivre.
-      const check = admission({
-        authorize,
-        context: () => context().query,
-        operation: name,
-        rule: access,
-      })
-      const entry =
-        operation.kind === 'command' ? followedBy(call, () => publications, process) : call
-      const api: Exposed = { call: entry, check }
-      if (http) {
-        opened.push(openedOperation(id, operation, api, { access, http }))
-      }
-      return [operation.name, api]
+      return [operation.name, open(plugin, context, operation, call, { access, http })]
     })
-    return [id, functions] as const
+
+    const instances = new Map<string, [string, Exposed][]>()
+    for (const provided of providerFunctions(plugin, context, now)) {
+      const { definition, instance, kind, name } = provided
+      if (functions.some(([ownName]) => ownName === instance)) {
+        throw new CompositionError('OPERATION_NAME_CONFLICT', `${id}.${instance}`)
+      }
+      const operation: Operation = {
+        input: definition.input,
+        kind,
+        name,
+        output: definition.output,
+        plugin: id,
+        version: plugin.contract.version,
+      }
+      const call = invoke(
+        `${id}.${instance}.${name}`,
+        definition,
+        (input: unknown, _pending: Pending, author?: Ref) =>
+          Reflect.apply(definition.handler, undefined, [provided.context(author), input]),
+      )
+      const { access, http } = definition
+      const api = open(plugin, context, operation, call, {
+        access,
+        context: () => provided.context(),
+        http,
+        instance,
+      })
+      instances.set(instance, [...(instances.get(instance) ?? []), [name, api]])
+    }
+    return { functions, id, instances }
   })
 
   /** L'API de tous les plugins, chaque opération ouverte comme `enter` le dit. */
-  const facade = (enter: (operation: Exposed) => Invoke) =>
-    Object.fromEntries(
-      exposed.map(([id, functions]) => [
+  const facade = (enter: (operation: Exposed) => Invoke) => {
+    const entered = (functions: readonly (readonly [string, Exposed])[]) =>
+      functions.map(([name, operation]) => [name, enter(operation)] as const)
+    return Object.fromEntries(
+      exposed.map(({ functions, id, instances }) => [
         id,
         Object.freeze(
-          Object.fromEntries(functions.map(([name, operation]) => [name, enter(operation)])),
+          Object.fromEntries([
+            ...entered(functions),
+            ...[...instances].map(
+              ([instance, own]) =>
+                [instance, Object.freeze(Object.fromEntries(entered(own)))] as const,
+            ),
+          ]),
         ),
       ]),
     )
+  }
 
   // L'entrée de l'application ne transmet que la valeur : rien ne s'y ajoute.
   const trusted = facade(
