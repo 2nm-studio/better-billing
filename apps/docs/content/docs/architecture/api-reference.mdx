@@ -77,6 +77,37 @@ export const pay = checkoutApi.command('pay', {
 
 Les deux champs sont facultatifs. Sans eux, le document montre le nom : `checkout.pay`. Les plugins fournis avec la bibliothèque les remplissent tous.
 
+Une `description` est un texte en **markdown** : un texte simple convient aussi, et la page met en forme titres, listes, liens, tableaux et code. Le HTML passe tel quel, mais la page le nettoie et les standards déconseillent de compter dessus.
+
+## Regrouper avec des tags
+La page range les fonctions **par plugin**. Un plugin qui en a beaucoup les range aussi **par tag**.
+
+```ts
+export const invoicingApi = contract('invoicing', 1, {
+  title: 'Facturation',
+  tags: { quotes: { title: 'Devis', description: 'Du brouillon à la facture.' } },
+});
+
+export const createQuote = invoicingApi.command('createQuote', { tag: 'quotes', input, output });
+```
+
+```text
+Facturation
+├── Devis      createQuote, …
+└── Général    issue, list, …
+```
+
+| Règle | Détail |
+| --- | --- |
+| Le cœur préfixe | `quotes` devient `invoicing.quotes` : deux plugins ne se mélangent jamais. La page affiche « Devis » |
+| Un tag par fonction ou événement | elle n'apparaît qu'à un endroit |
+| Sans tag | rangée sous « Général » ; un plugin sans aucun tag n'a pas de sous-niveau |
+| Tag non déclaré | le démarrage échoue, et TypeScript le signale avant |
+
+Dans le document OpenAPI 3.1, les deux niveaux passent par `x-tagGroups` (un groupe par plugin) et `x-displayName`, deux extensions que Scalar lit. OpenAPI 3.2 le fera sans extension. Le regroupement de la page AsyncAPI reste à essayer.
+
+Conseil aux auteurs de plugins, à écrire dans leur guide : **déclarez des tags dès que vous avez beaucoup de fonctions**. Rien n'oblige.
+
 ### Du plugin au document OpenAPI
 | Dans la bibliothèque | Dans le document |
 | --- | --- |
@@ -126,7 +157,7 @@ Trois ajouts, tous petits.
 | --- | --- | --- |
 | Montrer les routes | `$registry.routes` : ce que le cœur calcule déjà | pas de document OpenAPI |
 | Servir une page | un plugin déclare un chemin et une fonction qui reçoit le registre et rend une réponse, après `authorize`. Aujourd'hui un plugin ne lit pas le registre et ne répond que du JSON | les trois plugins deviennent des fonctions que vous montez vous-même |
-| Titres et descriptions | deux champs facultatifs sur le contrat, les fonctions et les événements | des documents qui ne montrent que des noms |
+| Titres, descriptions et tags | des champs facultatifs sur le contrat, les fonctions et les événements | des documents qui ne montrent que des noms, sans sous-groupes |
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
@@ -139,6 +170,7 @@ Trois ajouts, tous petits.
 
 ## Ce que les tests prouveront
 - Un titre et une description déclarés se retrouvent dans les documents.
+- Deux plugins avec un tag de même nom donnent deux groupes ; un tag non déclaré est refusé au démarrage.
 - Le document OpenAPI passe la validation de son standard, et décrit `checkout.pay` avec son corps et ses refus.
 - Une fonction non ouverte en HTTP n'y est pas.
 - Le document AsyncAPI contient les événements de `payments` et `invoicing` ; retirer `invoicing` retire les siens.
