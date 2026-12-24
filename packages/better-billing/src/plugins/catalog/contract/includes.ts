@@ -12,7 +12,7 @@ export type Allocation = z.infer<typeof allocation>
 export const resetUnit = z.enum(['day', 'week', 'month', 'year'])
 export type ResetUnit = z.infer<typeof resetUnit>
 
-export const quantity = z.union([z.boolean(), z.number().int().min(0), z.string().min(1)])
+export const includedValue = z.union([z.boolean(), z.number().int().min(0), z.string().min(1)])
 
 /** Ce que l'appelant écrit. */
 export const productInclusion = z.object({
@@ -22,7 +22,7 @@ export const productInclusion = z.object({
       z.object({
         allocation: allocation.optional(),
         reset: resetUnit.optional(),
-        value: quantity,
+        value: includedValue,
       }),
     )
     .default({}),
@@ -35,7 +35,7 @@ export const includedFeature = z.object({
   allocation,
   reset: resetUnit.nullable(),
   type: featureType,
-  value: quantity,
+  value: includedValue,
 })
 export type IncludedFeature = z.infer<typeof includedFeature>
 

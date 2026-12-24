@@ -27,7 +27,7 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 | Contrat | `@2nm-studio/better-billing/subscriptions/contract` |
 | Espace de noms | `billing.subscriptions.*` |
 | Code | `packages/better-billing/src/plugins/subscriptions/` |
-| Tables | `billing_plans`, `billing_plan_versions`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
+| Tables | `billing_plans`, `billing_plan_versions`, `billing_plan_version_products`, `billing_plan_version_features`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
 | Événements | `billing.subscription.*` |
 | Actions d'autorisation | `subscriptions.browse`, `.subscribe`, `.read`, `.change`, `.manage` |
 | Dépendances | requiert `catalog` ; écoute `payments` et `invoicing` s'ils sont installés |
@@ -177,7 +177,7 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 | Accepter deux fois rend la même souscription | un double clic ne crée rien |
 | Passé `validUntil`, elle ne s'accepte plus | calculé à la lecture |
 | L'offre acceptée sert aux renouvellements | la souscription garde sa version |
-| Une renégociation est une nouvelle version du plan privé | avec une nouvelle offre |
+| Une renégociation est une nouvelle version du plan privé | `publishPlanVersion` avec `move-at-renewal` : la souscription la prend au renouvellement |
 
 ## Du choix au droit
 <Mermaid
@@ -198,11 +198,11 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 | Votre installation | Ce qui active la période |
 | --- | --- |
 | avec `payments` seul | `PaymentSucceeded` dont la cible est `{ type: 'subscription-period', id }`, au montant et à la monnaie exacts |
-| avec `invoicing` | la facture de la période est soldée (`billing.invoice.settled`) |
+| avec `invoicing` | la facture dont le `context` est `{ type: 'subscription-period', id }` est soldée (`billing.invoice.settled`), même monnaie, total au moins égal (les taxes peuvent l'augmenter) |
 | sans les deux, ou espèces | votre appel `activatePeriod` |
 | plan à 0 XAF | tout de suite |
 
-Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un montant différent n'active rien et publie `SubscriptionPaymentUnmatched`. `invoicing` devra porter la référence de la période dans son événement : à confirmer avec sa page.
+Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un montant différent n'active rien et publie `SubscriptionPaymentUnmatched`.
 
 ## Statut, renouvellement, changement
 | Statut | Condition |
@@ -213,7 +213,7 @@ Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un 
 
 Le statut est **calculé** avec `ctx.now()`. La résiliation (`cancelledAt`) est un autre fait : les droits vont jusqu'au terme.
 
-`renew` crée la période suivante ; votre tâche planifiée l'appelle, avec `listSubscriptions({ paidBefore })`. Réglée avant le terme, elle commence au terme ; réglée après, le jour du règlement. Une seule période due par souscription.
+`renew` crée la période suivante ; votre tâche planifiée l'appelle, avec `list({ paidBefore })`. Réglée avant le terme, elle commence au terme ; réglée après, le jour du règlement. Une seule période due par souscription.
 
 | Changer de plan : 30 000 XAF payés pour 31 jours, il en reste 16 | Montant |
 | --- | --- |
@@ -253,10 +253,10 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | `billing_plans` | `name`, `visibility`, `status` (`active`, `archived`), `createdAt`, `archivedAt?` | |
 | `billing_plan_versions` | `planId`, `number`, `amountMinor` (`bigint`), `currency`, `per`, `everyCount`, `everyUnit`, `assignment`, `reassignment`, `existingSubscribers`, `createdAt` | **unique** `planId` + `number` |
 | `billing_plan_version_products` | `planVersionId`, `productKey` | **unique** ensemble |
-| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `allocation?`, `reset?` | **unique** `planVersionId` + les deux clés |
+| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `type`, `value`, `allocation`, `reset?` | **unique** `planVersionId` + les deux clés |
 | `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
-| `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `paidUntil?`, `cancelledAt?`, `createdAt` | |
-| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `supplement`, `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
+| `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `nextQuantity?`, `paidUntil?`, `anchorDay?`, `cancelledAt?`, `createdAt` | `anchorDay` : 31 janvier, 28 février, 31 mars |
+| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `kind` (`first`, `renewal`, `seats`, `change`), `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
 
 Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 
@@ -267,7 +267,8 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 | `subscribe`, `acceptOffer` | `subscriptions.subscribe` | le souscripteur |
 | lectures d'un souscripteur, `getOffer` | `subscriptions.read` | le souscripteur |
 | `renew`, `changePlan`, `addSeats`, `removeSeats`, `cancel` | `subscriptions.change` | le souscripteur |
-| plans, offres, `activatePeriod`, `listSubscriptions` | `subscriptions.manage` | l'administration |
+| plans, offres, `activatePeriod` | `subscriptions.manage` | l'administration |
+| `list` | `subscriptions.read` | le `subscriber` demandé ; sans lui, l'administration |
 
 | Code | Quand |
 | --- | --- |
@@ -275,7 +276,9 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 | `PRODUCT_NOT_PUBLISHED`, `FEATURE_UNKNOWN`, `VALUE_INVALID` | inclus qui ne va pas avec le catalogue |
 | `CURRENCY_UNKNOWN`, `CURRENCY_MISMATCH` | monnaie inconnue ou différente |
 | `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans `per: 'seat'` |
-| `ALLOCATION_NOT_ALLOWED` | `boolean` ou `value` en `per-seat-pooled` ; `per-seat` sans places |
+| `ALLOCATION_NOT_ALLOWED`, `ALLOCATION_REQUIRED` | `boolean` ou `value` en `per-seat-pooled` ; `per-seat` sans places ; aucun partage dit sur un plan avec places |
+| `SUBSCRIPTION_NOT_ACTIVE` | changer ou ajouter des places sans terme en cours |
+| `PERIOD_NOT_DUE`, `PERIOD_NOT_FOUND`, `SUBSCRIPTION_NOT_FOUND`, `OFFER_NOT_FOUND` | période annulée ; identifiant inconnu |
 | `PERIOD_ALREADY_DUE` | une période attend déjà |
 | `SUBSCRIPTION_CANCELLED` | renouveler ou changer après résiliation |
 | `OFFER_NOT_OPEN`, `OFFER_EXPIRED` | offre utilisée, remplacée ou périmée |
@@ -299,7 +302,7 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 **Des versions** (proposé), plutôt qu'un nouveau plan à chaque tarif (aucun lien entre eux) ou une modification du plan (les abonnés changent de prix sans l'avoir accepté).
 
 ### 4. La forme du code
-**Un agrégat `Subscription`** pour les dates, le crédit et le statut, testé sans base ; des fonctions simples pour les plans (proposé).
+**Des fonctions de domaine pures** pour les dates, le crédit et le statut, testées sans base ; des fonctions simples pour les plans.
 
 ### 5. L'expiration et la facture
 L'expiration est calculée à la lecture, le cœur n'ayant pas de planificateur. La facture est créée par votre application sur `SubscriptionPeriodOpened` : `subscriptions` ignore les adresses, les taxes et les prestataires.

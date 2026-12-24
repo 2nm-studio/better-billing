@@ -1,0 +1,108 @@
+/** Les tables des abonnements. */
+import { field } from '../../../core/index.js'
+import { subscriptionsApi } from '../contract/api.js'
+
+const UNITS = ['day', 'week', 'month', 'year'] as const
+
+const versionId = () =>
+  field.string({
+    index: true,
+    references: { field: 'id', model: 'billing_plan_versions', onDelete: 'restrict' },
+  })
+
+export const plans = subscriptionsApi.table('billing_plans', {
+  archivedAt: field.timestamp().optional(),
+  createdAt: field.timestamp({ index: true }),
+  id: field.id(),
+  name: field.string(),
+  status: field.enum(['active', 'archived'], { index: true }),
+  visibility: field.enum(['public', 'private'], { index: true }),
+})
+
+export const versions = subscriptionsApi.table(
+  'billing_plan_versions',
+  {
+    amountMinor: field.bigint(),
+    assignment: field.enum(['manual', 'automatic']),
+    createdAt: field.timestamp(),
+    currency: field.string(),
+    everyCount: field.integer(),
+    everyUnit: field.enum(UNITS),
+    existingSubscribers: field.enum(['keep', 'move-at-renewal']),
+    id: field.id(),
+    number: field.integer(),
+    per: field.enum(['seat']).optional(),
+    planId: field.string({
+      index: true,
+      references: { field: 'id', model: 'billing_plans', onDelete: 'restrict' },
+    }),
+    reassignment: field.enum(['free', 'period-end']),
+  },
+  { indexes: [{ fields: ['planId', 'number'], unique: true }] },
+)
+
+export const versionProducts = subscriptionsApi.table(
+  'billing_plan_version_products',
+  { id: field.id(), planVersionId: versionId(), productKey: field.string() },
+  { indexes: [{ fields: ['planVersionId', 'productKey'], unique: true }] },
+)
+
+export const versionFeatures = subscriptionsApi.table(
+  'billing_plan_version_features',
+  {
+    allocation: field.enum(['per-seat', 'per-seat-pooled', 'per-customer']),
+    featureKey: field.string(),
+    id: field.id(),
+    planVersionId: versionId(),
+    productKey: field.string(),
+    reset: field.enum(UNITS).optional(),
+    type: field.enum(['boolean', 'capacity', 'consumable', 'value']),
+    /** Le nombre, le booléen ou le texte, en JSON. */
+    value: field.string(),
+  },
+  { indexes: [{ fields: ['planVersionId', 'productKey', 'featureKey'], unique: true }] },
+)
+
+export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', {
+  /** Le jour du mois que les périodes reprennent : 31 janvier, 28 février, 31 mars. */
+  anchorDay: field.integer().optional(),
+  cancelledAt: field.timestamp().optional(),
+  createdAt: field.timestamp({ index: true }),
+  id: field.id(),
+  nextQuantity: field.integer().optional(),
+  paidUntil: field.timestamp({ index: true }).optional(),
+  planVersionId: versionId(),
+  quantity: field.integer(),
+  subscriber: field.ref({ index: true }),
+})
+
+export const periods = subscriptionsApi.table('billing_periods', {
+  amountMinor: field.bigint(),
+  createdAt: field.timestamp(),
+  creditMinor: field.bigint(),
+  currency: field.string(),
+  /** L'identifiant de la souscription tant que la période est due : une seule à la fois. */
+  dueKey: field.string({ unique: true }).optional(),
+  endsAt: field.timestamp().optional(),
+  id: field.id(),
+  kind: field.enum(['first', 'renewal', 'seats', 'change']),
+  paymentReference: field.string().optional(),
+  planVersionId: versionId(),
+  quantity: field.integer(),
+  startsAt: field.timestamp().optional(),
+  status: field.enum(['due', 'paid', 'void']),
+  subscriptionId: field.string({
+    index: true,
+    references: { field: 'id', model: 'billing_subscriptions', onDelete: 'restrict' },
+  }),
+})
+
+export const offers = subscriptionsApi.table('billing_offers', {
+  createdAt: field.timestamp({ index: true }),
+  id: field.id(),
+  planVersionId: versionId(),
+  status: field.enum(['open', 'accepted', 'replaced', 'withdrawn']),
+  subscriber: field.ref({ index: true }),
+  subscriptionId: field.string().optional(),
+  validUntil: field.timestamp(),
+})

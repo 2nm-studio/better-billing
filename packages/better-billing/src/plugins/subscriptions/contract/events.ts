@@ -1,0 +1,77 @@
+/** Ce que les abonnements annoncent aux autres plugins et à l'application. */
+import { z } from 'zod'
+import { includedProduct } from '../../catalog/contract/includes.js'
+import { subscriptionsApi } from './api.js'
+import { assignment, money, periodKind, reassignment, ref } from './schemas.js'
+
+const id = z.string()
+const held = { subscriber: ref, subscriptionId: id }
+
+export const SubscriptionPeriodOpened = subscriptionsApi.event('SubscriptionPeriodOpened', {
+  data: z.object({
+    ...held,
+    amount: money,
+    kind: periodKind,
+    periodId: id,
+    planVersionId: id,
+    quantity: z.number(),
+  }),
+  type: 'billing.subscription.period-opened',
+  version: 1,
+})
+
+export const SubscriptionPeriodActivated = subscriptionsApi.event('SubscriptionPeriodActivated', {
+  data: z.object({
+    ...held,
+    assignment,
+    endsAt: z.string(),
+    kind: periodKind,
+    periodId: id,
+    perSeat: z.boolean(),
+    planVersionId: id,
+    products: z.array(includedProduct),
+    quantity: z.number(),
+    reassignment,
+    replacesPeriodId: id.nullable(),
+    startsAt: z.string(),
+  }),
+  type: 'billing.subscription.period-activated',
+  version: 1,
+})
+
+export const SubscriptionSeatsAdded = subscriptionsApi.event('SubscriptionSeatsAdded', {
+  data: z.object({
+    ...held,
+    added: z.number(),
+    endsAt: z.string(),
+    periodId: id,
+    quantity: z.number(),
+    startsAt: z.string(),
+  }),
+  type: 'billing.subscription.seats-added',
+  version: 1,
+})
+
+export const SubscriptionCancelled = subscriptionsApi.event('SubscriptionCancelled', {
+  data: z.object({ ...held, paidUntil: z.string().nullable() }),
+  type: 'billing.subscription.cancelled',
+  version: 1,
+})
+
+export const OfferCreated = subscriptionsApi.event('OfferCreated', {
+  data: z.object({ offerId: id, planVersionId: id, subscriber: ref, validUntil: z.string() }),
+  type: 'billing.subscription.offer-created',
+  version: 1,
+})
+
+export const SubscriptionPaymentUnmatched = subscriptionsApi.event('SubscriptionPaymentUnmatched', {
+  data: z.object({
+    ...held,
+    expected: money,
+    paymentReference: z.string(),
+    periodId: id,
+    received: money,
+  }),
+  type: 'billing.subscription.payment-unmatched',
+  version: 1,
+})

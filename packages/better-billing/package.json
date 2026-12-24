@@ -57,6 +57,14 @@
     "./catalog/contract": {
       "types": "./dist/plugins/catalog/contract/index.d.ts",
       "import": "./dist/plugins/catalog/contract/index.js"
+    },
+    "./subscriptions": {
+      "types": "./dist/plugins/subscriptions/index.d.ts",
+      "import": "./dist/plugins/subscriptions/index.js"
+    },
+    "./subscriptions/contract": {
+      "types": "./dist/plugins/subscriptions/contract/index.d.ts",
+      "import": "./dist/plugins/subscriptions/contract/index.js"
     }
   },
   "files": [
