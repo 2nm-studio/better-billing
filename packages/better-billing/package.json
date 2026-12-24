@@ -80,7 +80,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma",
+    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/mysql/prisma",
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",

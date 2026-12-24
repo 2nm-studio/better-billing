@@ -1,0 +1,379 @@
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Billing_products {
+  createdAt        DateTime           @map("created_at")
+  id               String             @id
+  key              String             @unique(map: "billing_products_key_unique")
+  kind             String
+  name             String
+  status           String
+  updatedAt        DateTime           @map("updated_at")
+  billing_features Billing_features[]
+
+  @@index([status], map: "billing_products_status_index")
+  @@map("billing_products")
+}
+
+model Billing_features {
+  createdAt DateTime         @map("created_at")
+  id        String           @id
+  key       String
+  productId String           @map("product_id")
+  type      String
+  unit      String?
+  product   Billing_products @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId], map: "billing_features_product_id_index")
+  @@unique([productId, key], map: "billing_features_product_id_key_unique")
+  @@map("billing_features")
+}
+
+model Billing_seat_pools {
+  assignment          String
+  createdAt           DateTime              @map("created_at")
+  customerType        String                @map("customer_type")
+  customerId          String                @map("customer_id")
+  id                  String                @id
+  reassignment        String
+  source              String                @unique(map: "billing_seat_pools_source_unique")
+  billing_assignments Billing_assignments[]
+
+  @@index([createdAt], map: "billing_seat_pools_created_at_index")
+  @@index([customerType, customerId], map: "billing_seat_pools_customer_type_customer_id_index")
+  @@map("billing_seat_pools")
+}
+
+model Billing_assignments {
+  assignedAt DateTime           @map("assigned_at")
+  holderType String             @map("holder_type")
+  holderId   String             @map("holder_id")
+  holderKey  String?            @unique(map: "billing_assignments_holder_key_unique") @map("holder_key")
+  id         String             @id
+  poolId     String             @map("pool_id")
+  releasedAt DateTime?          @map("released_at")
+  seat       Int
+  seatKey    String?            @unique(map: "billing_assignments_seat_key_unique") @map("seat_key")
+  pool       Billing_seat_pools @relation(fields: [poolId], references: [id], onDelete: Restrict)
+
+  @@index([poolId], map: "billing_assignments_pool_id_index")
+  @@map("billing_assignments")
+}
+
+model Billing_grants {
+  anchorAt             DateTime               @map("anchor_at")
+  beneficiaryType      String?                @map("beneficiary_type")
+  beneficiaryId        String?                @map("beneficiary_id")
+  createdAt            DateTime               @map("created_at")
+  customerType         String                 @map("customer_type")
+  customerId           String                 @map("customer_id")
+  endsAt               DateTime?              @map("ends_at")
+  firstSeat            Int                    @map("first_seat")
+  id                   String                 @id
+  poolId               String?                @map("pool_id")
+  seats                Int
+  source               String
+  sourceKey            String                 @unique(map: "billing_grants_source_key_unique") @map("source_key")
+  startsAt             DateTime               @map("starts_at")
+  billing_grant_values Billing_grant_values[]
+
+  @@index([customerType, customerId], map: "billing_grants_customer_type_customer_id_index")
+  @@index([poolId], map: "billing_grants_pool_id_index")
+  @@index([source], map: "billing_grants_source_index")
+  @@map("billing_grants")
+}
+
+model Billing_grant_values {
+  allocation String?
+  featureKey String?        @map("feature_key")
+  grantId    String         @map("grant_id")
+  id         String         @id
+  productKey String         @map("product_key")
+  reset      String?
+  type       String?
+  value      String?
+  grant      Billing_grants @relation(fields: [grantId], references: [id], onDelete: Restrict)
+
+  @@index([grantId], map: "billing_grant_values_grant_id_index")
+  @@map("billing_grant_values")
+}
+
+model Billing_counters {
+  counterKey String @unique(map: "billing_counters_counter_key_unique") @map("counter_key")
+  feature    String
+  id         String @id
+  scope      String
+  used       BigInt
+
+  @@index([scope], map: "billing_counters_scope_index")
+  @@map("billing_counters")
+}
+
+model Billing_consumptions {
+  amount          BigInt
+  asked           BigInt
+  beneficiaryType String?  @map("beneficiary_type")
+  beneficiaryId   String?  @map("beneficiary_id")
+  counterId       String   @map("counter_id")
+  createdAt       DateTime @map("created_at")
+  customerType    String   @map("customer_type")
+  customerId      String   @map("customer_id")
+  featureKey      String   @map("feature_key")
+  id              String   @id
+  lineKey         String   @unique(map: "billing_consumptions_line_key_unique") @map("line_key")
+  operationKey    String   @map("operation_key")
+  position        Int
+  productKey      String   @map("product_key")
+  status          String
+  type            String
+
+  @@index([createdAt], map: "billing_consumptions_created_at_index")
+  @@index([customerType, customerId], map: "billing_consumptions_customer_type_customer_id_index")
+  @@index([operationKey], map: "billing_consumptions_operation_key_index")
+  @@map("billing_consumptions")
+}
+
+model Billing_payments {
+  amountMinor              BigInt                     @map("amount_minor")
+  createdAt                DateTime                   @map("created_at")
+  currency                 String
+  decidedAt                DateTime?                  @map("decided_at")
+  id                       String                     @id
+  payerId                  String                     @map("payer_id")
+  payerType                String                     @map("payer_type")
+  status                   String
+  targetId                 String                     @map("target_id")
+  targetType               String                     @map("target_type")
+  billing_payment_attempts Billing_payment_attempts[]
+
+  @@index([status], map: "billing_payments_status_index")
+  @@index([targetType, targetId], map: "billing_payments_target_type_target_id_index")
+  @@index([payerType, payerId], map: "billing_payments_payer_type_payer_id_index")
+  @@map("billing_payments")
+}
+
+model Billing_payment_attempts {
+  createdAt                   DateTime                      @map("created_at")
+  decidedAt                   DateTime?                     @map("decided_at")
+  id                          String                        @id
+  method                      String?
+  note                        String?
+  position                    Int
+  paymentId                   String                        @map("payment_id")
+  provider                    String
+  providerStatus              String                        @map("provider_status")
+  reference                   String?
+  status                      String
+  payment                     Billing_payments              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  billing_payment_transitions Billing_payment_transitions[]
+
+  @@index([paymentId], map: "billing_payment_attempts_payment_id_index")
+  @@index([provider], map: "billing_payment_attempts_provider_index")
+  @@map("billing_payment_attempts")
+}
+
+model Billing_payment_transitions {
+  at         DateTime
+  attemptId  String                   @map("attempt_id")
+  fromStatus String?                  @map("from_status")
+  id         String                   @id
+  note       String?
+  position   Int
+  status     String
+  toStatus   String                   @map("to_status")
+  attempt    Billing_payment_attempts @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId], map: "billing_payment_transitions_attempt_id_index")
+  @@map("billing_payment_transitions")
+}
+
+model Billing_plans {
+  archivedAt            DateTime?               @map("archived_at")
+  createdAt             DateTime                @map("created_at")
+  id                    String                  @id
+  name                  String
+  status                String
+  visibility            String
+  billing_plan_versions Billing_plan_versions[]
+
+  @@index([createdAt], map: "billing_plans_created_at_index")
+  @@index([status], map: "billing_plans_status_index")
+  @@index([visibility], map: "billing_plans_visibility_index")
+  @@map("billing_plans")
+}
+
+model Billing_plan_versions {
+  amountMinor                   BigInt                          @map("amount_minor")
+  assignment                    String
+  createdAt                     DateTime                        @map("created_at")
+  currency                      String
+  everyCount                    Int                             @map("every_count")
+  everyUnit                     String                          @map("every_unit")
+  existingSubscribers           String                          @map("existing_subscribers")
+  id                            String                          @id
+  number                        Int
+  per                           String?
+  planId                        String                          @map("plan_id")
+  reassignment                  String
+  plan                          Billing_plans                   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  billing_plan_version_products Billing_plan_version_products[]
+  billing_plan_version_features Billing_plan_version_features[]
+  billing_subscriptions         Billing_subscriptions[]
+  billing_periods               Billing_periods[]
+  billing_offers                Billing_offers[]
+
+  @@index([planId], map: "billing_plan_versions_plan_id_index")
+  @@unique([planId, number], map: "billing_plan_versions_plan_id_number_unique")
+  @@map("billing_plan_versions")
+}
+
+model Billing_plan_version_products {
+  id            String                @id
+  planVersionId String                @map("plan_version_id")
+  productKey    String                @map("product_key")
+  planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([planVersionId], map: "billing_plan_version_products_plan_version_id_index")
+  @@unique([planVersionId, productKey], map: "billing_plan_version_products_plan_version_id_p_4ca5be4d_unique")
+  @@map("billing_plan_version_products")
+}
+
+model Billing_plan_version_features {
+  allocation    String
+  featureKey    String                @map("feature_key")
+  id            String                @id
+  planVersionId String                @map("plan_version_id")
+  productKey    String                @map("product_key")
+  reset         String?
+  type          String
+  value         String
+  planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([planVersionId], map: "billing_plan_version_features_plan_version_id_index")
+  @@unique([planVersionId, productKey, featureKey], map: "billing_plan_version_features_plan_version_id_p_50cca28f_unique")
+  @@map("billing_plan_version_features")
+}
+
+model Billing_subscriptions {
+  anchorDay       Int?                  @map("anchor_day")
+  cancelledAt     DateTime?             @map("cancelled_at")
+  createdAt       DateTime              @map("created_at")
+  id              String                @id
+  nextQuantity    Int?                  @map("next_quantity")
+  paidUntil       DateTime?             @map("paid_until")
+  planVersionId   String                @map("plan_version_id")
+  quantity        Int
+  subscriberType  String                @map("subscriber_type")
+  subscriberId    String                @map("subscriber_id")
+  planVersion     Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  billing_periods Billing_periods[]
+
+  @@index([createdAt], map: "billing_subscriptions_created_at_index")
+  @@index([paidUntil], map: "billing_subscriptions_paid_until_index")
+  @@index([planVersionId], map: "billing_subscriptions_plan_version_id_index")
+  @@index([subscriberType, subscriberId], map: "billing_subscriptions_subscriber_type_subscriber_id_index")
+  @@map("billing_subscriptions")
+}
+
+model Billing_periods {
+  amountMinor      BigInt                @map("amount_minor")
+  createdAt        DateTime              @map("created_at")
+  creditMinor      BigInt                @map("credit_minor")
+  currency         String
+  dueKey           String?               @unique(map: "billing_periods_due_key_unique") @map("due_key")
+  endsAt           DateTime?             @map("ends_at")
+  id               String                @id
+  kind             String
+  paymentReference String?               @map("payment_reference")
+  planVersionId    String                @map("plan_version_id")
+  quantity         Int
+  startsAt         DateTime?             @map("starts_at")
+  status           String
+  subscriptionId   String                @map("subscription_id")
+  planVersion      Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  subscription     Billing_subscriptions @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@index([planVersionId], map: "billing_periods_plan_version_id_index")
+  @@index([subscriptionId], map: "billing_periods_subscription_id_index")
+  @@map("billing_periods")
+}
+
+model Billing_offers {
+  createdAt      DateTime              @map("created_at")
+  id             String                @id
+  planVersionId  String                @map("plan_version_id")
+  status         String
+  subscriberType String                @map("subscriber_type")
+  subscriberId   String                @map("subscriber_id")
+  subscriptionId String?               @map("subscription_id")
+  validUntil     DateTime              @map("valid_until")
+  planVersion    Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt], map: "billing_offers_created_at_index")
+  @@index([planVersionId], map: "billing_offers_plan_version_id_index")
+  @@index([subscriberType, subscriberId], map: "billing_offers_subscriber_type_subscriber_id_index")
+  @@map("billing_offers")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique")
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique")
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @map("auth_id")
+  authType    String? @map("auth_type")
+  causationId String? @map("causation_id")
+  data        String
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String
+  subject     String?
+  time        String
+  type        String
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique")
+  id          String @id
+  lockedUntil String @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String
+  error    String
+  eventId  String  @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @map("retry_at")
+  subject  String?
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
+}

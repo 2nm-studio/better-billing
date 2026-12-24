@@ -270,7 +270,7 @@ En `period-end`, une place attribuée pendant la période en cours ne se libère
 ### 1. Où vivent les règles
 | Option | Pour | Contre |
 | --- | --- | --- |
-| **A. Un modèle riche : le type et la répartition sont des objets, `Allowance` calcule limite, restant et prise** (proposé) | les douze cases et les invariants se testent sans base | une couche entre les lignes et le domaine |
+| **A. Des fonctions de domaine pures calculent limite, restant et prise** | les douze cases et les invariants se testent sans base | une couche entre les lignes et le domaine |
 | B. Des conditions dans les commandes | court au début | la même règle écrite dans `check`, `consume` et `reserve`, qui finissent par diverger |
 
 Le calcul vit dans des fonctions de domaine pures (limite, restant, prise, fenêtres). La règle 1 tient parce que le cœur met à la queue les transactions d'un même plugin : lire le compteur puis l'écrire ne laisse passer personne entre les deux.
