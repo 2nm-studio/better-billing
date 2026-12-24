@@ -14,6 +14,13 @@ CREATE TABLE "billing_adjustments" (
 	"total_minor" bigint NOT NULL
 );
 
+CREATE TABLE "billing_allocations" (
+	"amount_minor" bigint NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"invoice_id" text NOT NULL,
+	"settlement_id" text NOT NULL
+);
+
 CREATE TABLE "billing_document_lines" (
 	"description" text NOT NULL,
 	"discount" jsonb,
@@ -139,6 +146,22 @@ CREATE TABLE "billing_sequences" (
 	CONSTRAINT "billing_sequences_sequence_id_unique" UNIQUE("sequence_id")
 );
 
+CREATE TABLE "billing_settlements" (
+	"amount_minor" bigint NOT NULL,
+	"available_minor" bigint NOT NULL,
+	"context_type" text,
+	"context_id" text,
+	"currency" text NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"kind" text NOT NULL,
+	"number" text NOT NULL,
+	"payment_id" text NOT NULL,
+	"received_at" timestamp (3) NOT NULL,
+	"recipient_type" text NOT NULL,
+	"recipient_id" text NOT NULL,
+	CONSTRAINT "billing_settlements_payment_id_unique" UNIQUE("payment_id")
+);
+
 CREATE TABLE "billing_turns" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
@@ -147,6 +170,9 @@ CREATE TABLE "billing_turns" (
 );
 
 CREATE INDEX "billing_adjustments_invoice_id_index" ON "billing_adjustments" USING btree ("invoice_id");
+CREATE INDEX "billing_allocations_invoice_id_index" ON "billing_allocations" USING btree ("invoice_id");
+CREATE INDEX "billing_allocations_settlement_id_index" ON "billing_allocations" USING btree ("settlement_id");
+CREATE UNIQUE INDEX "billing_allocations_settlement_id_invoice_id_unique" ON "billing_allocations" USING btree ("settlement_id","invoice_id");
 CREATE INDEX "billing_document_lines_document_id_index" ON "billing_document_lines" USING btree ("document_id");
 CREATE INDEX "billing_document_taxes_document_id_index" ON "billing_document_taxes" USING btree ("document_id");
 CREATE INDEX "billing_events_type_index" ON "billing_events" USING btree ("type");
@@ -163,4 +189,6 @@ CREATE INDEX "billing_quotes_issuer_type_issuer_id_index" ON "billing_quotes" US
 CREATE INDEX "billing_quotes_number_index" ON "billing_quotes" USING btree ("number");
 CREATE INDEX "billing_quotes_recipient_type_recipient_id_index" ON "billing_quotes" USING btree ("recipient_type","recipient_id");
 CREATE INDEX "billing_quotes_status_index" ON "billing_quotes" USING btree ("status");
+CREATE INDEX "billing_settlements_received_at_index" ON "billing_settlements" USING btree ("received_at");
+CREATE INDEX "billing_settlements_recipient_type_recipient_id_index" ON "billing_settlements" USING btree ("recipient_type","recipient_id");
 `

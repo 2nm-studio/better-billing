@@ -4,7 +4,7 @@ description: Installer le plugin invoicing, émettre des devis, des factures et 
 ---
 
 <Callout type="warn">
-Better Billing **n'est pas encore publié**. Le plugin `invoicing` sait faire les devis, les factures, les avoirs, les notes de débit et les sommes dues. **Les paiements, les acomptes et les reçus ne sont pas encore là.**
+Better Billing **n'est pas encore publié**. Le plugin `invoicing` sait faire les devis, les factures, les paiements et acomptes avec leurs reçus, les avoirs, les notes de débit et les sommes dues.
 </Callout>
 
 `invoicing` dit ce qui est dû. La [page d'architecture](/docs/architecture/invoicing) explique les choix ; celle-ci montre comment s'en servir.
@@ -89,7 +89,55 @@ const invoice = await billing.invoicing.convertQuote({
 
 La facture reprend les lignes, les prix et les taux du devis. Un devis ne devient facture qu'une fois, et plus après `validUntil` (`QUOTE_EXPIRED`). Aussi : `createQuoteDraft`, `updateQuoteDraft`, `discardQuote`, `cancelQuote`.
 
-## 4. Corriger
+## 4. Encaisser
+
+Avec le plugin [`payments`](/docs/manual/payments), il n'y a rien à appeler : un paiement réussi dont la cible est `{ type: 'invoice', id: invoiceId }` paie la facture et émet son reçu, dès que les événements sont traités (`billing.$processEvents()`).
+
+```ts
+await billing.payments.manual.record({
+  payer: { type: 'patient', id: 'p-42' },
+  target: { type: 'invoice', id: invoice.invoiceId },
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+await billing.$processEvents()
+// la facture : paidMinor 20000, dueMinor 21917
+```
+
+Sans `payments`, vous l'enregistrez vous-même. `paymentId` est **votre** référence de l'encaissement : elle n'est prise qu'une fois.
+
+```ts
+await billing.invoicing.recordPayment({
+  idempotencyKey: 'caisse-77',
+  paymentId: 'recu-caisse-77',
+  invoiceId,
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+```
+
+Avec `payments`, `recordPayment` lit le montant du paiement et refuse celui qui n'a pas réussi.
+
+**Un acompte** arrive avant la facture. Il paie la prochaine facture émise pour le même destinataire, le même `context` et la même devise.
+
+```ts
+const context = { type: 'stay', id: 'sejour-1' }
+await billing.invoicing.recordAdvance({
+  idempotencyKey: 'adv-1',
+  paymentId: 'recu-caisse-12',
+  recipient: { type: 'patient', id: 'p-42' },
+  context,
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+// puis issue({ ..., context }) : dueMinor 21917
+```
+
+L'argent qui ne peut pas être imputé (facture annulée ou inconnue, autre devise, trop-perçu) n'est pas perdu : il reste dans `availableMinor`. Voir `listSettlements`.
+
+Si un paiement vise une facture inconnue, le reçu est émis au nom de l'émetteur des réglages : configurez `issuer`.
+
+## 5. Corriger
 
 | Vous voulez | Fonction | Condition |
 | --- | --- | --- |
@@ -100,7 +148,7 @@ La facture reprend les lignes, les prix et les taux du devis. Un devis ne devien
 
 Un avoir garde la devise et les taux de la facture. Il ne rembourse rien : l'argent à rendre apparaît dans `overpaidMinor`.
 
-## 5. Lire
+## 6. Lire
 
 ```ts
 await billing.invoicing.get({ invoiceId })
@@ -123,9 +171,12 @@ Un refus métier est une `BillingError` avec un `code`.
 | `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_EMPTY` | l'état de la facture ne le permet pas |
 | `INVOICE_HAS_SETTLEMENT`, `INVOICE_HAS_ADJUSTMENT` | déjà payée ou corrigée |
 | `CREDIT_TOO_LARGE` | avoirs supérieurs au dû |
+| `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_SUCCEEDED`, `PAYMENT_MISMATCH` | `payments` ne confirme pas ce que vous donnez |
+| `PAYMENT_DETAILS_MISSING` | sans `payments`, il faut le montant et la devise |
+| `PAYMENT_ALREADY_RECORDED` | ce `paymentId` a déjà servi ailleurs |
 | `QUOTE_NOT_DRAFT`, `QUOTE_NOT_OPEN`, `QUOTE_EXPIRED` | l'état du devis ne le permet pas |
 | `IDEMPOTENCY_CONFLICT` | clé déjà prise par une autre commande |
 
 ## Événements
 
-`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued`. Voir [Événements](/docs/architecture/events) pour les écouter.
+`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.receipt.issued`, `billing.settlement.unallocated` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued`. Voir [Événements](/docs/architecture/events) pour les écouter.

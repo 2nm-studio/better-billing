@@ -35,13 +35,14 @@ const read = async () => ({
   invoices: await billing.invoicing.list({ limit: PAGE }),
   owed: await billing.invoicing.receivables({ limit: PAGE }),
   quotes: await billing.invoicing.listQuotes({ limit: PAGE }),
+  settlements: await billing.invoicing.listSettlements({ limit: PAGE }),
 })
 
 type Data = Awaited<ReturnType<typeof read>>
 
 /** Un appel, puis les listes relues : le refus métier s'affiche tel quel. */
 const useCalls = () => {
-  const [data, setData] = useState<Data>({ invoices: [], owed: [], quotes: [] })
+  const [data, setData] = useState<Data>({ invoices: [], owed: [], quotes: [], settlements: [] })
   const [message, setMessage] = useState<{ failed: boolean; text: string }>()
   const [pending, start] = useTransition()
   const run = (call: () => Promise<string>) => {
@@ -87,6 +88,25 @@ const Invoices = ({ data, pending, run }: Calls) =>
               <td>{money(totalMinor, currency)}</td>
               <td>{money(dueMinor, currency)}</td>
               <td>
+                <button
+                  aria-label={`Payer 20 000 sur ${number}`}
+                  disabled={pending || status !== 'open'}
+                  onClick={() =>
+                    run(async () => {
+                      const receipt = await billing.invoicing.recordPayment({
+                        amountMinor: 20_000,
+                        currency,
+                        idempotencyKey: key(),
+                        invoiceId,
+                        paymentId: key(),
+                      })
+                      return `Reçu ${receipt.number} : ${money(receipt.amountMinor, currency)}.`
+                    })
+                  }
+                  type="button"
+                >
+                  Payer
+                </button>
                 <button
                   aria-label={`Avoir de 10 000 sur ${number}`}
                   disabled={pending || !(status === 'open' || status === 'settled')}
@@ -208,6 +228,24 @@ export const InvoicingPage = () => {
         >
           Proposer un devis
         </button>
+        <button
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              const receipt = await billing.invoicing.recordAdvance({
+                amountMinor: 20_000,
+                currency: 'XAF',
+                idempotencyKey: key(),
+                paymentId: key(),
+                recipient: patient.ref,
+              })
+              return `Acompte ${receipt.number} reçu : il paiera la prochaine facture émise.`
+            })
+          }
+          type="button"
+        >
+          Recevoir un acompte de 20 000
+        </button>
         {message ? (
           <output className={message.failed ? 'result result-error' : 'result'}>
             {message.text}
@@ -219,6 +257,21 @@ export const InvoicingPage = () => {
       <section aria-labelledby="invoices-title">
         <h2 id="invoices-title">Factures</h2>
         <Invoices {...calls} />
+      </section>
+      <section aria-labelledby="receipts-title">
+        <h2 id="receipts-title">Argent reçu</h2>
+        {data.settlements.length === 0 ? (
+          <p className="result muted">Rien de reçu.</p>
+        ) : (
+          <ul>
+            {data.settlements.map((receipt) => (
+              <li key={receipt.settlementId}>
+                {receipt.number} : {money(receipt.amountMinor, receipt.currency)}, disponible{' '}
+                {money(receipt.availableMinor, receipt.currency)}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section aria-labelledby="quotes-title">
         <h2 id="quotes-title">Devis</h2>

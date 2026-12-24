@@ -1,5 +1,15 @@
 // Généré par Better Billing : une nouvelle génération réécrit ce fichier.
-import { bigint, date, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import {
+  bigint,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
 
 export const billing_invoices = pgTable(
   'billing_invoices',
@@ -142,6 +152,49 @@ export const billing_quotes = pgTable(
       table.recipientId,
     ),
     index('billing_quotes_status_index').on(table.status),
+  ],
+)
+
+export const billing_settlements = pgTable(
+  'billing_settlements',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    availableMinor: bigint('available_minor', { mode: 'bigint' }).notNull(),
+    contextType: text('context_type'),
+    contextId: text('context_id'),
+    currency: text('currency').notNull(),
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    number: text('number').notNull(),
+    paymentId: text('payment_id').notNull().unique(),
+    receivedAt: timestamp('received_at', { precision: 3 }).notNull(),
+    recipientType: text('recipient_type').notNull(),
+    recipientId: text('recipient_id').notNull(),
+  },
+  (table) => [
+    index('billing_settlements_received_at_index').on(table.receivedAt),
+    index('billing_settlements_recipient_type_recipient_id_index').on(
+      table.recipientType,
+      table.recipientId,
+    ),
+  ],
+)
+
+export const billing_allocations = pgTable(
+  'billing_allocations',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    id: text('id').primaryKey(),
+    invoiceId: text('invoice_id').notNull(),
+    settlementId: text('settlement_id').notNull(),
+  },
+  (table) => [
+    index('billing_allocations_invoice_id_index').on(table.invoiceId),
+    index('billing_allocations_settlement_id_index').on(table.settlementId),
+    uniqueIndex('billing_allocations_settlement_id_invoice_id_unique').on(
+      table.settlementId,
+      table.invoiceId,
+    ),
   ],
 )
 
