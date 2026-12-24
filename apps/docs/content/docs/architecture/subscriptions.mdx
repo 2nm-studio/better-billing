@@ -77,10 +77,10 @@ await billing.subscriptions.createPlan({
   every: { count: 1, unit: 'month' },
   seats: { assignment: 'automatic', reassignment: 'free' },
   products: [{ key: 'studio', includes: {
-    'ai-credits': { value: 20_000, reset: 'month', share: 'per-seat' },
-    recording: { value: 60, reset: 'month', share: 'per-seat' },
-    storage: { value: 1024, share: 'pooled' },
-    projects: { value: 5, share: 'flat' },
+    'ai-credits': { value: 20_000, reset: 'month', allocation: 'per-seat' },
+    recording: { value: 60, reset: 'month', allocation: 'per-seat' },
+    storage: { value: 1024, allocation: 'per-seat-pooled' },
+    projects: { value: 5, allocation: 'per-customer' },
   } }],
 });
 
@@ -89,17 +89,17 @@ await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quant
 ```
 
 ### Le calcul du prix
-**Le prix ne dépend jamais des features** : montant = prix × nombre de places (1 sans `per: 'seat'`), moins le crédit éventuel. `share` ne décide que des quantités reçues.
+**Le prix ne dépend jamais des features** : montant = prix × nombre de places (1 sans `per: 'seat'`), moins le crédit éventuel. `allocation` ne décide que des quantités reçues.
 
 | Studio Pro | 1 place | 5 places |
 | --- | --- | --- |
 | à payer par mois | 20 000 XAF | 100 000 XAF |
 | crédits IA (`per-seat`) | 20 000 | 20 000 chacun, non transférables |
 | enregistrement (`per-seat`) | 60 min | 60 min chacun |
-| stockage (`pooled`) | 1 Go | 5 Go en commun |
-| projets (`flat`) | 5 | 5 |
+| stockage (`per-seat-pooled`) | 1 Go | 5 Go en commun |
+| projets (`per-customer`) | 5 | 5 |
 
-Sans `per: 'seat'`, tout est `flat` et `quantity` vaut 1. Avec, chaque feature dit son `share` ; les [combinaisons permises](/docs/architecture/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
+Sans `per: 'seat'`, tout est `per-customer` et `quantity` vaut 1. Avec, chaque feature dit son `allocation` ; les [combinaisons permises](/docs/architecture/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
 
 Non couverts : un forfait de base plus un prix par place, un tarif dégressif, plusieurs types de places.
 
@@ -232,7 +232,7 @@ Le crédit ne dépasse jamais le nouveau prix ; même monnaie obligatoire.
 | `billing_plans` | `name`, `visibility`, `status` (`active`, `archived`), `createdAt`, `archivedAt?` | |
 | `billing_plan_versions` | `planId`, `number`, `amountMinor` (`bigint`), `currency`, `per`, `everyCount`, `everyUnit`, `assignment`, `reassignment`, `existingSubscribers`, `createdAt` | **unique** `planId` + `number` |
 | `billing_plan_version_products` | `planVersionId`, `productKey` | **unique** ensemble |
-| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `share?`, `reset?` | **unique** `planVersionId` + les deux clés |
+| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `value`, `allocation?`, `reset?` | **unique** `planVersionId` + les deux clés |
 | `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
 | `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `paidUntil?`, `cancelledAt?`, `createdAt` | |
 | `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `supplement`, `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due |
@@ -254,7 +254,7 @@ Un plan, sa version et ses inclus s'écrivent dans la même transaction.
 | `PRODUCT_NOT_PUBLISHED`, `FEATURE_UNKNOWN`, `VALUE_INVALID` | inclus qui ne va pas avec le catalogue |
 | `CURRENCY_UNKNOWN`, `CURRENCY_MISMATCH` | monnaie inconnue ou différente |
 | `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans `per: 'seat'` |
-| `SHARE_NOT_ALLOWED` | `boolean` ou `value` en `pooled` ; `per-seat` sans places |
+| `ALLOCATION_NOT_ALLOWED` | `boolean` ou `value` en `per-seat-pooled` ; `per-seat` sans places |
 | `PERIOD_ALREADY_DUE` | une période attend déjà |
 | `SUBSCRIPTION_CANCELLED` | renouveler ou changer après résiliation |
 | `OFFER_NOT_OPEN`, `OFFER_EXPIRED` | offre utilisée, remplacée ou périmée |
