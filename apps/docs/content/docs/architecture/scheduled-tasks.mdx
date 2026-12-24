@@ -1,0 +1,114 @@
+---
+title: Tâches planifiées
+description: Ce qu'un module doit faire à heure fixe, et qui tient l'horloge.
+---
+
+<Callout type="warn">
+Proposition du 24/12, **à valider**. Rien n'est codé. Elle change le cœur.
+</Callout>
+
+Chaque nuit, il faut chercher les factures impayées et relancer Bruno. Aucun appel ne le déclenche : c'est l'heure qui le déclenche. La bibliothèque n'a pas d'horloge. Elle n'est pas un serveur, et sur Vercel ou Cloudflare aucun processus ne reste allumé.
+
+**Le module déclare la tâche, l'application branche l'horloge.**
+
+```mermaid
+flowchart LR
+  M[Modules : tâches déclarées] --> B[billing]
+  B -->|"$schedule(moteur)"| E[Moteur de l'application : croner, pg-boss, BullMQ, cron du système]
+  E -->|à l'heure dite| R["$runTask(nom)"]
+  R --> B
+```
+
+## Déclarer
+```ts
+definePlugin(remindersContract, {
+  tasks: {
+    remindUnpaid: {
+      cron: '0 1 * * *',
+      timeZone: 'Africa/Douala',
+      handler: async (ctx) => {
+        // Les mêmes outils qu'une commande : ctx.db, ctx.transaction, ctx.use, ctx.now().
+      },
+    },
+  },
+});
+```
+
+## Brancher
+```ts
+// Un serveur qui reste allumé : on donne le moteur une fois.
+await billing.$schedule(cronerScheduler());
+
+// Sans serveur allumé : la plateforme appelle une tâche par son nom.
+await billing.$runTask('reminders.remindUnpaid');
+
+billing.$tasks; // [{ name, cron, timeZone }], pour écrire la configuration d'une plateforme
+```
+
+Un moteur n'a qu'une chose à savoir faire :
+
+```ts
+interface Scheduler {
+  schedule(task: { name: string; cron: string; timeZone: string }, run: () => Promise<void>): Promise<void>;
+}
+```
+
+Le traitement des événements (`$processEvents`) devient une tâche fournie, `billing.events`, chaque minute : un seul branchement pour tout.
+
+## Ce que le cœur garantit
+```mermaid
+flowchart TD
+  A["$runTask"] --> B{déjà en cours, ou déjà lancée dans cette minute ?}
+  B -- oui --> C[rend « skipped »]
+  B -- non --> D[prend la tâche, exécute]
+  D --> E{erreur ?}
+  E -- non --> F[rend « done »]
+  E -- oui --> G[note l'erreur, rend « failed » ; prochaine heure prévue]
+```
+
+- Deux serveurs qui se réveillent à la même minute : un seul exécute.
+- Un serveur qui tombe en cours de tâche : la prise expire, l'heure suivante la reprend.
+
+**Ce qu'il ne garantit pas :** une seule exécution. Une tâche doit pouvoir être relancée sans dégât : elle cherche ce qui est dû, et marque ce qu'elle a fait. Une panne d'une nuit n'est pas rattrapée heure par heure ; la passe suivante trouve les impayés toujours là.
+
+## Données
+```mermaid
+erDiagram
+  billing_task_runs {
+    string id
+    string name
+    timestamp startedAt
+    timestamp lockedUntil
+    string outcome
+    string error
+  }
+```
+
+| Colonne | Rôle |
+| --- | --- |
+| `name` | unique : une ligne par tâche |
+| `startedAt` | le début de la dernière passe |
+| `lockedUntil` | tant que la tâche est prise |
+| `outcome`, `error` | le résultat de la dernière passe, facultatifs |
+
+C'est une nouvelle table : une application existante devra migrer.
+
+## Vocabulaire
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Tâche planifiée | `tasks` | un travail que l'heure déclenche | un écouteur, qu'un événement déclenche |
+| Moteur | `Scheduler` | ce qui tient l'horloge, chez l'application | une partie de la bibliothèque |
+| Passe | `$runTask` | une exécution d'une tâche | une garantie d'unicité |
+
+## Et les files d'attente ?
+Pas de moteur de files maintenant. La table des événements en est déjà une : ce qui doit se faire « après » est un écouteur, retenté en cas d'échec, comme produire le PDF d'une facture émise. Ce qui doit se faire « plus tard » (J+3) se retrouve par une tâche qui cherche ce qui est dû.
+
+**Ferait changer :** des milliers de PDF d'un coup, un débit imposé par un prestataire d'e-mails, ou des délais à la seconde. On ajouterait alors un port de file, sur le même principe.
+
+## Choix d'architecture
+| Question | Retenu | Écarté | Pourquoi |
+| --- | --- | --- | --- |
+| Qui tient l'horloge | le moteur de l'application | une horloge dans le cœur | marche avec et sans serveur allumé |
+| Qui lit l'expression cron | le moteur | le cœur | aucune dépendance de plus dans le cœur |
+| Moteur fourni | `croner`, paquet à part, sans dépendance propre | l'imposer dans le paquet principal | chacun garde son outil |
+| Files d'attente | les événements | pg-boss ou BullMQ imposés | ils demandent PostgreSQL ou Redis en plus |

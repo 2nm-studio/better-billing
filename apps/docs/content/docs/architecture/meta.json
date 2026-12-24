@@ -10,6 +10,7 @@
     "plugin-repository",
     "events",
     "delivery",
+    "scheduled-tasks",
     "authorization",
     "http",
     "invoicing",
