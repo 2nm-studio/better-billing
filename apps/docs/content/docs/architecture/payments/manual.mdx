@@ -1,0 +1,89 @@
+---
+title: Le règlement manuel
+description: "Le premier prestataire : l’argent circule hors de la bibliothèque, une personne le constate."
+---
+
+<Callout type="warn">
+**Proposé le 24/12, à valider. Rien n'est codé.** Les règles communes sont sur [la page des paiements](/docs/architecture/payments).
+</Callout>
+
+## Ce que fait ce prestataire
+Virement, espèces, transfert mobile fait à la main : aucun service extérieur n'est appelé, une personne constate l'argent.
+
+## Un exemple
+Bruno doit 30 000 F CFA pour la facture `FAC-0042`.
+
+1. Il demande comment payer et reçoit vos instructions.
+2. Il envoie, puis **déclare** la référence `MP241224.1532`.
+3. Awa, à la comptabilité, voit les 30 000 F et **valide**. `invoicing` solde la facture.
+
+Si Awa ne trouve rien, elle **rejette** avec un motif. Si Bruno paie au guichet, elle **enregistre** directement.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant B as Bruno
+  participant M as payments.manual
+  participant P as payments
+  participant A as Awa
+  B->>M: declare(référence)
+  M->>P: crée : declared (processing)
+  P-->>A: PaymentProcessing (alerte)
+  A->>M: confirm(paymentId)
+  M->>P: confirmed (succeeded)
+  P-->>B: PaymentSucceeded`}
+/>
+
+## Cycle de vie
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> declared : declare
+  [*] --> confirmed : record
+  declared --> confirmed : confirm
+  declared --> rejected : reject
+  confirmed --> [*]
+  rejected --> [*]`}
+/>
+
+| `providerStatus` | `status` | Sens |
+| --- | --- | --- |
+| `declared` | `processing` | le payeur dit avoir payé, rien n'est vérifié |
+| `confirmed` | `succeeded` | l'argent est constaté |
+| `rejected` | `failed` | la déclaration est refusée |
+
+La catégorie `initiated` ne sert pas ici : tant que rien n'est déclaré, rien n'est créé.
+
+## Ce que l'application écrit
+```ts
+manualProvider({
+  currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
+  instructions: ({ amountMinor, currency }) =>
+    `Envoyez ${amountMinor} ${currency} au numéro de la caisse.`,
+});
+```
+
+```ts
+const { paymentId } = await billing.payments.manual.declare({
+  target: { type: 'invoice', id: 'inv_42' },
+  payer: { type: 'organization', id: 'org-17' },
+  amountMinor: 30_000,
+  currency: 'XAF',
+  reference: 'MP241224.1532',
+});
+await billing.payments.manual.confirm({ paymentId });
+```
+
+`manual` est l'identifiant par défaut. Deux caisses : `manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.
+
+| Fonction | Ce qu'elle fait | Action d'accès |
+| --- | --- | --- |
+| `instructions` | le texte à montrer au payeur | `payments.declare` |
+| `declare` | crée un paiement `declared` | `payments.declare` |
+| `record` | crée un paiement `confirmed` | `payments.record` |
+| `confirm` | valide une déclaration | `payments.validate` |
+| `reject` | rejette, avec un motif | `payments.validate` |
+
+## Règles propres
+- Monnaies : toute monnaie connue du moteur JavaScript, restreinte par `currencyPolicy`.
+- Awa ne trouve que 25 000 F sur 30 000 : elle rejette, puis enregistre 25 000.
+- Le fichier d'une preuve (photo, reçu) reste dans votre stockage.
+- Ce prestataire vit dans le paquet principal : `@2nm-studio/better-billing/payments/manual`.
