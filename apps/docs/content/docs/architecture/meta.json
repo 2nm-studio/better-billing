@@ -17,6 +17,7 @@
     "invoicing",
     "invoicing-documents",
     "notifications",
+    "invoicing-delivery",
     "payments"
   ]
 }

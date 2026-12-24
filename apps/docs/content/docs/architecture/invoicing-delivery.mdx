@@ -1,0 +1,133 @@
+---
+title: Envoi des factures et relances
+description: Envoyer la facture et le reçu avec leur PDF, puis relancer jusqu'au paiement.
+---
+
+<Callout type="warn">
+Proposition du 24/12, **à valider**. Rien n'est codé. Elle ne change pas le cœur.
+</Callout>
+
+## Ce que fait cette partie
+La clinique émet la facture `INV-000007` d'Awa : 21 917 XAF, à payer le 31/01.
+
+1. Awa la reçoit par e-mail, avec le PDF.
+2. Sans paiement, elle est relancée le 28/01, le 01/02 et le 07/02.
+3. Elle paie : les relances s'arrêtent et le reçu part.
+
+Ce sont **deux choses séparées**, que l'on branche ensemble ou non :
+
+| | Branchement | Plugins nécessaires |
+| --- | --- | --- |
+| Envoi de la facture et du reçu | `invoicing({ delivery: {} })` | `invoicing`, `notifications` |
+| Relances | `workflows([invoiceRemindersWorkflow(…)])` | `invoicing`, `notifications`, `workflows` |
+
+## Fonctionnement
+<Mermaid
+  chart={`sequenceDiagram
+  participant I as invoicing
+  participant N as notifications
+  participant W as workflows
+  I->>I: InvoiceIssued : produit le PDF
+  I->>I: relit la facture : toujours à payer ?
+  I->>N: send(facture + PDF, clé = événement)
+  I-->>W: InvoiceIssued : note les 3 dates
+  W->>I: à chaque date : toujours à payer ?
+  W->>N: send(rappel, clé = parcours + étape)
+  I-->>W: InvoiceSettled : arrête
+  I->>N: ReceiptIssued : send(reçu + PDF)`}
+/>
+
+## Brancher
+
+```ts
+import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders';
+
+const billing = createBilling({
+  database,
+  plugins: [
+    notifications({ channels: [email], from: 'facturation@clinique.example' }),
+    invoicing({ delivery: {} }),
+    workflows([
+      invoiceRemindersWorkflow({
+        offsetsDays: [-3, 1, 7],
+        at: { time: '09:00', timeZone: 'Africa/Douala' },
+      }),
+    ]),
+  ],
+});
+```
+
+## Les messages
+
+| Identifiant | Quand | Adresse | Pièce jointe |
+| --- | --- | --- | --- |
+| `invoicing.invoice-issued` | `InvoiceIssued` | `email` du destinataire noté sur la facture | la facture |
+| `invoicing.receipt-issued` | `ReceiptIssued` | `email` rendu par l'option `recipient` | le reçu |
+| `invoicing.invoice-reminder` | une étape du workflow | `email` du destinataire noté sur la facture | aucune |
+
+Des textes en français sont fournis. L'application remplace un texte en donnant sa définition, avec le même identifiant et la même entrée :
+
+```ts
+invoicing({ delivery: { messages: { invoiceIssued: maFacture } } });
+invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], message: monRappel });
+```
+
+## Les règles
+
+| Situation | Ce qui se passe |
+| --- | --- |
+| Sans `delivery` | `invoicing` n'envoie rien, comme aujourd'hui |
+| `delivery` sans `notifications` | l'application ne démarre pas (`DEPENDENCY_MISSING`) |
+| Pas d'adresse | rien n'est envoyé ; l'étape de relance est notée `skipped` |
+| PDF non configuré | le message part sans pièce jointe |
+| PDF en échec | rien ne part ; l'événement est retenté |
+| Facture annulée ou remplacée avant l'envoi | elle n'est pas envoyée |
+| Facture payée avant l'envoi | elle n'est pas envoyée ; le reçu part |
+| Facture sans échéance | envoyée, jamais relancée |
+| Panne du service d'e-mail | retentée par la livraison des événements |
+| Factures émises avant d'activer `delivery` | elles ne partent pas |
+
+## Le plugin
+
+| Pièce | Genre | Rôle |
+| --- | --- | --- |
+| `delivery` | option d'`invoicing` | active l'envoi, remplace les textes |
+| `invoiceRemindersWorkflow` | fonction | rend un workflow prêt à brancher |
+| `defineWorkflow`, `when` | déplacés dans `workflows/contract` | permettent à un autre plugin de fournir un workflow ; l'import depuis `workflows` reste valable |
+
+Aucune table nouvelle : `billing_notifications` note les envois, `billing_workflow_runs` les relances.
+
+## Langage omniprésent
+
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Envoi | `delivery` | porter un document à son destinataire | que la personne l'a lu |
+| Relance | `invoice-reminder` | message qui rappelle un montant dû | une pénalité ou une nouvelle facture |
+
+## Choix d'architecture
+
+### 1. Qui envoie la facture
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **`invoicing`, avec une option** (retenu) | il connaît le destinataire, le PDF et l'état | `invoicing` connaît le contrat de `notifications` |
+| Un workflow à zéro jour | rien à ajouter à `invoicing` | impose `workflows` pour un simple envoi |
+| L'application écoute `InvoiceIssued` | liberté totale | chacun réécrit la même chose |
+
+Ce qui ferait changer : des messages à composer à partir de plusieurs modules.
+
+### 2. Où vit le workflow de relance
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **`invoicing/reminders`** (retenu) | les règles de la facture restent chez `invoicing` | `defineWorkflow` passe dans le contrat de `workflows` |
+| Dans `workflows` | rien à déplacer | un moteur générique apprend ce qu'est une facture |
+| Un paquet à part | isolé | un paquet de plus pour une fonction |
+
+Ce qui ferait changer : des relances communes à plusieurs sortes de dettes.
+
+## Pas dans cette version
+Avoirs, notes de débit et devis par e-mail ; SMS et WhatsApp ; lien de paiement dans le rappel, qui viendra avec la page de paiement.
+
+## Ce que les tests prouveront
+Chaque ligne du tableau des règles, un seul e-mail par événement même retenté, la pièce jointe identique au document gardé, et les trois rappels avec une horloge réglée.
