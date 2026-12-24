@@ -8,6 +8,7 @@ import {
   Listener,
   ManualSettlement,
   Renewal,
+  ScheduledTasks,
   Summary,
 } from './composition/exercises.js'
 import { useBilling } from './layout.js'
@@ -77,6 +78,7 @@ export const EventsPage = () => {
       <p>Les notes ajoutées et les factures annulées sur les autres pages arrivent ici.</p>
       <EventLog />
       <Listener billing={billing} />
+      <ScheduledTasks billing={billing} />
     </>
   )
 }

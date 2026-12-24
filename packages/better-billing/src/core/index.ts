@@ -67,5 +67,6 @@ export type {
   RepositorySettings,
 } from './repository.js'
 export type { InferInput, InferOutput, StandardSchema } from './schema.js'
+export type { ScheduledTask, Scheduler, TaskDefinition, TaskReport } from './tasks.js'
 export type { ValidationCode } from './validation.js'
 export { ValidationError } from './validation.js'

@@ -1,4 +1,4 @@
-import type { CloudEvent, Context } from '../src/core/index.js'
+import type { CloudEvent, Context, TaskDefinition } from '../src/core/index.js'
 import { contract, definePlugin, field, on } from '../src/core/index.js'
 import { schema, text } from './fixtures.js'
 
@@ -33,7 +33,10 @@ export const SaleDated = salesApi.event('SaleDated', {
 const run = salesApi.command('run', { input: text, output: text })
 
 /** Un plugin qui publie ; `scenario` reçoit son contexte. */
-export const sales = (scenario: (ctx: Context) => Promise<void> = () => Promise.resolve()) =>
+export const sales = (
+  scenario: (ctx: Context) => Promise<void> = () => Promise.resolve(),
+  tasks?: Readonly<Record<string, TaskDefinition<Context>>>,
+) =>
   definePlugin(salesApi.define([run, SaleConfirmed, SaleDated]), {
     commands: {
       run: {
@@ -44,6 +47,7 @@ export const sales = (scenario: (ctx: Context) => Promise<void> = () => Promise.
       },
     },
     tables: [salesTable],
+    tasks,
   })
 
 export const journalApi = contract('journal', 1)

@@ -9,6 +9,9 @@ import { z } from 'zod'
 /** Pour le parcours : la page fait tomber l'écouteur de `digest` en panne. */
 export const outages = new Set<string>()
 
+/** Ce que la tâche de relance a constaté, passe après passe. */
+export const chased: string[] = []
+
 const billsApi = contract('bills', 1)
 const nothing = z.object({})
 const oneBill = z.object({ billId: z.string() })
@@ -36,6 +39,16 @@ const recipientOf = async (ctx: QueryContext, billId: string) => {
 
 export const bills = () =>
   definePlugin(billsApi.define([issueBill, getBill, voidBill, BillVoided]), {
+    tasks: {
+      chaseOpen: {
+        cron: '0 1 * * *',
+        timeZone: 'Africa/Douala',
+        handler: async (ctx) => {
+          const open = await ctx.db.count(demoBills, { status: 'open' })
+          chased.push(`Passe ${chased.length + 1} : ${open} facture(s) à relancer.`)
+        },
+      },
+    },
     commands: {
       // Sans règle d'accès : seule l'application peut émettre.
       issue: {

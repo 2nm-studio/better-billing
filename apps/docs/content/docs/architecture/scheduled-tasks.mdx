@@ -3,8 +3,8 @@ title: Tâches planifiées
 description: Ce qu'un module doit faire à heure fixe, et qui tient l'horloge.
 ---
 
-<Callout type="warn">
-Proposition du 24/12, **à valider**. Rien n'est codé. Elle change le cœur.
+<Callout type="info">
+**Validé et codé le 24/12.** Voir le [manuel](/docs/manual/scheduled-tasks).
 </Callout>
 
 Chaque nuit, il faut chercher les factures impayées et relancer Bruno. Aucun appel ne le déclenche : c'est l'heure qui le déclenche. La bibliothèque n'a pas d'horloge. Elle n'est pas un serveur, et sur Vercel ou Cloudflare aucun processus ne reste allumé.
@@ -49,7 +49,7 @@ Un moteur n'a qu'une chose à savoir faire :
 
 ```ts
 interface Scheduler {
-  schedule(task: { name: string; cron: string; timeZone: string }, run: () => Promise<void>): Promise<void>;
+  schedule(task: { name: string; cron: string; timeZone: string }, run: () => Promise<void>): Promise<void> | void;
 }
 ```
 
@@ -62,6 +62,7 @@ flowchart TD
   B --> D[le cœur exécute la tâche]
   D --> E{erreur ?}
   E -- non --> F[rend « done »]
+  A -.->|moteur branché par $schedule| X[la passe échouée rejette, le moteur la voit]
   E -- oui --> G[rend « failed » avec l'erreur ; le moteur décide de retenter]
 ```
 
