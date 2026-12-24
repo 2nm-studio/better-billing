@@ -10,6 +10,7 @@ import type { Store, StoredRow, StoreWriter } from '../database/port.js'
 import { createOnce, onceEach } from '../database/rows.js'
 import { CompositionError } from '../errors.js'
 import { validate } from '../validation.js'
+import type { Clock } from './publish.js'
 import { COUNTER, COUNTERS, CURSORS, EVENTS, FAILURES } from './tables.js'
 
 /** Au-delà, les suivants attendent l'appel ou la tâche suivante. */
@@ -65,8 +66,6 @@ interface Lease {
   left: number
   until: string
 }
-
-const at = (delay = 0): string => new Date(Date.now() + delay).toISOString()
 
 const moved = (consumer: string): DatabaseError =>
   new DatabaseError('CURSOR_MOVED', `${consumer}: another server took over`)
@@ -144,7 +143,10 @@ export const processorOf = (
   consumers: readonly Consumer[],
   ensureCounter: () => Promise<void>,
   delays: readonly number[],
+  now: Clock,
 ): Processor => {
+  const at = (delay = 0): string => new Date(now().getTime() + delay).toISOString()
+
   const retryAt = (attempts: number): string =>
     at(Number(delays[Math.min(attempts, delays.length) - 1]) * 1000)
 
@@ -193,9 +195,9 @@ export const processorOf = (
 
   /** Le plus ancien échec à rejouer, sans doubler un plus ancien de son sujet. */
   const dueFailure = async (consumer: string): Promise<StoredRow | undefined> => {
-    const now = at()
+    const present = at()
     const isDue = (failure: StoredRow | undefined): boolean =>
-      failure !== undefined && String(failure.retryAt) <= now
+      failure !== undefined && String(failure.retryAt) <= present
     const seen = new Set<string | undefined>()
     const candidate = (await failuresOf({ consumer })).find((failure) => {
       const subject = subjectOf(failure)

@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -101,5 +109,37 @@ describe('les frontières des plugins du paquet principal', () => {
   test('le code du paquet les respecte', () => {
     expect(readdirSync(SOURCES)).toContain('core')
     expect(forbidden(SOURCES)).toStrictEqual([])
+  })
+})
+
+// Un plugin lit l'heure avec `ctx.now()` : l'application et ses tests la règlent.
+const WALL_CLOCK = /\bnew\s+Date\(\s*\)|\bDate\.now\(\)/u
+
+const PLUGIN_SOURCES = [
+  '../../better-billing/src/plugins/',
+  '../../notes/src/',
+  '../../digest/src/',
+].map((path) => fileURLToPath(new URL(path, import.meta.url)))
+
+describe("l'heure dans les plugins", () => {
+  test.each(['new Date()', 'new Date( )', 'Date.now()'])('%s est refusé', (code) => {
+    expect(WALL_CLOCK.test(code)).toBe(true)
+  })
+
+  test.each(['new Date(invoice.dueOn)', 'ctx.now()', 'Date.parse(value)'])(
+    '%s est permis',
+    (code) => {
+      expect(WALL_CLOCK.test(code)).toBe(false)
+    },
+  )
+
+  test('aucun plugin du dépôt ne lit celle de la machine', () => {
+    const offending = PLUGIN_SOURCES.filter((folder) => existsSync(folder)).flatMap((folder) =>
+      readdirSync(folder, { encoding: 'utf8', recursive: true })
+        .filter((path) => path.endsWith('.ts'))
+        .filter((path) => WALL_CLOCK.test(readFileSync(join(folder, path), 'utf8'))),
+    )
+
+    expect(offending).toStrictEqual([])
   })
 })

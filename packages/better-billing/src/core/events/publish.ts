@@ -131,13 +131,16 @@ export interface Cause {
   readonly causationId?: string | undefined
 }
 
+/** L'instant présent. */
+export type Clock = () => Date
+
 const causeOf = ({ author, causationId }: Cause) => ({
   ...(author ? { authId: author.id, authType: author.type } : {}),
   ...(causationId === undefined ? {} : { causationId }),
 })
 
 /** Les publications d'une transaction de ce plugin. */
-export const outboxOf = ({ contract }: Plugin, cause: Cause = {}) => {
+export const outboxOf = ({ contract }: Plugin, now: Clock, cause: Cause = {}) => {
   const origin = causeOf(cause)
   const queued: Promise<Recorded>[] = []
   let closed = false
@@ -148,7 +151,7 @@ export const outboxOf = ({ contract }: Plugin, cause: Cause = {}) => {
       return Promise.reject(new DatabaseError('TRANSACTION_CLOSED', `publish ${name}`))
     }
     const recorded = contract.pieces.includes(event)
-      ? record(event, data, options?.subject, new Date().toISOString())
+      ? record(event, data, options?.subject, now().toISOString())
       : Promise.reject(new DatabaseError('EVENT_NOT_OWNED', `${contract.id} publishes ${name}`))
     const entry = recorded.then((value) => ({ ...value, ...origin }))
     queued.push(entry)

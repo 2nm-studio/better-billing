@@ -57,6 +57,8 @@ export type SlotCalls<S extends SlotDefinition> = {
 export interface QueryContext<in Required = never, in Optional = never, Repository = unknown> {
   /** Lecture des tables du plugin. */
   readonly db: DbReader
+  /** L'instant présent, donné par l'horloge de l'application. */
+  readonly now: () => Date
   /** Les fonctions du repository du plugin. */
   readonly repository: Repository
   readonly slot: <S extends SlotDefinition>(slot: S) => ReadonlyMap<string, SlotCalls<S>>

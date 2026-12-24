@@ -21,6 +21,11 @@ export interface AdvancedOptions {
    * Sans lui, l'appel attend les écouteurs.
    */
   readonly backgroundTasks?: { readonly handler: (task: Promise<unknown>) => void } | undefined
+  /**
+   * L'instant présent, pour les événements, les reprises et `ctx.now()`. Sans
+   * elle, l'heure de la machine.
+   */
+  readonly clock?: (() => Date) | undefined
   readonly database?: DatabaseSettings | undefined
   readonly events?:
     | {

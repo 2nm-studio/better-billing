@@ -24,6 +24,7 @@ import { checkDocumentable } from './documentable.js'
 import { CompositionError } from './errors.js'
 import type { Consumer, Processor, ProcessReport, Reaction } from './events/process.js'
 import { processorOf, retryDelaysOf } from './events/process.js'
+import type { Clock } from './events/publish.js'
 import { counterFor } from './events/publish.js'
 import { publishes } from './events/tables.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
@@ -241,6 +242,7 @@ const contextFor = (
   taken: Set<string>,
   store: Store | undefined,
   guard: Guard,
+  now: Clock,
 ) => {
   const { id } = plugin.contract
   const repository = resolveRepository(plugin, store)
@@ -258,7 +260,8 @@ const contextFor = (
 
   /** Un contexte neuf par appel. */
   return (pending: Pending = new Map(), origin: Origin = {}, atomic = false) => {
-    const database = databaseOf(plugin, store, pending, guard, origin, repository, atomic)
+    const scope = { atomic, now }
+    const database = databaseOf(plugin, store, pending, guard, origin, repository, scope)
     const use = (operation: Operation): Invoke | undefined => {
       const name = `${operation.plugin}.${operation.name}`
       if (!declared.has(name)) {
@@ -277,7 +280,7 @@ const contextFor = (
         return await call(input, { author: origin.author })
       }
     }
-    const query = { db: database.db, repository: database.repository, slot, use }
+    const query = { db: database.db, now, repository: database.repository, slot, use }
     return {
       command: { ...query, transaction: database.transaction },
       query,
@@ -439,6 +442,9 @@ export function createBilling(
       : undefined
   const ensureCounter = store ? counterFor(store) : () => Promise.resolve()
   const turns = store ? turnsOf(store) : undefined
+  const clock = options.advanced?.clock
+  // Une copie à chaque appel : un plugin qui la modifie ne change rien ailleurs.
+  const now: Clock = () => new Date(clock?.() ?? Date.now())
   let publications = 0
   let processor = idle
   const runtime = turns && {
@@ -470,6 +476,7 @@ export function createBilling(
       taken,
       store,
       runtime ? guardOf(plugin, runtime) : unguarded,
+      now,
     )
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation): readonly [string, Exposed] => {
@@ -541,7 +548,7 @@ export function createBilling(
 
   const consumers = consumersOf(plugins, byId, contexts)
   if (store && consumers.length > 0) {
-    processor = processorOf(store, consumers, ensureCounter, retryDelays)
+    processor = processorOf(store, consumers, ensureCounter, retryDelays, now)
   }
 
   const $registry: Registry = Object.freeze({

@@ -1,6 +1,6 @@
 /** Ce qu'un traitement voit de la base : les tables de son plugin, et elles seules. */
 import type { Ref } from '../access.js'
-import type { Publish } from '../events/publish.js'
+import type { Clock, Publish } from '../events/publish.js'
 import { outboxOf } from '../events/publish.js'
 import type { Plugin } from '../plugin.js'
 import type { ResolvedRepository } from '../repository.js'
@@ -235,6 +235,12 @@ export interface Origin {
   readonly listening?: Listening | undefined
 }
 
+interface ScopeOptions {
+  /** La commande en cours garde toutes ses écritures jusqu'à sa sortie. */
+  readonly atomic?: boolean
+  readonly now?: Clock
+}
+
 export interface DatabaseScope {
   readonly db: DbReader
   /** Une transaction de cet appel est-elle ouverte ? */
@@ -272,7 +278,7 @@ export const databaseOf = (
   guard: Guard,
   { author, listening }: Origin = {},
   resolved?: ResolvedRepository,
-  atomic = false,
+  { atomic = false, now = () => new Date() }: ScopeOptions = {},
 ): DatabaseScope => {
   const plugin = owner.contract.id
   const tables = new Set<Declared>(owner.tables)
@@ -302,7 +308,7 @@ export const databaseOf = (
   /** Une transaction de la base, avec le tour du plugin et ses événements. */
   const commit = async <T>(work: (writer: Writer) => Promise<T>): Promise<T> => {
     const base = present()
-    const outbox = outboxOf(owner, { author, causationId: listening?.causationId })
+    const outbox = outboxOf(owner, now, { author, causationId: listening?.causationId })
     try {
       await guard.prepare()
       let written = 0
