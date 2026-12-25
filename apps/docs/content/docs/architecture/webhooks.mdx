@@ -1,82 +1,102 @@
 ---
-title: Webhooks et Notch Pay
-description: Recevoir l'appel d'un prestataire, et brancher Notch Pay sur les paiements.
+title: Webhooks des prestataires
+description: Comment un prestataire de paiement prévient la bibliothèque, quel que soit sa façon de signer.
 ---
 
 <Callout title="Proposition, à valider">Rien de cette page n'est encore codé.</Callout>
 
-## Ce qui manque
-| Besoin de Notch Pay | Aujourd'hui |
+Un webhook est l'appel qu'un prestataire fait à votre serveur quand un paiement avance. Cette notion est commune aux prestataires ; un prestataire sans webhook, comme le [règlement manuel](./payments/manual), n'en déclare pas.
+
+## Qui fait quoi
+| Partie | Son travail |
 | --- | --- |
-| Lancer un paiement, lire son état | possible dans les commandes d'un prestataire |
-| Recevoir un webhook (sans appelant, corps brut, signature) | impossible : `$handler` répond 401 sans appelant |
-| Revérifier les paiements en attente | un plugin sait déclarer une tâche, pas un prestataire |
+| Cœur | ouvrir une adresse publique et remettre la requête brute au plugin |
+| Paiements | taille, doublons, réponse, reprise, changement d'état de la tentative |
+| Prestataire | dire si l'appel est authentique et de quelle tentative il parle |
 
-Les deux dernières lignes modifient le cœur.
-
-## Ce que le cœur ajouterait
-Un prestataire déclare ce qu'il reçoit et ce qu'il fait tout seul :
-
-```ts
-paymentProvider.fill('notchpay', {
-  webhooks: {
-    events: async (ctx, request) => {
-      const body = await request.text();
-      // vérifier la signature avant de lire quoi que ce soit
-      return new Response(null, { status: 202 });
-    },
-  },
-  tasks: { reconcile: { every: '5 minutes', run: async (ctx) => {} } },
-});
-```
-Adresse : `POST <base>/webhooks/notchpay/events`.
-
-| Règle | Pourquoi |
-| --- | --- |
-| Ni appelant ni contrôle d'origine sur `/webhooks/…` | c'est un serveur qui appelle |
-| La fonction reçoit la requête telle quelle | la signature porte sur le corps brut |
-| La signature est la seule preuve, vérifiée par le prestataire | chaque prestataire a la sienne |
-| Corps limité à 1 Mo | l'adresse est publique |
-
-| Option | Bon | Moins bon |
-| --- | --- | --- |
-| A. Webhooks dans le cœur (proposé) | une adresse toute prête pour chaque prestataire | une porte sans appelant à bien garder |
-| B. Une route écrite par votre application, qui appelle le plugin | rien à changer au cœur pour les webhooks | chaque application recopie la vérification |
-| C. Vérification planifiée seulement | pas d'adresse publique | le client attend plusieurs minutes |
-
-## Le parcours d'un paiement
 ```mermaid
 sequenceDiagram
-  Payeur->>Better Billing: choisit Orange Money, donne son numéro
-  Better Billing->>Notch Pay: POST /payments
-  Better Billing->>Notch Pay: PUT /payments/référence (canal, numéro)
-  Notch Pay->>Payeur: demande de confirmation sur le téléphone
-  Notch Pay-->>Better Billing: webhook signé
-  Better Billing->>Notch Pay: GET /payments/référence
-  Better Billing->>Better Billing: la tentative change d'état
+  Prestataire->>Cœur: POST /webhooks/payments/identifiant
+  Cœur->>Paiements: requête brute
+  Paiements->>Module du prestataire: verify
+  Paiements->>Module du prestataire: read
+  Paiements->>Paiements: note l'événement, une seule fois
+  Paiements-->>Prestataire: 200
+  Paiements->>Module du prestataire: status, si besoin
+  Paiements->>Paiements: la tentative change d'état
 ```
 
-**Le webhook prévient, il ne décide pas.** À sa réception, le prestataire redemande l'état à Notch Pay et vérifie le montant et la devise. Un webhook perdu est rattrapé par la tâche planifiée.
-
-## États
-| Notch Pay | Better Billing |
-| --- | --- |
-| `pending`, `processing` | `processing` |
-| `complete` | `succeeded` |
-| `failed`, `canceled`, `expired` | `failed` |
-
-Un état inconnu ne change rien et se signale.
-
-## Sécurité et pannes
-| Cas | Réponse |
-| --- | --- |
-| Signature absente ou fausse (`X-Notch-Signature`, HMAC-SHA256 du corps) | 401, rien n'est lu |
-| Même webhook deux fois | la tentative ne change qu'une fois d'état |
-| Notch Pay ne répond pas | la tentative reste en cours, la tâche repasse |
-| Montant différent de celui demandé | pas de succès, à examiner |
-
-## Réglages
+## Ce qu'un prestataire déclare
 ```ts
-notchPayProvider({ publicKey, privateKey, webhookSecret });
+details: {
+  webhook: {
+    // Authentique ? La requête n'est pas encore interprétée.
+    verify: async ({ method, headers, url, rawBody }) => true,
+    // De quoi parle-t-elle ?
+    read: async ({ rawBody }) => [{ eventId: 'evt_1', reference: 'trx.abc' }],
+  },
+  // L'état actuel, demandé au prestataire.
+  status: async ({ reference }) => ({ providerStatus: 'complete', amountMinor: 5000, currency: 'XAF' }),
+}
 ```
-Les clés viennent de votre environnement ; la bibliothèque ne les écrit ni dans la base ni dans les journaux. Le prestataire sera un paquet à part, `@2nm-studio/better-billing-notchpay-provider`.
+`read` rend une liste : certains prestataires groupent plusieurs événements dans un appel.
+
+## Les signatures diffèrent
+`verify` reçoit tout ce qu'il faut et le prestataire écrit sa vérification. La bibliothèque n'impose aucun format.
+
+| Famille | Exemple | Ce que `verify` lit |
+| --- | --- | --- |
+| HMAC du corps brut | Notch Pay (`x-notch-signature`) | en-tête, corps, secret |
+| HMAC avec horodatage | Stripe (`Stripe-Signature`, `t` et `v1`) | en-tête, corps, secret, âge accepté |
+| Secret fixe renvoyé | en-tête ou paramètre d'adresse | l'en-tête ou l'adresse |
+| Signature à clé publique | certificat du prestataire | en-têtes, corps, certificat |
+| Vérification par appel | le prestataire confirme lui-même | corps, puis appel à son API |
+| Aucune | simple notification | rien : seul `status` fait foi |
+
+Le cœur fournit des aides (HMAC, comparaison à temps constant), pas obligatoires. `verify` accepte plusieurs secrets pour en changer sans coupure.
+
+## Règles communes
+| Règle | Pourquoi |
+| --- | --- |
+| Pas d'appelant ni de contrôle d'origine sur ces adresses | c'est un serveur qui appelle |
+| `verify` avant toute lecture ; refus : 401 | l'adresse est publique |
+| Corps limité à 1 Mo | même raison |
+| Un `eventId` par prestataire n'est noté qu'une fois | les prestataires répètent leurs appels |
+| Réponse dès que l'événement est noté ; traitement avec reprise | ne pas faire attendre ni perdre |
+| Avec `status`, c'est sa réponse qui change l'état, pas le corps reçu | arrivées dans le désordre, corps rejoué |
+| Un paiement réussi ou échoué ne revient pas en arrière | même raison |
+| Montant ou devise différents : pas de succès | protection |
+
+Un prestataire sans `status` met l'état dans ce que `read` rend ; il n'est alors accepté qu'avec une signature qui couvre le corps.
+
+Certains prestataires exigent une réponse précise ou un appel d'essai : `verify` peut rendre lui-même une `Response`.
+
+Deux comptes chez un même prestataire sont deux identifiants, donc deux adresses et deux secrets.
+
+## Quand le webhook n'arrive pas
+Le plugin des paiements a **une** tâche planifiée : elle appelle `status` pour les tentatives restées en cours, chez tout prestataire qui le déclare.
+
+## Changements nécessaires
+| Où | Quoi |
+| --- | --- |
+| Cœur | une adresse publique qu'un plugin déclare, avec le corps brut |
+| Paiements | table `billing_provider_events`, recherche d'une tentative par prestataire et référence, tâche de vérification |
+
+| `billing_provider_events` | |
+| --- | --- |
+| `provider`, `eventId` | uniques ensemble |
+| `reference` | la tentative visée |
+| `receivedAt`, `processedAt?` | suivi et reprise |
+| `bodyHash` | preuve sans garder les données du payeur |
+
+| Option pour l'adresse | Bon | Moins bon |
+| --- | --- | --- |
+| A. Dans le cœur (proposé) | prête pour chaque prestataire | une porte sans appelant à garder |
+| B. Route écrite par votre application | cœur inchangé | chaque application la recopie |
+
+## Vocabulaire
+| Terme | Dans le code | Sens | Ne veut pas dire |
+| --- | --- | --- | --- |
+| Webhook | `webhook` | appel entrant d'un prestataire | un événement de la bibliothèque |
+| Événement du prestataire | `eventId` | une annonce, parfois répétée | un changement d'état certain |
+| État | `status` | ce que le prestataire répond quand on demande | le corps du webhook |

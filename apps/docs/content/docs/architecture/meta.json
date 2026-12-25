@@ -26,6 +26,7 @@
     "payments/index",
     "checkout-portal",
     "webhooks",
+    "notchpay",
     "---Facturation---",
     "invoicing",
     "invoicing-documents",

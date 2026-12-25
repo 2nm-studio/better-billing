@@ -1,0 +1,63 @@
+---
+title: Notch Pay
+description: Le prestataire Notch Pay, de la demande de paiement au webhook.
+---
+
+<Callout title="Proposition, à valider">Rien de cette page n'est encore codé. S'appuie sur les [webhooks des prestataires](./webhooks).</Callout>
+
+```ts
+notchPayProvider({ publicKey, privateKey, webhookHash, currencyPolicy });
+```
+Paquet à part : `@2nm-studio/better-billing-notchpay-provider`. Les clés viennent de votre environnement et ne sont écrites ni en base ni dans les journaux.
+
+## Appels à Notch Pay
+| Moment | Appel |
+| --- | --- |
+| Créer le paiement | `POST /payments` : montant, devise, référence, adresse de retour, client |
+| Demander la confirmation au téléphone | `PUT /payments/référence` : `channel` (`cm.mtn`, `cm.orange`), numéro |
+| Lire l'état | `GET /payments/référence` |
+
+## Parcours
+```mermaid
+sequenceDiagram
+  Payeur->>Better Billing: Orange Money, numéro
+  Better Billing->>Notch Pay: POST puis PUT
+  Notch Pay->>Payeur: confirmation au téléphone
+  Notch Pay->>Better Billing: POST /webhooks/payments/notchpay
+  Better Billing->>Notch Pay: GET /payments/référence
+  Better Billing->>Better Billing: la tentative change d'état
+```
+La référence rendue par Notch Pay est gardée sur la tentative : c'est elle qui relie le webhook.
+
+## Son webhook
+| Déclaration | Chez Notch Pay |
+| --- | --- |
+| `verify` | en-tête `x-notch-signature` : HMAC-SHA256 en hexadécimal du corps brut, avec le « hash » du compte, différent en test et en production |
+| `read` | `id` de l'événement (`evt_…`), `data.reference` |
+| `status` | `GET /payments/référence` |
+
+```ts
+verify: ({ headers, rawBody }) =>
+  sameSignature(hmacSha256Hex(rawBody, webhookHash), headers.get('x-notch-signature')),
+```
+
+## États
+| Notch Pay | Better Billing |
+| --- | --- |
+| `pending`, `processing` | `processing` |
+| `complete` | `succeeded` |
+| `failed`, `canceled`, `expired` | `failed` |
+
+Un état inconnu ne change rien et se signale.
+
+## Pannes
+| Cas | Effet |
+| --- | --- |
+| Notch Pay ne répond pas à la création | la tentative échoue, le payeur peut réessayer |
+| Pas de réponse à la lecture | la tentative reste en cours, la tâche repasse |
+| Clés refusées (401, 403) | signalé comme une erreur de configuration |
+
+## À vérifier en bac à sable avant de coder
+1. Dans le webhook, `data.reference` est-elle la référence de Notch Pay ou la vôtre ? Sa documentation montre `order_123`.
+2. La liste complète des canaux et des types d'événements.
+3. La fréquence des répétitions d'un webhook.
