@@ -7,6 +7,7 @@ import {
   Invoices,
   Listener,
   ManualSettlement,
+  NotchPaySettlement,
   Renewal,
   ScheduledTasks,
   Summary,
@@ -67,6 +68,7 @@ export const PaymentsPage = () => {
         Bruno doit 30 000 F CFA pour la facture <code>inv_42</code>.
       </p>
       <ManualSettlement billing={billing} />
+      <NotchPaySettlement billing={billing} />
     </>
   )
 }

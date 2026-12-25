@@ -5,12 +5,15 @@ import {
   ValidationError,
 } from '@2nm-studio/better-billing'
 import { useActionState, useState } from 'react'
+import { confirmOnPhone } from '../invoicing/notchpay-demo.js'
 import { advanceClock, clock } from './clock.js'
 import type { Billing } from './compose.js'
 import { listenerState, recordedEvents } from './database.js'
 import { chased, outages, reminded } from './plugins.js'
 
 type Result = { readonly failed: boolean; readonly text: string } | undefined
+
+const paid = { id: '' }
 
 const attempt = async (call: () => Promise<string>): Promise<Result> => {
   try {
@@ -849,6 +852,56 @@ export const Workflows = ({ billing }: { readonly billing: Billing }) => {
         </button>
         <button disabled={pending} name="action" type="submit" value="stop">
           Arrêter le suivi
+        </button>
+      </form>
+      <Outcome result={result} />
+    </section>
+  )
+}
+
+/** Le prestataire en ligne : la demande part, le téléphone confirme, la tâche vérifie. */
+export const NotchPaySettlement = ({ billing }: { readonly billing: Billing }) => {
+  const [result, submit, pending] = useActionState(
+    async (_previous: Result, data: FormData) =>
+      await attempt(async () => {
+        if (data.get('move') === 'start') {
+          const { paymentId } = await billing.payments.startAttempt({
+            amountMinor: 15_000,
+            currency: 'XAF',
+            fields: { phone: '+237670000000' },
+            method: 'orange_money_cm',
+            payer: { id: 'bruno', type: 'user' },
+            provider: 'notchpay',
+            target: { id: `inv_${crypto.randomUUID().slice(0, 8)}`, type: 'invoice' },
+          })
+          paid.id = paymentId
+        } else {
+          confirmOnPhone()
+          await billing.$runTask('payments.verify')
+        }
+        const payment = await billing.payments.get({ paymentId: paid.id })
+        return payment ? `Paiement ${payment.status}` : "Lancez d'abord une demande."
+      }),
+    undefined,
+  )
+
+  return (
+    <section aria-labelledby="notchpay-title">
+      <h2 id="notchpay-title">En ligne, par Notch Pay</h2>
+      <p>
+        Le vrai prestataire avec un réseau simulé : aucun appel ne sort, aucun argent ne circule.
+      </p>
+      <pre>
+        <code>
+          await billing.payments.startAttempt({"{ provider: 'notchpay', method, fields, … }"})
+        </code>
+      </pre>
+      <form action={submit}>
+        <button disabled={pending} name="move" type="submit" value="start">
+          Demander 15 000 XAF (Bruno)
+        </button>
+        <button disabled={pending} name="move" type="submit" value="confirm">
+          Confirmer sur le téléphone
         </button>
       </form>
       <Outcome result={result} />

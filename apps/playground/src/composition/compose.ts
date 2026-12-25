@@ -7,6 +7,7 @@ import { workflows } from '@2nm-studio/better-billing/workflows'
 import { digest } from '@2nm-studio/better-billing-digest'
 import { drizzleDigest } from '@2nm-studio/better-billing-digest/drizzle'
 import { notes } from '@2nm-studio/better-billing-notes'
+import { notchPayDemo } from '../invoicing/notchpay-demo.js'
 import { clock } from './clock.js'
 import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
@@ -29,6 +30,7 @@ const settled = () =>
           value: `Envoyez ${amountMinor} ${currency} au numéro de la caisse, puis déclarez la référence.`,
         }),
       }),
+      notchPayDemo,
     ],
   })
 
