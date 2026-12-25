@@ -158,6 +158,17 @@ await billing.invoicing.receivables({ limit: 20 })
 // [{ recipient: { type: 'patient', id: 'p-42' }, currency: 'XAF', dueMinor: 41917, invoices: 1 }]
 ```
 
+Les lectures ont aussi une adresse HTTP, sous les mêmes règles : `list`, `get`, `getDocument`, `receivables`, `listSettlements`, `settlementOfPayment`, `listQuotes`, `getQuote`.
+
+```ts
+await fetch('/api/billing/invoicing/list', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ limit: 20, recipient: { type: 'patient', id: 'p-42' } }),
+});
+```
+Votre règle reçoit le destinataire demandé : un client ne lit que ses factures. Sans `recipient`, personne n'est concerné, donc réservez cet appel à votre personnel. Émettre, annuler ou noter un règlement reste côté serveur.
+
 ## Documents PDF
 
 Factures, reçus et devis ont un PDF, rangé dans **votre** stockage. Installez le moteur voulu (React PDF avec `react`, ou Typst) et donnez-le au plugin :

@@ -10,6 +10,8 @@ export const invoiceMessageInput = z.object({
   dueMinor: Amount,
   dueOn: z.string().nullable(),
   number: Text,
+  /** Sur un rappel : jours avant (négatif) ou après l'échéance. */
+  offsetDays: z.number().int().optional(),
 })
 
 export const receiptMessageInput = z.object({ amountMinor: Amount, currency: Text, number: Text })

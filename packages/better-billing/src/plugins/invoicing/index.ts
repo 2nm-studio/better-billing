@@ -262,6 +262,7 @@ const build = <const Required extends readonly Dependency[]>(
     },
     queries: {
       getDocument: {
+        http: true,
         access: {
           action: 'invoicing.getDocument',
           concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
@@ -269,6 +270,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await getDocument(options, ctx, input),
       },
       listSettlements: {
+        http: { method: 'POST' },
         access: {
           action: 'invoicing.listSettlements',
           concerns: (_ctx, { recipient }) =>
@@ -277,6 +279,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await listSettlements(ctx, input),
       },
       settlementOfPayment: {
+        http: true,
         access: {
           action: 'invoicing.listSettlements',
           concerns: async (ctx, { paymentId }) => {
@@ -287,6 +290,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, { paymentId }) => await settlementOfPayment(ctx, paymentId),
       },
       receivables: {
+        http: { method: 'POST' },
         access: {
           action: 'invoicing.receivables',
           concerns: (_ctx, { recipient }) =>
@@ -295,10 +299,12 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await ctx.repository.openBalances(input),
       },
       getQuote: {
+        http: true,
         access: onQuote('invoicing.getQuote'),
         handler: async (ctx, { quoteId }) => await quoteView(ctx.db, quoteId),
       },
       listQuotes: {
+        http: { method: 'POST' },
         access: {
           action: 'invoicing.listQuotes',
           concerns: (_ctx, { recipient }) =>
@@ -318,6 +324,7 @@ const build = <const Required extends readonly Dependency[]>(
         },
       },
       get: {
+        http: true,
         access: {
           action: 'invoicing.get',
           concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),
@@ -325,6 +332,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, { invoiceId }) => viewOf(await load(ctx.db, invoiceId)),
       },
       list: {
+        http: { method: 'POST' },
         access: {
           action: 'invoicing.list',
           concerns: (_ctx, { recipient }) =>

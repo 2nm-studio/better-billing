@@ -27,22 +27,25 @@ export const invoiceRemindersWorkflow = ({
   message = invoiceReminderMessage,
   offsetsDays,
 }: RemindersOptions) => {
-  const remind = async (
-    ctx: StepContext,
-    { input, key }: { readonly input: z.output<typeof oneInvoice>; readonly key: string },
-  ) => {
-    const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId })
-    const to = invoice.recipient.details?.email
-    const { currency, dueMinor, dueOn, number, status } = invoice
-    if (!(typeof to === 'string' && to && number && status === 'open')) {
-      return 'skipped'
+  // Chaque rappel connaît son jour : le message peut dire « bientôt » ou « en retard ».
+  const reminding =
+    (offsetDays: number) =>
+    async (
+      ctx: StepContext,
+      { input, key }: { readonly input: z.output<typeof oneInvoice>; readonly key: string },
+    ) => {
+      const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId })
+      const to = invoice.recipient.details?.email
+      const { currency, dueMinor, dueOn, number, status } = invoice
+      if (!(typeof to === 'string' && to && number && status === 'open')) {
+        return 'skipped'
+      }
+      await ctx.use(sendNotification)({
+        ...message.compose({ currency, dueMinor, dueOn, number, offsetDays }),
+        key,
+        to,
+      })
     }
-    await ctx.use(sendNotification)({
-      ...message.compose({ currency, dueMinor, dueOn, number }),
-      key,
-      to,
-    })
-  }
   const stopping = (_ctx: StepContext, { data }: { readonly data: { invoiceId: string } }) =>
     data.invoiceId
 
@@ -59,7 +62,7 @@ export const invoiceRemindersWorkflow = ({
     steps: offsetsDays.map((offsetDays) => ({
       id: `day${offsetDays < 0 ? '' : '+'}${offsetDays}`,
       offsetDays,
-      run: remind,
+      run: reminding(offsetDays),
     })),
     stop: [
       when(InvoiceSettled, stopping),
