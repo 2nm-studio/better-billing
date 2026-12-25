@@ -10,7 +10,7 @@ const get = shopApi.query('getOrder', {
   output: z.unknown(),
 })
 const hidden = shopApi.query('hidden', { input: z.object({}), output: z.unknown() })
-const anyone = { action: 'shop.read', concerns: () => [] }
+const anyone = { action: 'shop.read' }
 
 const shop = () =>
   definePlugin(shopApi.define([get, hidden]), {
@@ -50,7 +50,7 @@ const ask = async (billing: Server, path: string, caller = awa) =>
 
 describe('routes and pages', () => {
   it('lists the opened functions only, as the handler serves them', () => {
-    const { $registry } = createBilling({ authorize: () => true, plugins: [shop()] })
+    const { $registry } = createBilling({ fallback: () => true, plugins: [shop()] })
 
     expect($registry.routes).toMatchObject([
       {
@@ -66,7 +66,7 @@ describe('routes and pages', () => {
 
   it('serves a page from the registry, under the base path', async () => {
     const billing = createBilling({
-      authorize: () => true,
+      fallback: () => true,
       basePath: '/pay',
       plugins: [shop(), atlas()],
     })
@@ -77,14 +77,16 @@ describe('routes and pages', () => {
     await expect((await ask(billing, '/pay/atlas/map')).text()).resolves.toBe('/pay')
   })
 
-  it('asks authorize first, and refuses everything without it', async () => {
+  it('asks the policy first, and refuses everything without it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const authorize = vi.fn(() => false)
-    const refused = createBilling({ authorize, plugins: [atlas()] })
+    const fallback = vi.fn(() => false)
+    const refused = createBilling({ fallback, plugins: [atlas()] })
     const closed = createBilling({ plugins: [atlas()] })
 
     expect((await ask(refused, '/api/billing/atlas')).status).toBe(404)
-    expect(authorize).toHaveBeenCalledWith({ action: 'atlas.read', caller: awa, concerned: [] })
+    expect(fallback).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'atlas.read', caller: awa }),
+    )
     expect((await ask(closed, '/api/billing/atlas')).status).toBe(404)
     vi.restoreAllMocks()
   })

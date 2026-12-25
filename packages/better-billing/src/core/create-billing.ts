@@ -1,4 +1,4 @@
-import type { AccessRule, Authorize, Policy, Ref } from './access.js'
+import type { AccessRule, Policy, Ref } from './access.js'
 import { admission } from './access.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
@@ -198,7 +198,7 @@ export type Policies<Plugins extends readonly Plugin[] = readonly Plugin[]> = Re
   Partial<Record<`${Plugins[number]['contract']['id']}.${string}`, Policy>>
 >
 
-/** Les pages des plugins : calculées à la demande, après `authorize`. */
+/** Les pages des plugins : calculées à la demande, si la politique le permet. */
 const openedPages = (
   plugins: readonly Plugin[],
   guard: Guard_,
@@ -208,7 +208,7 @@ const openedPages = (
   plugins.flatMap((plugin) =>
     Object.entries(plugin.pages).map(([name, { action, path = name, respond }]) => {
       const { id } = plugin.contract
-      const check = guard(`${id}.${name}`, () => null, { action, concerns: () => [] })
+      const check = guard(`${id}.${name}`, () => null, { action })
       return {
         route: pageRouteOf(id, name, path),
         run: async (
@@ -767,7 +767,6 @@ const declaredWebhooks = (
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
-    readonly authorize?: Authorize | undefined
     /** Une règle par action ; `fallback` pour les autres. Absentes : refus. */
     readonly policies?: Policies<Plugins> | undefined
     readonly fallback?: Policy | undefined
@@ -781,11 +780,11 @@ export function createBilling<const Plugins extends readonly Plugin[]>(
 export function createBilling(
   options: BillingOptions & HttpOptions & { readonly database?: DatabaseAdapter },
 ): object {
-  const { authorize, fallback, policies = {} } = options
+  const { fallback, policies = {} } = options
   const actions: PublishedAction[] = []
   const guard: Guard_ = (operation, context, rule) => {
     const policy = rule && Object.hasOwn(policies, rule.action) ? policies[rule.action] : fallback
-    return admission({ authorize, context, operation, policy, rule })
+    return admission({ context, operation, policy, rule })
   }
   const byId = indexPlugins(options.plugins)
   const plugins = sortByDependencies(byId)

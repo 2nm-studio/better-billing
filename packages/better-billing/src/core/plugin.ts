@@ -136,7 +136,7 @@ export interface Plugin<
   readonly needs?: Needs
   readonly on: readonly Listener[]
   readonly optional: readonly Dependency[]
-  /** Ses pages en lecture, gardées par `authorize`. */
+  /** Ses pages en lecture, gardées par les politiques. */
   readonly pages: Pages
   readonly queries: Handlers
   /** Le code du repository, par ORM. */

@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { awa, settings, stay } from './invoicing/settings.js'
-import { testBilling } from './kit/index.js'
+import { partiesOf, testBilling } from './kit/index.js'
 
 const kits: { close: () => Promise<void> }[] = []
 afterAll(async () => {
@@ -12,7 +12,8 @@ afterAll(async () => {
 /** La règle de l'application : un patient agit sur ce qui le concerne. */
 const start = async () => {
   const kit = await testBilling({
-    authorize: ({ caller, concerned }) => concerned.some(({ ref }) => ref.id === caller.id),
+    fallback: async (request) =>
+      (await partiesOf(request)).some(({ id }) => id === request.caller.id),
     plugins: [invoicing(settings)],
   })
   kits.push(kit)

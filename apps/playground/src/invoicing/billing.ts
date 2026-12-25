@@ -1,7 +1,7 @@
 // L'application de la page Factures : sa propre base, avec le schéma que la bibliothèque génère.
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
-import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout'
+import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
 import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders'
@@ -41,7 +41,7 @@ const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 
 export const billing = createBilling({
   advanced: { clock },
-  authorize: isOwnSession,
+  policies: checkoutPolicies(),
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
     notifications({ channels: [email], from: 'facturation@clinique.example' }),

@@ -14,7 +14,7 @@ const closers: (() => Promise<void>)[] = []
 
 const start = async () => {
   const kit = await testBilling({
-    authorize: ({ action, caller }) => caller.id === 'awa' || action === 'payments.declare',
+    fallback: ({ action, caller }) => caller.id === 'awa' || action === 'payments.declare',
     clock: testClock('2026-12-24T10:00:00Z'),
     plugins: [
       payments({

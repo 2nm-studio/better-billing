@@ -1,4 +1,4 @@
-import type { Authorize, CloudEvent, Context } from '../src/core/index.js'
+import type { CloudEvent, Context, Policy } from '../src/core/index.js'
 import { contract, definePlugin, field, on } from '../src/core/index.js'
 import { schema, text } from './fixtures.js'
 
@@ -7,10 +7,16 @@ export const bruno = { id: 'bruno', type: 'user' }
 export const claire = { id: 'claire', type: 'user' }
 
 /** Claire fait tout ; un client lit ses factures. */
-export const authorize: Authorize = ({ action, caller, concerned }) =>
-  caller.id === 'claire' ||
-  (action === 'invoicing.read' &&
-    concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id))
+export const policy: Policy = async ({ action, caller, input, resource }) => {
+  if (caller.id === 'claire') {
+    return true
+  }
+  if (action !== 'invoicing.read') {
+    return false
+  }
+  const asked = typeof input === 'object' ? input.recipientId : undefined
+  return (asked ?? (await resource<{ recipientId: string }>()).recipientId) === caller.id
+}
 
 export interface Filter {
   readonly recipientId?: string
@@ -44,17 +50,12 @@ export const voidInvoice = invoicingApi.command('void', { input: text, output: t
 /** Aucune règle d'accès : réservée à l'application. */
 const purge = invoicingApi.command('purge', { input: text, output: text })
 
-const recipient = (id: string) => ({ as: 'recipient', ref: { id, type: 'user' } })
-
 /** `looked` retient les factures dont on a demandé à qui elles sont. */
 export const invoicing = (looked: string[] = []) =>
   definePlugin(invoicingApi.define([create, get, list, voidInvoice, purge, InvoiceVoided]), {
     commands: {
       create: {
-        access: {
-          action: 'invoicing.create',
-          concerns: (_ctx, recipientId) => [recipient(recipientId)],
-        },
+        access: { action: 'invoicing.create' },
         handler: async (ctx, recipientId) => {
           const invoice = await ctx.transaction((tx) =>
             tx.create(invoicesTable, { recipientId, status: 'open' }),
@@ -66,10 +67,7 @@ export const invoicing = (looked: string[] = []) =>
       void: {
         access: {
           action: 'invoicing.void',
-          concerns: async (ctx, id) => {
-            const invoice = await ctx.db.find(invoicesTable, { id })
-            return invoice && [recipient(invoice.recipientId)]
-          },
+          resource: async (ctx, id) => await ctx.db.find(invoicesTable, { id }),
         },
         handler: async (ctx, id) => {
           await ctx.transaction(async (tx) => {
@@ -84,10 +82,9 @@ export const invoicing = (looked: string[] = []) =>
       get: {
         access: {
           action: 'invoicing.read',
-          concerns: async (ctx, id) => {
+          resource: async (ctx, id) => {
             looked.push(id)
-            const invoice = await ctx.db.find(invoicesTable, { id })
-            return invoice && [recipient(invoice.recipientId)]
+            return await ctx.db.find(invoicesTable, { id })
           },
         },
         handler: async (ctx, id) => {
@@ -98,8 +95,6 @@ export const invoicing = (looked: string[] = []) =>
       list: {
         access: {
           action: 'invoicing.read',
-          concerns: (_ctx, { recipientId }) =>
-            recipientId === undefined ? [] : [recipient(recipientId)],
         },
         handler: async (ctx, { recipientId }) =>
           await ctx.db.count(invoicesTable, recipientId === undefined ? {} : { recipientId }),
@@ -116,7 +111,7 @@ export const office = () =>
   definePlugin(officeApi.define([cancel]), {
     commands: {
       cancel: {
-        access: { action: 'office.cancel', concerns: () => [] },
+        access: { action: 'office.cancel' },
         handler: async (ctx: Context<typeof voidInvoice>, id) => await ctx.use(voidInvoice)(id),
       },
     },

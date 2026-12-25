@@ -1,6 +1,6 @@
 /**
  * Le SDK client : les fonctions du serveur, appelées à distance, donc toujours
- * sous `authorize`. Rien d'ici n'embarque de code serveur.
+ * sous les politiques. Rien d'ici n'embarque de code serveur.
  */
 export type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
 

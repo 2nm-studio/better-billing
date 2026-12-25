@@ -70,10 +70,6 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
         access: {
           action: READ,
           resource: async (ctx, { paymentId }) => await read.getPayment(ctx, paymentId),
-          concerns: async (ctx, { paymentId }) => {
-            const found = await read.getPayment(ctx, paymentId)
-            return found ? [{ as: 'payer', ref: found.payer }] : null
-          },
         },
         handler: (ctx, { paymentId }) => read.getPayment(ctx, paymentId),
         http: true,
@@ -82,10 +78,6 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
         access: {
           action: READ,
           // Sans filtre, personne n'est concerné : à l'application de dire qui lit tout.
-          concerns: (_ctx, { payer, target }) => [
-            ...(payer ? [{ as: 'payer', ref: payer }] : []),
-            ...(target ? [{ as: 'target', ref: target }] : []),
-          ],
         },
         handler: read.listPayments,
         http: { method: 'POST' },

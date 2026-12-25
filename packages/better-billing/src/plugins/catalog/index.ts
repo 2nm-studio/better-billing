@@ -17,8 +17,8 @@ import {
 import * as use from './internal/products.js'
 import { features, products } from './repository/tables.js'
 
-const manage = { access: { action: 'catalog.manage', concerns: () => [] }, http: true } as const
-const browse = { access: { action: 'catalog.browse', concerns: () => [] }, http: true } as const
+const manage = { access: { action: 'catalog.manage' }, http: true } as const
+const browse = { access: { action: 'catalog.browse' }, http: true } as const
 
 const contract = catalogApi.define([
   createProduct,

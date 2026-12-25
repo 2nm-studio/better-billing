@@ -1,9 +1,6 @@
 export { isUniqueViolation } from '../adapters/unique.js'
 export type {
-  AccessRequest,
   AccessRule,
-  Authorize,
-  Concerned,
   Policy,
   PolicyRequest,
   Ref,

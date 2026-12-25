@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   checkout,
+  checkoutPolicies,
   invoiceTarget,
-  isOwnSession,
   sessionCaller,
 } from '../src/plugins/checkout/index.js'
 import { checkoutHttpClient } from '../src/plugins/checkout/react/client.js'
@@ -51,7 +51,7 @@ const provider = () =>
 const start = async () => {
   const clock = testClock(NOW)
   const kit = await testBilling({
-    authorize: isOwnSession,
+    policies: checkoutPolicies(),
     clock,
     plugins: [
       payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),

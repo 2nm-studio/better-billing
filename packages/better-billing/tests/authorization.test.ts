@@ -1,15 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it as test, vi } from 'vitest'
-import type { Authorize, CloudEvent } from '../src/core/index.js'
+import type { CloudEvent, Policy } from '../src/core/index.js'
 import { AccessError, createBilling } from '../src/core/index.js'
-import {
-  archive,
-  authorize,
-  awa,
-  bruno,
-  claire,
-  invoicing,
-  office,
-} from './authorization-fixtures.js'
+import { archive, awa, bruno, claire, invoicing, office, policy } from './authorization-fixtures.js'
 import type { TestDatabase } from './database-fixtures.js'
 import { databases } from './database-fixtures.js'
 
@@ -42,9 +34,9 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
     await database.close()
   })
 
-  const server = (decide: Authorize | undefined = authorize, looked: string[] = []) =>
+  const server = (decide: Policy | undefined = policy, looked: string[] = []) =>
     createBilling({
-      authorize: decide,
+      fallback: decide,
       database: database.adapter,
       plugins: [invoicing(looked), office(), archive()],
     })
@@ -78,12 +70,10 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
     ])
   })
 
-  test('does not ask the application about an object that does not exist', async () => {
-    const decide = vi.fn<Authorize>(() => true)
-    const billing = server(decide)
+  test('answers not found when the policy asks for an object that does not exist', async () => {
+    const billing = server(async ({ resource }) => Boolean(await resource()))
 
     await expect(billing.$as(claire).invoicing.get('inv-999')).rejects.toMatchObject(denied)
-    expect(decide).not.toHaveBeenCalled()
   })
 
   test('writes nothing when the call is refused', async () => {
@@ -105,7 +95,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
     await expect(billing.invoicing.purge('all')).resolves.toBe('all')
   })
 
-  test('closes everything when the application gave no authorize', async () => {
+  test('closes everything when the application declared no policy', async () => {
     const billing = createBilling({ database: database.adapter, plugins: [invoicing()] })
     const id = await billing.invoicing.create('awa')
 
@@ -162,7 +152,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   test('gives the author to the listeners', async () => {
     const heard: CloudEvent[] = []
     const billing = createBilling({
-      authorize,
+      fallback: policy,
       database: database.adapter,
       plugins: [invoicing(), archive(heard)],
     })
@@ -174,7 +164,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   })
 
   test('records no author for a call of the application itself', async () => {
-    const decide = vi.fn<Authorize>(() => false)
+    const decide = vi.fn<Policy>(() => false)
     const billing = server(decide)
     const id = await billing.invoicing.create('awa')
 
@@ -188,7 +178,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   })
 
   test('checks the call at the entry only, and keeps its author across plugins', async () => {
-    const decide = vi.fn<Authorize>(({ action }) => action === 'office.cancel')
+    const decide = vi.fn<Policy>(({ action }) => action === 'office.cancel')
     const billing = server(decide)
     const id = await billing.invoicing.create('awa')
 

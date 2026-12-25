@@ -33,7 +33,7 @@ const write = async (tx: DbWriter, action: Action): Promise<void> => {
   await tx.create(auditEntries, { ...entryOf(action), outcome: 'done' })
 }
 
-const access = { action: 'auditor.read', concerns: () => [] }
+const access = { action: 'auditor.read' }
 
 export const auditor = ({ ignore = [], reads = false }: AuditorOptions = {}) => {
   const ignored = ({ operation }: Action): boolean =>

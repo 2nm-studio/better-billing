@@ -3,15 +3,7 @@ import { z } from 'zod'
 import { BillingError, contract, definePlugin, field } from '../src/core/index.js'
 import type { AuditorOptions } from '../src/plugins/auditor/index.js'
 import { auditor } from '../src/plugins/auditor/index.js'
-import {
-  archive,
-  authorize,
-  awa,
-  bruno,
-  claire,
-  invoicing,
-  office,
-} from './authorization-fixtures.js'
+import { archive, awa, bruno, claire, invoicing, office, policy } from './authorization-fixtures.js'
 import { text } from './fixtures.js'
 import type { Kit } from './kit/index.js'
 import { testBilling } from './kit/index.js'
@@ -36,7 +28,7 @@ const till = () =>
           }),
       },
       charge: {
-        access: { action: 'till.charge', concerns: () => [] },
+        access: { action: 'till.charge' },
         handler: async (ctx, { sale: note }) => {
           await ctx.transaction((tx) => tx.create(tills, { note }))
           return note
@@ -93,7 +85,7 @@ afterEach(async () => {
 const start = async (options: AuditorOptions = {}) => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const started = await testBilling({
-    authorize,
+    fallback: policy,
     plugins: [invoicing(), office(), archive(), till(), auditor(options)],
   })
   kit = started

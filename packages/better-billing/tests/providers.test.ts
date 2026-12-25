@@ -9,7 +9,7 @@ const closers: (() => Promise<void>)[] = []
 
 const start = async (states?: string[]) => {
   const kit = await testBilling({
-    authorize: ({ caller }) => caller.id === 'bruno',
+    fallback: ({ caller }) => caller.id === 'bruno',
     plugins: [paymentsPlugin([manual('manual', states)])],
   })
   closers.push(kit.close)

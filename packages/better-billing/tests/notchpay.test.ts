@@ -58,7 +58,7 @@ afterEach(async () => {
 const start = async (state?: Parameters<typeof network>[0]) => {
   const { fetch, sent } = network(state)
   const kit = await testBilling({
-    authorize: () => true,
+    fallback: () => true,
     plugins: [payments({ providers: [notchPayProvider({ fetch, publicKey: 'pk_test_1' })] })],
   })
   closers.push(kit.close)

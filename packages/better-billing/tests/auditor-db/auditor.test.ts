@@ -9,11 +9,11 @@ import { drizzleAdapter, drizzleSchema } from '../../src/adapters/drizzle.js'
 import type { DatabaseAdapter } from '../../src/core/index.js'
 import { createBilling } from '../../src/core/index.js'
 import { auditor } from '../../src/plugins/auditor/index.js'
-import { authorize, bruno, claire, invoicing } from '../authorization-fixtures.js'
+import { bruno, claire, invoicing, policy } from '../authorization-fixtures.js'
 import { openServer } from '../database-fixtures.js'
 import { openMysql } from '../mysql-fixtures.js'
 
-const options = { authorize, plugins: [invoicing(), auditor()] }
+const options = { fallback: policy, plugins: [invoicing(), auditor()] }
 
 const openPostgres = async () => {
   const folder = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))

@@ -23,8 +23,8 @@ import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
 import { issueAdjustment } from './internal/use-cases/adjustment.js'
 import { getDocument, produceDocument, producePending } from './internal/use-cases/document.js'
+import type { concernedBy } from './internal/use-cases/invoice.js'
 import {
-  concernedBy,
   createDraft,
   discardDraft,
   issue,
@@ -76,32 +76,20 @@ export type {
   Taxes,
 } from './internal/settings.js'
 
-interface Recipients {
-  readonly recipient: { readonly ref: { readonly id: string; readonly type: string } }
-}
+type Reading = Parameters<typeof concernedBy>[0]
 
-const asked = ({ recipient }: Recipients) => [{ as: 'recipient', ref: recipient.ref }]
+/** Les objets sur lesquels on agit, tels que vos politiques les lisent. */
+const invoiceOf = async (ctx: Reading, id: string) => await ctx.db.find(invoicesTable, { id })
+const quoteOf = async (ctx: Reading, id: string) => await ctx.db.find(quotesTable, { id })
 
-/** Qui peut lire le document d'une facture, d'un devis ou d'un reçu. */
-const concernedByDocument = async (
-  ctx: Parameters<typeof concernedBy>[0],
-  type: DocumentKind,
-  id: string,
-) => {
+const documentOf = async (ctx: Reading, type: DocumentKind, id: string) => {
   if (type === 'invoice') {
-    return await concernedBy(ctx, id)
+    return await invoiceOf(ctx, id)
   }
   if (type === 'quote') {
-    const quote = await ctx.db.find(quotesTable, { id })
-    return quote
-      ? [
-          { as: 'recipient', ref: quote.recipient },
-          { as: 'issuer', ref: quote.issuer },
-        ]
-      : null
+    return await quoteOf(ctx, id)
   }
-  const receipt = await ctx.db.find(settlementsTable, { id })
-  return receipt ? [{ as: 'recipient', ref: receipt.recipient }] : null
+  return await ctx.db.find(settlementsTable, { id })
 }
 
 type Dependency = EventDefinition | Operation
@@ -113,20 +101,12 @@ const build = <const Required extends readonly Dependency[]>(
   checkOptions(options)
   const onInvoice = (action: string) => ({
     action,
-    concerns: async (ctx: Parameters<typeof concernedBy>[0], input: { invoiceId: string }) =>
-      await concernedBy(ctx, input.invoiceId),
+    resource: async (ctx: Reading, input: { invoiceId: string }) =>
+      await invoiceOf(ctx, input.invoiceId),
   })
   const onQuote = (action: string) => ({
     action,
-    concerns: async (ctx: Parameters<typeof concernedBy>[0], input: { quoteId: string }) => {
-      const row = await ctx.db.find(quotesTable, { id: input.quoteId })
-      return row
-        ? [
-            { as: 'recipient', ref: row.recipient },
-            { as: 'issuer', ref: row.issuer },
-          ]
-        : null
-    },
+    resource: async (ctx: Reading, input: { quoteId: string }) => await quoteOf(ctx, input.quoteId),
   })
   return definePlugin(invoicingContract, {
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
@@ -172,14 +152,14 @@ const build = <const Required extends readonly Dependency[]>(
     requires,
     commands: {
       createDraft: {
-        access: { action: 'invoicing.createDraft', concerns: (_ctx, input) => asked(input) },
+        access: { action: 'invoicing.createDraft' },
         handler: async (ctx, input) => await createDraft(options, ctx, input),
       },
       discardDraft: {
         target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: {
           action: 'invoicing.discardDraft',
-          concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),
+          resource: async (ctx, { invoiceId }) => await invoiceOf(ctx, invoiceId),
         },
         handler: async (ctx, input) => await discardDraft(ctx, input),
       },
@@ -187,8 +167,8 @@ const build = <const Required extends readonly Dependency[]>(
         target: (input) => ('invoiceId' in input ? { id: input.invoiceId, type: 'invoice' } : null),
         access: {
           action: 'invoicing.issue',
-          concerns: async (ctx, input) =>
-            'invoiceId' in input ? await concernedBy(ctx, input.invoiceId) : asked(input),
+          resource: async (ctx, input) =>
+            'invoiceId' in input ? await invoiceOf(ctx, input.invoiceId) : null,
         },
         handler: async (ctx, input) => await issue(options, ctx, input),
       },
@@ -206,7 +186,7 @@ const build = <const Required extends readonly Dependency[]>(
         target: ({ id, type }) => ({ id, type }),
         access: {
           action: 'invoicing.produceDocument',
-          concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
+          resource: async (ctx, { id, type }) => await documentOf(ctx, type, id),
         },
         handler: async (ctx, input) => await produceDocument(options, ctx, input),
       },
@@ -214,7 +194,6 @@ const build = <const Required extends readonly Dependency[]>(
         target: ({ recipient }) => recipient,
         access: {
           action: 'invoicing.recordAdvance',
-          concerns: (_ctx, { recipient }) => [{ as: 'recipient', ref: recipient }],
         },
         handler: async (ctx, input) => await recordAdvance(options, ctx, input),
       },
@@ -244,7 +223,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await convertQuote(options, ctx, input),
       },
       createQuoteDraft: {
-        access: { action: 'invoicing.createQuoteDraft', concerns: (_ctx, input) => asked(input) },
+        access: { action: 'invoicing.createQuoteDraft' },
         handler: async (ctx, input) => await createQuoteDraft(options, ctx, input),
       },
       discardQuote: {
@@ -256,10 +235,8 @@ const build = <const Required extends readonly Dependency[]>(
         target: (input) => ('quoteId' in input ? { id: input.quoteId, type: 'quote' } : null),
         access: {
           action: 'invoicing.issueQuote',
-          concerns: async (ctx, input) =>
-            'quoteId' in input
-              ? await onQuote('invoicing.issueQuote').concerns(ctx, input)
-              : asked(input),
+          resource: async (ctx, input) =>
+            'quoteId' in input ? await quoteOf(ctx, input.quoteId) : null,
         },
         handler: async (ctx, input) => await issueQuote(options, ctx, input),
       },
@@ -272,7 +249,7 @@ const build = <const Required extends readonly Dependency[]>(
         target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: {
           action: 'invoicing.updateDraft',
-          concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),
+          resource: async (ctx, { invoiceId }) => await invoiceOf(ctx, invoiceId),
         },
         handler: async (ctx, input) => await updateDraft(options, ctx, input),
       },
@@ -282,7 +259,7 @@ const build = <const Required extends readonly Dependency[]>(
         http: true,
         access: {
           action: 'invoicing.getDocument',
-          concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
+          resource: async (ctx, { id, type }) => await documentOf(ctx, type, id),
         },
         handler: async (ctx, input) => await getDocument(options, ctx, input),
       },
@@ -290,8 +267,6 @@ const build = <const Required extends readonly Dependency[]>(
         http: { method: 'POST' },
         access: {
           action: 'invoicing.listSettlements',
-          concerns: (_ctx, { recipient }) =>
-            recipient ? [{ as: 'recipient', ref: recipient }] : [],
         },
         handler: async (ctx, input) => await listSettlements(ctx, input),
       },
@@ -299,10 +274,7 @@ const build = <const Required extends readonly Dependency[]>(
         http: true,
         access: {
           action: 'invoicing.listSettlements',
-          concerns: async (ctx, { paymentId }) => {
-            const found = await settlementOfPayment(ctx, paymentId)
-            return found ? [{ as: 'recipient', ref: found.recipient }] : null
-          },
+          resource: async (ctx, { paymentId }) => await settlementOfPayment(ctx, paymentId),
         },
         handler: async (ctx, { paymentId }) => await settlementOfPayment(ctx, paymentId),
       },
@@ -310,8 +282,6 @@ const build = <const Required extends readonly Dependency[]>(
         http: { method: 'POST' },
         access: {
           action: 'invoicing.receivables',
-          concerns: (_ctx, { recipient }) =>
-            recipient ? [{ as: 'recipient', ref: recipient }] : [],
         },
         handler: async (ctx, input) => await ctx.repository.openBalances(input),
       },
@@ -324,8 +294,6 @@ const build = <const Required extends readonly Dependency[]>(
         http: { method: 'POST' },
         access: {
           action: 'invoicing.listQuotes',
-          concerns: (_ctx, { recipient }) =>
-            recipient ? [{ as: 'recipient', ref: recipient }] : [],
         },
         handler: async (ctx, { limit, offset, recipient, status }) => {
           const rows = await ctx.db.list(quotesTable, {
@@ -344,7 +312,7 @@ const build = <const Required extends readonly Dependency[]>(
         http: true,
         access: {
           action: 'invoicing.get',
-          concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),
+          resource: async (ctx, { invoiceId }) => await invoiceOf(ctx, invoiceId),
         },
         handler: async (ctx, { invoiceId }) => viewOf(await load(ctx.db, invoiceId)),
       },
@@ -352,8 +320,6 @@ const build = <const Required extends readonly Dependency[]>(
         http: { method: 'POST' },
         access: {
           action: 'invoicing.list',
-          concerns: (_ctx, { recipient }) =>
-            recipient ? [{ as: 'recipient', ref: recipient }] : [],
         },
         handler: async (ctx, { limit, offset, recipient, status }) => {
           const rows = await ctx.db.list(invoicesTable, {

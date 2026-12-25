@@ -26,15 +26,9 @@ type Owner = FillerContext<typeof paymentProvider.lends>
 const settlement = z.object({ ...money, payer: ref, target: ref })
 const text = z.string().min(1)
 
-/** Qui paie l'argent d'une tentative déjà ouverte. */
-const payerOfAttempt = async (ctx: Owner, { attemptId }: { attemptId: string }) => {
-  const found = await ctx.owner.getAttempt({ attemptId })
-  return found ? [{ as: 'payer', ref: found.payer }] : null
-}
-
-const payerAsked = (_ctx: Owner, { payer }: { payer: z.infer<typeof ref> }) => [
-  { as: 'payer', ref: payer },
-]
+/** La tentative visée, avec son payeur. */
+const attemptOf = async (ctx: Owner, { attemptId }: { attemptId: string }) =>
+  await ctx.owner.getAttempt({ attemptId })
 
 const referenceOf = (family: ManualMethod['family']) => [
   {
@@ -92,7 +86,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         target: ({ attemptId }) => ({ id: attemptId, type: 'payment-attempt' }),
         effect: 'money',
         title: 'Confirmer un virement',
-        access: { action: 'payments.validate', concerns: payerOfAttempt },
+        access: { action: 'payments.validate', resource: attemptOf },
         handler: (ctx, { attemptId, note }) =>
           ctx.owner.moveAttempt({ attemptId, note, providerStatus: 'confirmed' }),
         http: true,
@@ -103,7 +97,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         target: ({ target }) => target,
         effect: 'money',
         title: 'Déclarer un virement',
-        access: { action: 'payments.declare', concerns: payerAsked },
+        access: { action: 'payments.declare' },
         handler: (ctx, declared) =>
           ctx.owner.openAttempt({ ...declared, providerStatus: 'declared' }),
         http: true,
@@ -114,7 +108,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         target: ({ target }) => target,
         effect: 'money',
         title: 'Noter un paiement reçu',
-        access: { action: 'payments.record', concerns: payerAsked },
+        access: { action: 'payments.record' },
         handler: (ctx, recorded) =>
           ctx.owner.openAttempt({ ...recorded, providerStatus: 'confirmed' }),
         http: true,
@@ -125,7 +119,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         target: ({ attemptId }) => ({ id: attemptId, type: 'payment-attempt' }),
         effect: 'money',
         title: 'Rejeter un virement',
-        access: { action: 'payments.validate', concerns: payerOfAttempt },
+        access: { action: 'payments.validate', resource: attemptOf },
         handler: (ctx, { attemptId, note }) =>
           ctx.owner.moveAttempt({ attemptId, note, providerStatus: 'rejected' }),
         http: true,
@@ -142,7 +136,7 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
     queries: {
       instructions: {
         title: 'Lire les consignes de virement',
-        access: { action: 'payments.declare', concerns: payerAsked },
+        access: { action: 'payments.declare' },
         handler: (_ctx, { amountMinor, currency }) =>
           instructions?.({ amountMinor, currency }) ?? null,
         http: { method: 'POST' },

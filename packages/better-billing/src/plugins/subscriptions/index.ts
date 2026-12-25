@@ -48,22 +48,22 @@ import {
   versions,
 } from './repository/tables.js'
 
-const asSubscriber = (ref: Ref | null) => (ref ? [{ as: 'subscriber', ref }] : null)
+const asSubscriber = (ref: Ref | null) => (ref ? { subscriber: ref } : null)
 
 const onSubscription = (action: string) => ({
   action,
-  concerns: async (ctx: QueryContext, { subscriptionId }: { subscriptionId: string }) =>
+  resource: async (ctx: QueryContext, { subscriptionId }: { subscriptionId: string }) =>
     asSubscriber(await offering.subscriberOf(ctx, subscriptionId)),
 })
 
 const onOffer = (action: string) => ({
   action,
-  concerns: async (ctx: QueryContext, { offerId }: { offerId: string }) =>
+  resource: async (ctx: QueryContext, { offerId }: { offerId: string }) =>
     asSubscriber(await offering.subscriberOfOffer(ctx, offerId)),
 })
 
-const manage = { action: 'subscriptions.manage', concerns: () => [] }
-const browse = { action: 'subscriptions.browse', concerns: () => [] }
+const manage = { action: 'subscriptions.manage' }
+const browse = { action: 'subscriptions.browse' }
 
 const contract = subscriptionsApi.define([
   createPlan,
@@ -179,7 +179,6 @@ export const subscriptions = () =>
       subscribe: {
         access: {
           action: 'subscriptions.subscribe',
-          concerns: (_ctx, { subscriber }) => asSubscriber(subscriber),
         },
         handler: lifecycle.subscribe,
         http: true,
@@ -199,7 +198,6 @@ export const subscriptions = () =>
       list: {
         access: {
           action: 'subscriptions.read',
-          concerns: (_ctx, { subscriber }) => (subscriber ? asSubscriber(subscriber) : []),
         },
         handler: lifecycle.list,
         // Le souscripteur est un objet : il ne s'écrit pas dans une adresse.

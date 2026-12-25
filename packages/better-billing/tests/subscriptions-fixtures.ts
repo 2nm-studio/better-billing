@@ -5,7 +5,7 @@ import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
 import type { TestClock, TestEvent } from './kit/index.js'
-import { testBilling, testClock } from './kit/index.js'
+import { isMine, testBilling, testClock } from './kit/index.js'
 
 export const acme = { id: 'org-1', type: 'company' }
 /** Les personnes que l'application installe d'elle-même sur les places automatiques. */
@@ -29,10 +29,8 @@ export const eventNames = (events: readonly TestEvent[]) =>
 
 const compose = async (clock: TestClock) =>
   await testBilling({
-    authorize: ({ action, caller, concerned }) =>
-      action === 'subscriptions.browse' ||
-      (concerned.length > 0 &&
-        concerned.every(({ ref }) => ref.id === caller.id && ref.type === caller.type)),
+    fallback: async (request) =>
+      request.action === 'subscriptions.browse' || (await isMine(request)),
     clock,
     plugins: [
       catalog(),

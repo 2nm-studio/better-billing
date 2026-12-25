@@ -44,43 +44,34 @@ import {
   seatPools,
 } from './repository/tables.js'
 
-const asCustomer = (ref: Ref | null) => (ref ? [{ as: 'customer', ref }] : null)
+const asCustomer = (ref: Ref | null) => (ref ? { customer: ref } : null)
 
-/** Le client, et la personne quand on en nomme une. */
+/** La politique lit `customer` et `beneficiary` dans l'entrée. */
 const holding = {
   action: 'entitlements.read',
-  concerns: (
-    _ctx: QueryContext,
-    { beneficiary, customer }: { beneficiary?: Ref | undefined; customer: Ref },
-  ) => [
-    { as: 'customer', ref: customer },
-    ...(beneficiary ? [{ as: 'beneficiary', ref: beneficiary }] : []),
-  ],
 }
 
 const taking = {
   action: 'entitlements.use',
-  concerns: (_ctx: QueryContext, { customer }: { customer: Ref }) => asCustomer(customer),
 }
 
 const settling = {
   action: 'entitlements.use',
-  concerns: async (ctx: QueryContext, { operationKey }: { operationKey: string }) =>
+  resource: async (ctx: QueryContext, { operationKey }: { operationKey: string }) =>
     asCustomer(await usage.customerOf(ctx, operationKey)),
 }
 
 const seating = {
   action: 'entitlements.seats',
-  concerns: async (ctx: QueryContext, { poolId }: { poolId: string }) =>
+  resource: async (ctx: QueryContext, { poolId }: { poolId: string }) =>
     asCustomer(await reading.customerOfPool(ctx, poolId)),
 }
 
 const listing = {
   action: 'entitlements.seats',
-  concerns: (_ctx: QueryContext, { customer }: { customer: Ref }) => asCustomer(customer),
 }
 
-const manage = { action: 'entitlements.manage', concerns: () => [] }
+const manage = { action: 'entitlements.manage' }
 
 /** Les références sont des objets : elles ne s'écrivent pas dans une adresse. */
 const post = { method: 'POST' } as const
@@ -229,7 +220,6 @@ export const entitlements = () =>
       listSeatPools: {
         access: {
           action: 'entitlements.read',
-          concerns: (_ctx, { customer }) => asCustomer(customer),
         },
         handler: reading.listSeatPools,
         http: post,

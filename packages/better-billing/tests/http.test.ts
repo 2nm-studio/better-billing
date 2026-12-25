@@ -13,12 +13,12 @@ import type { StandardSchema } from '../src/core/schema.js'
 import type { TestDatabase } from './database-fixtures.js'
 import { databases } from './database-fixtures.js'
 import {
-  authorize,
   awa,
   bruno,
   claire,
   faulty,
   invoicing,
+  policy,
   relaying,
   reports,
 } from './http-fixtures.js'
@@ -66,7 +66,7 @@ const REPORTS = '/api/billing/reports'
 
 describe('composing the input of an HTTP request', () => {
   const ran: unknown[] = []
-  const billing = createBilling({ authorize: () => true, plugins: [reports(ran)] })
+  const billing = createBilling({ fallback: () => true, plugins: [reports(ran)] })
   beforeEach(() => {
     ran.length = 0
   })
@@ -198,7 +198,7 @@ describe('composing the input of an HTTP request', () => {
 
   it('answers under another base path', async () => {
     const moved = createBilling({
-      authorize: () => true,
+      fallback: () => true,
       basePath: '/pay/',
       plugins: [reports()],
     })
@@ -233,7 +233,7 @@ describe('composing the input of an HTTP request', () => {
 
   it('refuses a browser coming from an unknown site', async () => {
     const trusting = createBilling({
-      authorize: () => true,
+      fallback: () => true,
       plugins: [reports()],
       trustedOrigins: ['https://admin.shop.test/'],
     })
@@ -278,7 +278,7 @@ describe('composing the input of an HTTP request', () => {
 
 describe('answering a failure over HTTP', () => {
   const billing = createBilling({
-    authorize: () => true,
+    fallback: () => true,
     plugins: [faulty(), relaying()],
   })
   const call = (path: string) => send(billing, `/api/billing/${path}`, { method: 'POST' })
@@ -331,7 +331,7 @@ describe.each(databases)('HTTP calls on invoices with $name', ({ open }) => {
   })
 
   const server = (looked: string[] = []) =>
-    createBilling({ authorize, database: database.adapter, plugins: [invoicing(looked)] })
+    createBilling({ fallback: policy, database: database.adapter, plugins: [invoicing(looked)] })
 
   const at = (id: string) => `/api/billing/invoicing/invoices/${id}`
 
@@ -383,7 +383,7 @@ describe.each(databases)('HTTP calls on invoices with $name', ({ open }) => {
 const opened = (input: StandardSchema<unknown, unknown>, http: HttpRoute, ruled = true) => {
   const api = contract('sample', 1)
   const run = api.query('run', { input, output: z.unknown() })
-  const access = ruled ? { action: 'sample.run', concerns: () => [] } : undefined
+  const access = ruled ? { action: 'sample.run' } : undefined
   return definePlugin(api.define([run]), {
     queries: { run: { access, handler: () => null, http } },
   })
@@ -420,7 +420,7 @@ describe('refusing to start', () => {
     const api = contract('twins', 1)
     const one = api.query('one', { input: id, output: z.unknown() })
     const two = api.query('two', { input: z.object({ key: z.string() }), output: z.unknown() })
-    const access = { action: 'twins.read', concerns: () => [] }
+    const access = { action: 'twins.read' }
     const plugin = definePlugin(api.define([one, two]), {
       queries: {
         one: { access, handler: () => null, http: { path: 'items/:id' } },

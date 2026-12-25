@@ -13,7 +13,7 @@ export interface PageResponse {
 }
 
 export interface PageDefinition {
-  /** Ce que `authorize` reçoit. */
+  /** L'action que la politique doit couvrir. */
   readonly action: string
   /** Sous `basePath/plugin` ; le nom de la page si absent, vide pour la racine. */
   readonly path?: string | undefined

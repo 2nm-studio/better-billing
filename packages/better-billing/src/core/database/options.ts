@@ -1,4 +1,4 @@
-import type { Authorize, Policy } from '../access.js'
+import type { Policy } from '../access.js'
 import type { Plugin } from '../plugin.js'
 import type { SchemaOptions } from './table.js'
 
@@ -41,11 +41,9 @@ export interface AdvancedOptions {
 /** Ce que `createBilling` et la génération du schéma lisent tous les deux. */
 export interface BillingOptions {
   readonly advanced?: AdvancedOptions | undefined
-  /** Décide des appels faits par `billing.$as` ; sans elle, ils sont tous refusés. */
-  readonly authorize?: Authorize | undefined
   readonly fallback?: Policy | undefined
   readonly plugins: readonly Plugin[]
-  /** Une règle par action ; `fallback` pour les autres. */
+  /** Décident des appels faits par `billing.$as` ; sans elles, tous sont refusés. */
   readonly policies?: Readonly<Record<string, Policy | undefined>> | undefined
   /** Les noms des tables du cœur, comme le `schema` d'un plugin renomme les siennes. */
   readonly schema?: SchemaOptions | undefined

@@ -33,11 +33,9 @@ const demoBills = billsApi.table('demo_bills', {
   status: field.enum(['open', 'voided']),
 })
 
-/** À qui est la facture ; `null` si elle n'existe pas. */
-const recipientOf = async (ctx: QueryContext, billId: string) => {
-  const bill = await ctx.db.find(demoBills, { id: billId })
-  return bill && [{ as: 'recipient', ref: { id: bill.recipientId, type: 'user' } }]
-}
+/** La facture visée, telle que les politiques la lisent. */
+const billOf = async (ctx: QueryContext, billId: string) =>
+  await ctx.db.find(demoBills, { id: billId })
 
 export const bills = () =>
   definePlugin(billsApi.define([issueBill, getBill, voidBill, BillVoided]), {
@@ -67,7 +65,7 @@ export const bills = () =>
         http: { method: 'DELETE', path: ':billId' },
         access: {
           action: 'bills.void',
-          concerns: async (ctx, { billId }) => await recipientOf(ctx, billId),
+          resource: async (ctx, { billId }) => await billOf(ctx, billId),
         },
         handler: async (ctx, { billId }) =>
           await ctx.transaction(async (tx) => {
@@ -88,7 +86,7 @@ export const bills = () =>
         http: { path: ':billId' },
         access: {
           action: 'bills.read',
-          concerns: async (ctx, { billId }) => await recipientOf(ctx, billId),
+          resource: async (ctx, { billId }) => await billOf(ctx, billId),
         },
         handler: async (ctx, { billId }) => {
           const bill = await ctx.db.find(demoBills, { id: billId })

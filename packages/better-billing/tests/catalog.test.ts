@@ -6,7 +6,7 @@ const closers: (() => Promise<void>)[] = []
 
 const start = async () => {
   const kit = await testBilling({
-    authorize: ({ action }) => action === 'catalog.browse',
+    fallback: ({ action }) => action === 'catalog.browse',
     clock: testClock('2026-12-24T10:00:00Z'),
     plugins: [catalog()],
   })

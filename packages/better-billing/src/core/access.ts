@@ -1,6 +1,6 @@
 /**
- * L'autorisation d'un appel fait au nom de quelqu'un : le plugin dit qui est
- * concerné, l'application décide, et tout le reste est refusé.
+ * L'autorisation d'un appel fait au nom de quelqu'un : le plugin nomme l'action
+ * et charge l'objet visé, la politique de l'application décide, le reste est refusé.
  */
 
 /** Une personne, une entreprise ou une application de chez l'hôte. */
@@ -8,22 +8,6 @@ export interface Ref {
   readonly id: string
   readonly type: string
 }
-
-/** À qui appartient l'objet, et à quel titre. */
-export interface Concerned {
-  readonly as: string
-  readonly ref: Ref
-}
-
-export interface AccessRequest {
-  readonly action: string
-  readonly caller: Ref
-  readonly concerned: readonly Concerned[]
-}
-
-export type Authorize = (request: AccessRequest) => boolean | Promise<boolean>
-
-type Concerns = readonly Concerned[] | null
 
 /** Ce qu'une politique reçoit pour décider. */
 export interface PolicyRequest {
@@ -40,10 +24,6 @@ export type Policy = (request: PolicyRequest) => boolean | Promise<boolean>
 export interface AccessRule<Received, Input> {
   /** Absent : le nom de la fonction, précédé du plugin. */
   readonly action?: string | undefined
-  /** Pour `authorize`. `null` : l'objet visé n'existe pas. */
-  readonly concerns?:
-    | ((context: Received, input: Input) => Concerns | Promise<Concerns>)
-    | undefined
   /** L'objet sur lequel on agit, pour les politiques. */
   readonly resource?: ((context: Received, input: Input) => unknown) | undefined
 }
@@ -76,15 +56,11 @@ export const isRef = (value: unknown): value is Ref =>
   filled(value.id) &&
   filled(value.type)
 
-const isConcerned = (value: unknown): value is readonly Concerned[] =>
-  Array.isArray(value) && value.every((entry: Concerned) => isRef(entry.ref))
-
 interface Guarded {
-  readonly authorize: Authorize | undefined
   /** Le contexte de lecture du plugin. */
   readonly context: () => unknown
   readonly operation: string
-  /** La politique de l'action, ou celle par défaut. Elle passe avant `authorize`. */
+  /** La politique de l'action, ou celle par défaut. */
   readonly policy?: Policy | undefined
   readonly rule: (AccessRule<never, never> & { readonly action: string }) | undefined
 }
@@ -122,7 +98,7 @@ const judged = async (
 
 /** Laisse passer ou lève `AccessError` ; la raison reste dans les journaux. */
 export const admission =
-  ({ authorize, context, operation, policy, rule }: Guarded) =>
+  ({ context, operation, policy, rule }: Guarded) =>
   async (caller: Ref | null | undefined, input: unknown): Promise<void> => {
     const refuse = (reason: Refusal): AccessError => {
       console.warn('better-billing: access denied', { caller, operation, reason })
@@ -130,27 +106,16 @@ export const admission =
       reasons.set(error, reason)
       return error
     }
-    if (!(rule && (policy || (authorize && rule.concerns)))) {
+    if (!(rule && policy)) {
       throw refuse('closed')
     }
     if (!isRef(caller)) {
       throw refuse('anonymous')
     }
-    const { action, concerns, resource } = rule
-    if (policy) {
-      const load = () => resource && Reflect.apply(resource, undefined, [context(), input])
-      const refusal = await judged(policy, { action, caller, input }, resourceOf(load))
-      if (refusal) {
-        throw refuse(refusal)
-      }
-      return
-    }
-    const concerned: unknown =
-      concerns && (await Reflect.apply(concerns, undefined, [context(), input]))
-    if (!isConcerned(concerned)) {
-      throw refuse('not-found')
-    }
-    if ((await authorize?.({ action, caller, concerned })) !== true) {
-      throw refuse('refused')
+    const { action, resource } = rule
+    const load = () => resource && Reflect.apply(resource, undefined, [context(), input])
+    const refusal = await judged(policy, { action, caller, input }, resourceOf(load))
+    if (refusal) {
+      throw refuse(refusal)
     }
   }

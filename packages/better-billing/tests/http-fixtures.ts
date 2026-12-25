@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Authorize, Context, QueryContext } from '../src/core/index.js'
+import type { Context, Policy, QueryContext } from '../src/core/index.js'
 import { BillingError, contract, definePlugin, field } from '../src/core/index.js'
 
 export const awa = { id: 'awa', type: 'user' }
@@ -7,11 +7,15 @@ export const bruno = { id: 'bruno', type: 'user' }
 export const claire = { id: 'claire', type: 'user' }
 
 /** Claire fait tout ; un client agit sur ses propres factures. */
-export const authorize: Authorize = ({ caller, concerned }) =>
-  caller.id === 'claire' ||
-  concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id)
+export const policy: Policy = async ({ caller, input, resource }) => {
+  if (caller.id === 'claire') {
+    return true
+  }
+  const asked = typeof input === 'object' ? input?.recipientId : undefined
+  return (asked ?? (await resource<{ recipientId: string }>()).recipientId) === caller.id
+}
 
-const anyone = { action: 'reports.read', concerns: () => [] }
+const anyone = { action: 'reports.read' }
 
 const reportsApi = contract('reports', 1)
 
@@ -148,14 +152,14 @@ export const invoicing = (looked: string[] = []) => {
   const owner = async (ctx: QueryContext, id: string) => {
     looked.push(id)
     const row = await ctx.db.find(invoices, { id })
-    return row && [{ as: 'recipient', ref: { id: row.recipientId, type: 'user' } }]
+    return row
   }
   return definePlugin(invoicingApi.define([create, get, cancel, cancelled]), {
     commands: {
       cancel: {
         access: {
           action: 'invoicing.cancel',
-          concerns: (ctx, { invoiceId }) => owner(ctx, invoiceId),
+          resource: (ctx, { invoiceId }) => owner(ctx, invoiceId),
         },
         handler: async (ctx, { invoiceId: id }) =>
           await ctx.transaction(async (tx) => {
@@ -174,9 +178,6 @@ export const invoicing = (looked: string[] = []) => {
       create: {
         access: {
           action: 'invoicing.create',
-          concerns: (_ctx, { recipientId }) => [
-            { as: 'recipient', ref: { id: recipientId, type: 'user' } },
-          ],
         },
         handler: async (ctx, { recipientId }) =>
           await ctx.transaction(async (tx) => {
@@ -190,7 +191,7 @@ export const invoicing = (looked: string[] = []) => {
       get: {
         access: {
           action: 'invoicing.read',
-          concerns: (ctx, { invoiceId }) => owner(ctx, invoiceId),
+          resource: (ctx, { invoiceId }) => owner(ctx, invoiceId),
         },
         handler: async (ctx, { invoiceId: id }) => {
           const row = await ctx.db.find(invoices, { id })

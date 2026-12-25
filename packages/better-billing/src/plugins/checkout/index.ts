@@ -1,5 +1,5 @@
 /** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
-import type { AccessRequest } from '../../core/index.js'
+import type { Policy } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   getDocument,
@@ -17,11 +17,16 @@ export { invoiceTarget } from './contract/index.js'
 
 const SESSION = 'checkout-session'
 
-/** À passer à `authorize` : le porteur d'un lien n'agit que sur sa session. */
-export const isOwnSession = ({ action, caller, concerned }: AccessRequest): boolean =>
-  action.startsWith('checkout.') &&
-  caller.type === SESSION &&
-  concerned.some(({ ref }) => ref.type === SESSION && ref.id === caller.id)
+/** Le porteur d'un lien n'agit que sur sa session. */
+const ownSession: Policy = ({ caller, input }) =>
+  caller.type === SESSION && input.sessionId === caller.id
+
+/** À étaler dans `policies` : ce que la page de paiement a le droit de faire. */
+export const checkoutPolicies = () => ({
+  'checkout.document': ownSession,
+  'checkout.get': ownSession,
+  'checkout.pay': ownSession,
+})
 
 /** L'appelant d'une requête qui porte le jeton d'un lien. */
 export const sessionCaller = (sessionId: string) => ({ id: sessionId, type: SESSION })
@@ -38,10 +43,8 @@ const contract = contracts.checkoutApi.define([
 
 const own = (action: string) => ({
   action,
-  concerns: async (ctx: sessions.Reading, { sessionId }: { sessionId: string }) => {
-    await sessions.find(ctx, sessionId)
-    return [{ as: 'session', ref: sessionCaller(sessionId) }]
-  },
+  resource: async (ctx: sessions.Reading, { sessionId }: { sessionId: string }) =>
+    await sessions.find(ctx, sessionId),
 })
 
 export interface CheckoutOptions {

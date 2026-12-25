@@ -41,7 +41,7 @@ const start = async () => {
     )
   }
   const kit = await testBilling({
-    authorize: () => true,
+    fallback: () => true,
     plugins: [
       payments({
         providers: [notchPayProvider({ fetch, publicKey: 'pk_test_1', webhookHashKey: SECRET })],

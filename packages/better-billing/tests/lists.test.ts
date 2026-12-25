@@ -42,7 +42,7 @@ const lists = (scenario: Scenario) =>
     },
     queries: {
       page: {
-        access: { action: 'lists.read', concerns: async () => [] },
+        access: { action: 'lists.read' },
         http: true,
         handler: async (ctx, { limit, offset, search }) => {
           const where = {
@@ -89,7 +89,7 @@ describe.each(databases)('lists with $name', ({ open }) => {
 
   const compose = (scenario: Scenario) =>
     createBilling({
-      authorize: () => true,
+      fallback: () => true,
       database: database.adapter,
       plugins: [lists(scenario)],
     })

@@ -1,7 +1,7 @@
 /** La marque de la page de paiement : résolue par l'application (BB-26). */
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CheckoutOptions } from '../src/plugins/checkout/index.js'
-import { checkout, isOwnSession, sessionCaller } from '../src/plugins/checkout/index.js'
+import { checkout, checkoutPolicies, sessionCaller } from '../src/plugins/checkout/index.js'
 import { themeOf } from '../src/plugins/checkout/react/theme.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const viewWith = async (brand?: CheckoutOptions['brand']) => {
   const kit = await testBilling({
-    authorize: isOwnSession,
+    policies: checkoutPolicies(),
     plugins: [
       payments({ providers: [manualProvider()] }),
       checkout({ brand, url: 'https://clinique.example/pay' }),

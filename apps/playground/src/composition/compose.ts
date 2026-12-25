@@ -1,4 +1,4 @@
-import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
+import type { Policy, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
 import { auditor } from '@2nm-studio/better-billing/auditor'
 import { payments } from '@2nm-studio/better-billing/payments'
@@ -12,11 +12,9 @@ import { database } from './database.js'
 import type { debtsRepository } from './plugins.js'
 import { billFollowUp, bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
 
-/** La règle de l'application : Claire fait tout, un client lit ses factures. */
-const authorize: Authorize = ({ action, caller, concerned }) =>
-  caller.id === 'claire' ||
-  (action === 'bills.read' &&
-    concerned.some(({ as, ref }) => as === 'recipient' && ref.id === caller.id))
+/** La politique de lecture : un client lit ses factures. */
+const readOwn: Policy = async ({ caller, resource }) =>
+  caller.id === 'claire' || (await resource<{ recipientId: string }>()).recipientId === caller.id
 
 const summarised = () =>
   digest({ isDown: () => outages.has('digest'), repository: { drizzle: drizzleDigest } })
@@ -37,7 +35,9 @@ const settled = () =>
 const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
   createBilling({
     advanced: { clock },
-    authorize,
+    // Claire fait tout ; le reste est refusé, sauf ce qu'une politique ouvre.
+    fallback: ({ caller }) => caller.id === 'claire',
+    policies: { 'bills.read': readOwn },
     database,
     plugins: [
       summarised(),

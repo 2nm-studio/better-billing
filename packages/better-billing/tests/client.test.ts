@@ -1,4 +1,4 @@
-/** Le SDK client : les mêmes fonctions, à distance, sous `authorize` (BB-17). */
+/** Le SDK client : les mêmes fonctions, à distance, sous les politiques (BB-17). */
 import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import { apiOf, generate } from '../src/client/generate.js'
@@ -8,7 +8,7 @@ import { openapi } from '../src/plugins/api-reference/openapi.js'
 import { testBilling } from './kit/index.js'
 
 const awa = { id: 'awa', type: 'user' }
-const anyone = { action: 'shop.read', concerns: () => [] }
+const anyone = { action: 'shop.read' }
 const Order = z.object({ full: z.boolean(), orderId: z.string(), tags: z.array(z.string()) })
 
 const shopApi = contract('shop', 1, { title: 'Boutique' })
@@ -45,7 +45,7 @@ const shop = () =>
 
 const BASE = 'https://shop.test/api/billing'
 const kit = await testBilling({
-  authorize: ({ caller }) => caller?.id === 'awa',
+  fallback: ({ caller }) => caller.id === 'awa',
   plugins: [shop(), openapi()],
 })
 afterAll(async () => await kit.close())

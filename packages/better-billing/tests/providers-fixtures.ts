@@ -40,10 +40,7 @@ export const manual = <const Id extends string>(id: Id, states = ['declared', 'c
       confirm: {
         access: {
           action: 'payments.validate',
-          concerns: async (ctx, { attemptId }) => {
-            const found = await ctx.owner.getAttempt({ attemptId })
-            return found ? [{ as: 'payer', ref: { id: found.payer, type: 'user' } }] : null
-          },
+          resource: async (ctx, { attemptId }) => await ctx.owner.getAttempt({ attemptId }),
         },
         handler: (ctx, { attemptId }) => ctx.owner.moveAttempt({ attemptId, state: 'confirmed' }),
         http: true,

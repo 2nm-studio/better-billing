@@ -1,3 +1,4 @@
+import type { Policy, PolicyRequest, Ref } from '../../src/core/index.js'
 /**
  * Le banc de test des plugins : une application composée, avec une base
  * PostgreSQL neuve en mémoire. La base et le cœur sont les vrais.
@@ -13,7 +14,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { drizzleAdapter, drizzleSchema } from '../../src/adapters/drizzle.js'
 import type { Billing } from '../../src/core/create-billing.js'
 import type { BillingOptions } from '../../src/core/database/options.js'
-import type { AdvancedOptions, Authorize, Plugin } from '../../src/core/index.js'
+import type { AdvancedOptions, Plugin } from '../../src/core/index.js'
 import { createBilling } from '../../src/core/index.js'
 
 export interface TestClock {
@@ -56,7 +57,6 @@ export interface Kit<Application> {
 
 export interface KitOptions<Plugins extends readonly Plugin[]> {
   readonly advanced?: Omit<AdvancedOptions, 'clock'>
-  readonly authorize?: Authorize
   readonly clock?: () => Date
   readonly fallback?: BillingOptions['fallback']
   readonly plugins: Plugins
@@ -80,13 +80,12 @@ export function testBilling<const Plugins extends readonly Plugin[]>(
 ): Promise<Kit<Billing<Plugins>>>
 export async function testBilling({
   advanced,
-  authorize,
   clock,
   fallback,
   plugins,
   policies,
 }: KitOptions<readonly (Plugin & { readonly needs?: never })[]>): Promise<Kit<object>> {
-  const settings = { advanced: { ...advanced, clock }, authorize, fallback, plugins, policies }
+  const settings = { advanced: { ...advanced, clock }, fallback, plugins, policies }
   const schema = await schemaOf(drizzleSchema(settings, { provider: 'pg' }))
   const client = new PGlite()
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema))
@@ -110,4 +109,27 @@ export async function testBilling({
   }
 
   return { billing, close: async () => await client.close(), events }
+}
+
+const PARTIES = ['subscriber', 'customer', 'beneficiary', 'recipient', 'issuer', 'payer'] as const
+
+type Named = Partial<Record<(typeof PARTIES)[number], { readonly ref?: Ref } & Partial<Ref>>>
+
+/** Ceux que nomme l'entrée ou, à défaut, l'objet visé. */
+export const partiesOf = async ({ input, resource }: PolicyRequest): Promise<readonly Ref[]> => {
+  const named = (value: Named | null): Ref[] =>
+    PARTIES.flatMap((party) => {
+      const found = value?.[party]
+      const ref = found?.ref ?? found
+      return ref?.id && ref.type ? [{ id: ref.id, type: ref.type }] : []
+    })
+  const asked = named(typeof input === 'object' ? input : null)
+  return asked.length > 0 ? asked : named(await resource<Named>())
+}
+
+/** Une personne n'agit que sur ce qui ne concerne qu'elle. */
+export const isMine: Policy = async (request) => {
+  const parties = await partiesOf(request)
+  const { id, type } = request.caller
+  return parties.length > 0 && parties.every((ref) => ref.id === id && ref.type === type)
 }

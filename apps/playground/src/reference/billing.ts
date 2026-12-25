@@ -24,7 +24,7 @@ const schema = { ...productTables, ...invoicingTables }
 
 const billing = createBilling({
   // Sur le poste du développeur : la référence est ouverte à qui le lance.
-  authorize: () => true,
+  fallback: () => true,
   database: drizzleAdapter(drizzle(new PGlite(), { schema }), { provider: 'pg', schema }),
   plugins: [
     notifications({ channels: [] }),

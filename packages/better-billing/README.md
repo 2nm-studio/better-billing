@@ -17,15 +17,16 @@ Puis, selon votre application : `drizzle-orm` ou `@prisma/client` ; `react` et `
 ```ts
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
-import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout'
+import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { notchPayProvider } from '@2nm-studio/better-billing/payments/notchpay'
 
 export const billing = createBilling({
   database: drizzleAdapter(db, { provider: 'pg', schema }),
-  // Refus par défaut : votre règle dit qui a le droit de faire quoi.
-  authorize: (request) => isOwnSession(request) || request.caller.type === 'staff',
+  // Refus par défaut : vos politiques disent qui a le droit de faire quoi.
+  policies: checkoutPolicies(),
+  fallback: ({ caller }) => caller.type === 'staff',
   plugins: [
     payments({
       providers: [

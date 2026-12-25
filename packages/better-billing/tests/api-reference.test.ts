@@ -1,7 +1,7 @@
 /** Les documents OpenAPI et AsyncAPI, et la page qui les affiche (BB-15). */
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { Authorize, Plugin } from '../src/core/index.js'
+import type { Plugin, Policy } from '../src/core/index.js'
 import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
 import { openapi } from '../src/plugins/api-reference/openapi.js'
@@ -19,7 +19,7 @@ import { settings } from './invoicing/settings.js'
 import { testBilling } from './kit/index.js'
 
 const awa = { id: 'awa', type: 'user' }
-const anyone = { action: 'shop.read', concerns: () => [] }
+const anyone = { action: 'shop.read' }
 const Order = z.object({ id: z.string() })
 
 const shopApi = contract('shop', 1, {
@@ -66,8 +66,8 @@ const ask = async (billing: Server, path: string) =>
   await billing.$handler(new Request(`https://shop.test/api/billing/${path}`), { caller: awa })
 
 const kits: { close: () => Promise<void> }[] = []
-const compose = async (plugins: readonly Plugin[], authorize?: Authorize) => {
-  const kit = await testBilling(authorize ? { authorize, plugins } : { plugins })
+const compose = async (plugins: readonly Plugin[], fallback?: Policy) => {
+  const kit = await testBilling(fallback ? { fallback, plugins } : { plugins })
   kits.push(kit)
   return kit.billing
 }
@@ -165,7 +165,7 @@ describe('reference', () => {
     expect(html).toContain('src="/scalar.js&quot;&gt;&lt;b&gt;"')
   })
 
-  it('renders nothing without authorize', async () => {
+  it('renders nothing without a policy', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const closed = await compose([shop(), openapi(), asyncapi(), reference()])
     const answers = await Promise.all(
