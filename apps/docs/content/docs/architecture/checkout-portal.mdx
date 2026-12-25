@@ -332,3 +332,9 @@ Les trois portails sont écrits en **React avec React Router v8**. Deux temps :
 ## Pas dans cette étape
 
 Portail client et portail d'administration, Notch Pay, dates d'échéance par tranche, coupons, webhooks sortants, envoi du lien par e-mail.
+
+## Le numéro de téléphone
+
+Un champ nommé `phone` s'affiche avec son indicatif. Le formatage et la détection du pays viennent de `react-international-phone`, dont seul le crochet `usePhoneInput` est utilisé : la page garde son style, sans feuille CSS ni image chargée ailleurs. Le prestataire reçoit le numéro international (`+237690000000`).
+
+`react-phone-number-input` a été écarté : cinq dépendances et environ 10 Mo de données. Les drapeaux sont des emojis ; Windows les affiche en deux lettres.

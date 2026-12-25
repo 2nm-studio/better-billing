@@ -166,12 +166,14 @@
     "pg": "8.23.1",
     "prisma": "7.10.1",
     "react": "19.3.1",
+    "react-international-phone": "4.8.0",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",
     "drizzle-orm": "^0.45.4",
-    "react": ">=19.0.0"
+    "react": ">=19.0.0",
+    "react-international-phone": "^4.8.0"
   },
   "peerDependenciesMeta": {
     "@prisma/client": {
@@ -181,6 +183,9 @@
       "optional": true
     },
     "react": {
+      "optional": true
+    },
+    "react-international-phone": {
       "optional": true
     }
   },

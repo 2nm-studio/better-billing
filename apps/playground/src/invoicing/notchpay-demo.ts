@@ -22,6 +22,7 @@ export const notchPayDemo = paymentProvider.fill('notchpay', {
     checkout: {
       options: () =>
         METHODS.map(({ id, label, logo }) => ({
+          country: 'CM',
           family: 'mobile_money' as const,
           fields: [{ label: `Numéro ${label}`, name: 'phone' }],
           instructions: {

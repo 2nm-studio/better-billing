@@ -73,6 +73,12 @@ export const billing = createBilling({
           methods: [
             bankTransfer({ ...account, account: 'CM21 0000 1234 5678', bank: 'UBA' }),
             bankTransfer({ ...account, account: 'CM21 0000 8765 4321', bank: 'Afriland' }),
+            // Sans logo : la page montre l'icône de l'argent mobile.
+            mobileMoneyTransfer({
+              ...wallet,
+              operator: 'Express Union Mobile',
+              phone: '6 55 00 00 00',
+            }),
             mobileMoneyTransfer({
               ...wallet,
               label: 'Envoi MTN MoMo',

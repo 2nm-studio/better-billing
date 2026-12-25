@@ -100,7 +100,11 @@ export default function Payer({ loaderData }) {
 }
 ```
 
-`react` n'est demandé que si vous importez `…/checkout/react`.
+`react` et `react-international-phone` (le champ téléphone) ne sont demandés que si vous importez `…/checkout/react` :
+
+```bash
+pnpm add react react-international-phone
+```
 
 ## Les boutons
 Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou les masquer :

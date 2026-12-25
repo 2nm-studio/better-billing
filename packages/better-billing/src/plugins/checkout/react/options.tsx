@@ -4,6 +4,7 @@ import { categoryIcons } from '../../payments/contract/index.js'
 import type { SessionView } from '../contract/index.js'
 import type { Chosen } from './client.js'
 import { money, scaleOf, symbolOf } from './format.js'
+import { PhoneInput } from './phone-input.js'
 
 type Option = SessionView['options'][number]
 
@@ -74,12 +75,19 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
           </small>
         ) : null}
       </label>
-      {option.fields.map(({ label, name }) => (
-        <label key={`${keyOf(option)}/${name}`}>
-          {label}
-          <input name={name} required type={name === 'phone' ? 'tel' : 'text'} />
-        </label>
-      ))}
+      {option.fields.map(({ label, name }) =>
+        name === 'phone' ? (
+          // Pas un <label> : il y a deux contrôles, chacun nommé.
+          <fieldset className="bb-field" key={`${keyOf(option)}/${name}`}>
+            <PhoneInput initial={option.country} label={label} name={name} />
+          </fieldset>
+        ) : (
+          <label key={`${keyOf(option)}/${name}`}>
+            {label}
+            <input name={name} required />
+          </label>
+        ),
+      )}
       <button className="bb-submit" disabled={pending} type="submit">
         {pending ? 'Envoi…' : `Payer ${money(amount, view.currency)}`}
       </button>

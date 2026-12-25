@@ -303,7 +303,7 @@ th {
   display: grid;
   align-content: center;
   min-height: 100dvh;
-  padding: 1.5rem 1rem;
+  padding: 1.5rem 0.75rem;
 }
 /* La couleur de la clinique : ce que fait un marchand avec les variables `--bb-*`. */
 .payer .bb-pay {

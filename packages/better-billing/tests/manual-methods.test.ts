@@ -1,6 +1,7 @@
 /** Les moyens déclarés du prestataire manuel : un bouton par moyen, des consignes à gabarit. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkout } from '../src/plugins/checkout/index.js'
+import { flagOf } from '../src/plugins/checkout/react/phone.js'
 import { categoryIcons } from '../src/plugins/payments/contract/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import type { ManualMethod } from '../src/plugins/payments/manual/index.js'
@@ -54,6 +55,12 @@ const optionsOf = async (methods: readonly ManualMethod[], currency?: string) =>
   const view = await billing.checkout.get({ sessionId })
   return view.options
 }
+
+describe('the flag of the dialling code', () => {
+  it('comes from the ISO country code', () => {
+    expect(flagOf('cm')).toBe('🇨🇲')
+  })
+})
 
 describe('declared manual methods', () => {
   it('shows one button per method, with its category and instructions', async () => {

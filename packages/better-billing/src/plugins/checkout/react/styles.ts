@@ -46,10 +46,28 @@ export const STYLES = `
 .bb-pay .bb-group:focus-within{outline:2px solid var(--bb-accent);outline-offset:1px}
 .bb-pay .bb-group>span{display:flex;align-items:center;padding:0 .875rem;border-left:1px solid var(--bb-edge);background:var(--bb-tint);color:var(--bb-muted);font-weight:600}
 .bb-pay .bb-form small{margin-top:.375rem}
+.bb-pay .bb-form fieldset.bb-field{margin:1rem 0 0;font-size:.875rem;font-weight:550}
+.bb-pay .bb-field legend{font-size:.875rem;font-weight:550}
+.bb-pay .bb-group>.bb-dial{position:relative;border-left:0;border-right:1px solid var(--bb-edge);color:var(--bb-ink);font-size:1rem;white-space:nowrap}
+.bb-pay .bb-dial::after{content:'';width:.4rem;height:.4rem;margin:0 0 .2rem .5rem;border:solid var(--bb-muted);border-width:0 1.5px 1.5px 0;rotate:45deg}
+.bb-pay .bb-dial select{position:absolute;inset:0;width:100%;min-height:0;opacity:0;cursor:pointer;font:inherit}
+.bb-pay .bb-group input[type=tel]{font-size:1.0625rem;font-weight:500;letter-spacing:.02em}
 .bb-pay .bb-submit{width:100%;margin-top:1.25rem;padding:.8125rem;border:0;border-radius:.625rem;background:var(--bb-accent);color:var(--bb-on-accent);font:inherit;font-weight:650;cursor:pointer}
 .bb-pay .bb-link{padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.875rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .bb-pay .bb-state{display:grid;place-items:center;min-height:12rem;text-align:center;font-weight:550}
 .bb-pay button:disabled{opacity:.55;cursor:wait}
 .bb-pay :focus-visible{outline:2px solid var(--bb-accent);outline-offset:2px}
 .bb-pay .bb-error{margin-bottom:1rem;color:var(--bb-error)}
+/* Téléphone : deux moyens par ligne, logo au-dessus, pour que le formulaire reste proche. */
+@container (max-width:30rem){
+.bb-pay .bb-summary,.bb-pay .bb-pane{padding:1.25rem 1rem}
+.bb-pay .bb-merchant{margin-bottom:1rem}
+.bb-pay .bb-due{font-size:2.125rem}
+.bb-pay ul{margin-top:1rem}
+.bb-pay .bb-row{gap:.625rem;padding:.625rem .75rem}
+.bb-pay .bb-row>span{min-width:0}
+.bb-pay .bb-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bb-pay .bb-choice{flex-direction:column;justify-content:flex-start;gap:.375rem;padding:.625rem .375rem;font-size:.8125rem;text-align:center}
+.bb-pay .bb-name small{justify-content:center}
+}
 `
