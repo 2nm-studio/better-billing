@@ -1,9 +1,26 @@
 ---
-title: Consommation et facturation à l'usage
+title: Consommation et frais à l'usage
 description: Qui garde la consommation, et comment elle devient une facture.
 ---
 
 <Callout title="Proposition, à valider">« Aujourd'hui » décrit le code actuel. Le reste n'existe pas.</Callout>
+
+## Le metering disparaît
+| Ce qu'il devait faire | Qui le fait |
+| --- | --- |
+| Noter chaque consommation, une seule fois | `entitlements` : `consume`, `reserve` / `confirm`, `record` |
+| Additionner par période et appliquer le prix | `usageCharges`, nouveau plugin |
+| Dire ce qu'un dépassement coûte | le plan, dans `subscriptions` (`beyond`) |
+
+## `consume` ou `record`
+| | `consume` | `record` (nouveau) |
+| --- | --- | --- |
+| Sens | « puis-je ? si oui, notez-le » | « c'est fait, notez-le » |
+| Vérifie que le client a droit à la feature | oui | oui, pour savoir où l'écrire |
+| Vérifie qu'il reste du quota | oui | non |
+| Peut dépasser | seulement avec `beyond` | toujours |
+| `beyond` obligatoire | non | non |
+| Au-delà sans `beyond` | refusé | noté, pas facturé ; il reste 0 |
 
 ## Aujourd'hui
 | Besoin | Possible |
@@ -17,7 +34,7 @@ description: Qui garde la consommation, et comment elle devient une facture.
 Pour facturer à l'usage aujourd'hui, votre application compte elle-même.
 
 ## Un seul propriétaire de la consommation
-**Les droits (`entitlements`) gardent le journal de consommation.** La facturation à l'usage le lit, elle ne recopie rien.
+**Les droits (`entitlements`) gardent le journal de consommation.** Les frais à l'usage le lisent, sans rien recopier.
 
 | Option | Bon | Moins bon |
 | --- | --- | --- |
@@ -53,18 +70,18 @@ await billing.entitlements.consume({ customer, product: 'messaging', feature: 's
 // 3. L'envoi est déjà fait (rapport d'un opérateur) : jamais refusé
 await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' }); // nouveau
 
-// 4. La facturation à l'usage, à installer
-plugins: [entitlements(), invoicing(options), usageBilling()]; // usageBilling est nouveau
+// 4. La frais à l'usage, à installer
+plugins: [entitlements(), invoicing(options), usageCharges()]; // usageCharges est nouveau
 ```
 
 À la fin du mois, une tâche planifiée fait le reste :
 
 ```mermaid
 sequenceDiagram
-  Tâche->>Facturation à l'usage: la période est finie
-  Facturation à l'usage->>Droits: dépassements de la période
-  Droits-->>Facturation à l'usage: SMS, 300 au-delà
-  Facturation à l'usage->>Factures: issue(300 × 25 XAF, clé client + période)
+  Tâche->>Frais à l'usage: la période est finie
+  Frais à l'usage->>Droits: dépassements de la période
+  Droits-->>Frais à l'usage: SMS, 300 au-delà
+  Frais à l'usage->>Factures: issue(300 × 25 XAF, clé client + période)
   Factures-->>Client: facture, puis paiement comme d'habitude
 ```
 
@@ -92,7 +109,9 @@ erDiagram
 | Table | À qui | Change |
 | --- | --- | --- |
 | `billing_consumptions` | droits | existe ; on ajoute la part au-delà et la date d'acquisition |
-| `billing_usage_runs` | facturation à l'usage | nouvelle : ce qui a déjà été facturé |
+| `billing_usage_runs` | frais à l'usage | nouvelle : ce qui a déjà été facturé |
+
+Le plugin `subscriptions` gagne `beyond` sur les features incluses dans un plan.
 
 Une réservation compte à sa confirmation, pour la quantité confirmée.
 
@@ -102,4 +121,4 @@ Une réservation compte à sa confirmation, pour la quantité confirmée.
 | Consommation | `consume`, `record` | une quantité acquise | un paiement |
 | Réservation | `reserve` | une quantité mise de côté | une consommation |
 | Dépassement | `beyond` | la part au-delà du quota, à facturer | un refus |
-| Facturation à l'usage | `usageBilling` | transformer les dépassements en facture | compter la consommation |
+| Frais à l'usage | `usageCharges` | transformer les dépassements en facture | compter la consommation |

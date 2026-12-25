@@ -174,20 +174,49 @@ sequenceDiagram
 
 ## Proposé
 
+### Qui fait quoi
+| | Le plugin, qui connaît ses données | L'application, qui connaît son métier |
+| --- | --- | --- |
+| Dit | le nom, le titre, la nature de l'action, l'objet visé | qui a le droit |
+| Ne dit jamais | qui est concerné | comment charger l'objet |
+
+`concerns` disparaît.
+
 ### Côté plugin
 ```ts
+// plugin « invoicing »
 get: {
   access: {
-    action: 'invoicing.get',
     title: 'Lire une facture',
     kind: 'read', // 'read' | 'write' | 'money'
-    resource: (ctx, { invoiceId }) => load(ctx.db, invoiceId), // l'objet visé
+    resource: (ctx, { invoiceId }) => findInvoice(ctx.db, invoiceId), // l'objet visé
   },
-  handler,
+  handler: (ctx, input, { resource }) => viewOf(ctx.db, await resource()),
 },
 ```
+**Le nom de l'action n'est pas écrit.** C'est le nom de la fonction, précédé du plugin : `invoicing.get`. Vous écrivez `action` seulement quand plusieurs fonctions partagent la même : `confirm` et `reject` ont `action: 'validate'`, lue `payments.validate`.
+
+### La ressource
+La ressource est **l'objet sur lequel on agit**, tel qu'il est en base : la facture, le paiement, la souscription.
+
+| Fonction | Ce qu'elle reçoit | Ressource |
+| --- | --- | --- |
+| `invoicing.get` | `{ invoiceId }` | la facture |
+| `payments.validate` | `{ attemptId }` | la tentative de paiement |
+| `invoicing.list` | `{ recipient }` | aucune : la règle regarde `input` |
+| `invoicing.issue` (nouvelle) | les lignes, le destinataire | aucune : rien n'existe encore |
+
+Sans elle, votre règle ne verrait qu'un identifiant, `inv_12`, sans savoir à qui est la facture.
 
 ### Côté application
+Une règle reçoit trois choses :
+
+| Argument | C'est | Vient de |
+| --- | --- | --- |
+| `caller` | qui appelle | votre middleware |
+| `input` | ce qu'il a envoyé | la requête |
+| `resource()` | l'objet visé, chargé si vous le demandez | la base |
+
 ```ts
 const isOwner = (caller, ref) => caller.type === ref.type && caller.id === ref.id;
 
@@ -195,12 +224,11 @@ export const billing = createBilling({
   database,
   plugins,
   policies: {
-    // L'éditeur propose les actions des plugins installés, et type « resource ».
-    'invoicing.get': ({ caller, resource }) => isOwner(caller, resource.recipient),
-    'payments.declare': ({ caller, input }) => isOwner(caller, input.payer),
-    'payments.validate': ({ caller }) => caller.type === 'staff',
+    'invoicing.get': async ({ caller, resource }) => isOwner(caller, (await resource()).recipient),
+    'invoicing.list': ({ caller, input }) => isOwner(caller, input.recipient),
+    'payments.validate': ({ caller }) => caller.type === 'staff', // qui suffit
   },
-  // Facultatif : ce qui vaut pour toute action sans règle. Absent : refus.
+  // Facultatif : pour toute action sans règle. Absent : refus.
   fallback: ({ caller }) => caller.type === 'staff',
 });
 ```
@@ -211,19 +239,38 @@ export const billing = createBilling({
 | Action sans règle, sans `fallback` | refusée |
 | Nouveau plugin installé | ses actions sont refusées tant que vous n'avez rien écrit |
 | Nom d'action faux | TypeScript le signale, et le démarrage échoue |
+| Objet introuvable | « introuvable », comme un refus |
 
 Un plugin peut proposer des règles, que vous activez :
 ```ts
 policies: { ...invoicingDefaults.recipientReadsOwn(), 'payments.validate': staffOnly },
 ```
 
-Et la liste des actions se lit : `billing.$registry.actions` (nom, titre, nature).
+La liste des actions se lit dans `billing.$registry.actions` (nom, titre, nature) : de quoi documenter les droits, et plus tard les auditer.
+
+## Les requêtes en plus
+**Aujourd'hui, il y en a déjà une de trop.** `invoicing.get` lit la facture pour savoir qui est concerné, puis la relit pour répondre.
+
+| `invoicing.get` | Requêtes | La facture est lue |
+| --- | --- | --- |
+| Aujourd'hui | 4 : facture, puis facture, lignes, taxes | 2 fois |
+| Proposé, règle qui regarde la facture | 3 | 1 fois |
+| Proposé, règle qui ne regarde que `caller` | 3 | 1 fois |
+| Proposé, appel refusé sur `caller` seul | 0 | jamais |
+
+Trois conditions pour y arriver :
+1. La ressource n'est chargée que si la règle ou la fonction la demande.
+2. Elle est chargée une fois par appel, puis partagée.
+3. Une commande qui vérifie un état (« déjà payée ») le relit dans sa transaction : là, une seconde lecture reste, et elle est voulue.
+
+Ce n'est pas du N+1 : ce serait une requête **par ligne** d'une liste. Une liste n'a pas de ressource. Une règle de votre application qui interroge la base à chaque appel, elle, ajoute ses propres requêtes.
 
 ## Ce que ça change dans le cœur
 | Ajout | Pourquoi |
 | --- | --- |
 | `title`, `kind`, `resource` dans `access` | que la règle sache sur quoi elle décide |
+| Préfixe automatique du nom d'action | ne pas l'écrire à la main |
 | `policies` et `fallback` | une règle par action, typée |
-| actions dans le registre | les découvrir sans lire le code |
+| Actions dans le registre | les découvrir sans lire le code |
 
-`authorize` disparaîtrait : la bibliothèque n'est pas publiée, rien à préserver.
+`authorize` et `concerns` disparaîtraient : la bibliothèque n'est pas publiée, rien à préserver.
