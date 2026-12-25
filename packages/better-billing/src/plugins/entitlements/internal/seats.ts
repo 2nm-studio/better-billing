@@ -1,8 +1,9 @@
 /** Les places d'un lot : attribuer, libérer, installer d'office. */
 import type { Context, Ref, TransactionWriter } from '../../../core/index.js'
-import { assignments, seatPools } from '../repository/tables.js'
+import { assignments, beneficiaries, seatPools } from '../repository/tables.js'
 import { refusal } from './errors.js'
-import { assignmentOf, holderKeyOf, keyOf, occupants, poolGrants, sizeOf } from './rows.js'
+import type { Db } from './rows.js'
+import { assignmentOf, holderKeyOf, keyOf, LISTED, occupants, poolGrants, sizeOf } from './rows.js'
 import { poolView } from './views.js'
 
 const requirePool = async (tx: TransactionWriter, poolId: string) => {
@@ -107,20 +108,130 @@ export const releaseSeat = async (ctx: Context, { beneficiary, poolId }: Seat) =
   })
 }
 
-export const autoAssignSeat = async (
-  ctx: Context,
-  { beneficiary, customer }: { readonly beneficiary: Ref; readonly customer: Ref },
-) => {
+const listOf = async (db: Db, customer: Ref) =>
+  await db.list(beneficiaries, {
+    limit: LISTED,
+    sortBy: { direction: 'asc', field: 'position' },
+    where: { customer },
+  })
+
+const automaticPools = async (db: Db, customer: Ref) =>
+  await db.list(seatPools, { limit: 100, where: { assignment: 'automatic', customer } })
+
+/** La verrouillée : prise pendant la période en cours d'un plan `period-end`. */
+const isLocked = async (
+  tx: TransactionWriter,
+  pool: { readonly id: string; readonly reassignment: 'free' | 'period-end' },
+  assignedAt: string,
+  at: string,
+): Promise<boolean> => {
+  const term = (await poolGrants(tx, pool.id, at)).find(({ firstSeat }) => firstSeat === 1)
+  return pool.reassignment === 'period-end' && Boolean(term && assignedAt >= term.startsAt)
+}
+
+/**
+ * Accorde un lot automatique avec la liste : les retirées libèrent leur place, puis
+ * les premières de la liste prennent les places libres.
+ */
+export const seatListed = async (
+  tx: TransactionWriter,
+  poolId: string,
+  customer: Ref,
+  at: string,
+): Promise<void> => {
+  const listed = await listOf(tx, customer)
+  const gone = new Set(
+    listed.filter(({ removedAt }) => removedAt).map(({ person }) => keyOf(person)),
+  )
+  const pool = await requirePool(tx, poolId)
+  const leaving: string[] = []
+  for (const { assignedAt, holder, id } of await occupants(tx, poolId)) {
+    // biome-ignore lint/performance/noAwaitInLoops: une transaction, une lecture à la fois.
+    if (gone.has(keyOf(holder)) && !(await isLocked(tx, pool, assignedAt, at))) {
+      leaving.push(id)
+    }
+  }
+  await vacate(tx, leaving, at)
+  const wanted = listed.filter(({ removedAt }) => !removedAt).map(({ person }) => person)
+  await fill(tx, poolId, wanted, at)
+}
+
+interface Listed {
+  readonly beneficiaries: readonly Ref[]
+  readonly customer: Ref
+}
+
+const unique = (people: readonly Ref[]): readonly Ref[] => [
+  ...new Map(people.map((person) => [keyOf(person), person])).values(),
+]
+
+export const setBeneficiaries = async (ctx: Context, input: Listed) => {
   const at = ctx.now().toISOString()
+  const { customer } = input
+  const asked = unique(input.beneficiaries)
   return await ctx.transaction(async (tx) => {
-    const pools = await tx.list(seatPools, {
-      limit: 100,
-      where: { assignment: 'automatic', customer },
+    const listed = await listOf(tx, customer)
+    const known = new Map(listed.map((row) => [keyOf(row.person), row]))
+    const last = listed.at(-1)?.position ?? 0
+    const fresh = asked.filter((person) => !known.has(keyOf(person)))
+    const back = asked.flatMap((person) => {
+      const row = known.get(keyOf(person))
+      return row?.removedAt ? [row.id] : []
     })
-    const filled = await Promise.all(
-      pools.map(async ({ id }) => ((await fill(tx, id, [beneficiary], at)) > 0 ? id : null)),
-    )
-    const poolIds = filled.filter((id) => id !== null)
-    return { poolIds }
+    if (back.length > 0) {
+      await tx.updateMany(beneficiaries, {
+        set: { removedAt: null },
+        where: { id: { in: back } },
+      })
+    }
+    if (fresh.length > 0) {
+      await tx.createMany(
+        beneficiaries,
+        fresh.map((person, index) => ({
+          customer,
+          key: `${keyOf(customer)}|${keyOf(person)}`,
+          person,
+          position: last + index + 1,
+          removedAt: null,
+        })),
+      )
+    }
+    const pools = await automaticPools(tx, customer)
+    const held = new Set<string>()
+    for (const { id } of pools) {
+      // biome-ignore lint/performance/noAwaitInLoops: une transaction, un lot à la fois.
+      await seatListed(tx, id, customer, at)
+      for (const { holder } of await occupants(tx, id)) {
+        held.add(keyOf(holder))
+      }
+    }
+    return {
+      seated: asked.filter((person) => held.has(keyOf(person))),
+      waiting: asked.filter((person) => !held.has(keyOf(person))),
+    }
+  })
+}
+
+export const removeBeneficiaries = async (ctx: Context, input: Listed) => {
+  const at = ctx.now().toISOString()
+  const { customer } = input
+  const asked = unique(input.beneficiaries)
+  return await ctx.transaction(async (tx) => {
+    const gone = new Set(asked.map(keyOf))
+    const ids = (await listOf(tx, customer))
+      .filter(({ person, removedAt }) => !removedAt && gone.has(keyOf(person)))
+      .map(({ id }) => id)
+    if (ids.length > 0) {
+      await tx.updateMany(beneficiaries, { set: { removedAt: at }, where: { id: { in: ids } } })
+    }
+    const locked = new Set<string>()
+    for (const { id } of await automaticPools(tx, customer)) {
+      // biome-ignore lint/performance/noAwaitInLoops: une transaction, un lot à la fois.
+      await seatListed(tx, id, customer, at)
+      for (const { holder } of await occupants(tx, id)) {
+        locked.add(keyOf(holder))
+      }
+    }
+    return { locked: asked.filter((person) => locked.has(keyOf(person))) }
   })
 }

@@ -34,27 +34,29 @@ await billing.entitlements.releaseSeat({ poolId: pool.id, beneficiary: bruno })
 ```
 
 - Un plan `reassignment: 'period-end'` refuse de libérer avant la fin de la période (`SEAT_LOCKED`).
-### Remplir les places toutes seules : `beneficiariesOf`
-Une **place** se donne à une **personne**, le bénéficiaire. La bibliothèque ne connaît pas vos employés. Avec un plan `assignment: 'automatic'`, elle vous les demande : « qui sont les gens d'Acme ? ».
+### Remplir les places toutes seules
+Avec un plan `assignment: 'automatic'`, donnez à la bibliothèque les personnes à installer. Elle fait le lien avec les places.
 
 ```ts
-entitlements({
-  // Vous répondez avec vos propres données.
-  beneficiariesOf: async ({ customer, products }) => {
-    const members = await db.members.of(customer.id);
-    return members.map((member) => ({ type: 'user', id: member.id }));
-  },
-});
+const acme = { type: 'company', id: 'acme' };
+const bruno = { type: 'user', id: 'bruno' };
+const awa = { type: 'user', id: 'awa' };
+
+await billing.entitlements.setBeneficiaries({ customer: acme, beneficiaries: [bruno, awa] });
+// { seated: [bruno, awa], waiting: [] }
+await billing.entitlements.removeBeneficiary({ customer: acme, beneficiary: awa });
+// { locked: [] }
 ```
 
-| Quand elle appelle | Ce qui se passe |
+| Appel | Effet |
 | --- | --- |
-| La période est réglée | les premières personnes de la liste prennent les places libres |
-| Des places ajoutées sont réglées | les personnes pas encore assises prennent les nouvelles |
+| `setBeneficiaries`, `setBeneficiary` | ajoute à la liste ; une personne déjà présente ne change rien |
+| `removeBeneficiaries`, `removeBeneficiary` | retire de la liste et libère la place |
 
-Acme paie 5 places et vous rendez 8 personnes : les 5 premières sont installées. Une personne arrivée plus tard se déclare avec `autoAssignSeat({ customer, beneficiary })`, s'il reste une place. Avec `assignment: 'manual'`, la fonction ne sert pas : vous appelez `assignSeat`.
-
-`products` liste les produits du plan ; il est vide quand des places sont ajoutées.
+- Vous pouvez envoyer la liste **avant** le paiement : les places se remplissent au règlement.
+- Les personnes sont installées dans l'ordre où vous les avez ajoutées. Sans place, elles attendent (`waiting`) et prennent la première qui se libère.
+- Sur un plan `reassignment: 'period-end'`, une personne retirée garde sa place jusqu'au terme (`locked`).
+- Votre application vérifie qui travaille chez le client. Avec `assignment: 'manual'`, la liste ne sert pas : vous appelez `assignSeat`.
 
 Des places ajoutées arrivent quand leur supplément est réglé. Réglé en retard, il repousse l'échéance : les droits en cours sont prolongés, sans remettre les compteurs à zéro.
 

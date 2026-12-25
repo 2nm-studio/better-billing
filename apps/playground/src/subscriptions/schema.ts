@@ -80,6 +80,26 @@ export const billing_assignments = pgTable(
   (table) => [index('billing_assignments_pool_id_index').on(table.poolId)],
 )
 
+export const billing_beneficiaries = pgTable(
+  'billing_beneficiaries',
+  {
+    customerType: text('customer_type').notNull(),
+    customerId: text('customer_id').notNull(),
+    id: text('id').primaryKey(),
+    key: text('key').notNull().unique(),
+    personType: text('person_type').notNull(),
+    personId: text('person_id').notNull(),
+    position: integer('position').notNull(),
+    removedAt: timestamp('removed_at', { precision: 3 }),
+  },
+  (table) => [
+    index('billing_beneficiaries_customer_type_customer_id_index').on(
+      table.customerType,
+      table.customerId,
+    ),
+  ],
+)
+
 export const billing_grants = pgTable(
   'billing_grants',
   {

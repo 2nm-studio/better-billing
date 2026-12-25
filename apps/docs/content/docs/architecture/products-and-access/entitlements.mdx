@@ -42,7 +42,7 @@ import { catalog } from '@2nm-studio/better-billing/catalog';
 
 export const billing = createBilling({
   database,
-  plugins: [catalog(), entitlements({ beneficiariesOf })],
+  plugins: [catalog(), entitlements()],
 });
 ```
 
@@ -219,14 +219,14 @@ await billing.entitlements.assignSeat({ poolId: pool.id, beneficiary: awa });
 | Réglage du plan | Valeurs | Sens |
 | --- | --- | --- |
 | `assignment` | `manual` | le client attribue une à une |
-| | `automatic` | les personnes connues sont installées au paiement ; votre application signale les suivantes avec `autoAssignSeat` |
+| | `automatic` | les personnes de la liste sont installées au paiement ; votre application l'envoie avec `setBeneficiaries` |
 | `reassignment` | `free` | la place se donne à tout moment |
 | | `period-end` | la personne la garde jusqu'à la fin de la période |
 
-`entitlements` ne connaît pas vos utilisateurs : en automatique, il les demande à votre application.
+`entitlements` ne connaît pas vos utilisateurs : en automatique, votre application lui en donne la liste.
 
 ```ts
-entitlements({ beneficiariesOf: async ({ customer, products }) => await staffOf(customer.id) });
+await billing.entitlements.setBeneficiaries({ customer, beneficiaries: await staffOf(customer.id) });
 ```
 
 Moins de places au renouvellement que d'occupants : le client choisit avant l'échéance, sinon les places de numéro le plus élevé se libèrent. Une nouvelle personne prenant le plus petit numéro libre, ce sont en général les dernières arrivées.
@@ -248,6 +248,7 @@ En `period-end`, une place attribuée pendant la période en cours ne se libère
 | `billing_assignments` | `poolId`, `seat`, `holder`, `assignedAt`, `releasedAt?`, `seatKey?`, `holderKey?` | `seatKey` et `holderKey` **uniques**, vidés à la libération |
 | `billing_grants` | `customer`, `poolId?`, `beneficiary?`, `source`, `sourceKey`, `firstSeat`, `seats`, `anchorAt`, `startsAt`, `endsAt?` | `sourceKey` **unique** : un droit par période ; `firstSeat` : les places qu'un supplément couvre |
 | `billing_grant_values` | `grantId`, `productKey`, `featureKey?`, `type?`, `value?`, `allocation?`, `reset?` | sans feature : le seul accès au produit |
+| `billing_beneficiaries` | `customer`, `person`, `key`, `position`, `removedAt?` | `key` **unique** : une personne une fois par client |
 | `billing_counters` | `counterKey`, `scope`, `feature`, `used` (`bigint`) | `counterKey` **unique** |
 | `billing_consumptions` | `customer`, `beneficiary?`, `productKey`, `featureKey`, `type`, `counterId`, `operationKey`, `lineKey`, `position`, `amount`, `asked`, `status` (`reserved`, `used`, `released`), `createdAt` | `lineKey` **unique** : opération et compteur |
 
@@ -261,7 +262,7 @@ En `period-end`, une place attribuée pendant la période en cours ne se libère
 | --- | --- | --- |
 | `check`, `list`, `listConsumptions`, `listSeatPools` | `entitlements.read` | le client, le bénéficiaire |
 | `consume`, `reserve`, `confirm`, `release` | `entitlements.use` | le client |
-| `assignSeat`, `autoAssignSeat`, `releaseSeat` | `entitlements.seats` | le client |
+| `assignSeat`, `releaseSeat`, `setBeneficiary(-ies)`, `removeBeneficiary(-ies)` | `entitlements.seats` | le client |
 | `grant`, `revoke` | `entitlements.manage` | l'administration |
 
 | Code | Quand |

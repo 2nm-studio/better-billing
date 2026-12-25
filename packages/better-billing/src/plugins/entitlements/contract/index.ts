@@ -142,11 +142,36 @@ export const releaseSeat = entitlementsApi.command('releaseSeat', {
   input: seat,
   output: seatPool,
 })
-export const autoAssignSeat = entitlementsApi.command('autoAssignSeat', {
-  title: 'Attribuer une place automatiquement',
+const one = z.object({ beneficiary: ref, customer: ref })
+const many = z.object({ beneficiaries: z.array(ref).min(1).max(1000), customer: ref })
+/** `waiting` : pas de place pour l'instant, la liste les garde. */
+const set = z.object({ seated: z.array(ref), waiting: z.array(ref) })
+/** `locked` : retirées de la liste, mais assises jusqu'à la fin de la période. */
+const removed = z.object({ locked: z.array(ref) })
+
+export const setBeneficiaries = entitlementsApi.command('setBeneficiaries', {
+  title: 'Ajouter des bénéficiaires',
   tag: 'seats',
-  input: z.object({ beneficiary: ref, customer: ref }),
-  output: z.object({ poolIds: z.array(z.string()) }),
+  input: many,
+  output: set,
+})
+export const setBeneficiary = entitlementsApi.command('setBeneficiary', {
+  title: 'Ajouter un bénéficiaire',
+  tag: 'seats',
+  input: one,
+  output: set,
+})
+export const removeBeneficiaries = entitlementsApi.command('removeBeneficiaries', {
+  title: 'Retirer des bénéficiaires',
+  tag: 'seats',
+  input: many,
+  output: removed,
+})
+export const removeBeneficiary = entitlementsApi.command('removeBeneficiary', {
+  title: 'Retirer un bénéficiaire',
+  tag: 'seats',
+  input: one,
+  output: removed,
 })
 
 const granted = z.object({ grantId: text })

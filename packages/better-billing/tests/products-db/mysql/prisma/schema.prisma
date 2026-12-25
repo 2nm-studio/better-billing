@@ -377,3 +377,17 @@ model Billing_event_failures {
   @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
   @@map("billing_event_failures")
 }
+
+model Billing_beneficiaries {
+  customerType String    @db.VarChar(255) @map("customer_type")
+  customerId   String    @db.VarChar(255) @map("customer_id")
+  id           String    @id
+  key          String    @unique(map: "billing_beneficiaries_key_unique") @db.VarChar(255)
+  personType   String    @db.Text @map("person_type")
+  personId     String    @db.Text @map("person_id")
+  position     Int
+  removedAt    DateTime? @map("removed_at")
+
+  @@index([customerType, customerId], map: "billing_beneficiaries_customer_type_customer_id_index")
+  @@map("billing_beneficiaries")
+}

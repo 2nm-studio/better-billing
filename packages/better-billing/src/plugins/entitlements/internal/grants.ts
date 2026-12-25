@@ -5,15 +5,7 @@ import { getProduct, includeProduct } from '../../catalog/contract/index.js'
 import { grants, grantValues, seatPools } from '../repository/tables.js'
 import { refusal } from './errors.js'
 import { valuesOf } from './rows.js'
-import { fill, prune } from './seats.js'
-
-export interface Options {
-  /** Qui installer sur les places automatiques. */
-  readonly beneficiariesOf?: (asked: {
-    readonly customer: Ref
-    readonly products: readonly string[]
-  }) => Promise<readonly Ref[]>
-}
+import { prune, seatListed } from './seats.js'
 
 /** Une ligne d'accès par produit, puis une par feature. */
 const writeValues = async (
@@ -104,13 +96,6 @@ export const revoke = async (ctx: Context, { grantId }: { readonly grantId: stri
   })
 }
 
-/** Les personnes sont demandées avant la transaction : la réponse peut tarder. */
-const peopleFor = async (
-  { beneficiariesOf }: Options,
-  customer: Ref,
-  products: readonly string[],
-): Promise<readonly Ref[]> => (beneficiariesOf ? await beneficiariesOf({ customer, products }) : [])
-
 interface Activated {
   readonly assignment: 'automatic' | 'manual'
   readonly endsAt: string
@@ -148,20 +133,8 @@ const poolFor = async (
   return row.id
 }
 
-export const periodActivated = async (
-  options: Options,
-  ctx: Context,
-  data: Activated,
-): Promise<void> => {
+export const periodActivated = async (ctx: Context, data: Activated): Promise<void> => {
   const { endsAt, periodId, perSeat, products, quantity, startsAt, subscriber } = data
-  const automatic = perSeat && data.assignment === 'automatic'
-  const people = automatic
-    ? await peopleFor(
-        options,
-        subscriber,
-        products.map(({ key }) => key),
-      )
-    : []
   const at = ctx.now().toISOString()
   await ctx.transaction(async (tx) => {
     if (await tx.find(grants, { sourceKey: periodId })) {
@@ -191,7 +164,9 @@ export const periodActivated = async (
     await writeValues(tx, row.id, products)
     if (poolId) {
       await prune(tx, poolId, at)
-      await fill(tx, poolId, people, at)
+      if (data.assignment === 'automatic') {
+        await seatListed(tx, poolId, subscriber, at)
+      }
     }
   })
 }
@@ -220,16 +195,10 @@ const termOf = async (tx: TransactionWriter, subscriptionId: string, at: string)
  * Les places ajoutées reçoivent les inclus du terme en cours, et ce qui courait est
  * prolongé jusqu'à la nouvelle échéance. Le terme passé, toutes les places repartent.
  */
-export const seatsAdded = async (
-  options: Options,
-  ctx: Context,
-  data: SeatsAdded,
-): Promise<void> => {
+export const seatsAdded = async (ctx: Context, data: SeatsAdded): Promise<void> => {
   const { endsAt, periodId, previousEndsAt, quantity, startsAt, subscriber, subscriptionId } = data
   const running = previousEndsAt > startsAt
   const added = running ? data.added : quantity
-  const pool = await ctx.db.find(seatPools, { source: subscriptionId })
-  const people = pool?.assignment === 'automatic' ? await peopleFor(options, subscriber, []) : []
   const at = ctx.now().toISOString()
   await ctx.transaction(async (tx) => {
     const term = await termOf(tx, subscriptionId, startsAt)
@@ -265,6 +234,9 @@ export const seatsAdded = async (
     if (!running) {
       await prune(tx, term.poolId, at)
     }
-    await fill(tx, term.poolId, people, at)
+    const pool = await tx.find(seatPools, { id: term.poolId })
+    if (pool?.assignment === 'automatic') {
+      await seatListed(tx, term.poolId, subscriber, at)
+    }
   })
 }

@@ -10,6 +10,8 @@ export type ValueRow = Row<(typeof grantValues)['fields']>
 const GRANTS = 500
 const VALUES = 2000
 const SEATS = 1000
+/** La liste garde aussi les personnes retirées. */
+export const LISTED = 10_000
 
 export const keyOf = ({ id, type }: Ref): string => `${type}:${id}`
 export const same = (first: Ref, second: Ref): boolean => keyOf(first) === keyOf(second)

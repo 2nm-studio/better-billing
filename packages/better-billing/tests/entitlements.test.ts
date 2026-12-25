@@ -67,13 +67,57 @@ describe('access and seats', () => {
     ])
   })
 
-  it('installs the people of the application when seats are automatic', async () => {
+  it('fills automatic seats with the list given by the application', async () => {
     const { billing } = await studio(3, { assignment: 'automatic', reassignment: 'free' })
+    const given = billing.entitlements.setBeneficiaries({ beneficiaries: staff, customer: acme })
+    await expect(given).resolves.toStrictEqual({ seated: staff, waiting: [] })
+    // La même personne une seconde fois : rien ne change.
+    await billing.entitlements.setBeneficiary({ beneficiary: awa, customer: acme })
+    await billing.entitlements.setBeneficiary({ beneficiary: chloe, customer: acme })
     await expect(billing.entitlements.listSeatPools({ customer: acme })).resolves.toMatchObject([
-      { size: 3, used: staff.length },
+      { size: 3, used: 3 },
     ])
-    await billing.entitlements.autoAssignSeat({ beneficiary: chloe, customer: acme })
-    await expect(billing.entitlements.check(who(chloe))).resolves.toMatchObject({ allowed: true })
+  })
+
+  it('keeps a list given before the payment, and seats who was waiting', async () => {
+    const app = await start()
+    const plan = await studioPlan(app.billing, { assignment: 'automatic', reassignment: 'free' })
+    const early = await app.billing.entitlements.setBeneficiaries({
+      beneficiaries: [awa, bruno, chloe],
+      customer: acme,
+    })
+    expect(early).toStrictEqual({ seated: [], waiting: [awa, bruno, chloe] })
+    const { period } = await app.billing.subscriptions.subscribe({
+      planVersionId: plan.planVersionId,
+      quantity: 2,
+      subscriber: acme,
+    })
+    await pay(app, period)
+    await expect(app.billing.entitlements.check(who(bruno))).resolves.toMatchObject({
+      allowed: true,
+    })
+    await expect(app.billing.entitlements.check(who(chloe))).resolves.toMatchObject({
+      allowed: false,
+    })
+
+    await app.billing.entitlements.removeBeneficiary({ beneficiary: awa, customer: acme })
+    await app.billing.entitlements.removeBeneficiary({ beneficiary: awa, customer: acme })
+    await expect(app.billing.entitlements.check(who(awa))).resolves.toMatchObject({
+      allowed: false,
+    })
+    // La place libérée revient à la personne qui attendait.
+    await expect(app.billing.entitlements.check(who(chloe))).resolves.toMatchObject({
+      allowed: true,
+    })
+  })
+
+  it('says whose seat stays locked until the end of the period', async () => {
+    const { billing } = await studio(1, { assignment: 'automatic', reassignment: 'period-end' })
+    await billing.entitlements.setBeneficiary({ beneficiary: awa, customer: acme })
+    await expect(
+      billing.entitlements.removeBeneficiaries({ beneficiaries: [awa], customer: acme }),
+    ).resolves.toStrictEqual({ locked: [awa] })
+    await expect(billing.entitlements.check(who(awa))).resolves.toMatchObject({ allowed: true })
   })
 
   it('keeps a seat until the end of the period when the plan says so', async () => {

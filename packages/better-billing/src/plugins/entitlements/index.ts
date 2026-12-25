@@ -8,7 +8,6 @@ import {
 } from '../subscriptions/contract/index.js'
 import {
   assignSeat,
-  autoAssignSeat,
   check,
   confirm,
   consume,
@@ -19,24 +18,26 @@ import {
   listSeatPools,
   release,
   releaseSeat,
+  removeBeneficiaries,
+  removeBeneficiary,
   reserve,
   revoke,
+  setBeneficiaries,
+  setBeneficiary,
 } from './contract/index.js'
-import type { Options } from './internal/grants.js'
 import * as granting from './internal/grants.js'
 import * as reading from './internal/read.js'
 import * as seats from './internal/seats.js'
 import * as usage from './internal/usage.js'
 import {
   assignments,
+  beneficiaries,
   consumptions,
   counters,
   grants,
   grantValues,
   seatPools,
 } from './repository/tables.js'
-
-export type { Options as EntitlementsOptions } from './internal/grants.js'
 
 const asCustomer = (ref: Ref | null) => (ref ? [{ as: 'customer', ref }] : null)
 
@@ -69,6 +70,11 @@ const seating = {
     asCustomer(await reading.customerOfPool(ctx, poolId)),
 }
 
+const listing = {
+  action: 'entitlements.seats',
+  concerns: (_ctx: QueryContext, { customer }: { customer: Ref }) => asCustomer(customer),
+}
+
 const manage = { action: 'entitlements.manage', concerns: () => [] }
 
 /** Les références sont des objets : elles ne s'écrivent pas dans une adresse. */
@@ -85,43 +91,50 @@ const contract = entitlementsApi.define([
   release,
   assignSeat,
   releaseSeat,
-  autoAssignSeat,
+  removeBeneficiaries,
+  removeBeneficiary,
+  setBeneficiaries,
+  setBeneficiary,
   grant,
   revoke,
 ])
 
-export const entitlements = (options: Options = {}) =>
+export const entitlements = () =>
   definePlugin(contract, {
     // `subscriptions` est facultatif : sans lui, les droits s'accordent à la main.
     on: [
       on(
         SubscriptionPeriodActivated,
-        async (ctx, { data }) => await granting.periodActivated(options, ctx, data),
+        async (ctx, { data }) => await granting.periodActivated(ctx, data),
       ),
-      on(
-        SubscriptionSeatsAdded,
-        async (ctx, { data }) => await granting.seatsAdded(options, ctx, data),
-      ),
+      on(SubscriptionSeatsAdded, async (ctx, { data }) => await granting.seatsAdded(ctx, data)),
     ],
     optional: [SubscriptionPeriodActivated, SubscriptionSeatsAdded],
     requires: [getProduct],
     commands: {
       assignSeat: { access: seating, handler: seats.assignSeat, http: true },
-      autoAssignSeat: {
-        access: {
-          action: 'entitlements.seats',
-          concerns: (_ctx, { customer }) => asCustomer(customer),
-        },
-        handler: seats.autoAssignSeat,
-        http: true,
-      },
       confirm: { access: settling, handler: usage.confirm, http: true },
       consume: { access: taking, handler: usage.consume, http: true },
       grant: { access: manage, handler: granting.grant, http: true },
       release: { access: settling, handler: usage.release, http: true },
       releaseSeat: { access: seating, handler: seats.releaseSeat, http: true },
+      removeBeneficiaries: { access: listing, handler: seats.removeBeneficiaries, http: true },
+      // Au singulier : la même fonction, avec une seule personne.
+      removeBeneficiary: {
+        access: listing,
+        handler: (ctx, { beneficiary, customer }) =>
+          seats.removeBeneficiaries(ctx, { beneficiaries: [beneficiary], customer }),
+        http: true,
+      },
       reserve: { access: taking, handler: usage.reserve, http: true },
       revoke: { access: manage, handler: granting.revoke, http: true },
+      setBeneficiaries: { access: listing, handler: seats.setBeneficiaries, http: true },
+      setBeneficiary: {
+        access: listing,
+        handler: (ctx, { beneficiary, customer }) =>
+          seats.setBeneficiaries(ctx, { beneficiaries: [beneficiary], customer }),
+        http: true,
+      },
     },
     queries: {
       check: { access: holding, handler: reading.check, http: post },
@@ -136,5 +149,5 @@ export const entitlements = (options: Options = {}) =>
         http: post,
       },
     },
-    tables: [seatPools, assignments, grants, grantValues, counters, consumptions],
+    tables: [seatPools, assignments, beneficiaries, grants, grantValues, counters, consumptions],
   })

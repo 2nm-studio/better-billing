@@ -103,7 +103,10 @@ sequenceDiagram
 | Fonction | Action reçue | En HTTP | Concernés |
 | --- | --- | --- | --- |
 | `assignSeat` | `entitlements.seats` | POST | client |
-| `autoAssignSeat` | `entitlements.seats` | POST | client |
+| `removeBeneficiaries` | `entitlements.seats` | POST | client |
+| `removeBeneficiary` | `entitlements.seats` | POST | client |
+| `setBeneficiaries` | `entitlements.seats` | POST | client |
+| `setBeneficiary` | `entitlements.seats` | POST | client |
 | `confirm` | `entitlements.use` | POST | client |
 | `consume` | `entitlements.use` | POST | client |
 | `grant` | `entitlements.manage` | POST | personne (réservé au personnel) |

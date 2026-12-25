@@ -38,7 +38,7 @@ const compose = async (clock: TestClock) =>
       catalog(),
       payments({ providers: [manualProvider()] }),
       subscriptions(),
-      entitlements({ beneficiariesOf: () => Promise.resolve(staff) }),
+      entitlements(),
     ],
   })
 

@@ -28,6 +28,17 @@ export const assignments = entitlementsApi.table('billing_assignments', {
   seatKey: field.string({ unique: true }).optional(),
 })
 
+/** Les personnes que l'application veut voir assises, dans l'ordre donné. */
+export const beneficiaries = entitlementsApi.table('billing_beneficiaries', {
+  customer: field.ref({ index: true }),
+  id: field.id(),
+  key: field.string({ unique: true }),
+  person: field.ref(),
+  position: field.integer(),
+  /** Retirée : sa place se libère dès que le plan le permet. */
+  removedAt: field.timestamp().optional(),
+})
+
 export const grants = entitlementsApi.table('billing_grants', {
   /** Le début du terme : les fenêtres se comptent à partir de lui. */
   anchorAt: field.timestamp(),
