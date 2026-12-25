@@ -4,7 +4,8 @@ import { typstRenderer } from '@2nm-studio/better-billing-typst'
 import type { Plugin } from 'vite'
 
 const renderers = { jsx: reactPdfRenderer(), typst: typstRenderer() }
-const ROUTE = /^\/(?<format>jsx|typst)\/(?<kind>invoice|quote|receipt)$/u
+const ROUTE =
+  /^\/(?<format>jsx|typst)\/(?<kind>invoice|quote|receipt|credit-note|debit-note|refund)$/u
 
 export const pdfServer = (): Plugin => ({
   configureServer(server) {

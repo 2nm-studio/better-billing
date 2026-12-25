@@ -1,5 +1,6 @@
 import { BillingError } from '@2nm-studio/better-billing'
 import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
+import type { DocumentKind } from '@2nm-studio/better-billing/invoicing'
 import { useState, useTransition } from 'react'
 import { advanceClock, clock } from '../composition/clock.js'
 import { billing, outbox } from './billing.js'
@@ -44,6 +45,7 @@ const read = async () => ({
   invoices: await billing.invoicing.list({ limit: PAGE }),
   owed: await billing.invoicing.receivables({ limit: PAGE }),
   quotes: await billing.invoicing.listQuotes({ limit: PAGE }),
+  refunds: await billing.invoicing.listRefunds({ limit: PAGE }),
   settlements: await billing.invoicing.listSettlements({ limit: PAGE }),
   // La plus récente d'abord.
   sent: outbox.toReversed(),
@@ -57,6 +59,7 @@ const useCalls = () => {
     invoices: [],
     owed: [],
     quotes: [],
+    refunds: [],
     sent: [],
     settlements: [],
   })
@@ -83,7 +86,7 @@ type Calls = ReturnType<typeof useCalls>
 const key = () => crypto.randomUUID()
 
 /** Le PDF arrive en base64 : le navigateur l'enregistre sous son nom. */
-const download = async (type: 'invoice' | 'quote' | 'receipt', id: string) => {
+const download = async (type: DocumentKind, id: string) => {
   const file = await billing.invoicing.getDocument({ id, type })
   if (file.status !== 'ready') {
     return 'Le PDF n’est pas encore prêt.'
@@ -104,7 +107,7 @@ const Pdf = ({
 }: Pick<Calls, 'pending' | 'run'> & {
   id: string
   name: string
-  type: 'invoice' | 'quote' | 'receipt'
+  type: DocumentKind
 }) => (
   <button
     aria-label={`Télécharger ${name} en PDF`}
@@ -116,7 +119,30 @@ const Pdf = ({
   </button>
 )
 
-const Invoices = ({ data, pending, run }: Calls) =>
+/** Rendre en espèces ce qui reste sur une facture (trop-perçu) ou sur un acompte. */
+const refundOf = async (
+  source: { invoiceId: string } | { settlementId: string },
+  amountMinor: number,
+  currency: string,
+) => {
+  const refund = await billing.invoicing.recordRefund({
+    amountMinor,
+    currency,
+    idempotencyKey: key(),
+    method: 'cash',
+    reason: 'invoiceId' in source ? 'Trop-perçu' : 'Acompte non utilisé',
+    source,
+  })
+  return `Pièce de caisse ${refund.number} : ${money(amountMinor, currency)} rendus.`
+}
+
+interface Note {
+  readonly id: string
+  readonly number: string
+  readonly type: 'credit-note' | 'debit-note'
+}
+
+const Invoices = ({ data, pending, run, noted }: Calls & { noted: (note: Note) => void }) =>
   data.invoices.length === 0 ? (
     <p className="result muted">Aucune facture.</p>
   ) : (
@@ -132,73 +158,112 @@ const Invoices = ({ data, pending, run }: Calls) =>
           </tr>
         </thead>
         <tbody>
-          {data.invoices.map(({ currency, dueMinor, invoiceId, number, status, totalMinor }) => (
-            <tr key={invoiceId}>
-              <td>{number}</td>
-              <td>{STATUS[status]}</td>
-              <td>{money(totalMinor, currency)}</td>
-              <td>{money(dueMinor, currency)}</td>
-              <td>
-                <button
-                  aria-label={`Payer 20 000 sur ${number}`}
-                  disabled={pending || status !== 'open'}
-                  onClick={() =>
-                    run(async () => {
-                      const { paymentId } = await billing.payments.manual.record({
-                        amountMinor: 20_000,
-                        currency,
-                        payer: patient.ref,
-                        target: invoiceTarget(invoiceId),
+          {data.invoices.map((invoice) => {
+            const { currency, dueMinor, invoiceId, number, overpaidMinor, status } = invoice
+            const issued = status === 'open' || status === 'settled'
+            return (
+              <tr key={invoiceId}>
+                <td>{number}</td>
+                <td>{STATUS[status]}</td>
+                <td>{money(invoice.totalMinor, currency)}</td>
+                <td>
+                  {money(dueMinor, currency)}
+                  {overpaidMinor > 0 ? `, trop-perçu ${money(overpaidMinor, currency)}` : ''}
+                </td>
+                <td>
+                  <button
+                    aria-label={`Payer 20 000 sur ${number}`}
+                    disabled={pending || status !== 'open'}
+                    onClick={() =>
+                      run(async () => {
+                        const { paymentId } = await billing.payments.manual.record({
+                          amountMinor: 20_000,
+                          currency,
+                          payer: patient.ref,
+                          target: invoiceTarget(invoiceId),
+                        })
+                        const receipt = await billing.invoicing.settlementOfPayment({ paymentId })
+                        return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`
                       })
-                      const receipt = await billing.invoicing.settlementOfPayment({ paymentId })
-                      return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`
-                    })
-                  }
-                  type="button"
-                >
-                  Payer
-                </button>
-                <button
-                  aria-label={`Avoir de 10 000 sur ${number}`}
-                  disabled={pending || !(status === 'open' || status === 'settled')}
-                  onClick={() =>
-                    run(async () => {
-                      const note = await billing.invoicing.issueCreditNote({
-                        idempotencyKey: key(),
-                        invoiceId,
-                        lines: [{ description: 'Geste', quantity: 1, unitAmountMinor: 10_000 }],
-                        reason: 'Geste commercial',
+                    }
+                    type="button"
+                  >
+                    Payer
+                  </button>
+                  <button
+                    aria-label={`Avoir de 10 000 sur ${number}`}
+                    disabled={pending || !issued}
+                    onClick={() =>
+                      run(async () => {
+                        const note = await billing.invoicing.issueCreditNote({
+                          idempotencyKey: key(),
+                          invoiceId,
+                          lines: [{ description: 'Geste', quantity: 1, unitAmountMinor: 10_000 }],
+                          reason: 'Geste commercial',
+                        })
+                        noted({ id: note.adjustmentId, number: note.number, type: 'credit-note' })
+                        return `Avoir ${note.number} : ${money(note.totalMinor, note.currency)}.`
                       })
-                      return `Avoir ${note.number} : ${money(note.totalMinor, note.currency)}.`
-                    })
-                  }
-                  type="button"
-                >
-                  Avoir
-                </button>
-                <button
-                  aria-label={`Annuler ${number}`}
-                  disabled={pending || status !== 'open'}
-                  onClick={() =>
-                    run(async () => {
-                      await billing.invoicing.void({ invoiceId })
-                      return `${number} annulée.`
-                    })
-                  }
-                  type="button"
-                >
-                  Annuler
-                </button>
-                <Pdf
-                  id={invoiceId}
-                  name={number ?? invoiceId}
-                  pending={pending}
-                  run={run}
-                  type="invoice"
-                />
-              </td>
-            </tr>
-          ))}
+                    }
+                    type="button"
+                  >
+                    Avoir
+                  </button>
+                  <button
+                    aria-label={`Note de débit de 5 000 sur ${number}`}
+                    disabled={pending || !issued}
+                    onClick={() =>
+                      run(async () => {
+                        const note = await billing.invoicing.issueDebitNote({
+                          idempotencyKey: key(),
+                          invoiceId,
+                          lines: [
+                            { description: 'Supplément', quantity: 1, unitAmountMinor: 5000 },
+                          ],
+                          reason: 'Prestation ajoutée',
+                        })
+                        noted({ id: note.adjustmentId, number: note.number, type: 'debit-note' })
+                        return `Note de débit ${note.number} : ${money(note.totalMinor, note.currency)}.`
+                      })
+                    }
+                    type="button"
+                  >
+                    Débit
+                  </button>
+                  <button
+                    aria-label={`Annuler ${number} et libérer son argent`}
+                    disabled={pending || !issued}
+                    onClick={() =>
+                      run(async () => {
+                        await billing.invoicing.void({ invoiceId, releaseMoney: true })
+                        return `${number} annulée : l'argent reçu est de nouveau disponible.`
+                      })
+                    }
+                    type="button"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    aria-label={`Rembourser le trop-perçu de ${number}`}
+                    disabled={pending || overpaidMinor === 0}
+                    onClick={() =>
+                      run(async () => await refundOf({ invoiceId }, overpaidMinor, currency))
+                    }
+                    type="button"
+                  >
+                    Rembourser
+                  </button>
+                  <Pdf
+                    id={invoiceId}
+                    name={number ?? invoiceId}
+                    pending={pending}
+                    run={run}
+                    type="invoice"
+                  />
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -259,6 +324,9 @@ const Quotes = ({ data, pending, run }: Calls) =>
 export const InvoicingPage = () => {
   const calls = useCalls()
   const { data, message, pending, run } = calls
+  // Les corrections de cette visite : la facture ne les liste pas.
+  const [notes, setNotes] = useState<Note[]>([])
+  const noted = (note: Note) => setNotes((known) => [note, ...known])
 
   return (
     <>
@@ -331,7 +399,17 @@ export const InvoicingPage = () => {
       </section>
       <section aria-labelledby="invoices-title">
         <h2 id="invoices-title">Factures</h2>
-        <Invoices {...calls} />
+        <Invoices {...calls} noted={noted} />
+        {notes.length === 0 ? null : (
+          <ul>
+            {notes.map(({ id, number, type }) => (
+              <li key={id}>
+                {type === 'credit-note' ? 'Avoir' : 'Note de débit'} {number}{' '}
+                <Pdf id={id} name={number} pending={pending} run={run} type={type} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section aria-labelledby="receipts-title">
         <h2 id="receipts-title">Argent reçu</h2>
@@ -351,6 +429,25 @@ export const InvoicingPage = () => {
                     run={calls.run}
                     type="receipt"
                   />
+                ) : null}
+                {receipt.availableMinor > 0 ? (
+                  <button
+                    aria-label={`Rembourser l'argent disponible de ${receipt.number ?? receipt.settlementId}`}
+                    disabled={calls.pending}
+                    onClick={() =>
+                      calls.run(
+                        async () =>
+                          await refundOf(
+                            { settlementId: receipt.settlementId },
+                            receipt.availableMinor,
+                            receipt.currency,
+                          ),
+                      )
+                    }
+                    type="button"
+                  >
+                    Rembourser
+                  </button>
                 ) : null}
               </li>
             ))}
@@ -384,6 +481,21 @@ export const InvoicingPage = () => {
               <li key={sentKey}>
                 {content.subject}, à {to}
                 {attachments?.[0] ? ` (${attachments[0].name})` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="refunds-title">
+        <h2 id="refunds-title">Remboursements</h2>
+        {data.refunds.length === 0 ? (
+          <p className="result muted">Aucun remboursement.</p>
+        ) : (
+          <ul>
+            {data.refunds.map(({ amountMinor, currency, number, reason, refundId }) => (
+              <li key={refundId}>
+                {number} : {money(amountMinor, currency)}, {reason}{' '}
+                <Pdf id={refundId} name={number} pending={pending} run={run} type="refund" />
               </li>
             ))}
           </ul>
