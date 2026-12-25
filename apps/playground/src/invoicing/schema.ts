@@ -97,6 +97,26 @@ export const billing_payment_transitions = pgTable(
   ],
 )
 
+export const billing_webhooks = pgTable(
+  'billing_webhooks',
+  {
+    error: text('error'),
+    eventId: text('event_id'),
+    id: text('id').primaryKey(),
+    processedAt: timestamp('processed_at', { precision: 3 }),
+    provider: text('provider').notNull(),
+    receivedAt: timestamp('received_at', { precision: 3 }).notNull(),
+    reference: text('reference'),
+    request: jsonb('request').notNull(),
+    status: text('status').notNull(),
+    tries: integer('tries').notNull(),
+  },
+  (table) => [
+    index('billing_webhooks_status_index').on(table.status),
+    index('billing_webhooks_provider_index').on(table.provider),
+  ],
+)
+
 export const billing_invoices = pgTable(
   'billing_invoices',
   {

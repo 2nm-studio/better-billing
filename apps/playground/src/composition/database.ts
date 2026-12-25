@@ -165,7 +165,21 @@ const billingPaymentTransitions = pgTable('billing_payment_transitions', {
   toStatus: text('to_status').notNull(),
 })
 
+const billingWebhooks = pgTable('billing_webhooks', {
+  error: text('error'),
+  eventId: text('event_id'),
+  id: text('id').primaryKey(),
+  processedAt: instant('processed_at'),
+  provider: text('provider').notNull(),
+  receivedAt: instant('received_at').notNull(),
+  reference: text('reference'),
+  request: jsonb('request').notNull(),
+  status: text('status').notNull(),
+  tries: integer('tries').notNull(),
+})
+
 const schema = {
+  billing_webhooks: billingWebhooks,
   billing_audit_entries: billingAuditEntries,
   billing_payment_attempts: billingPaymentAttempts,
   billing_payment_transitions: billingPaymentTransitions,
@@ -298,6 +312,18 @@ await client.exec(`
     position integer not null,
     status text not null,
     to_status text not null
+  );
+  create table billing_webhooks (
+    error text,
+    event_id text,
+    id text primary key,
+    processed_at timestamp(3),
+    provider text not null,
+    received_at timestamp(3) not null,
+    reference text,
+    request jsonb not null,
+    status text not null,
+    tries integer not null
   );
   create table demo_bills (
     id text primary key,

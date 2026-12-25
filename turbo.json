@@ -1,4 +1,5 @@
 {
+  "globalPassThroughEnv": ["UPDATE_PLAYGROUND"],
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "build": {

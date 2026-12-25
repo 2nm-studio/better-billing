@@ -16,6 +16,7 @@ CREATE TABLE "billing_notifications" (
 	CONSTRAINT "billing_notifications_key_unique" UNIQUE("key")
 );
 
+
 CREATE TABLE "billing_turns" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
@@ -23,12 +24,14 @@ CREATE TABLE "billing_turns" (
 	CONSTRAINT "billing_turns_name_unique" UNIQUE("name")
 );
 
+
 CREATE TABLE "billing_event_counters" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
 	"value" integer NOT NULL,
 	CONSTRAINT "billing_event_counters_name_unique" UNIQUE("name")
 );
+
 
 CREATE TABLE "billing_events" (
 	"auth_id" text,
@@ -44,6 +47,7 @@ CREATE TABLE "billing_events" (
 	CONSTRAINT "billing_events_position_unique" UNIQUE("position")
 );
 
+
 CREATE TABLE "billing_event_cursors" (
 	"consumer" text NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
@@ -51,6 +55,7 @@ CREATE TABLE "billing_event_cursors" (
 	"position" integer NOT NULL,
 	CONSTRAINT "billing_event_cursors_consumer_unique" UNIQUE("consumer")
 );
+
 
 CREATE TABLE "billing_event_failures" (
 	"attempts" integer NOT NULL,
@@ -63,7 +68,10 @@ CREATE TABLE "billing_event_failures" (
 	"subject" text
 );
 
+
 CREATE INDEX "billing_notifications_status_index" ON "billing_notifications" USING btree ("status");
+
 CREATE INDEX "billing_events_type_index" ON "billing_events" USING btree ("type");
+
 CREATE UNIQUE INDEX "billing_event_failures_consumer_event_id_unique" ON "billing_event_failures" USING btree ("consumer","event_id");
 `
