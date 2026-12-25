@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- **Rupture :** Notch Pay quitte le paquet principal pour `@2nm-studio/better-billing-notchpay`.
+
 - **Rupture :** l'option `recipient` de `invoicing()` est remplacée par le plugin `directory`.
 - **Rupture :** l'option `brand` de `checkout()` est remplacée par le plugin `branding`.
 - `basePath` sur chaque plugin, `$registry.mounts`, pages à chemin libre, `billing.$as(x).can`.

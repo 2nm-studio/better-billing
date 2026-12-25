@@ -3,9 +3,21 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM"],
-    "rootDir": ".",
+    "rootDir": "..",
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@2nm-studio/better-billing/core": ["./src/core/index.ts"],
+      "@2nm-studio/better-billing/payments/contract": [
+        "./src/plugins/payments/contract/index.ts"
+      ]
+    }
   },
-  "include": ["src", "tests", "vitest.config.ts", "vitest.postgres.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "vitest.config.ts",
+    "vitest.postgres.config.ts",
+    "../notchpay/src"
+  ]
 }

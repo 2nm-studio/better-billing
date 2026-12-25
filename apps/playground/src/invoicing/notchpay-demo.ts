@@ -1,5 +1,5 @@
 // Le **vrai** prestataire Notch Pay, avec un réseau simulé : aucun appel ne sort.
-import { notchPayProvider } from '@2nm-studio/better-billing/payments/notchpay'
+import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 
 /** Ce que « Notch Pay » répondra à la prochaine vérification. */
 const phone = new Map([['status', 'processing']])

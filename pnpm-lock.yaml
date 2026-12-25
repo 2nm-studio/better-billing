@@ -303,6 +303,9 @@ importers:
       '@2nm-studio/better-billing-digest':
         specifier: workspace:*
         version: link:../../packages/digest
+      '@2nm-studio/better-billing-notchpay':
+        specifier: workspace:*
+        version: link:../../packages/notchpay
       '@2nm-studio/better-billing-notes':
         specifier: workspace:*
         version: link:../../packages/notes
@@ -462,6 +465,12 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/notchpay:
+    devDependencies:
+      '@2nm-studio/better-billing':
+        specifier: workspace:*
+        version: link:../better-billing
 
   packages/notes:
     dependencies:

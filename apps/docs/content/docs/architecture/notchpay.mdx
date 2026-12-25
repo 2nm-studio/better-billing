@@ -15,7 +15,7 @@ description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté
 Deux prestataires, ici trois options.
 
 ## Comment on apprend le résultat
-Avec `webhookHashKey`, déclarez chez Notch Pay l'adresse `https://votre-serveur/api/billing/webhooks/payments/notchpay` : le [webhook](./webhooks) met la tentative à jour aussitôt. La tâche `payments.verify`, chaque minute, reste le filet (`billing.$schedule`).
+Avec `webhookHashKey`, déclarez chez Notch Pay l'adresse `<basePath>/webhooks/payments/notchpay` sur votre domaine (`basePath` de `createBilling`, `/api/billing` par défaut ; celui d'un plugin ne la déplace pas) : le [webhook](./webhooks) met la tentative à jour aussitôt. La tâche `payments.verify`, chaque minute, reste le filet (`billing.$schedule`).
 
 La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) la ferme ; une absence de réponse au débit la laisse ouverte, car l'argent a pu partir.
 

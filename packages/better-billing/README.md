@@ -20,7 +20,7 @@ import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
-import { notchPayProvider } from '@2nm-studio/better-billing/payments/notchpay'
+import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 
 export const billing = createBilling({
   database: drizzleAdapter(db, { provider: 'pg', schema }),
@@ -65,7 +65,7 @@ billing.$handler(request, { caller }) // `null` sans session
 await billing.$schedule(scheduler)
 ```
 
-Notch Pay : déclarez chez eux `https://votre-serveur/api/billing/webhooks/payments/notchpay`. Cette adresse n'a pas d'appelant ; la signature est vérifiée.
+Notch Pay vit dans son paquet, `@2nm-studio/better-billing-notchpay`. Déclarez chez eux `<basePath>/webhooks/payments/notchpay` sur votre domaine (`basePath` de `createBilling`, `/api/billing` par défaut). Cette adresse n'a pas d'appelant ; la signature est vérifiée.
 
 ## Depuis une autre application
 

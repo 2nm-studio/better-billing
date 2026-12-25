@@ -1,8 +1,8 @@
 /** Les appels entrants des prestataires : reçus, enregistrés, puis vérifiés (BB-27). */
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
+import { notchPayProvider } from '../../notchpay/src/index.js'
 import { payments } from '../src/plugins/payments/index.js'
-import { notchPayProvider } from '../src/plugins/payments/notchpay/index.js'
 import { testBilling } from './kit/index.js'
 
 const SECRET = 'hash_test_1'

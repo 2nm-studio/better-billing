@@ -12,6 +12,7 @@
   "dependencies": {
     "@2nm-studio/better-billing": "workspace:*",
     "@2nm-studio/better-billing-digest": "workspace:*",
+    "@2nm-studio/better-billing-notchpay": "workspace:*",
     "@2nm-studio/better-billing-notes": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
     "drizzle-orm": "0.45.4",

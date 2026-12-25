@@ -1,8 +1,8 @@
 /** Le prestataire Notch Pay, contre un faux réseau (BB-25). */
 import { afterEach, describe, expect, it } from 'vitest'
+import { notchPayProvider } from '../../notchpay/src/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
-import { notchPayProvider } from '../src/plugins/payments/notchpay/index.js'
 import { testBilling } from './kit/index.js'
 
 const awa = { id: 'awa', type: 'patient' }

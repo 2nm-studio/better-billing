@@ -2,14 +2,14 @@
  * Notch Pay : Orange Money et MTN MoMo au Cameroun, en paiement direct. Sans
  * webhook pour l'instant : la tâche `payments.verify` demande l'état.
  */
-import { BillingError } from '../../../core/index.js'
+import { BillingError } from '@2nm-studio/better-billing/core'
 import type {
   AskedStart,
   CurrencyPolicy,
   ProviderState,
   ProviderWebhook,
-} from '../contract/index.js'
-import { paymentProvider } from '../contract/index.js'
+} from '@2nm-studio/better-billing/payments/contract'
+import { paymentProvider } from '@2nm-studio/better-billing/payments/contract'
 import { mtnMomo, notchPay, orangeMoney } from './logos.js'
 
 const METHODS = {
