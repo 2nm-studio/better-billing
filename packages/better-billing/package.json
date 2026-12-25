@@ -2,6 +2,11 @@
   "name": "@2nm-studio/better-billing",
   "version": "0.0.1",
   "description": "Better Billing — bibliothèque de facturation et d'abonnements : le paquet à installer.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2nm-studio/better-billing.git",
+    "directory": "packages/better-billing"
+  },
   "license": "MIT",
   "sideEffects": false,
   "type": "module",
