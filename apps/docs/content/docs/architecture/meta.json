@@ -13,7 +13,6 @@
     "plugin-repository",
     "---Ouvrir aux appels---",
     "authorization",
-    "authorization-policies",
     "http",
     "api-reference",
     "client-sdk",

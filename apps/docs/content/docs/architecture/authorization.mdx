@@ -3,10 +3,9 @@ title: Autorisation
 description: Qui a le droit d'appeler quoi, et sur quoi.
 ---
 
-<Status type="info">
-Validé et codé le 23/12, éprouvé avec Drizzle et Prisma sur PostgreSQL et MySQL. La façon dont une requête web transmet l'appelant est sur la page [HTTP](/docs/architecture/http).
+<Status title="En cours d'implémentation">
+Cette page décrit les **politiques** : une règle par action, refus par défaut. Le code publié utilise encore `authorize` et `concerns`, qu'elles remplacent.
 </Status>
-
 
 ## Ce que fait cette partie
 
@@ -23,11 +22,10 @@ Un logiciel de paie a deux clients, Awa et Bruno, et une comptable, Claire.
 
 La bibliothèque ne sait pas qui est comptable chez vous. Le partage est donc le suivant :
 
-| Qui | Répond à |
-| --- | --- |
-| Le plugin | quelle **action** est demandée, et **qui est concerné** |
-| Votre application | cet **appelant** a-t-il le droit ? |
-| Le cœur | pose la question à chaque fois, et **refuse par défaut** |
+| | Le plugin, qui connaît ses données | L'application, qui connaît son métier |
+| --- | --- | --- |
+| Dit | le nom, le titre, la nature de l'action, l'objet visé | qui a le droit |
+| Ne dit jamais | qui est concerné | comment charger l'objet |
 
 ## Vocabulaire
 
@@ -35,101 +33,74 @@ La bibliothèque ne sait pas qui est comptable chez vous. Le partage est donc le
 | --- | --- | --- | --- |
 | Référence | `Ref` `{ type, id }` | ce qui désigne une personne, une entreprise ou une application de chez vous | un compte géré par la bibliothèque |
 | Appelant | `caller` | la référence de celui au nom de qui l'appel est fait | le client de la facture |
-| Règle d'accès | `access` | ce qu'un plugin dit d'une commande ou d'une requête | un rôle |
-| Action | `action` | le nom du droit demandé, `invoicing.cancel` | le nom d'un rôle |
-| Concerné | `concerned` `{ as, ref }` | à qui appartient l'objet, et à quel titre (`recipient`, `issuer`) | l'appelant |
-| Décision | `authorize` | votre fonction, qui répond oui ou non | une liste de rôles dans le plugin |
+| Action | `invoicing.get` | le nom du droit demandé | le nom d'un rôle |
+| Ressource | `resource()` | l'objet sur lequel on agit, tel qu'il est en base | l'entrée envoyée |
+| Politique | `policies['invoicing.get']` | votre fonction, qui répond oui ou non | une liste de rôles dans le plugin |
 | Appel de confiance | `billing.*` | votre code agit pour lui-même | un appel d'utilisateur |
-| Appel au nom de | `billing.$as(caller).*` | votre code agit pour quelqu'un : la règle est vérifiée | une connexion |
+| Appel au nom de | `billing.$as(caller).*` | votre code agit pour quelqu'un : la politique est vérifiée | une connexion |
 
-## Écrire une règle d'accès
-
-Côté plugin, à côté du traitement :
+## Écrire vos politiques
 
 ```ts
-definePlugin(invoicingContract, {
-  commands: {
-    cancel: {
-      access: {
-        action: 'invoicing.cancel',
-        concerns: async (ctx, { invoiceId }) => {
-          const invoice = await ctx.db.find(invoices, { id: invoiceId });
-          // Pas de facture : `null`, et la réponse est « introuvable ».
-          return invoice && [{ as: 'recipient', ref: recipientOf(invoice) }];
-        },
-      },
-      handler: cancelInvoice,
-    },
-  },
-});
-```
+const isOwner = (caller, ref) => caller.type === ref.type && caller.id === ref.id;
 
-`concerns` reçoit le contexte de lecture du plugin, puis l'entrée, comme un traitement. Il rend trois choses différentes :
-
-| Valeur | Sens |
-| --- | --- |
-| une liste de concernés | la décision porte sur eux |
-| `[]` | ne concerne personne en particulier (créer un produit, lister tout) |
-| `null` | l'objet n'existe pas : refus, sans rien demander à votre application |
-
-Côté application :
-
-```ts
-const billing = createBilling({
+export const billing = createBilling({
   database,
   plugins,
-  authorize: async ({ caller, action, concerned }) => {
-    if (await isAccountant(caller)) return true; // Claire fait tout
-    const own = concerned.some(({ as, ref }) => as === 'recipient' && belongsTo(caller, ref));
-    return own && action === 'invoicing.get'; // un client lit ses factures
+  policies: {
+    'invoicing.get': async ({ caller, resource }) => isOwner(caller, (await resource()).recipient),
+    'invoicing.list': ({ caller, input }) => isOwner(caller, input.recipient),
+    'payments.validate': ({ caller }) => caller.type === 'staff',
   },
+  // Facultatif : pour toute action sans politique. Absent : refus.
+  fallback: ({ caller }) => caller.type === 'staff',
 });
-
-// Dans une fonction serveur de votre application, pour la personne connectée :
-const awa = { type: 'user', id: session.userId };
-await billing.$as(awa).invoicing.get({ invoiceId: 'inv_12' });
 ```
+
+| Argument | C'est | Vient de |
+| --- | --- | --- |
+| `caller` | qui appelle | votre middleware |
+| `input` | ce qu'il a envoyé | la requête |
+| `resource()` | l'objet visé, chargé si vous le demandez | la base |
+
+Un plugin peut proposer des politiques, que vous activez : `policies: { ...checkoutPolicies(), 'payments.validate': staffOnly }`. La liste des actions se lit dans `billing.$registry.actions`.
+
+## Côté plugin
+
+Une fonction sans `access` reste réservée à votre serveur. Le nom de l'action est celui de la fonction, précédé du plugin ; `action` s'écrit quand plusieurs fonctions partagent un droit.
+
+```ts
+get: {
+  access: { resource: (ctx, { invoiceId }) => findInvoice(ctx.db, invoiceId) },
+  handler: (ctx, input) => viewOf(ctx.db, input),
+},
+```
+
+La ressource n'est chargée que si la politique la demande, une fois par appel. `null` : introuvable.
 
 ## Ce qui se passe à un appel
 
 <Mermaid
-  chart={`sequenceDiagram
-  participant App as Votre application
-  participant Core as Cœur
-  participant Plugin as invoicing
-  App->>Core: $as(awa).invoicing.get(inv_12)
-  Core->>Core: entrée vérifiée par son schéma
-  Core->>Plugin: concerns : à qui est inv_12 ?
-  Plugin-->>Core: destinataire : Awa
-  Core->>App: authorize(awa, invoicing.get, destinataire Awa) ?
-  App-->>Core: oui
-  Core->>Plugin: traitement
-  Plugin-->>App: la facture`}
-/>
-
-<Mermaid
   chart={`flowchart LR
   A{Appel par<br/>$as ?} -- non --> Z[Exécuté]
-  A -- oui --> B{Appelant et<br/>règle d'accès ?}
+  A -- oui --> B{Appelant et<br/>access ?}
   B -- non --> R[Introuvable]
-  B -- oui --> C{L'objet<br/>existe ?}
+  B -- oui --> C{Politique ou<br/>fallback ?}
   C -- non --> R
-  C -- oui --> D{authorize<br/>dit oui ?}
-  D -- non --> R
+  C -- oui --> D{Elle dit<br/>oui ?}
+  D -- non, ou objet absent --> R
   D -- oui --> Z`}
 />
 
 ## Les règles
 
-**Refus par défaut.** Sont refusés : une commande sans `access`, une application sans `authorize`, un appelant absent.
+**Refus par défaut.** Sont refusés : une fonction sans `access`, une action sans politique ni `fallback`, un appelant absent. Un plugin qu'on installe n'ouvre rien tant que vous n'avez rien écrit. Un nom d'action inconnu dans `policies` empêche le démarrage.
 
-**Une seule réponse au refus** : `AccessError`, code `ACCESS_DENIED`, « introuvable ». Elle ne dit pas si l'objet existe. La raison exacte (`closed`, `anonymous`, `not-found`, `refused`) va dans vos journaux, pas à l'appelant.
+**Une seule réponse au refus** : `AccessError`, code `ACCESS_DENIED`, « introuvable ». Elle ne dit pas si l'objet existe. La raison exacte va dans vos journaux.
 
-**On vérifie à l'entrée, une fois.** Ce qu'une commande appelle ensuite avec `ctx.use` n'est pas revérifié, ni ce que font les écouteurs. Si annuler une facture rembourse un paiement, la règle d'annulation couvre les deux.
+**On vérifie à l'entrée, une fois.** Ce qu'une commande appelle ensuite avec `ctx.use` n'est pas revérifié, ni ce que font les écouteurs.
 
-**Ce qui décide de l'accès ne change jamais.** Le destinataire d'une facture, le souscripteur d'un abonnement sont fixés à la création ; pour les changer, on crée un nouvel objet. La vérification peut ainsi se faire avant la transaction. Les règles d'état (« déjà payée ») restent dans le traitement, dans la transaction.
-
-**Une liste annonce pour qui elle est.** `invoices.list({ recipient })` rend `recipient` comme concerné, et filtre sur la même valeur. Sans `recipient`, elle ne concerne personne : seule une règle qui l'autorise explicitement la laisse passer.
+**Ce qui décide de l'accès ne change jamais.** Le destinataire d'une facture, le souscripteur d'un abonnement sont fixés à la création. Les règles d'état (« déjà payée ») restent dans le traitement, dans la transaction.
 
 ## Qui a fait quoi
 
@@ -151,24 +122,25 @@ billing.invoice.cancelled.v1     user       claire
 
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
-| Qui décide | votre application, sur des références | des rôles déclarés par les plugins ; un moteur de relations dans le cœur | vos rôles existent déjà, et un rôle ne dit pas à qui est la facture | chaque application réécrit les mêmes règles |
+| Qui décide | votre application | des rôles déclarés par les plugins ; un moteur de relations dans le cœur | vos rôles existent déjà, et un rôle ne dit pas à qui est la facture | chaque application réécrit les mêmes politiques |
+| Forme | une politique par action | un seul `authorize` avec `concerned` | la règle voit l'objet lui-même, et un nouveau plugin reste fermé | des politiques toutes identiques |
 | Où l'on vérifie | dans le cœur | un middleware par route | aucune route ne peut l'oublier | rien de prévu |
 | Appels de votre serveur | de confiance, sauf `$as` | toujours vérifiés | une tâche de nuit n'a pas d'utilisateur | des oublis de `$as` constatés |
 | Réponse au refus | toujours « introuvable » | « interdit » quand l'objet existe | on ne peut pas deviner des numéros | un écran qui doit expliquer un refus |
-| Nom de l'action | écrit par le plugin | déduit du nom de la fonction | renommer une fonction ne change pas vos règles ; deux fonctions peuvent partager un droit | des noms toujours identiques |
+| Nom de l'action | déduit, écrit seulement s'il est partagé | toujours écrit | rien à répéter | des renommages fréquents |
 
 ## Limites
 
-- Un plugin qui annonce un concerné sans filtrer sur lui laisse fuir des données : à couvrir par ses tests.
-- Un appelant absent est toujours refusé. Une page de tarifs publique demandera un réglage de plus.
+- Une liste n'a pas de ressource : sa politique regarde `input`, et le traitement doit filtrer sur les mêmes champs.
+- Un appelant absent est toujours refusé.
 - Un champ que vous ajoutez à une table et que l'appelant peut écrire le reste avec `$as` : déclarez-le `input: false` sinon.
 - Les écrans qui veulent savoir quels boutons afficher devront essayer, ou attendre une question « ai-je le droit ? ».
 
 ## Ce que les tests prouvent
 
 - Bruno ne lit pas la facture d'Awa, et ne distingue pas « pas à vous » de « n'existe pas ».
-- Sans `access`, sans `authorize` ou sans appelant : refusé, et rien n'est écrit.
-- `billing.*` et les écouteurs passent sans `authorize`.
+- Sans `access`, sans politique ou sans appelant : refusé, et rien n'est écrit.
+- `billing.*` et les écouteurs passent sans politique.
 - L'auteur est enregistré avec l'événement, y compris à travers `ctx.use`.
 - Le tout avec Drizzle et Prisma sur PostgreSQL.
 
