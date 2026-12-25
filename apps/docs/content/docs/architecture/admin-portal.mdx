@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider. Rien n'est codé. Deux points touchent le cœur et restent ouverts.
+Page à valider. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont acceptés.
 </Status>
 
 ## Ce que fait cette partie
@@ -26,7 +26,9 @@ createBilling({
   policies,
 });
 
-app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+const serveBilling = (c) => billing.$handler(c.req.raw, { caller: c.get('caller') });
+app.all('/billing/*', serveBilling);
+app.all('/api/billing/*', serveBilling);
 ```
 
 ## Vocabulaire
@@ -83,18 +85,59 @@ Les dates, les nombres et les montants suivent la langue montrée. Les libellés
 | `checkout` | en HTTP : créer et annuler un lien ; une liste des liens |
 | `payments` | en HTTP : messages des prestataires |
 | `subscriptions` | la liste des plans et des offres, privés compris |
+| `workflows` | en HTTP : tout (aucune route aujourd'hui) ; les champs demandés au démarrage dans `describe` |
 | plusieurs | les références qui ont une activité, et les compteurs de la vue d'ensemble |
 
 Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
 
-## Points ouverts dans le cœur
+## Les adresses
 
-| Besoin | Limite actuelle |
+| Quoi | Adresse | Réglage |
+| --- | --- | --- |
+| Admin portal | `/billing/admin` | `pagesPath` (`/billing`), puis `path` sur le portail |
+| Checkout portal | `/billing/checkout` | de même |
+| Fonctions appelées par les écrans | `/api/billing/…` | `basePath`, inchangé |
+
+L'adresse que la personne voit ne contient pas `api`. Par défaut, chaque portail prend le nom de son plugin sans « portal » ; `path` le monte où vous voulez.
+
+```ts
+app.all('/billing/*', serveBilling);
+app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller })
+```
+
+## Deux ajouts au cœur
+
+**Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
+
+```ts
+pages: {
+  app: {
+    action: 'admin.open',
+    path: '*', // tout ce qui suit
+    respond: ({ rest }) => files.get(rest) ?? indexHtml, // texte ou octets
+  },
+}
+```
+
+Un fichier dont le nom porte une empreinte peut être gardé en cache par le navigateur ; la page elle-même ne l'est pas.
+
+**Savoir d'avance ce que l'on a le droit de faire.** La fonction exécute vos politiques, sans exécuter l'action.
+
+```ts
+await billing.$as(awa).can([
+  { action: 'catalog.manage' }, // 'yes'
+  { action: 'invoicing.void', input: { invoiceId: 'inv_12' } }, // 'no'
+  { action: 'invoicing.get' }, // 'depends'
+]);
+```
+
+| Réponse | Sens |
 | --- | --- |
-| Toute adresse sous le portail rend la même page, avec ses polices et ses images | une page a un chemin de longueur fixe et un corps texte |
-| Ne proposer que les actions permises | une politique n'est évaluée qu'au moment de l'appel |
+| `yes` | la politique dit oui |
+| `no` | elle dit non, aucune ne couvre l'action, ou l'objet est introuvable |
+| `depends` | sans `input`, elle a voulu lire l'entrée ou la ressource |
 
-Aucun contournement n'est prévu : ces deux points se décident avant le code du portail.
+Le portail cache une section ou un bouton sur `no`. Au clic, la politique est vérifiée à nouveau : `can` ne donne aucun droit. L'état d'un objet (facture déjà réglée) n'en fait pas partie.
 
 ## Modèle de données
 

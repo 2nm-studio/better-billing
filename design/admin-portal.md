@@ -2,6 +2,8 @@
 
 Ce document dit **ce que le portail permet de faire** et **quelles données il manipule**. Il ne dit rien de la mise en page, de la navigation ni des composants : c'est l'objet du travail de design.
 
+**Deux fichiers à lire ensemble :** celui-ci dit ce qu'on fait ; [l'annexe des données](./admin-portal-donnees.md) liste chaque champ. Le design n'invente ni champ, ni état, ni action.
+
 ## 1. Le produit
 
 Better Billing est une bibliothèque de facturation qu'une application installe dans son propre serveur. L'**Admin Portal** est son interface d'exploitation, prête à l'emploi : vendre, facturer, encaisser et vérifier, sans développer ces écrans.
@@ -86,7 +88,7 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 - Créer un plan, public ou privé, qui réunit un ou plusieurs produits.
 - Publier une version : prix, devise, rythme (tous les n jours, semaines, mois, années), prix par place ou non, attribution des places (manuelle ou automatique), quand on peut réattribuer, valeur de chaque fonctionnalité, prix au dépassement, et sort des abonnés actuels (ils gardent leur version, ou passent à la nouvelle au renouvellement).
 - Une version publiée ne se modifie pas : on en publie une autre. Archiver un plan.
-- Faire une offre à un client précis, avec une date limite ; la retirer. États : ouverte, acceptée, remplacée, retirée.
+- Faire une offre à un client précis, avec une date limite ; la retirer. États : ouverte, acceptée, remplacée, retirée, expirée.
 
 ### Abonnements
 
@@ -96,7 +98,7 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 
 ### Droits et consommation
 
-- Voir ce à quoi un client a droit et ce qu'il a consommé.
+- Voir ce à quoi un client a droit (à venir, actif, expiré) et ce qu'il a consommé.
 - Accorder ou retirer un droit à la main.
 - Gérer les places : attribuer, libérer. Gérer les bénéficiaires d'un client.
 - Consulter les consommations (réservée, utilisée, libérée) et facturer un dépassement.
@@ -106,11 +108,12 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 - Factures : créer un brouillon (lignes, quantités, prix, réductions, taxes, échéance), le modifier, l'abandonner, l'émettre, l'annuler, la remplacer, émettre un avoir ou une note de débit, enregistrer un règlement. États : brouillon, ouverte, réglée, annulée, remplacée, abandonnée. Une facture émise ne se modifie plus.
 - Devis : créer, modifier, émettre, annuler, abandonner, convertir en facture. États : brouillon, ouvert, converti, annulé, abandonné.
 - Enregistrer une avance ; voir les encaissements, leurs affectations et les reçus.
-- Voir, produire et télécharger le document d'une facture, d'un devis ou d'un reçu.
+- Voir, produire et télécharger le document d'une facture, d'un devis ou d'un reçu (en préparation, prêt).
 
 ### Paiements
 
 - Voir les paiements et, pour chacun, ses tentatives et leur historique. États : initié, en cours, réussi, échoué.
+- Un paiement manuel est **déclaré**, puis **confirmé** ou **rejeté** ; tant qu'il est déclaré, il est à vérifier.
 - **Valider ou rejeter** un paiement manuel déclaré, avec sa référence et un motif.
 - Enregistrer un paiement reçu au guichet ou par virement.
 - Distinguer les comptes d'un même prestataire (production, démonstration, zone).
@@ -119,6 +122,15 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 ### Liens de paiement
 
 Créer un lien pour une facture ou une somme (avec expiration, paiement partiel permis ou non), le copier **à sa création** (il n'est plus affiché ensuite), voir les liens, en annuler un.
+
+### Workflows
+
+Un workflow enchaîne des étapes à des dates données (relances d'une facture, par exemple) et s'arrête quand elles ne servent plus. Il est **écrit par les développeurs de l'application** : le portail ne permet ni d'en composer ni d'en modifier.
+
+- Voir les workflows déclarés : leurs étapes (titre ou description, nombre de jours par rapport à la date de référence) et les événements qui les démarrent et les arrêtent.
+- Voir les parcours, filtrer par état : en cours, terminé, arrêté.
+- Voir un parcours : ses étapes, leur échéance, leur état (prévue, faite, sautée, échouée), le nombre d'essais, l'erreur.
+- Arrêter un parcours ; en démarrer un à la main (clé, date de référence facultative, champs demandés par le workflow).
 
 ### Journal
 
@@ -150,6 +162,8 @@ erDiagram
   FICHE ||--o{ ABONNEMENT : souscrit
   FICHE ||--o{ FACTURE : recoit
   FICHE ||--o{ PAIEMENT : paie
+  WORKFLOW ||--o{ PARCOURS : execute
+  PARCOURS ||--o{ ETAPE : planifie
 ```
 
 « Client », « bénéficiaire », « payeur », « destinataire », « émetteur » et « titulaire » sont des références (voir section 4). Leurs fiches viennent de l'annuaire de l'application : la facturation n'en garde que la référence, sauf sur les factures et devis, qui conservent **une copie des coordonnées** du moment.
@@ -181,7 +195,10 @@ erDiagram
 | Message de prestataire  | prestataire, référence, date, état, essais, erreur                                                                                   |
 | Lien de paiement        | payeur, objet visé, montant, expiration, annulation, adresse de retour                                                               |
 | Entrée du journal       | date, auteur, action, objet, résultat, origine                                                                                       |
+| Workflow                | identifiant, version, étapes (identifiant, titre ou description, jours), événements de départ et d'arrêt                             |
+| Parcours                | workflow, version, clé, date de référence, état, date de création                                                                    |
+| Étape                   | étape, échéance, état, essais, faite le, erreur                                                                                      |
 
 ## 7. Hors de cette version
 
-Portail du client, réglage des notifications et des relances, écrans des workflows, ajout d'écrans par des modules tiers.
+Portail du client, réglage et journal des notifications, composition des workflows à l'écran, ajout d'écrans par des modules tiers.
