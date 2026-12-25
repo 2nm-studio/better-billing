@@ -11,6 +11,8 @@ export type { Instructions, ManualMethod } from './methods.js'
 export { bankTransfer, mobileMoneyTransfer } from './methods.js'
 
 export interface ManualOptions {
+  /** La pastille de ses boutons, quand une autre instance les proposerait aussi. */
+  readonly badge?: string
   /** Le bouton du portail de paiement ; `false` le retire (un guichet). */
   readonly checkout?: false | { readonly label?: string }
   readonly currencyPolicy?: CurrencyPolicy
@@ -52,7 +54,7 @@ const single = ({ checkout, instructions }: ManualOptions): ManualMethod => ({
 
 /** Le payeur paie de son côté, puis donne sa référence ; une personne confirme. */
 const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
-  const { checkout, instructions, methods } = options
+  const { badge, checkout, instructions, methods } = options
   if (checkout === false) {
     return
   }
@@ -63,6 +65,7 @@ const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
       declared
         .filter(({ currencies }) => !methods || currencies.includes(asked.currency))
         .map((method) => ({
+          ...(badge ? { badge } : {}),
           family: method.family,
           fields: referenceOf(method.family),
           instructions: methods || instructions ? method.instructions(asked) : null,

@@ -33,7 +33,8 @@ export const STYLES = `
 .bb-pay .bb-choice:has(input:focus-visible){outline:2px solid var(--bb-accent);outline-offset:2px}
 .bb-pay .bb-mark{display:grid;flex:none;place-items:center;width:2.5rem;height:2.5rem;overflow:hidden;border-radius:.5rem;background:var(--bb-tint)}
 .bb-pay .bb-mark img{width:100%;height:100%;object-fit:contain}
-.bb-pay .bb-name{min-width:0;line-height:1.25}
+.bb-pay .bb-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid var(--bb-edge); border-radius: 999px; background: var(--bb-tint); font-size: 0.75em; font-style: normal; font-weight: 500; white-space: nowrap; }
+.bb-name{min-width:0;line-height:1.25}
 .bb-pay .bb-name small{display:flex;gap:.25rem;align-items:center;margin-top:.125rem}
 .bb-pay .bb-form{margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--bb-line)}
 .bb-pay .bb-instructions{margin-bottom:1rem;padding:.875rem 1rem;border-radius:.75rem;background:var(--bb-tint);white-space:pre-wrap;font-size:.9375rem}

@@ -115,6 +115,7 @@ const Choice = ({
     </span>
     <span className="bb-name">
       {option.label}
+      {option.badge ? <em className="bb-badge">{option.badge}</em> : null}
       {option.via ? (
         <small>
           {option.viaLogo ? <img alt="" height="12" src={option.viaLogo} width="12" /> : null}

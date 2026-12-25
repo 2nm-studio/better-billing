@@ -129,3 +129,30 @@ describe('a webhook from Notch Pay', () => {
     await expect(received()).resolves.toStrictEqual([])
   })
 })
+
+describe('two Notch Pay accounts', () => {
+  it('have an address and a signing key each', async () => {
+    const account = <const Id extends string>(id: Id) =>
+      notchPayProvider({ id, publicKey: `pk_${id}`, webhookHashKey: `hash_${id}` })
+    const kit = await testBilling({
+      plugins: [payments({ providers: [account('notchpay'), account('notchpayDemo')] })],
+    })
+    closers.push(kit.close)
+    const send = async (id: string, key: string) =>
+      await kit.billing.$handler(
+        new Request(ADDRESS.replace('payments/notchpay', `payments/${id}`), {
+          body: event,
+          headers: { 'x-notch-signature': createHmac('sha256', key).update(event).digest('hex') },
+          method: 'POST',
+        }),
+        { caller: null },
+      )
+
+    await expect(send('notchpayDemo', 'hash_notchpay')).resolves.toHaveProperty('status', 401)
+    await expect(send('notchpayDemo', 'hash_notchpayDemo')).resolves.toHaveProperty('status', 200)
+    await expect(kit.billing.payments.listWebhooks({})).resolves.toMatchObject([
+      { provider: 'notchpayDemo' },
+      { provider: 'notchpayDemo' },
+    ])
+  })
+})

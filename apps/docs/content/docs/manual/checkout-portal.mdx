@@ -147,6 +147,20 @@ Un emplacement inconnu, un pays hors ISO 3166-1 ou une devise hors ISO 4217 arr�
 La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
 
 ## Changer l'apparence
+## Deux comptes chez le même prestataire
+
+Chaque instance a son identifiant, ses clés, son adresse de webhook (`…/webhooks/payments/<identifiant>`) et sa `badge`, la pastille affichée sur ses boutons.
+
+```ts
+providers: [
+  notchPayProvider({ publicKey: livePublicKey, webhookHashKey: liveHashKey }),
+  notchPayProvider({ id: 'notchpayDemo', badge: 'Démo', publicKey: testPublicKey, webhookHashKey: testHashKey }),
+  manualProvider({ id: 'cfa', badge: 'Zone CFA', currencyPolicy: { mode: 'allow', currencies: ['XAF'] } }),
+]
+```
+
+Le bouton choisi porte l'identifiant de son instance : le paiement, la vérification et le webhook restent chez elle. `currencyPolicy` masque un compte qui ne prend pas la devise ; `options` de `checkout()` ordonne ou masque selon `provider`.
+
 ## La marque
 
 Déclarez-la dans `checkout()`. La fonction est appelée à chaque lecture de la page : rendez des valeurs fixes, ou cherchez-les selon la session.

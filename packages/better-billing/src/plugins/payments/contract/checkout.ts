@@ -2,6 +2,8 @@
 import { z } from 'zod'
 
 export const paymentOption = z.object({
+  /** La pastille qui distingue deux comptes : « Démo », « Zone CFA ». */
+  badge: z.string().optional(),
   family: z.enum(['mobile_money', 'card', 'bank', 'cash']),
   /** Ce que le payeur saisit avant de payer. */
   /** ISO 3166-1 : préremplit l'indicatif du numéro de téléphone. */

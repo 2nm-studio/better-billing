@@ -24,6 +24,8 @@ const MAX = 5_000_000
 
 export interface NotchPayOptions {
   readonly apiUrl?: string | undefined
+  /** La pastille de ses boutons : « Démo », pour un second compte. */
+  readonly badge?: string | undefined
   /** Où Notch Pay renvoie le payeur. */
   readonly callbackUrl?: string | undefined
   readonly currencyPolicy?: CurrencyPolicy | undefined
@@ -137,6 +139,7 @@ const webhookOf = (keys: readonly string[]): ProviderWebhook => {
 
 const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
   const {
+    badge,
     callbackUrl,
     currencyPolicy,
     customer,
@@ -193,6 +196,7 @@ const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
           amountMinor < MIN || amountMinor > MAX
             ? []
             : methods.map((method) => ({
+                ...(badge ? { badge } : {}),
                 country: 'CM',
                 family: 'mobile_money' as const,
                 fields: [{ label: `Numéro ${METHODS[method].label}`, name: 'phone' }],
