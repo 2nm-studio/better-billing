@@ -3,7 +3,12 @@
  * webhook pour l'instant : la tâche `payments.verify` demande l'état.
  */
 import { BillingError } from '../../../core/index.js'
-import type { AskedStart, CurrencyPolicy, ProviderState } from '../contract/index.js'
+import type {
+  AskedStart,
+  CurrencyPolicy,
+  ProviderState,
+  ProviderWebhook,
+} from '../contract/index.js'
 import { paymentProvider } from '../contract/index.js'
 import { mtnMomo, notchPay, orangeMoney } from './logos.js'
 
@@ -30,6 +35,11 @@ export interface NotchPayOptions {
   readonly privateKey?: string | undefined
   /** `pk_test_…` en bac à sable, `pk_live_…` ensuite. */
   readonly publicKey: string
+  /**
+   * La clé de signature des webhooks (« Hash Key ») : avec elle, déclarez chez
+   * Notch Pay `basePath/webhooks/payments/identifiant`. Deux pendant une rotation.
+   */
+  readonly webhookHashKey?: string | readonly string[] | undefined
 }
 
 export interface Customer {
@@ -87,11 +97,50 @@ const api =
     return (answer?.transaction ?? {}) as Transaction
   }
 
+const HEX_PAIR = /[0-9a-f]{2}/giu
+
+/** HMAC-SHA256 du corps brut ; `crypto.subtle.verify` compare à temps constant. */
+const webhookOf = (keys: readonly string[]): ProviderWebhook => {
+  const signedWith = async (key: string, signature: Uint8Array<ArrayBuffer>, body: string) => {
+    const encoder = new TextEncoder()
+    const secret = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(key),
+      { hash: 'SHA-256', name: 'HMAC' },
+      false,
+      ['verify'],
+    )
+    return await crypto.subtle.verify('HMAC', secret, signature, encoder.encode(body))
+  }
+  return {
+    read: async ({ body }) => {
+      const sent = JSON.parse(body)
+      const reference = (sent.data?.transaction ?? sent.data ?? sent.transaction)?.reference
+      if (typeof reference !== 'string') {
+        throw new TypeError('Notch Pay sent no reference')
+      }
+      // Sans identifiant d'événement, le corps lui-même en tient lieu.
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
+      const fallback = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('')
+      return [{ eventId: String(sent.id ?? fallback), reference }]
+    },
+    verify: async ({ body, headers }) => {
+      const pairs = headers['x-notch-signature']?.match(HEX_PAIR) ?? []
+      const signature = new Uint8Array(pairs.map((pair) => Number.parseInt(pair, 16)))
+      const results = await Promise.all(keys.map((key) => signedWith(key, signature, body)))
+      return results.includes(true)
+    },
+  }
+}
+
 const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
   const {
     callbackUrl,
     currencyPolicy,
     customer,
+    webhookHashKey,
     methods = ['orange_money_cm', 'mtn_momo_cm'],
   } = options
   const request = api(options)
@@ -172,6 +221,7 @@ const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
         processing: 'processing',
       },
       status,
+      webhook: webhookHashKey ? webhookOf([webhookHashKey].flat()) : undefined,
     },
   })
 }

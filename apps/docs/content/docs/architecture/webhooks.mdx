@@ -3,7 +3,7 @@ title: Webhooks des prestataires
 description: Comment un prestataire de paiement prévient la bibliothèque, quel que soit sa façon de signer.
 ---
 
-<Status title="Proposition, à valider">Rien de cette page n'est encore codé.</Status>
+<Status title="Implémenté">Vérifié contre un faux réseau, pas encore avec un prestataire réel.</Status>
 
 Un webhook est l'appel qu'un prestataire fait à votre serveur quand un paiement avance. Cette notion est commune aux prestataires ; un prestataire sans webhook, comme le [règlement manuel](./payments/manual), n'en déclare pas.
 
@@ -18,7 +18,7 @@ Un webhook est l'appel qu'un prestataire fait à votre serveur quand un paiement
 
 ```mermaid
 sequenceDiagram
-  Prestataire->>Cœur: POST /webhooks/payments/identifiant
+  Prestataire->>Cœur: POST basePath/webhooks/payments/identifiant
   Cœur->>Paiements: requête brute
   Paiements->>billing_webhooks: enregistre (received)
   Paiements->>Module du prestataire: verify
@@ -27,9 +27,9 @@ sequenceDiagram
     Paiements-->>Prestataire: 401
   else authentique
     Paiements->>Module du prestataire: read
-    Paiements-->>Prestataire: 200
     Paiements->>Module du prestataire: status, si besoin
     Paiements->>billing_webhooks: processed ou failed
+    Paiements-->>Prestataire: 200
   end
 ```
 
@@ -40,7 +40,7 @@ sequenceDiagram
 | --- | --- |
 | `id`, `receivedAt` | l'appel et son heure |
 | `provider` | l'identifiant demandé dans l'adresse |
-| `method`, `url`, `headers`, `body` | la requête telle que reçue |
+| `request` | méthode, adresse, en-têtes et corps tels que reçus (JSON) |
 | `status` | `received`, `rejected`, `processed`, `failed`, `duplicate` |
 | `eventId?`, `reference?` | connus après vérification |
 | `error?`, `tries`, `processedAt?` | pourquoi il a échoué, combien de fois, quand il a abouti |
@@ -89,17 +89,21 @@ Le cœur fournit des aides (HMAC, comparaison à temps constant), pas obligatoir
 | Enregistrement, puis `verify`, puis lecture | rien ne se perd, rien de faux n'agit |
 | Corps limité à 1 Mo | même raison |
 | Les doublons se reconnaissent **après** `verify`, sur `eventId` | sinon un faux appel ferait ignorer le vrai |
-| Réponse dès que l'appel est vérifié ; traitement avec reprise | ne pas faire attendre ni perdre |
+| Traitement pendant l'appel, puis 200 même s'il échoue ; reprise par la tâche, 10 essais | sans processus de fond, rien ne garantit un travail après la réponse |
 | Enregistrement impossible : 500 | le prestataire renverra |
 | Avec `status`, c'est sa réponse qui change l'état, pas le corps reçu | arrivées dans le désordre, corps rejoué |
 | Un paiement réussi ou échoué ne revient pas en arrière | même raison |
 | Montant ou devise différents : pas de succès | protection |
 
-Un prestataire sans `status` met l'état dans ce que `read` rend ; il n'est alors accepté qu'avec une signature qui couvre le corps.
-
-Certains prestataires exigent une réponse précise ou un appel d'essai : `verify` peut rendre lui-même une `Response`.
+`webhook` demande `status` : le corps reçu ne change jamais l'état.
 
 Deux comptes chez un même prestataire sont deux identifiants, donc deux adresses et deux secrets.
+
+## Examiner les appels
+`billing.payments.listWebhooks({ status: 'failed' })`. La fonction n'a pas d'adresse HTTP.
+
+## Pas encore fait
+Purge des appels refusés et durée de conservation des corps, masquage d'en-têtes secrets, réponse propre à un prestataire (appel d'essai), rejeu à la main.
 
 ## Quand le webhook n'arrive pas
 Le plugin des paiements a **une** tâche planifiée : elle reprend les appels restés `received` ou `failed`, puis appelle `status` pour les tentatives en cours, chez tout prestataire qui le déclare.
@@ -107,9 +111,8 @@ Le plugin des paiements a **une** tâche planifiée : elle reprend les appels re
 ## Ce que ce choix demande
 | Conséquence | Réponse |
 | --- | --- |
-| N'importe qui peut remplir la table | corps limité à 1 Mo, limite de débit à poser par votre application, purge des `rejected` |
-| Le corps garde des données du payeur | durée de conservation réglable, puis purge |
-| Un secret fixe arrive dans un en-tête | le prestataire désigne les en-têtes à masquer après vérification |
+| N'importe qui peut remplir la table | corps limité à 1 Mo ; limite de débit à poser par votre application |
+| Le corps garde des données du payeur | à protéger comme les paiements |
 
 ## Changements nécessaires
 | Où | Quoi |

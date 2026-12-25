@@ -11,9 +11,9 @@ import type { Clock } from './events/publish.js'
 import { inOrder } from './in-order.js'
 import type { Plugin } from './plugin.js'
 
-export type ActionKind = 'command' | 'listener' | 'page' | 'query' | 'task'
+export type ActionKind = 'command' | 'listener' | 'page' | 'query' | 'task' | 'webhook'
 export type Effect = 'money' | 'read' | 'write'
-export type ActionOrigin = 'application' | 'caller' | 'event' | 'plugin' | 'task'
+export type ActionOrigin = 'application' | 'caller' | 'event' | 'plugin' | 'provider' | 'task'
 export type Outcome = 'done' | 'failed' | 'refused'
 
 /** Ce que l'application ajoute à un appel : adresse, identifiant de requête. */

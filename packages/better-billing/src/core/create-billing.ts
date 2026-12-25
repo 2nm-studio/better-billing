@@ -47,6 +47,7 @@ import type { InferInput, InferOutput } from './schema.js'
 import type { Runnable, ScheduledTask, Scheduler, TaskReport } from './tasks.js'
 import { tasksOf } from './tasks.js'
 import { validate } from './validation.js'
+import type { WebhookDelivery, Webhooks } from './webhooks.js'
 
 /** Une adresse ouverte, avec de quoi la décrire. */
 export interface PublishedRoute extends Tagged {
@@ -716,6 +717,36 @@ const declaredTasks = (
     })
   })
 
+/** Un appel entrant travaille comme une tâche : le contexte d'une commande de son plugin. */
+const declaredWebhooks = (
+  plugins: readonly Plugin[],
+  contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
+  follow: (call: Invoke) => Invoke,
+  track: Track,
+): Webhooks =>
+  new Map(
+    plugins.flatMap((plugin) => {
+      const { webhook } = plugin
+      if (!webhook) {
+        return []
+      }
+      const { id } = plugin.contract
+      const call = follow(
+        async (delivery) =>
+          await track(
+            { effect: 'write', kind: 'webhook', operation: `${id}.webhook`, origin: 'provider' },
+            async (running) => {
+              const context = contexts.get(id)?.(new Map(), { running }).command
+              return await Reflect.apply(webhook, undefined, [context, delivery])
+            },
+          ),
+      )
+      const receive = async (delivery: WebhookDelivery): Promise<Response> =>
+        (await call(delivery)) as Response
+      return [[id, receive] as const]
+    }),
+  )
+
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
@@ -978,7 +1009,13 @@ export function createBilling(
 
   const $processEvents = async () => await processor.run()
 
-  const $handler = httpHandler(opened, options)
+  const webhooks = declaredWebhooks(
+    plugins,
+    contexts,
+    (call) => followedBy(call, () => publications, process),
+    track,
+  )
+  const $handler = httpHandler(opened, options, webhooks)
 
   const runnables = declaredTasks(
     plugins,

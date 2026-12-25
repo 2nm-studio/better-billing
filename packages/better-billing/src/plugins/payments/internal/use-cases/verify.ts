@@ -8,7 +8,7 @@ import { moveAttempt } from './move-attempt.js'
 /** Assez pour une minute ; le reste attend le passage suivant. */
 const BATCH = 100
 
-const verifyOne = async (
+export const verifyOne = async (
   ctx: Context,
   provider: Declared,
   { id, paymentId, reference }: { id: string; paymentId: string; reference: string | null },

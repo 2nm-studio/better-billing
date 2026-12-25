@@ -1,5 +1,6 @@
 /** Les pièces publiques des paiements : événements, requêtes et l'emplacement d'un prestataire. */
 import { z } from 'zod'
+import type { WebhookDelivery } from '../../../core/index.js'
 import { contract } from '../../../core/index.js'
 import type { ProviderCheckout } from './checkout.js'
 import { paymentOption } from './checkout.js'
@@ -49,6 +50,46 @@ export type StatusReader = (asked: {
   readonly reference: string
 }) => Promise<ProviderState | undefined>
 
+export interface ProviderWebhook {
+  /** De quoi elle parle, après vérification. */
+  readonly read: (
+    delivery: WebhookDelivery,
+  ) =>
+    | readonly { readonly eventId: string; readonly reference: string }[]
+    | Promise<readonly { readonly eventId: string; readonly reference: string }[]>
+  /** La requête n'est pas encore interprétée : authentique ou non. */
+  readonly verify: (delivery: WebhookDelivery) => boolean | Promise<boolean>
+}
+
+export const webhookStatus = z.enum(['received', 'rejected', 'processed', 'failed', 'duplicate'])
+
+/** Ce qu'il faut d'un appel reçu pour l'examiner. */
+export const receivedWebhook = z.object({
+  error: z.string().nullable(),
+  id: z.string(),
+  provider: z.string(),
+  receivedAt: z.string(),
+  reference: z.string().nullable(),
+  status: webhookStatus,
+  tries: z.number(),
+})
+
+export interface ListWebhooksInput {
+  readonly limit: number
+  readonly offset: number
+  readonly status?: z.infer<typeof webhookStatus> | undefined
+}
+
+export const listWebhooks = paymentsApi.query('listWebhooks', {
+  title: 'Lister les appels reçus des prestataires',
+  input: z.object({
+    limit: z.number().int().min(1).max(100).default(50),
+    offset: z.number().int().min(0).default(0),
+    status: webhookStatus.optional(),
+  }),
+  output: z.array(receivedWebhook),
+})
+
 /** Ce qu'un prestataire déclare, vérifié au démarrage. */
 export const providerDetails = z.object({
   /** Absent : le prestataire ne s'affiche pas sur le portail de paiement. */
@@ -59,6 +100,8 @@ export const providerDetails = z.object({
   currencyPolicy: currencyPolicy.default({ mode: 'allow-all' }),
   /** Demande au prestataire où en est une tentative : la tâche `payments.verify` l'appelle. */
   status: z.custom<StatusReader>().optional(),
+  /** Ses appels entrants. Demande `status` : c'est sa réponse qui change l'état. */
+  webhook: z.custom<ProviderWebhook>().optional(),
   /** Ses états, chacun rangé dans une catégorie. */
   states: z.record(z.string().min(1), paymentStatus),
 })

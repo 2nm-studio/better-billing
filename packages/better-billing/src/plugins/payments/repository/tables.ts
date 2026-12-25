@@ -1,4 +1,5 @@
-/** Les trois tables des paiements. */
+/** Les tables des paiements. */
+import { z } from 'zod'
 import { field } from '../../../core/index.js'
 import { paymentsApi } from '../contract/index.js'
 
@@ -59,3 +60,29 @@ export const transitions = paymentsApi.table('billing_payment_transitions', {
   status: field.enum(STATUSES),
   toStatus: field.string(),
 })
+
+/** Chaque appel entrant, authentique ou non, enregistré avant d'être lu. */
+export const webhooks = paymentsApi.table(
+  'billing_webhooks',
+  {
+    error: field.string().optional(),
+    eventId: field.string().optional(),
+    id: field.id(),
+    processedAt: field.timestamp().optional(),
+    provider: field.string(),
+    receivedAt: field.timestamp(),
+    reference: field.string().optional(),
+    /** En JSON : un corps dépasse la taille d'une colonne de texte court. */
+    request: field.json(
+      z.object({
+        body: z.string(),
+        headers: z.record(z.string(), z.string()),
+        method: z.string(),
+        url: z.string(),
+      }),
+    ),
+    status: field.enum(['received', 'rejected', 'processed', 'failed', 'duplicate']),
+    tries: field.integer(),
+  },
+  { indexes: [{ fields: ['status'] }, { fields: ['provider'] }] },
+)

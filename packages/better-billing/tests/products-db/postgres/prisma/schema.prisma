@@ -406,3 +406,20 @@ model Billing_beneficiaries {
   @@index([customerType, customerId], map: "billing_beneficiaries_customer_type_customer_id_index")
   @@map("billing_beneficiaries")
 }
+
+model Billing_webhooks {
+  error       String?
+  eventId     String?   @map("event_id")
+  id          String    @id
+  processedAt DateTime? @map("processed_at")
+  provider    String
+  receivedAt  DateTime  @map("received_at")
+  reference   String?
+  request     Json
+  status      String
+  tries       Int
+
+  @@index([status], map: "billing_webhooks_status_index")
+  @@index([provider], map: "billing_webhooks_provider_index")
+  @@map("billing_webhooks")
+}

@@ -32,6 +32,7 @@ import type {
 } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
 import type { TaskDefinition } from './tasks.js'
+import type { WebhookHandler } from './webhooks.js'
 
 /** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
 export type Call<X, A = never> =
@@ -146,6 +147,8 @@ export interface Plugin<
   readonly tables: readonly Declared[]
   /** Ce qu'il faut faire à heure fixe, sous le nom du plugin. */
   readonly tasks: Readonly<Record<string, TaskDefinition<never>>>
+  /** Ce qui reçoit les appels entrants adressés à ce plugin. */
+  readonly webhook?: WebhookHandler<never> | undefined
 }
 
 type Access<X, Reading> = X extends Operation ? AccessRule<Reading, InferOutput<X['input']>> : never
@@ -229,6 +232,9 @@ export const definePlugin = <
           >
         >
       | undefined
+    readonly webhook?:
+      | WebhookHandler<Context<Required[number], Optional[number], CallsOf<Pieces>>>
+      | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
     'lends',
@@ -273,5 +279,6 @@ export const definePlugin = <
   schema: definition.schema ?? {},
   tables: definition.tables ?? [],
   tasks: definition.tasks ?? {},
+  webhook: definition.webhook,
   slots: definition.slots ?? {},
 })

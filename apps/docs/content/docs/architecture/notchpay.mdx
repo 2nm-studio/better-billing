@@ -3,7 +3,7 @@ title: Notch Pay
 description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté du virement.
 ---
 
-<Status title="Implémenté, sans webhook">Vérifié contre un faux réseau, pas encore en bac à sable.</Status>
+<Status title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable.</Status>
 
 ## Les mots
 | Mot | Ici |
@@ -15,7 +15,7 @@ description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté
 Deux prestataires, ici trois options.
 
 ## Comment on apprend le résultat
-La tâche `payments.verify`, chaque minute, demande l'état de chaque tentative en cours. Branchez votre planificateur (`billing.$schedule`). Le [webhook](./webhooks) donnera le résultat tout de suite, une fois le cœur capable de le recevoir.
+Avec `webhookHashKey`, déclarez chez Notch Pay l'adresse `https://votre-serveur/api/billing/webhooks/payments/notchpay` : le [webhook](./webhooks) met la tentative à jour aussitôt. La tâche `payments.verify`, chaque minute, reste le filet (`billing.$schedule`).
 
 La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) la ferme ; une absence de réponse au débit la laisse ouverte, car l'argent a pu partir.
 

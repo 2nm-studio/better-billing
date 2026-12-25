@@ -94,3 +94,20 @@ model Billing_events {
   @@index([type], map: "billing_events_type_index")
   @@map("billing_events")
 }
+
+model Billing_webhooks {
+  error       String?   @db.Text
+  eventId     String?   @db.Text @map("event_id")
+  id          String    @id
+  processedAt DateTime? @map("processed_at")
+  provider    String    @db.VarChar(255)
+  receivedAt  DateTime  @map("received_at")
+  reference   String?   @db.Text
+  request     Json
+  status      String
+  tries       Int
+
+  @@index([status], map: "billing_webhooks_status_index")
+  @@index([provider], map: "billing_webhooks_provider_index")
+  @@map("billing_webhooks")
+}

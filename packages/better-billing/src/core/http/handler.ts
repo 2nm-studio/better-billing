@@ -9,6 +9,8 @@ import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
 import type { Metadata } from '../hooks.js'
 import { ValidationError } from '../validation.js'
+import type { Webhooks } from '../webhooks.js'
+import { receiveWebhook } from '../webhooks.js'
 import { inputOf } from './input.js'
 import type { Route } from './routes.js'
 import { BODY_METHODS, isRecord, ordered, paramsIn } from './routes.js'
@@ -97,6 +99,7 @@ const isJson = (request: Request): boolean => {
 export const httpHandler = (
   operations: readonly OpenedOperation[],
   options: HttpOptions,
+  webhooks: Webhooks = new Map(),
 ): HttpHandler => {
   const { trustedOrigins = [] } = options
   const opened = ordered(operations)
@@ -118,6 +121,10 @@ export const httpHandler = (
 
   return async (request, { caller, metadata }) => {
     const url = new URL(request.url)
+    const inbound = `${prefix}webhooks/`
+    if (url.pathname.startsWith(inbound)) {
+      return await receiveWebhook(webhooks, url.pathname.slice(inbound.length), request)
+    }
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== url.origin && !trusted.has(origin)) {
       return failure(403, 'ORIGIN_REFUSED', 'ORIGIN_REFUSED: unknown origin')

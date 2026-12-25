@@ -323,3 +323,20 @@ model Billing_document_files {
   @@unique([documentRowId, copy], map: "billing_document_files_document_row_id_copy_unique")
   @@map("billing_document_files")
 }
+
+model Billing_webhooks {
+  error       String?
+  eventId     String?   @map("event_id")
+  id          String    @id
+  processedAt DateTime? @map("processed_at")
+  provider    String
+  receivedAt  DateTime  @map("received_at")
+  reference   String?
+  request     Json
+  status      String
+  tries       Int
+
+  @@index([status], map: "billing_webhooks_status_index")
+  @@index([provider], map: "billing_webhooks_provider_index")
+  @@map("billing_webhooks")
+}
