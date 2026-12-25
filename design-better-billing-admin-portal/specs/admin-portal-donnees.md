@@ -2699,3 +2699,29 @@ sortie : {
   version: number
 }[]
 ```
+
+## Fiche, remboursements et documents (ajouts)
+
+```ts
+// directory.get / getMany / search
+{ id, type, kind: 'user' | 'organization', fullName /* calculé */,
+  firstName?, lastName?, name?, legalForm?, taxId?, imageUrl?,
+  emails: [{ address, label? }],
+  phones: [{ countryCode, areaCode?, number, extension?, label? }],
+  address?: { line1, line2?, city, region?, postalCode?, country } }
+
+// factures : `recipient.details` et `issuer.details` ont cette forme ;
+// refus RECIPIENT_DETAILS_INCOMPLETE (le message liste les champs)
+
+invoicing.void({ invoiceId, releaseMoney?: true })
+invoicing.replace({ invoiceId, releaseMoney?: true, ...facture })
+
+invoicing.recordRefund({ idempotencyKey, source: { invoiceId } | { settlementId },
+  amountMinor, currency, method: 'cash' | 'mobile_money' | 'bank' | 'other',
+  reason, reference? })
+invoicing.listRefunds({ limit, offset?, recipient? })
+// document : type 'invoice' | 'quote' | 'receipt' | 'credit-note' | 'debit-note' | 'refund'
+```
+
+Refus : `INVOICE_HAS_SETTLEMENT` (annuler sans `releaseMoney`), `REFUND_TOO_LARGE`, `NOTHING_TO_REFUND`.
+

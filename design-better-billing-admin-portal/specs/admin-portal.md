@@ -63,7 +63,20 @@ La facturation ne connaît d'un client qu'une **référence** : un genre et un i
 | Lire plusieurs références d'un coup | leurs fiches                                       |
 | Chercher parmi un genre, par pages  | des fiches, pour choisir un client dans une action |
 
-Une fiche : **nom** (obligatoire), puis e-mail, téléphone, adresse, identifiant fiscal et image s'ils existent. Genres prévus : `user` (personne) et `organization` ; l'application peut ajouter les siens, chacun se comportant comme l'un des deux et portant un **libellé** traduisible (« Patient »), affiché à côté du nom et dans les filtres.
+Une fiche a la même forme pour une personne et une organisation :
+
+| Champ | Personne | Organisation |
+| --- | --- | --- |
+| Identité | prénom, nom | nom, forme juridique (**facultative** : SARL, SAS…) |
+| Nom complet | **calculé**, jamais saisi : « Awa Ndiaye » | « Clinique Akwa SARL », ou « Clinique Akwa » |
+| E-mails | plusieurs, avec libellé facultatif ; le premier est le principal | pareil |
+| Téléphones | plusieurs : indicatif du pays **et** numéro obligatoires, indicatif régional, poste et libellé facultatifs | pareil |
+| Adresse | ligne 1, ville et pays obligatoires ; ligne 2, région, code postal facultatifs | pareil |
+| Identifiant fiscal, image | facultatifs | facultatifs |
+
+L'application peut **exiger** des champs par forme (par exemple identifiant fiscal et adresse pour une organisation). S'il en manque : un brouillon et un devis sont acceptés et l'écran signale les champs manquants ; l'émission d'une facture est refusée avec leur liste. Un champ absent ne s'affiche pas : ni ligne vide, ni tiret partout.
+
+Genres prévus : `user` (personne) et `organization` ; l'application peut ajouter les siens, chacun se comportant comme l'un des deux et portant un **libellé** traduisible (« Patient »), affiché à côté du nom et dans les filtres.
 
 Référence sans fiche (supprimée, par exemple) : on montre le genre et l'identifiant, et la saisie directe d'une référence reste possible.
 
@@ -150,7 +163,13 @@ Dans le bloc « Essai », chaque ligne affiche par défaut « comme le plan », 
 - Factures : créer un brouillon (lignes, quantités, prix, réductions, taxes, échéance), le modifier, l'abandonner, l'émettre, l'annuler, la remplacer, émettre un avoir ou une note de débit, enregistrer un règlement. États : brouillon, ouverte, réglée, annulée, remplacée, abandonnée. Une facture émise ne se modifie plus.
 - Devis : créer, modifier, émettre, annuler, abandonner, convertir en facture. États : brouillon, ouvert, converti, annulé, abandonné.
 - Enregistrer une avance ; voir les encaissements, leurs affectations et les reçus.
-- Voir, produire et télécharger le document d'une facture, d'un devis ou d'un reçu (en préparation, prêt).
+- Voir, produire et télécharger le document d'une facture, d'un devis, d'un reçu, d'un **avoir**, d'une **note de débit** ou d'une **pièce de caisse** (en préparation, prêt).
+- **Annuler ou remplacer une facture qui a reçu de l'argent** : possible en le confirmant. L'écran dit que la somme est **libérée** : elle redevient disponible pour ce client (ou passe sur la facture de remplacement). Refusé si la facture a déjà un avoir ou une note de débit.
+
+### Remboursements (pièce de caisse)
+Rendre de l'argent à un client : un trop-perçu sur une facture, ou une avance non utilisée. On saisit le montant (jamais plus que ce qui reste à rendre), le moyen (espèces, Mobile Money, virement, autre), le motif et, si on veut, une référence. Le remboursement est **numéroté** et produit une **pièce de caisse** que le bénéficiaire signe. Il enregistre un argent que l'équipe rend elle-même : il ne déclenche aucun paiement chez un prestataire. Il se confirme et ne se défait pas. Liste des remboursements avec filtres (client, moyen, période) ; on y accède aussi depuis la fiche client et la facture.
+
+Les paiements aux fournisseurs, salaires et petites dépenses ne sont **pas** dans le portail.
 
 ### Paiements
 
@@ -255,6 +274,8 @@ erDiagram
 | Workflow                | identifiant, version, étapes (identifiant, titre ou description, jours), événements de départ et d'arrêt                             |
 | Parcours                | workflow, version, clé, date de référence, état, date de création                                                                    |
 | Étape                   | étape, échéance, état, essais, faite le, erreur                                                                                      |
+
+Ajouts au modèle : un **Remboursement** (numéro, client, montant, devise, moyen, motif, référence, date) rattaché à une facture (trop-perçu) ou à un encaissement (avance), avec au plus un document « pièce de caisse ». Une **Fiche** a des listes d'e-mails et de téléphones et au plus une adresse.
 
 ## 7. Hors de cette version
 
