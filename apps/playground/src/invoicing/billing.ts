@@ -39,7 +39,7 @@ const email = notificationChannel.fill('email', {
   },
 })
 
-const AWA = { email: 'awa@example.com', name: 'Awa' }
+const AWA = { emails: [{ address: 'awa@example.com' }], firstName: 'Awa', lastName: 'Ndiaye' }
 const account = { country: 'CM', currencies: ['XAF', 'EUR'], holder: 'Clinique Akwa' }
 const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 

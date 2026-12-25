@@ -1,6 +1,9 @@
 /** Le workflow qui prévient avant la fin d'un essai, à donner à `workflows`. */
+
 import { z } from 'zod'
 import type { Ref } from '../../../core/index.js'
+import { getProfile } from '../../directory/contract/index.js'
+import { mainEmail } from '../../directory/contract/profile.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { StepContext } from '../../workflows/contract/index.js'
 import { defineWorkflow, when } from '../../workflows/contract/index.js'
@@ -19,6 +22,11 @@ export interface TrialReminder {
   readonly subscriptionId: string
 }
 
+type Address = (subscriber: Ref) => string | undefined | Promise<string | undefined>
+
+const USES = [getSubscription, getPlanVersion, sendNotification] as const
+const WITH_DIRECTORY = [...USES, getProfile] as const
+
 export interface TrialRemindersOptions {
   /** L'heure d'envoi ; 09:00 UTC si absente. */
   readonly at?: { readonly time: string; readonly timeZone: string }
@@ -27,19 +35,15 @@ export interface TrialRemindersOptions {
   readonly offsetsDays: readonly number[]
   /** Décidé à l'exécution : `false` saute ce rappel. */
   readonly send?: (reminder: TrialReminder) => boolean | Promise<boolean>
-  /** L'adresse du souscripteur ; `undefined` ne prévient personne. */
-  readonly to: (subscriber: Ref) => string | undefined | Promise<string | undefined>
 }
 
 const oneTrial = z.object({ endsOn: z.string().min(1), subscriptionId: z.string().min(1) })
 
-export const trialRemindersWorkflow = ({
-  at,
-  message = trialReminderMessage,
-  offsetsDays,
-  send,
-  to,
-}: TrialRemindersOptions) => {
+const workflowOf = <const Uses extends typeof USES | typeof WITH_DIRECTORY>(
+  { at, message = trialReminderMessage, offsetsDays, send }: TrialRemindersOptions,
+  uses: Uses,
+  find: (ctx: StepContext, subscriber: Ref) => ReturnType<Address>,
+) => {
   const reminding =
     (offsetDays: number) =>
     async (
@@ -54,7 +58,7 @@ export const trialRemindersWorkflow = ({
       const { planVersionId, subscriber } = subscription
       const reminder = { offsetDays, planVersionId, subscriber, subscriptionId }
       const version = await ctx.use(getPlanVersion)({ planVersionId })
-      const address = (await send?.(reminder)) === false ? undefined : await to(subscriber)
+      const address = (await send?.(reminder)) === false ? undefined : await find(ctx, subscriber)
       if (!(address && version?.trial)) {
         return 'skipped'
       }
@@ -91,7 +95,17 @@ export const trialRemindersWorkflow = ({
       ),
       when(SubscriptionCancelled, (_ctx: StepContext, { data }) => data.subscriptionId),
     ],
-    uses: [getSubscription, getPlanVersion, sendNotification],
+    uses,
     version: 1,
   })
 }
+
+/** L'adresse vient de votre fonction `to`. */
+export const trialRemindersWorkflow = (options: TrialRemindersOptions & { readonly to: Address }) =>
+  workflowOf(options, USES, (_ctx, subscriber) => options.to(subscriber))
+
+/** Le premier e-mail de la fiche du souscripteur : `directory` est exigé. */
+export const directoryTrialRemindersWorkflow = (options: TrialRemindersOptions) =>
+  workflowOf(options, WITH_DIRECTORY, async (ctx, subscriber) =>
+    mainEmail(await ctx.use(getProfile)(subscriber)),
+  )

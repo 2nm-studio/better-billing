@@ -1,19 +1,21 @@
 /** `directory` : vos fonctions, qui disent qui se cache derrière une référence. */
 import type { MountOptions } from '../../core/index.js'
 import { BillingError, definePlugin } from '../../core/index.js'
+import type { Kind } from './contract/index.js'
 import {
   directoryApi,
   getProfile,
   getProfiles,
   KINDS,
   listTypes,
+  normalized,
   Profile,
+  ProfileInput,
   searchProfiles,
 } from './contract/index.js'
 
-export type { Profile } from './contract/index.js'
+export type { Address, Profile } from './contract/index.js'
 
-type Kind = (typeof KINDS)[number]
 /** Vos lignes : seuls les champs d'une fiche sont gardés. */
 type Row = Readonly<Record<string, unknown>>
 type Identified = Row & { readonly id: string }
@@ -42,8 +44,6 @@ export interface DirectorySource {
 
 const read = { access: { action: 'directory.read' }, http: true } as const
 
-const entryOf = (type: string, id: string, row: Row) => ({ ...Profile.parse(row), id, type })
-
 export const directory = (
   sources: Readonly<Record<string, DirectorySource>>,
   options: MountOptions = {},
@@ -55,6 +55,13 @@ export const directory = (
     }
     return { kind: shape, label: label ?? null, type }
   })
+  const kinds = new Map(types.map(({ kind, type }) => [type, kind]))
+  const entryOf = (type: string, id: string, row: Row) => {
+    // Seuls les champs d'une fiche sortent de votre ligne.
+    const given = ProfileInput.parse(row)
+    const profile = Profile.parse(normalized(kinds.get(type) ?? 'user', given))
+    return { ...profile, id, type }
+  }
   const sourceOf = (type: string) => (Object.hasOwn(sources, type) ? sources[type] : undefined)
   const one = async (type: string, id: string) => {
     const row = await sourceOf(type)?.get(id)

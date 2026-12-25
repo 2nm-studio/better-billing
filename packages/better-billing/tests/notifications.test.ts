@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createBilling } from '../src/core/index.js'
+import { directory } from '../src/plugins/directory/index.js'
 import type { SendResult } from '../src/plugins/notifications/contract/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { noDatabase } from './fixtures.js'
@@ -27,6 +28,47 @@ const hello = {
 
 afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()))
+})
+
+const contacts = directory({
+  patient: {
+    get: (id) =>
+      Promise.resolve(
+        id === 'p-1'
+          ? {
+              emails: [{ address: 'awa@exemple.cm' }],
+              name: 'Awa',
+              phones: [{ number: '+237690000000' }],
+            }
+          : { name: 'Sans adresse' },
+      ),
+    kind: 'user',
+  },
+})
+
+describe('sending to a reference', () => {
+  const sendingTo = async (id: string) => {
+    const mail = engine()
+    const kit = await testBilling({
+      plugins: [contacts, notifications({ channels: [mail.email], from: 'a@b.cm' }), bills()],
+    })
+    closers.push(kit.close)
+    const sent = kit.billing.notifications.send({ ...hello, to: { id, type: 'patient' } })
+    return { received: mail.received, sent }
+  }
+
+  it('takes the first e-mail of the profile', async () => {
+    const { received, sent } = await sendingTo('p-1')
+
+    await expect(sent).resolves.toMatchObject({ status: 'sent' })
+    expect(received[0]?.to).toBe('awa@exemple.cm')
+  })
+
+  it('refuses when the profile has no address for the channel', async () => {
+    const { sent } = await sendingTo('p-2')
+
+    await expect(sent).rejects.toMatchObject({ code: 'NOTIFICATION_NO_ADDRESS' })
+  })
 })
 
 describe('sending a notification', () => {

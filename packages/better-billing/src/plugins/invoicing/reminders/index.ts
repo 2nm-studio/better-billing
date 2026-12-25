@@ -1,5 +1,7 @@
 /** Le workflow de relance tout prêt, à donner à `workflows`. */
+
 import { z } from 'zod'
+import { mainEmail } from '../../directory/contract/profile.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { StepContext } from '../../workflows/contract/index.js'
 import { defineWorkflow, when } from '../../workflows/contract/index.js'
@@ -35,9 +37,9 @@ export const invoiceRemindersWorkflow = ({
       { input, key }: { readonly input: z.output<typeof oneInvoice>; readonly key: string },
     ) => {
       const invoice = await ctx.use(getInvoice)({ invoiceId: input.invoiceId })
-      const to = invoice.recipient.details?.email
+      const to = mainEmail(invoice.recipient.details)
       const { currency, dueMinor, dueOn, number, status } = invoice
-      if (!(typeof to === 'string' && to && number && status === 'open')) {
+      if (!(to && number && status === 'open')) {
         return 'skipped'
       }
       await ctx.use(sendNotification)({

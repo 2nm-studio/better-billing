@@ -66,6 +66,7 @@ const draw = async (options: InvoicingOptions, version: Version): Promise<Produc
   const data: DocumentData = {
     ...dataOf(content, {
       locale: options.locale ?? 'fr-FR',
+      required: options.required,
       timeZone: options.timeZone ?? 'UTC',
     }),
     colors: options.colors ?? {},

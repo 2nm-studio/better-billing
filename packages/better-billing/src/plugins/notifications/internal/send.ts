@@ -23,7 +23,7 @@ const settled = ({ id, status }: Pick<Notification, 'id' | 'status'>) =>
   status === 'sent' || status === 'rejected' ? { id, status } : undefined
 
 /** La ligne réservée pour cet essai, ou le résultat déjà connu. */
-const claim = async (tx: TransactionWriter, request: SendRequest, now: Date) => {
+const claim = async (tx: TransactionWriter, request: SendRequest, now: Date, looked: boolean) => {
   const { channel, key, message, to } = request
   const lockedUntil = new Date(now.getTime() + LEASE_MS).toISOString()
   const found = await tx.find(notificationsTable, { key })
@@ -40,7 +40,7 @@ const claim = async (tx: TransactionWriter, request: SendRequest, now: Date) => 
     })
     return { attempts: 1, id: created.id }
   }
-  if (found.channel !== channel || found.message !== message || found.to !== to) {
+  if (found.channel !== channel || found.message !== message || (!looked && found.to !== to)) {
     throw new BillingError('NOTIFICATION_KEY_REUSED', `${key} was used for another send`)
   }
   const done = settled(found)
@@ -58,13 +58,19 @@ const claim = async (tx: TransactionWriter, request: SendRequest, now: Date) => 
   return { attempts, id: found.id }
 }
 
-export const send = async (ctx: Context, engines: Engines, request: SendRequest) => {
+export const send = async (
+  ctx: Context,
+  engines: Engines,
+  request: SendRequest,
+  /** L'adresse vient de l'annuaire. */
+  looked = false,
+) => {
   const { channel, key, message } = request
   const engine = engines.get(channel)
   if (!engine) {
     throw new BillingError('CHANNEL_MISSING', `no engine fills the channel ${channel}`)
   }
-  const claimed = await ctx.transaction(async (tx) => await claim(tx, request, ctx.now()))
+  const claimed = await ctx.transaction(async (tx) => await claim(tx, request, ctx.now(), looked))
   if (claimed.done) {
     return claimed.done
   }

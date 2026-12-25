@@ -9,8 +9,8 @@ import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import type { QuoteState } from '../domain/quote.js'
 import { Quote } from '../domain/quote.js'
-import type { InvoicingOptions, Issuing } from '../settings.js'
-import { lookupOf } from '../settings.js'
+import type { InvoicingOptions, Issuing, Party } from '../settings.js'
+import { lookupOf, requireComplete } from '../settings.js'
 import type { Header } from '../store.js'
 import { insert, insertLines, load, loadLines, replaceLines } from '../store.js'
 import { lineOf, viewOf } from '../view.js'
@@ -314,6 +314,10 @@ export const convertQuote = async (
     const number = formatNumber(numbering.format, await nextRank(tx, numbering.sequenceId))
     invoice.issue({ at: now.toISOString(), number })
     const header = { ...stored.header, dueOn: request.dueOn ?? null }
+    requireComplete(options.required, {
+      details: header.recipientDetails ?? {},
+      ref: header.recipient,
+    } as Party)
     const advances = await imputeAvailable(tx, invoice, header)
     const id = await insert(tx, header, invoice.state, now.toISOString())
     await allocate(tx, id, advances)

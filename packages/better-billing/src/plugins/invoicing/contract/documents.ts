@@ -1,5 +1,7 @@
 /** Ce qu'un moteur, un stockage et un gabarit se disent. */
+
 import type { Ref } from '../../../core/index.js'
+import type { Address, Profile } from '../../directory/contract/profile.js'
 
 export type DocumentKind = 'invoice' | 'quote' | 'receipt'
 export type TemplateFormat = 'jsx' | 'typst'
@@ -33,9 +35,20 @@ export interface DocumentColors {
 export type Logo = string | Uint8Array
 
 export interface Signatory {
+  readonly address?: Address | undefined
+  readonly emails: Profile['emails']
+  /** Le même que `name`. */
+  readonly fullName: string
+  readonly kind: Profile['kind']
+  /** Le nom et le numéro fiscal, sur une ligne. */
   readonly legal: string
+  /** Adresse, téléphones puis e-mails, prêts à imprimer ; rien pour ce qui manque. */
   readonly lines: readonly string[]
+  /** Les champs exigés que la fiche n'a pas : un brouillon ou un devis peut en avoir. */
+  readonly missing: readonly string[]
   readonly name: string
+  readonly phones: Profile['phones']
+  readonly taxId?: string | undefined
 }
 
 /** Ce que reçoit un gabarit : tout est déjà mis en forme. */

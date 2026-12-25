@@ -1,6 +1,7 @@
 /** `notifications` : envoyer une fois ce qu'un autre module a écrit. */
 import type { Context, Filler, MountOptions } from '../../core/index.js'
-import { definePlugin } from '../../core/index.js'
+import { BillingError, definePlugin } from '../../core/index.js'
+import { getProfile } from '../directory/contract/index.js'
 import {
   getNotification,
   listNotifications,
@@ -19,6 +20,22 @@ const contract = notificationsApi.define([
   notificationChannel,
   NotificationRejected,
 ])
+
+const BY_PHONE = new Set(['sms', 'whatsapp'])
+
+/** Le premier téléphone ou le premier e-mail de la fiche, selon le canal. */
+const addressOf = async (
+  ctx: Context<never, typeof getProfile>,
+  ref: { readonly id: string; readonly type: string },
+  channel: string,
+): Promise<string> => {
+  const profile = await ctx.use(getProfile)?.(ref)
+  const found = BY_PHONE.has(channel) ? profile?.phones[0]?.number : profile?.emails[0]?.address
+  if (!found) {
+    throw new BillingError('NOTIFICATION_NO_ADDRESS', `${ref.type}/${ref.id} on ${channel}`)
+  }
+  return found
+}
 
 export interface NotificationsOptions<Channels> extends MountOptions {
   /** Les moteurs d'envoi, un par canal. */
@@ -39,10 +56,15 @@ export const notifications = <
     commands: {
       send: {
         target: ({ key }) => ({ id: key, type: 'notification' }),
-        handler: async (ctx: Context, input) =>
-          await send(ctx, ctx.slot(notificationChannel), { from, ...input }),
+        handler: async (ctx: Context<never, typeof getProfile>, { to, ...input }) => {
+          const known = typeof to === 'string'
+          const address = known ? to : await addressOf(ctx, to, input.channel)
+          const request = { from, ...input, to: address }
+          return await send(ctx, ctx.slot(notificationChannel), request, !known)
+        },
       },
     },
+    optional: [getProfile],
     queries: {
       get: {
         handler: async (ctx, { key }) => await ctx.db.find(notificationsTable, { key }),

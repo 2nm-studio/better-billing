@@ -23,11 +23,40 @@ directory({
 | `getMany` (facultative) | des identifiants | des lignes, avec leur `id` |
 | `search` (facultative) | `{ query, cursor, limit }` | `{ items, nextCursor }` |
 
-Seuls `name`, `email`, `phone`, `address`, `taxId` et `imageUrl` sont gardés : le reste de votre ligne n'en sort pas. `user` et `organization` n'ont pas besoin de `kind`.
+### La fiche
+La même forme pour une personne et une organisation.
 
-`invoicing` lit l'annuaire quand un appel ne donne pas les coordonnées du destinataire ; la facture en garde une copie. En HTTP, tout est fermé tant que les politiques `directory.read` et `directory.search` ne l'ouvrent pas.
+```ts
+{
+  firstName: 'Awa',
+  lastName: 'Ndiaye',
+  taxId: 'M012345678901A',
+  emails: [{ address: 'awa@exemple.cm', label: 'Personnel' }],
+  phones: [{ number: '+237690000000', label: 'Mobile' }],
+  address: { line1: 'Rue des Manguiers', city: 'Yaoundé', country: 'CM' },
+}
+```
+| Champ | `user` | `organization` |
+| --- | --- | --- |
+| Identité | `firstName`, `lastName` | `name`, `legalForm` |
+| `fullName`, toujours rendu | prénom et nom | nom et forme juridique |
+| `emails`, `phones` | des listes, libellés facultatifs | pareil |
+| `address` | `line1`, `city`, `country` obligatoires ; `line2`, `region`, `postalCode` facultatifs | pareil |
+| `taxId`, `imageUrl` | facultatifs | pareil |
 
-**Depuis 0.5.0 :** l'option `recipient` de `invoicing()` n'existe plus, `directory` la remplace.
+Un seul champ de nom chez vous ? Rendez `fullName` ou `name`. Le premier e-mail et le premier téléphone sont les principaux. Une adresse sans `line1`, `city` ou `country` compte comme absente. Les autres champs de votre ligne n'en sortent pas. `user` et `organization` n'ont pas besoin de `kind`.
+
+### Exiger des champs sur les factures
+```ts
+invoicing({
+  required: { organization: ['taxId', 'address', 'address.postalCode'] },
+});
+```
+Une facture dont le destinataire n'a pas ces champs est refusée (`RECIPIENT_DETAILS_INCOMPLETE`, avec la liste). Un brouillon et un devis sont acceptés ; le gabarit reçoit `missing`.
+
+`invoicing` lit l'annuaire quand un appel ne donne pas la fiche du destinataire ; la facture en garde une copie. `details`, à l'appel, prend les mêmes champs : pour un client qui n'est dans aucune de vos tables. En HTTP, tout est fermé tant que les politiques `directory.read` et `directory.search` ne l'ouvrent pas.
+
+**Ce qui change :** `email`, `phone` et l'adresse en texte sont remplacés par `emails`, `phones` et `address`.
 
 ## La marque
 

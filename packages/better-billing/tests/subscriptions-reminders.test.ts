@@ -3,10 +3,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { inOrder } from '../src/core/in-order.js'
 import { catalog } from '../src/plugins/catalog/index.js'
+import { directory } from '../src/plugins/directory/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
 import type { TrialRemindersOptions } from '../src/plugins/subscriptions/reminders/index.js'
-import { trialRemindersWorkflow } from '../src/plugins/subscriptions/reminders/index.js'
+import {
+  directoryTrialRemindersWorkflow,
+  trialRemindersWorkflow,
+} from '../src/plugins/subscriptions/reminders/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
 import { testBilling, testClock } from './kit/index.js'
 import { engine } from './notifications-fixtures.js'
@@ -17,18 +21,28 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map(async (close) => await close()))
 })
 
-const reminding = async (options: Partial<TrialRemindersOptions> = {}) => {
+const contacts = directory({
+  [acme.type]: {
+    get: () => Promise.resolve({ emails: [{ address: 'compta@acme.example' }], name: 'Acme' }),
+    kind: 'organization',
+  },
+})
+
+const reminding = async (
+  options: Partial<TrialRemindersOptions & { to: () => string }> = {},
+  fromDirectory = false,
+) => {
   const clock = testClock('2027-01-01T00:00:00Z')
   const mail = engine()
-  const reminders = trialRemindersWorkflow({
-    offsetsDays: [-7, -3, 0],
-    to: () => 'awa@example.com',
-    ...options,
-  })
+  const asked = { offsetsDays: [-7, -3, 0], ...options }
+  const reminders = fromDirectory
+    ? directoryTrialRemindersWorkflow(asked)
+    : trialRemindersWorkflow({ to: () => 'awa@example.com', ...asked })
   const kit = await testBilling({
     clock,
     plugins: [
       catalog(),
+      contacts,
       subscriptions(),
       notifications({ channels: [mail.email], from: 'facturation@clinique.example' }),
       workflows([reminders]),
@@ -82,6 +96,13 @@ describe('the reminders of a trial', () => {
     await left.billing.subscriptions.cancel({ subscriptionId: left.subscriptionId })
     await left.at(DAYS[0] ?? '')
     expect(left.received).toHaveLength(0)
+  })
+
+  it('finds the address in the directory when none is given', async () => {
+    const { at, received } = await reminding({}, true)
+    await inOrder(DAYS, at)
+
+    expect(received[0]?.to).toBe('compta@acme.example')
   })
 
   it('skips the days chosen at run time', async () => {

@@ -117,3 +117,10 @@ Un refus est une `BillingError` avec un `code`.
 
 ## Ce qui n'est pas là
 Pas de modèles de messages éditables, de préférences du destinataire, d'envoi différé ni de suivi d'ouverture. Pour les factures, voir [Envoyer et relancer les factures](/docs/manual/invoicing-delivery).
+
+## Envoyer à une référence
+`to` accepte aussi une référence que [l'annuaire](/docs/manual/directory-branding) connaît. Les canaux `sms` et `whatsapp` prennent le premier téléphone, les autres le premier e-mail. Sans adresse : `NOTIFICATION_NO_ADDRESS`.
+
+```ts
+await billing.notifications.send({ ...message, channel: 'email', to: { type: 'patient', id: 'p-42' } });
+```

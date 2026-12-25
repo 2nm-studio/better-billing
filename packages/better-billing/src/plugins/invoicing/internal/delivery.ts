@@ -8,6 +8,7 @@
 
 import type { Context } from '../../../core/index.js'
 import type { getProfile } from '../../directory/contract/index.js'
+import { mainEmail } from '../../directory/contract/profile.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { DocumentKind } from '../contract/documents.js'
 import { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
@@ -20,11 +21,6 @@ import { getDocument } from './use-cases/document.js'
 import { viewOf } from './view.js'
 
 type Sending = Context<never, typeof getProfile | typeof sendNotification>
-
-const emailOf = (details: Readonly<Record<string, unknown>> | null | undefined) => {
-  const email = details?.email
-  return typeof email === 'string' && email ? email : undefined
-}
 
 /** Un PDF est-il produit pour ce genre de document ? */
 export const produces = (options: InvoicingOptions, type: DocumentKind): boolean =>
@@ -59,13 +55,13 @@ export const deliverInvoice = async (
   }
   // Relue à chaque essai : annulée ou payée entre-temps, elle ne part plus.
   const invoice = viewOf(await load(ctx.db, invoiceId))
-  const to = emailOf(invoice.recipient.details)
+  const to = mainEmail(invoice.recipient.details)
   const { currency, dueMinor, dueOn, number, status } = invoice
   if (!(to && number && status === 'open')) {
     return
   }
   const message = options.delivery.messages?.invoiceIssued ?? invoiceIssuedMessage
-  const replyTo = emailOf(invoice.issuer.details)
+  const replyTo = mainEmail(invoice.issuer.details)
   await send({
     ...message.compose({ currency, dueMinor, dueOn, number }),
     ...(await attached(options, ctx, 'invoice', invoiceId)),
@@ -89,7 +85,7 @@ export const deliverReceipt = async (
   if (!receipt?.number) {
     return
   }
-  const to = emailOf(await lookupOf(ctx)(receipt.recipient))
+  const to = mainEmail(await lookupOf(ctx)(receipt.recipient))
   if (!to) {
     return
   }

@@ -1,25 +1,62 @@
 /** La mise en forme : montants et dates selon la langue, avant le gabarit. */
+import type { Address, Profile } from '../../../directory/contract/profile.js'
 import type {
   DocumentContent,
   DocumentData,
   PartyContent,
   Signatory,
 } from '../../contract/documents.js'
+import type { InvoicingOptions } from '../settings.js'
+import { missingFields } from '../settings.js'
 
 export interface Presentation {
   readonly locale: string
+  readonly required?: InvoicingOptions['required']
   readonly timeZone: string
 }
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-const signatory = ({ details, ref }: PartyContent): Signatory => {
-  const name = textOf(details?.name) || `${ref.type} ${ref.id}`
-  const taxId = textOf(details?.taxId)
+const COUNTRY_CODE = /^[A-Z]{2}$/u
+
+/** L'adresse comme on l'écrit sur une enveloppe ; le pays en toutes lettres. */
+const addressLines = (address: Address | undefined, locale: string): string[] => {
+  if (!address) {
+    return []
+  }
+  const { city, country, line1, line2, postalCode, region } = address
+  const place = [postalCode, city].filter(Boolean).join(' ')
+  const countries = new Intl.DisplayNames(locale, { type: 'region' })
+  const named = COUNTRY_CODE.test(country) ? (countries.of(country) ?? country) : country
+  return [line1, line2, place, region, named]
+    .filter((line) => line !== undefined && line !== '')
+    .map(String)
+}
+
+export const signatory = (
+  { details, ref }: PartyContent,
+  { locale, required }: Pick<Presentation, 'locale' | 'required'>,
+): Signatory => {
+  const given = (details ?? {}) as Partial<Profile>
+  const name = textOf(given.fullName) || textOf(given.name) || `${ref.type} ${ref.id}`
+  const { address, emails = [], phones = [], taxId } = given
+  const labelled = ({ label, value }: { label?: string | undefined; value: string }) =>
+    label ? `${label} : ${value}` : value
   return {
+    ...(address && { address }),
+    emails,
+    fullName: name,
+    kind: given.kind ?? 'organization',
     legal: taxId ? `${name} · NIU ${taxId}` : name,
-    lines: [details?.address, details?.phone, details?.email].map(textOf).filter(Boolean),
+    lines: [
+      ...addressLines(address, locale),
+      ...phones.map(({ label, number }) => labelled({ label, value: number })),
+      ...emails.map(({ address: email, label }) => labelled({ label, value: email })),
+    ],
+    missing: missingFields(required, details),
     name,
+    phones,
+    ...(taxId && { taxId }),
   }
 }
 
@@ -59,7 +96,7 @@ export const dataOf = (content: DocumentContent, presentation: Presentation) => 
     dueOn: format.day(content.dueOn),
     issuedAt: content.issuedAt,
     issuedOn: format.instant(content.issuedAt) ?? '',
-    issuer: signatory(content.issuer),
+    issuer: signatory(content.issuer, presentation),
     lines: content.lines.map((line) => ({
       amount: money(line.amountMinor),
       label: line.description,
@@ -69,7 +106,7 @@ export const dataOf = (content: DocumentContent, presentation: Presentation) => 
     })),
     number: content.number,
     paidOn: format.instant(content.paidAt),
-    recipient: signatory(content.recipient),
+    recipient: signatory(content.recipient, presentation),
     reference: content.paymentId,
     settles: invoice && {
       due: money(invoice.dueMinor),

@@ -96,7 +96,8 @@ Les montants sont des entiers dans la plus petite unité de la devise : 15000 XA
 ```ts
 const invoice = await billing.invoicing.issue({
   idempotencyKey: 'sejour-812',
-  recipient: { ref: { type: 'patient', id: 'p-42' }, details: { name: 'Awa Ndiaye' } },
+  // La fiche vient de l'annuaire ; sans lui, donnez `details: { fullName: 'Awa Ndiaye' }`.
+  recipient: { ref: { type: 'patient', id: 'p-42' } },
   discount: { rateBp: 500 },
   lines: [
     { description: 'Chambre, nuit', quantity: 2, unitAmountMinor: 15_000, discount: { rateBp: 1000 } },

@@ -1,27 +1,16 @@
 /** Les pièces publiques de l'annuaire. Aucune table : vos données restent chez vous. */
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
+import { KINDS, Profile } from './profile.js'
 
 export const directoryApi = contract('directory', 1, {
   title: 'Annuaire',
   description: 'Le nom et les coordonnées derrière une référence.',
 })
 
+export * from './profile.js'
+
 const Text = z.string().min(1)
-const Shown = z.string().optional()
-
-export const KINDS = ['user', 'organization'] as const
-
-/** Ce qu'on sait afficher d'une référence. Les autres champs sont retirés. */
-export const Profile = z.object({
-  address: Shown,
-  email: Shown,
-  imageUrl: Shown,
-  name: Text,
-  phone: Shown,
-  taxId: Shown,
-})
-export type Profile = z.output<typeof Profile>
 
 export const Entry = Profile.extend({ id: Text, type: Text })
 

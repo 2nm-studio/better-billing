@@ -74,7 +74,13 @@ const view = z.object({
 
 export const sendNotification = notificationsApi.command('send', {
   title: 'Envoyer un message',
-  input: z.object({ ...envelope, channel: Text, from: Text.optional() }),
+  input: z.object({
+    ...envelope,
+    channel: Text,
+    from: Text.optional(),
+    /** Une adresse, ou une référence que l'annuaire connaît. */
+    to: z.union([Text, z.object({ id: Text, type: Text })]),
+  }),
   output: z.object({ id: z.string(), status: z.enum(['sent', 'rejected']) }),
 })
 

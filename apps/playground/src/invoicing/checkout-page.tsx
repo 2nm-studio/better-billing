@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router'
 import { billing } from './billing.js'
 import { confirmOnPhone } from './notchpay-demo.js'
 
-const awa = { details: { email: 'awa@example.com', name: 'Awa Ndiaye' } }
+const awa = { details: { emails: [{ address: 'awa@example.com' }], name: 'Awa Ndiaye' } }
 const stay = {
   lines: [{ description: 'Chambre, nuit', quantity: 2, unitAmountMinor: 15_000 }],
   recipient: { ...awa, ref: { id: 'p-42', type: 'patient' } },

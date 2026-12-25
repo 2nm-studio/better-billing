@@ -25,6 +25,7 @@ import type {
 } from '../settings.js'
 import {
   lookupOf,
+  requireComplete,
   resolveIssuer,
   resolveNumbering,
   resolveRecipient,
@@ -73,6 +74,12 @@ export const prepare = async (
       : await resolveIssuer(options, request.issuer, documentType)
   const recipient =
     details === 'given' ? request.recipient : await resolveRecipient(request.recipient, lookup)
+  if (details === 'resolved' && documentType === 'invoice') {
+    requireComplete(options.required, {
+      details: recipient.details ?? {},
+      ref: recipient.ref,
+    } as Party)
+  }
   const rules = await resolveRules(
     options,
     { documentType, issuer: issuer.ref, recipient: recipient.ref },

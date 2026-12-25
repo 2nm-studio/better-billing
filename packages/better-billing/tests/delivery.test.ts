@@ -49,11 +49,14 @@ const memory = (): DocumentStorage => {
 }
 
 /** L'annuaire des essais : la même fiche pour toute référence. */
-const known = (profile: { readonly email?: string; readonly name: string }) => {
+const known = (profile: {
+  readonly emails?: readonly { readonly address: string }[]
+  readonly name: string
+}) => {
   const source = { get: () => Promise.resolve(profile), kind: 'user' as const }
   return directory({ patient: source, user: source })
 }
-const AWA = { email: EMAIL, name: 'Awa' }
+const AWA = { emails: [{ address: EMAIL }], name: 'Awa' }
 
 interface Given {
   readonly answers?: Parameters<typeof engine>

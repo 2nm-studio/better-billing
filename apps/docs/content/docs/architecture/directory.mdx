@@ -42,11 +42,7 @@ Chaque clé est un **type de référence**. La référence reste `patient` : rie
 | `getMany` | des identifiants | les fiches trouvées | si vous voulez ; sinon `get` est appelé un par un |
 | `search` | `query`, `cursor`, `limit` | une page de fiches et le curseur suivant | pour pouvoir choisir un client à l'écran |
 
-| Champ de la fiche | `user` | `organization` |
-| --- | --- | --- |
-| `name` | obligatoire | obligatoire |
-| `email`, `phone`, `address`, `imageUrl` | facultatifs | facultatifs |
-| `taxId` | facultatif | facultatif |
+Les champs de la fiche sont décrits dans [La fiche commune](#la-fiche-commune).
 
 `user` et `organization` n'ont pas besoin de `kind`. Tout autre type le déclare. Sans `label`, un écran montre le type tel quel.
 
@@ -86,12 +82,12 @@ Aucune table. La bibliothèque ne garde pas vos clients.
 | Dépendance | facultative, sauf pour l'admin portal | obligatoire partout | les coordonnées peuvent être passées à l'appel | des oublis répétés |
 | Recherche dans les listes de facturation | par référence | par nom | la bibliothèque n'a pas les noms | un besoin réel de chercher par nom |
 
-## Proposition : une fiche commune
-<Status title="Proposé">
-Rien de cette section n'est codé. Elle attend votre validation.
+## La fiche commune
+<Status title="Construit">
+Construit, pas encore publié. Seul le préremplissage du paiement reste à décider.
 </Status>
 
-Aujourd'hui, `user` et `organization` ont la même fiche : `name`, `email`, `phone`, `address`, `taxId`, `imageUrl`. Une personne n'a ni prénom ni nom de famille, une entreprise n'a pas de forme juridique, il n'y a qu'un téléphone, et les gabarits reçoivent du texte déjà assemblé.
+Avant, `user` et `organization` avaient la même fiche : `name`, `email`, `phone`, `address`, `taxId`, `imageUrl`. Une personne n'avait ni prénom ni nom de famille, une entreprise n'avait pas de forme juridique, il n'y avait qu'un téléphone, et les gabarits recevaient du texte déjà assemblé.
 
 ### Ce que vous renverriez
 ```ts
@@ -142,7 +138,7 @@ Une personne et une organisation ont les **mêmes coordonnées** : `emails`, `ph
 | `line2` | non |
 | `city` | oui |
 | `region` | non |
-| `postalCode` | non |
+| `postalCode` | non, mais vous pouvez l'exiger : `'address.postalCode'` |
 | `country` (code ISO, `CM`) | oui |
 
 Une adresse sans l'un des trois champs obligatoires compte comme **absente** : elle n'est pas imprimée à moitié, et `missing` la signale.
@@ -186,15 +182,15 @@ invoicing({
 | Plugin | Usage |
 | --- | --- |
 | `invoicing` | émetteur, destinataire, adresse e-mail d'envoi et de relance |
-| `subscriptions` | relances d'essai : l'option `to` deviendrait facultative |
+| `subscriptions` | relances d'essai : `directoryTrialRemindersWorkflow`, sans fonction `to` |
 | `notifications` | trouver l'e-mail ou le téléphone à partir d'une référence |
-| `payments`, `checkout` | préremplir le nom et le téléphone du payeur |
+| `payments`, `checkout` | préremplir le paiement : **non fait**. Toute personne qui a le lien verrait le téléphone du payeur ; ce serait une option à activer |
 | portail d'administration | afficher et chercher des clients |
 
 L'annuaire reste **facultatif** pour chacun : sans lui, ces valeurs sont données à l'appel, comme aujourd'hui.
 
-### Choix à valider
-| Question | Proposé | Autre possibilité | Ce qui ferait changer |
+### Choix retenus
+| Question | Retenu | Autre possibilité | Ce qui ferait changer |
 | --- | --- | --- | --- |
 | Donnée exigée absente | refuser la facture, accepter brouillon et devis | imprimer « non renseigné » | des clients souvent sans numéro fiscal |
 | `details` à l'appel | gardé, en exception | annuaire obligatoire | aucune vente à des inconnus |

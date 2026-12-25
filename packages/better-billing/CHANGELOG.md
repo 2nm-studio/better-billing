@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Annuaire : fiche commune (`firstName`/`lastName`, `name`/`legalForm`, `emails`, `phones`, `address`). **Rupture** : `email`, `phone` et l'adresse en texte disparaissent.
+- Factures : `required`, les champs exigés ; refus `RECIPIENT_DETAILS_INCOMPLETE`.
+- Notifications : `to` accepte une référence ; relances d'essai par l'annuaire (`directoryTrialRemindersWorkflow`).
 - Factures : `variables` peut être une fonction, pour écrire « Comment payer » selon les moyens disponibles.
 - Page de paiement : la pastille d'un moyen de paiement (« Démo ») s'affichait comme un grand cercle.
 

@@ -74,6 +74,8 @@ export type {
   NumberingContext,
   Party,
   PartyDetails,
+  Required,
+  RequiredField,
   Setting,
   TaxContext,
   Taxes,

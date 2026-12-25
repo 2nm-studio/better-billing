@@ -4,7 +4,9 @@ import { createBilling } from '../src/core/index.js'
 import { directory } from '../src/plugins/directory/index.js'
 
 const awa = { id: 'awa', type: 'user' }
-const rows = new Map([['p_1', { name: 'Awa', passwordHash: 'secret', phone: '690000000' }]])
+const rows = new Map([
+  ['p_1', { name: 'Awa', passwordHash: 'secret', phones: [{ number: '690000000' }] }],
+])
 const patient = {
   get: (id: string) => Promise.resolve(rows.get(id) ?? null),
   kind: 'user' as const,
@@ -21,9 +23,12 @@ const billing = createBilling({
 describe('the directory', () => {
   it('describes a reference, and nothing more than a profile', async () => {
     await expect(billing.directory.get({ id: 'p_1', type: 'patient' })).resolves.toEqual({
+      emails: [],
+      fullName: 'Awa',
       id: 'p_1',
+      kind: 'user',
       name: 'Awa',
-      phone: '690000000',
+      phones: [{ number: '690000000' }],
       type: 'patient',
     })
     await expect(billing.directory.get({ id: 'p_2', type: 'patient' })).resolves.toBeNull()
@@ -37,7 +42,7 @@ describe('the directory', () => {
 
   it('searches and lists its types', async () => {
     await expect(billing.directory.search({ type: 'patient' })).resolves.toEqual({
-      items: [{ id: 'p_1', name: 'Awa', type: 'patient' }],
+      items: [expect.objectContaining({ fullName: 'Awa', id: 'p_1', type: 'patient' })],
       nextCursor: null,
     })
     await expect(billing.directory.types({})).resolves.toEqual([

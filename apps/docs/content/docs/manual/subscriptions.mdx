@@ -178,3 +178,12 @@ await billing.subscriptions.createPlan({
 | `OFFER_EXPIRED`, `OFFER_NOT_OPEN` | offre échue ou déjà traitée |
 | `ALLOCATION_REQUIRED`, `ALLOCATION_NOT_ALLOWED` | répartition oubliée ou impossible |
 | `VALUE_INVALID` | valeur qui ne correspond pas au type de la feature |
+
+## Relances d'essai avec l'annuaire
+Au lieu de `trialRemindersWorkflow` et de sa fonction `to`, `directoryTrialRemindersWorkflow` écrit au premier e-mail de la fiche du souscripteur. Le plugin `directory` est alors exigé.
+
+```ts
+import { directoryTrialRemindersWorkflow } from '@2nm-studio/better-billing/subscriptions/reminders';
+
+workflows([directoryTrialRemindersWorkflow({ offsetsDays: [-7, -3, 0] })]);
+```

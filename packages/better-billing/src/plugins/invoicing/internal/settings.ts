@@ -6,7 +6,8 @@
 import { z } from 'zod'
 import type { Context, MountOptions, Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
-import { getProfile } from '../../directory/contract/index.js'
+import type { Kind } from '../../directory/contract/index.js'
+import { getProfile, kindOf, normalized } from '../../directory/contract/index.js'
 import type { invoicingRepository } from '../contract/index.js'
 import type { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
 import { Currency, Details, RefSchema, TaxDefinition, Text } from '../contract/schemas.js'
@@ -74,6 +75,8 @@ export interface InvoicingOptions extends DocumentOptions, MountOptions {
   readonly numbering?: Setting<Numbering, NumberingContext> | undefined
   /** Le code de `receivables` pour votre ORM. */
   readonly repository?: RepositorySettings<typeof invoicingRepository> | undefined
+  /** Sans ces champs, la facture est refusée ; brouillons et devis sont acceptés. */
+  readonly required?: Required | undefined
   readonly taxes?: Setting<Taxes, TaxContext> | undefined
   /** Pour l'année, le mois et le jour d'un numéro. */
   readonly timeZone?: string | undefined
@@ -128,6 +131,49 @@ export interface PartyInput {
   readonly ref?: Ref | undefined
 }
 
+/** La fiche telle qu'on la fige : nom complet composé, adresse incomplète retirée. */
+export const frozen = (ref: Ref, details: PartyDetails): PartyDetails =>
+  normalized((details.kind as Kind | undefined) ?? kindOf(ref.type, details), details)
+
+/** Les champs de la fiche que vos factures exigent, par forme ; `fullName` l'est toujours. */
+export type RequiredField =
+  | 'address'
+  | 'address.line2'
+  | 'address.postalCode'
+  | 'address.region'
+  | 'emails'
+  | 'firstName'
+  | 'lastName'
+  | 'legalForm'
+  | 'phones'
+  | 'taxId'
+
+export type Required = Readonly<Partial<Record<Kind, readonly RequiredField[]>>>
+
+export const missingFields = (
+  required: Required | undefined,
+  details: Readonly<Record<string, unknown>> | null | undefined,
+): RequiredField[] => {
+  const kind = details?.kind === 'user' ? 'user' : 'organization'
+  return (required?.[kind] ?? []).filter((field) => {
+    let value: unknown = details
+    for (const key of field.split('.')) {
+      value = (value as Record<string, unknown> | undefined)?.[key]
+    }
+    return Array.isArray(value) ? value.length === 0 : !value
+  })
+}
+
+export const requireComplete = (required: Required | undefined, party: Party): void => {
+  const missing = missingFields(required, party.details)
+  if (missing.length > 0) {
+    throw new BillingError(
+      'RECIPIENT_DETAILS_INCOMPLETE',
+      `${party.ref.type}/${party.ref.id}: ${missing.join(', ')}`,
+    )
+  }
+}
+
 const sameRef = (left: Ref, right: Ref): boolean => left.type === right.type && left.id === right.id
 
 export const resolveIssuer = async (
@@ -136,14 +182,17 @@ export const resolveIssuer = async (
   documentType: DocumentType,
 ): Promise<Party> => {
   if (given?.ref && given.details) {
-    return { details: given.details, ref: given.ref }
+    return { details: frozen(given.ref, given.details), ref: given.ref }
   }
   const found = await read(options.issuer, { documentType, issuer: given?.ref })
   const configured = found === undefined ? undefined : check(Schemas.issuer, found, 'issuer')
   if (!configured || (given?.ref && !sameRef(given.ref, configured.ref))) {
     throw new BillingError('ISSUER_MISSING', 'no issuer was given or configured')
   }
-  return { details: given?.details ?? configured.details, ref: configured.ref }
+  return {
+    details: frozen(configured.ref, given?.details ?? configured.details),
+    ref: configured.ref,
+  }
 }
 
 /** Les coordonnées que l'annuaire connaît, ou rien. */
@@ -159,7 +208,7 @@ export const lookupOf = (ctx: Pick<Issuing, 'use'>): Lookup => {
     if (!found) {
       return
     }
-    const { id: _id, imageUrl: _imageUrl, type: _type, ...details } = found
+    const { id: _id, type: _type, ...details } = found
     return details
   }
 }
@@ -169,7 +218,7 @@ export const resolveRecipient = async (
   lookup: Lookup,
 ): Promise<Party> => {
   if (given.details) {
-    return { details: given.details, ref: given.ref }
+    return { details: frozen(given.ref, given.details), ref: given.ref }
   }
   const found = await lookup(given.ref)
   if (!found) {

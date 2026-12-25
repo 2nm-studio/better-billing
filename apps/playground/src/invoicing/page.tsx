@@ -6,7 +6,7 @@ import { billing, outbox } from './billing.js'
 
 const PAGE = 20
 const patient = {
-  details: { email: 'awa@example.com', name: 'Awa Ndiaye' },
+  details: { emails: [{ address: 'awa@example.com' }], name: 'Awa Ndiaye' },
   ref: { id: 'p-42', type: 'patient' },
 }
 const stay = {

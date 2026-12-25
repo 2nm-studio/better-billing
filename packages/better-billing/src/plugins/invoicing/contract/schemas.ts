@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { profileFields } from '../../directory/contract/profile.js'
 
 const MAX_TEXT = 255
 export const MAX_LINES = 200
@@ -12,14 +13,12 @@ const Rate = z.number().int().min(0).max(FULL_RATE)
 
 export const RefSchema = z.object({ id: Text, type: Text })
 
-/** Ce qui est imprimé : seul `name` est obligatoire, l'application ajoute ses champs. */
-export const Details = z.looseObject({
-  address: Text.optional(),
-  email: Text.optional(),
-  name: Text,
-  phone: Text.optional(),
-  taxId: Text.optional(),
-})
+/** La fiche figée sur un document : les champs de l'annuaire, et les vôtres en plus. */
+export const Details = z
+  .looseObject(profileFields)
+  .refine((given) => given.fullName || given.name || given.firstName || given.lastName, {
+    message: 'say fullName, name, or firstName and lastName',
+  })
 
 export const TaxDefinition = z.object({ label: Text, rateBp: Rate })
 
