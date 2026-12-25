@@ -211,7 +211,7 @@ interface Logo { readonly src: string; readonly alt: string }
 | Le pays ne se déduit pas de la devise | on le donne à la session, ou tous les moyens possibles s'affichent |
 
 ## Les moyens du prestataire manuel
-<Callout title="Validé, pas encore codé">Aujourd'hui le prestataire manuel n'offre qu'un bouton « Virement » et une fonction `instructions`. Seul le guichet ci-dessous existe déjà.</Callout>
+<Callout title="Implémenté">Le manuel d'utilisation est dans [Portail de paiement](/docs/manual/checkout-portal#déclarer-vos-moyens).</Callout>
 
 Chaque prestataire nomme ses moyens : il n'y a pas de liste partagée. Seules les catégories sont fermées (`mobile_money`, `card`, `bank`, `cash`). La catégorie dit **par où passe l'argent**, pas qui confirme.
 
@@ -228,7 +228,7 @@ manualProvider({
 });
 ```
 
-Chaque fonction fixe la catégorie, le libellé, le champ « référence » et les consignes.
+Chaque fonction fixe la catégorie, le libellé, le champ « référence » et les consignes. L'identifiant du bouton est tiré du nom et du pays (`bank_transfer_uba_cm`) ; `method` le change.
 
 ### Remplacer les consignes
 Un gabarit a un format (`text`, `markdown`, `html`) et une valeur avec des emplacements `{{…}}`.
@@ -251,7 +251,7 @@ bankTransfer({
 | Règle | |
 | --- | --- |
 | `{{amount}}` est le montant écrit avec sa devise (`25 000 FCFA`) | vous ne formatez rien |
-| Un emplacement inconnu arrête le démarrage | pas de « {{compte}} » affiché au payeur |
+| Un emplacement inconnu arrête le démarrage | pas de « `{{compte}}` » affiché au payeur |
 | En `html`, les valeurs remplacées sont échappées | le gabarit, lui, est rendu tel quel |
 
 ### Encaisser au guichet

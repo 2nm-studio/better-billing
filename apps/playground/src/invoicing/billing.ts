@@ -9,7 +9,11 @@ import { notifications } from '@2nm-studio/better-billing/notifications'
 import type { EngineMessage } from '@2nm-studio/better-billing/notifications/contract'
 import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
 import { payments } from '@2nm-studio/better-billing/payments'
-import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
+import {
+  bankTransfer,
+  manualProvider,
+  mobileMoneyTransfer,
+} from '@2nm-studio/better-billing/payments/manual'
 import { workflows } from '@2nm-studio/better-billing/workflows'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -62,10 +66,22 @@ export const billing = createBilling({
     payments({
       providers: [
         manualProvider({
-          instructions: () => ({
-            format: 'text',
-            value: 'Virez sur le compte de la Clinique Akwa : CM21 0000 1234 5678.',
-          }),
+          methods: [
+            bankTransfer({
+              account: 'CM21 0000 1234 5678',
+              bank: 'UBA',
+              country: 'CM',
+              currencies: ['XAF', 'EUR'],
+              holder: 'Clinique Akwa',
+            }),
+            mobileMoneyTransfer({
+              country: 'CM',
+              currencies: ['XAF'],
+              holder: 'Clinique Akwa',
+              operator: 'MTN MoMo',
+              phone: '6 70 00 00 00',
+            }),
+          ],
         }),
         manualProvider({ checkout: false, id: 'counter' }),
       ],

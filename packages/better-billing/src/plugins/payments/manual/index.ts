@@ -4,20 +4,19 @@ import type { FillerContext } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { CurrencyPolicy, ProviderCheckout } from '../contract/index.js'
 import { attemptRef, money, paymentProvider, ref } from '../contract/index.js'
+import type { Instructions, ManualMethod } from './methods.js'
+import { assertDistinct, FORMATS } from './methods.js'
 
-const FORMATS = ['text', 'markdown', 'html'] as const
-
-export interface Instructions {
-  readonly format: (typeof FORMATS)[number]
-  /** Rendu tel quel : un HTML n'est pas nettoyé. */
-  readonly value: string
-}
+export type { Instructions, ManualMethod } from './methods.js'
+export { bankTransfer, mobileMoneyTransfer } from './methods.js'
 
 export interface ManualOptions {
   /** Le bouton du portail de paiement ; `false` le retire (un guichet). */
   readonly checkout?: false | { readonly label?: string }
   readonly currencyPolicy?: CurrencyPolicy
   readonly instructions?: (asked: { amountMinor: number; currency: string }) => Instructions
+  /** Un bouton par moyen ; absent : le seul bouton « Virement ». */
+  readonly methods?: readonly ManualMethod[]
 }
 
 type Owner = FillerContext<typeof paymentProvider.lends>
@@ -35,28 +34,45 @@ const payerAsked = (_ctx: Owner, { payer }: { payer: z.infer<typeof ref> }) => [
   { as: 'payer', ref: payer },
 ]
 
-/** Le virement : le payeur vire, puis donne sa référence ; une personne confirme. */
-const transfer = ({ checkout, instructions }: ManualOptions): ProviderCheckout | undefined =>
-  checkout === false
-    ? undefined
-    : {
-        options: (asked) => [
-          {
-            family: 'bank',
-            fields: [{ label: 'Référence du virement', name: 'reference' }],
-            instructions: instructions?.(asked) ?? null,
-            label: checkout?.label ?? 'Virement',
-            method: 'bank_transfer',
-          },
-        ],
-        start: ({ fields }) => {
-          const reference = fields.reference?.trim()
-          if (!reference) {
-            throw new BillingError('REFERENCE_REQUIRED', 'REFERENCE_REQUIRED: bank_transfer')
-          }
-          return { providerStatus: 'declared', reference }
-        },
+const REFERENCE = [{ label: 'Référence du virement', name: 'reference' }]
+
+/** Le bouton d'une application qui ne déclare aucun moyen. */
+const single = ({ checkout, instructions }: ManualOptions): ManualMethod => ({
+  currencies: [],
+  family: 'bank',
+  instructions: (asked) => instructions?.(asked) ?? { format: 'text', value: '' },
+  label: (checkout || undefined)?.label ?? 'Virement',
+  method: 'bank_transfer',
+})
+
+/** Le payeur paie de son côté, puis donne sa référence ; une personne confirme. */
+const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
+  const { checkout, instructions, methods } = options
+  if (checkout === false) {
+    return
+  }
+  const declared = methods ?? [single(options)]
+  assertDistinct(declared)
+  return {
+    options: (asked) =>
+      declared
+        .filter(({ currencies }) => !methods || currencies.includes(asked.currency))
+        .map((method) => ({
+          family: method.family,
+          fields: REFERENCE,
+          instructions: methods || instructions ? method.instructions(asked) : null,
+          label: method.label,
+          method: method.method,
+        })),
+    start: ({ fields, method }) => {
+      const reference = fields.reference?.trim()
+      if (!reference) {
+        throw new BillingError('REFERENCE_REQUIRED', `REFERENCE_REQUIRED: ${method}`)
       }
+      return { providerStatus: 'declared', reference }
+    },
+  }
+}
 
 const build = <const Id extends string>(id: Id, options: ManualOptions) => {
   const { currencyPolicy, instructions } = options

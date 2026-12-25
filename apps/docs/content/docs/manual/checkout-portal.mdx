@@ -112,6 +112,31 @@ checkout({
 });
 ```
 
+## Déclarer vos moyens
+Sans rien déclarer, le prestataire manuel offre un bouton « Virement ». Avec `methods`, il offre un bouton par moyen.
+
+```ts
+import { bankTransfer, manualProvider, mobileMoneyTransfer } from '@2nm-studio/better-billing/payments/manual';
+
+manualProvider({
+  methods: [
+    bankTransfer({ bank: 'UBA', account: '…', holder: 'Clinique', country: 'CM', currencies: ['XAF', 'EUR'] }),
+    mobileMoneyTransfer({ operator: 'MTN MoMo', phone: '…', holder: 'Clinique', country: 'CM', currencies: ['XAF'] }),
+  ],
+});
+```
+| Fonction | Catégorie | Identifiant par défaut | Emplacements du gabarit |
+| --- | --- | --- | --- |
+| `bankTransfer` | `bank` | `bank_transfer_uba_cm` | `amount`, `currency`, `bank`, `account`, `holder` |
+| `mobileMoneyTransfer` | `mobile_money` | `mobile_money_mtn_momo_cm` | `amount`, `currency`, `operator`, `phone`, `holder` |
+
+`label` renomme le bouton, `method` change son identifiant (obligatoire pour deux comptes de la même banque). `instructions: { format, value }` remplace le texte :
+
+```ts
+instructions: { format: 'markdown', value: 'Virez **{{amount}}** à {{holder}}.' }
+```
+Un emplacement inconnu, un pays hors ISO 3166-1 ou une devise hors ISO 4217 arrêtent le démarrage.
+
 ## La facture et les reçus
 La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
 
