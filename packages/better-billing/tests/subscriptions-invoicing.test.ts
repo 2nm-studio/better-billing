@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { catalog } from '../src/plugins/catalog/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
-import { awa, settings } from './invoicing/settings.js'
+import { awa, contacts, settings } from './invoicing/settings.js'
 import { testBilling, testClock } from './kit/index.js'
 
 const closers: (() => Promise<void>)[] = []
@@ -15,7 +15,7 @@ describe('a period paid through its invoice', () => {
   it('is activated when the invoice carrying it is settled', async () => {
     const kit = await testBilling({
       clock: testClock('2027-01-01T00:00:00Z'),
-      plugins: [catalog(), invoicing(settings), subscriptions()],
+      plugins: [catalog(), contacts(), invoicing(settings), subscriptions()],
     })
     closers.push(kit.close)
     const { billing } = kit

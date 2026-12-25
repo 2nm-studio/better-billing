@@ -6,7 +6,7 @@ import type { DocumentRenderer, DocumentStorage } from '../../src/plugins/invoic
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { folderStorage } from '../../src/plugins/invoicing/storage/folder.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { awa, settings, stay } from './settings.js'
+import { awa, contacts, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -58,7 +58,7 @@ const compose = async (options: Parameters<typeof invoicing>[0] = {}) => {
   const storage = memory()
   const kit = await testBilling({
     clock: testClock('2027-01-15T08:00:00.000Z'),
-    plugins: [invoicing({ ...settings, renderers: [renderer], storage, ...options })],
+    plugins: [contacts(), invoicing({ ...settings, renderers: [renderer], storage, ...options })],
   })
   open.push(kit)
   return { billing: kit.billing.invoicing, kit, renderer, storage }

@@ -1,5 +1,6 @@
 /** Les commandes du devis, et sa conversion en facture. */
-import type { Context, DbReader, Row, TransactionWriter } from '../../../../core/index.js'
+
+import type { DbReader, Row, TransactionWriter } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
 import { QuoteConverted, QuoteIssued } from '../../contract/index.js'
 import { operationsTable, quotesTable } from '../../contract/tables.js'
@@ -8,7 +9,8 @@ import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import type { QuoteState } from '../domain/quote.js'
 import { Quote } from '../domain/quote.js'
-import type { InvoicingOptions } from '../settings.js'
+import type { InvoicingOptions, Issuing } from '../settings.js'
+import { lookupOf } from '../settings.js'
 import type { Header } from '../store.js'
 import { insert, insertLines, load, loadLines, replaceLines } from '../store.js'
 import { lineOf, viewOf } from '../view.js'
@@ -131,19 +133,20 @@ const updateQuote = async (
 
 const contentOf = async (
   options: InvoicingOptions,
+  ctx: Issuing,
   request: QuoteRequest,
   details: 'given' | 'resolved',
 ) => {
-  const { content, header } = await prepare(options, request, details, 'quote')
+  const { content, header } = await prepare(options, lookupOf(ctx), request, details, 'quote')
   return { content: { ...content, validUntil: request.validUntil }, header }
 }
 
 export const createQuoteDraft = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: QuoteRequest & { readonly idempotencyKey: string },
 ) => {
-  const { content, header } = await contentOf(options, request, 'given')
+  const { content, header } = await contentOf(options, ctx, request, 'given')
   const quoteId = await ctx.transaction(async (tx) => {
     const done = await replayed({ db: tx }, 'createQuoteDraft', request.idempotencyKey)
     if (done !== undefined) {
@@ -163,10 +166,10 @@ export const createQuoteDraft = async (
 
 export const updateQuoteDraft = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: QuoteRequest & { readonly quoteId: string },
 ) => {
-  const { content, header } = await contentOf(options, request, 'given')
+  const { content, header } = await contentOf(options, ctx, request, 'given')
   await ctx.transaction(async (tx) => {
     const stored = await loadQuote(tx, request.quoteId)
     const quote = Quote.restore(stored.state)
@@ -176,7 +179,7 @@ export const updateQuoteDraft = async (
   return await quoteView(ctx.db, request.quoteId)
 }
 
-const transition = async (ctx: Context, quoteId: string, apply: (quote: Quote) => void) => {
+const transition = async (ctx: Issuing, quoteId: string, apply: (quote: Quote) => void) => {
   await ctx.transaction(async (tx) => {
     const stored = await loadQuote(tx, quoteId)
     const quote = Quote.restore(stored.state)
@@ -186,10 +189,10 @@ const transition = async (ctx: Context, quoteId: string, apply: (quote: Quote) =
   return await quoteView(ctx.db, quoteId)
 }
 
-export const discardQuote = async (ctx: Context, { quoteId }: { readonly quoteId: string }) =>
+export const discardQuote = async (ctx: Issuing, { quoteId }: { readonly quoteId: string }) =>
   await transition(ctx, quoteId, (quote) => quote.discard())
 
-export const cancelQuote = async (ctx: Context, { quoteId }: { readonly quoteId: string }) =>
+export const cancelQuote = async (ctx: Issuing, { quoteId }: { readonly quoteId: string }) =>
   await transition(ctx, quoteId, (quote) => quote.cancel())
 
 /** Le brouillon redevient une demande : les réglages du jour s'appliquent. */
@@ -221,7 +224,7 @@ type IssueQuoteRequest = { readonly idempotencyKey: string } & (
 
 export const issueQuote = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: IssueQuoteRequest,
 ) => {
   const key = request.idempotencyKey
@@ -231,7 +234,7 @@ export const issueQuote = async (
   }
   const draftId = 'quoteId' in request ? request.quoteId : undefined
   const read = 'quoteId' in request ? await requestOf(ctx.db, request.quoteId) : request
-  const { content, header } = await contentOf(options, read, 'resolved')
+  const { content, header } = await contentOf(options, ctx, read, 'resolved')
   const now = ctx.now()
   const numbering = await numberingOf(options, header.issuer, now, 'quote')
 
@@ -281,7 +284,7 @@ export const issueQuote = async (
 
 export const convertQuote = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: {
     readonly dueOn?: string | undefined
     readonly idempotencyKey: string

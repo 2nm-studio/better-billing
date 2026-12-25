@@ -5,18 +5,21 @@
  * consomme son événement, et un envoi raté après elle ne serait pas retenté.
  * Avec un PDF, c'est donc `DocumentProduced` qui le déclenche.
  */
+
 import type { Context } from '../../../core/index.js'
+import type { getProfile } from '../../directory/contract/index.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { DocumentKind } from '../contract/documents.js'
 import { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
 import { settlementsTable } from '../contract/tables.js'
 import { drawerOf } from './documents/settings.js'
 import type { InvoicingOptions } from './settings.js'
+import { lookupOf } from './settings.js'
 import { load } from './store.js'
 import { getDocument } from './use-cases/document.js'
 import { viewOf } from './view.js'
 
-type Sending = Context<never, typeof sendNotification>
+type Sending = Context<never, typeof getProfile | typeof sendNotification>
 
 const emailOf = (details: Readonly<Record<string, unknown>> | null | undefined) => {
   const email = details?.email
@@ -86,7 +89,7 @@ export const deliverReceipt = async (
   if (!receipt?.number) {
     return
   }
-  const to = emailOf(await options.recipient?.({ recipient: receipt.recipient }))
+  const to = emailOf(await lookupOf(ctx)(receipt.recipient))
   if (!to) {
     return
   }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { awa, settings, stay } from './settings.js'
+import { awa, contacts, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -13,7 +13,10 @@ const bench = async () => {
   const clock = testClock('2027-01-15T08:00:00.000Z')
   const kit = await testBilling({
     clock,
-    plugins: [invoicing({ ...settings, taxes: () => ({ vat: { label: 'TVA', rateBp: rate } }) })],
+    plugins: [
+      contacts(),
+      invoicing({ ...settings, taxes: () => ({ vat: { label: 'TVA', rateBp: rate } }) }),
+    ],
   })
   open.push(kit)
   const raise = () => {

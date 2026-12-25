@@ -11,7 +11,7 @@ import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
-import { settings, stay } from './invoicing/settings.js'
+import { contacts, settings, stay } from './invoicing/settings.js'
 import { testBilling, testClock } from './kit/index.js'
 
 const NOW = '2027-01-15T08:00:00.000Z'
@@ -55,6 +55,7 @@ const start = async () => {
     clock,
     plugins: [
       payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),
+      contacts(),
       invoicing({ ...settings, renderers: [renderer()], storage: memory() }),
       checkout({ url: URL_BASE }),
     ],

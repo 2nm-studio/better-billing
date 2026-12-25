@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { InvoicingOptions } from '../../src/plugins/invoicing/index.js'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { awa, clinic, settings, stay } from './settings.js'
+import { awa, clinic, contacts, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -11,7 +11,10 @@ afterEach(async () => {
 
 const bench = async (change: Partial<InvoicingOptions> = {}) => {
   const clock = testClock('2027-01-15T08:00:00.000Z')
-  const kit = await testBilling({ clock, plugins: [invoicing({ ...settings, ...change })] })
+  const kit = await testBilling({
+    clock,
+    plugins: [contacts(), invoicing({ ...settings, ...change })],
+  })
   open.push(kit)
   return { billing: kit.billing.invoicing, clock, kit }
 }

@@ -1,5 +1,7 @@
 /** Envoyer la facture et le reçu, puis relancer (BB-13). */
+
 import { afterEach, describe, expect, it } from 'vitest'
+import { directory } from '../src/plugins/directory/index.js'
 import { invoiceMessageInput } from '../src/plugins/invoicing/contract/messages.js'
 import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
@@ -46,18 +48,26 @@ const memory = (): DocumentStorage => {
   }
 }
 
-const contacts = {
-  ...settings,
-  recipient: () => ({ email: EMAIL, name: 'Awa' }),
+/** L'annuaire des essais : la même fiche pour toute référence. */
+const known = (profile: { readonly email?: string; readonly name: string }) => {
+  const source = { get: () => Promise.resolve(profile), kind: 'user' as const }
+  return directory({ patient: source, user: source })
 }
+const AWA = { email: EMAIL, name: 'Awa' }
 
 interface Given {
   readonly answers?: Parameters<typeof engine>
   readonly documents?: boolean
   readonly options?: Parameters<typeof invoicing>[0]
+  readonly profile?: Parameters<typeof known>[0]
 }
 
-const start = async ({ answers = [], documents = true, options = {} }: Given = {}) => {
+const start = async ({
+  answers = [],
+  documents = true,
+  options = {},
+  profile = AWA,
+}: Given = {}) => {
   const clock = testClock(NOW)
   const mail = engine(...answers)
   const renderer = fakeRenderer()
@@ -65,8 +75,9 @@ const start = async ({ answers = [], documents = true, options = {} }: Given = {
     clock,
     plugins: [
       notifications({ channels: [mail.email], from: 'facturation@clinique.example' }),
+      known(profile),
       invoicing({
-        ...contacts,
+        ...settings,
         ...(documents && { renderers: [renderer], storage: memory() }),
         delivery: {},
         ...options,
@@ -125,13 +136,13 @@ describe('sending an invoice and its receipt', () => {
 
   it('does not start without notifications', async () => {
     await expect(
-      testBilling({ plugins: [invoicing({ ...contacts, delivery: {} })] }),
+      testBilling({ plugins: [invoicing({ ...settings, delivery: {} })] }),
     ).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' })
   })
 
   it('sends nothing to someone without an address', async () => {
     const { billing, received } = await start({
-      options: { recipient: () => ({ name: 'Awa' }) },
+      profile: { name: 'Awa' },
     })
     await billing.invoicing.issue(issued)
 
@@ -228,7 +239,7 @@ describe('sending an invoice and its receipt', () => {
 
 describe('the ready-made reminders', () => {
   const reminding = async (
-    recipient = contacts.recipient as () => { name: string },
+    profile: Parameters<typeof known>[0] = AWA,
     options: Partial<Parameters<typeof invoiceRemindersWorkflow>[0]> = {},
   ) => {
     const clock = testClock(NOW)
@@ -237,7 +248,8 @@ describe('the ready-made reminders', () => {
       clock,
       plugins: [
         notifications({ channels: [mail.email], from: 'facturation@clinique.example' }),
-        invoicing({ ...contacts, recipient }),
+        known(profile),
+        invoicing(settings),
         workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], ...options })]),
       ],
     })
@@ -308,7 +320,7 @@ describe('the ready-made reminders', () => {
   })
 
   it('notes the step as skipped without an address', async () => {
-    const { at, billing, received, run } = await reminding(() => ({ name: 'Awa' }))
+    const { at, billing, received, run } = await reminding({ name: 'Awa' })
     const { invoiceId } = await billing.invoicing.issue(issued)
     await at('2027-01-28T10:00:00Z')
 

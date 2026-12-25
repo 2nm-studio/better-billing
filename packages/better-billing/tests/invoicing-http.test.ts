@@ -1,7 +1,7 @@
 /** Lire ses devis et ses factures depuis l'extérieur (BB-16). */
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { invoicing } from '../src/plugins/invoicing/index.js'
-import { awa, settings, stay } from './invoicing/settings.js'
+import { awa, contacts, settings, stay } from './invoicing/settings.js'
 import { partiesOf, testBilling } from './kit/index.js'
 
 const kits: { close: () => Promise<void> }[] = []
@@ -14,7 +14,7 @@ const start = async () => {
   const kit = await testBilling({
     fallback: async (request) =>
       (await partiesOf(request)).some(({ id }) => id === request.caller.id),
-    plugins: [invoicing(settings)],
+    plugins: [contacts(), invoicing(settings)],
   })
   kits.push(kit)
   const issued = await kit.billing.invoicing.issue({
@@ -59,7 +59,8 @@ describe('reading invoices over HTTP', () => {
     const { billing } = await start()
     const { routes } = billing.$registry
 
-    expect(routes.map(({ operation }) => operation).sort()).toStrictEqual([
+    const own = routes.filter(({ plugin }) => plugin === 'invoicing')
+    expect(own.map(({ operation }) => operation).sort()).toStrictEqual([
       'invoicing.get',
       'invoicing.getDocument',
       'invoicing.getQuote',
@@ -69,6 +70,6 @@ describe('reading invoices over HTTP', () => {
       'invoicing.receivables',
       'invoicing.settlementOfPayment',
     ])
-    expect(routes.every(({ kind }) => kind === 'query')).toBe(true)
+    expect(own.every(({ kind }) => kind === 'query')).toBe(true)
   })
 })

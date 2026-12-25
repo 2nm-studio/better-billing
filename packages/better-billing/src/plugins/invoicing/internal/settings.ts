@@ -4,8 +4,9 @@
  */
 
 import { z } from 'zod'
-import type { MountOptions, Ref, RepositorySettings } from '../../../core/index.js'
+import type { Context, MountOptions, Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
+import { getProfile } from '../../directory/contract/index.js'
 import type { invoicingRepository } from '../contract/index.js'
 import type { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
 import { Currency, Details, RefSchema, TaxDefinition, Text } from '../contract/schemas.js'
@@ -71,11 +72,6 @@ export interface InvoicingOptions extends DocumentOptions, MountOptions {
       >
     | undefined
   readonly numbering?: Setting<Numbering, NumberingContext> | undefined
-  readonly recipient?:
-    | ((context: {
-        readonly recipient: Ref
-      }) => PartyDetails | undefined | Promise<PartyDetails | undefined>)
-    | undefined
   /** Le code de `receivables` pour votre ORM. */
   readonly repository?: RepositorySettings<typeof invoicingRepository> | undefined
   readonly taxes?: Setting<Taxes, TaxContext> | undefined
@@ -150,14 +146,32 @@ export const resolveIssuer = async (
   return { details: given?.details ?? configured.details, ref: configured.ref }
 }
 
+/** Les coordonnées que l'annuaire connaît, ou rien. */
+export type Lookup = (ref: Ref) => Promise<PartyDetails | undefined>
+
+/** Le contexte d'une écriture qui peut lire l'annuaire. */
+export type Issuing = Context<never, typeof getProfile>
+
+export const lookupOf = (ctx: Pick<Issuing, 'use'>): Lookup => {
+  const get = ctx.use(getProfile)
+  return async ({ id, type }) => {
+    const found = await get?.({ id, type })
+    if (!found) {
+      return
+    }
+    const { id: _id, imageUrl: _imageUrl, type: _type, ...details } = found
+    return details
+  }
+}
+
 export const resolveRecipient = async (
-  options: InvoicingOptions,
   given: { readonly details?: PartyDetails | undefined; readonly ref: Ref },
+  lookup: Lookup,
 ): Promise<Party> => {
   if (given.details) {
     return { details: given.details, ref: given.ref }
   }
-  const found = await options.recipient?.({ recipient: given.ref })
+  const found = await lookup(given.ref)
   if (!found) {
     throw new BillingError('RECIPIENT_DETAILS_MISSING', `${given.ref.type}/${given.ref.id}`)
   }

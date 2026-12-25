@@ -1,4 +1,5 @@
 /** Les commandes de la facture : charger, demander à l'agrégat, enregistrer, publier. */
+
 import type { Context, Ref, TransactionWriter } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
 import {
@@ -13,8 +14,22 @@ import type { Discount } from '../domain/calculation.js'
 import type { InvoiceContent, InvoiceState } from '../domain/invoice.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
-import type { DocumentType, InvoicingOptions, Numbering, Party, PartyInput } from '../settings.js'
-import { resolveIssuer, resolveNumbering, resolveRecipient, resolveRules } from '../settings.js'
+import type {
+  DocumentType,
+  InvoicingOptions,
+  Issuing,
+  Lookup,
+  Numbering,
+  Party,
+  PartyInput,
+} from '../settings.js'
+import {
+  lookupOf,
+  resolveIssuer,
+  resolveNumbering,
+  resolveRecipient,
+  resolveRules,
+} from '../settings.js'
 import type { Header, StoredInvoice } from '../store.js'
 import { insert, load, rowOf, update } from '../store.js'
 import { viewOf } from '../view.js'
@@ -46,6 +61,7 @@ export interface Prepared {
 /** Tout ce que les réglages disent d'un document, lu avant la transaction. */
 export const prepare = async (
   options: InvoicingOptions,
+  lookup: Lookup,
   request: DocumentRequest,
   details: 'given' | 'resolved',
   documentType: DocumentType = 'invoice',
@@ -56,7 +72,7 @@ export const prepare = async (
       ? { details: undefined, ref: request.issuer.ref }
       : await resolveIssuer(options, request.issuer, documentType)
   const recipient =
-    details === 'given' ? request.recipient : await resolveRecipient(options, request.recipient)
+    details === 'given' ? request.recipient : await resolveRecipient(request.recipient, lookup)
   const rules = await resolveRules(
     options,
     { documentType, issuer: issuer.ref, recipient: recipient.ref },
@@ -161,10 +177,10 @@ export const numberingOf = async (
 
 export const createDraft = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: DocumentRequest & { readonly idempotencyKey: string },
 ) => {
-  const prepared = await prepare(options, request, 'given')
+  const prepared = await prepare(options, lookupOf(ctx), request, 'given')
   const invoiceId = await ctx.transaction(async (tx) => {
     const done = await replayed({ db: tx }, 'createDraft', request.idempotencyKey)
     if (done !== undefined) {
@@ -184,10 +200,10 @@ export const createDraft = async (
 
 export const updateDraft = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: DocumentRequest & { readonly invoiceId: string },
 ) => {
-  const prepared = await prepare(options, request, 'given')
+  const prepared = await prepare(options, lookupOf(ctx), request, 'given')
   await ctx.transaction(async (tx) => {
     const stored = await load(tx, request.invoiceId)
     const invoice = Invoice.restore(stored.state)
@@ -197,7 +213,7 @@ export const updateDraft = async (
   return viewOf(await load(ctx.db, request.invoiceId))
 }
 
-export const discardDraft = async (ctx: Context, { invoiceId }: { readonly invoiceId: string }) => {
+export const discardDraft = async (ctx: Issuing, { invoiceId }: { readonly invoiceId: string }) => {
   await ctx.transaction(async (tx) => {
     const stored = await load(tx, invoiceId)
     const invoice = Invoice.restore(stored.state)
@@ -234,7 +250,7 @@ type IssueRequest = { readonly idempotencyKey: string } & (
   | DocumentRequest
 )
 
-export const issue = async (options: InvoicingOptions, ctx: Context, request: IssueRequest) => {
+export const issue = async (options: InvoicingOptions, ctx: Issuing, request: IssueRequest) => {
   const key = request.idempotencyKey
   const before = await replayed(ctx, 'issue', key)
   if (before !== undefined) {
@@ -243,7 +259,7 @@ export const issue = async (options: InvoicingOptions, ctx: Context, request: Is
   const draftId = 'invoiceId' in request ? request.invoiceId : undefined
   // Un brouillon changé entre-temps est relu dans la transaction.
   const read = 'invoiceId' in request ? requestOf(await load(ctx.db, request.invoiceId)) : request
-  const prepared = await prepare(options, read, 'resolved')
+  const prepared = await prepare(options, lookupOf(ctx), read, 'resolved')
   const now = ctx.now()
   const numbering = await numberingOf(options, prepared.header.issuer, now)
 
@@ -274,7 +290,7 @@ export const issue = async (options: InvoicingOptions, ctx: Context, request: Is
   return viewOf(await load(ctx.db, invoiceId))
 }
 
-export const voidInvoice = async (ctx: Context, { invoiceId }: { readonly invoiceId: string }) => {
+export const voidInvoice = async (ctx: Issuing, { invoiceId }: { readonly invoiceId: string }) => {
   await ctx.transaction(async (tx) => {
     const stored = await load(tx, invoiceId)
     const invoice = Invoice.restore(stored.state)
@@ -287,7 +303,7 @@ export const voidInvoice = async (ctx: Context, { invoiceId }: { readonly invoic
 
 export const replace = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   request: DocumentRequest & { readonly idempotencyKey: string; readonly invoiceId: string },
 ) => {
   const key = request.idempotencyKey
@@ -295,7 +311,7 @@ export const replace = async (
   if (before !== undefined) {
     return viewOf(await load(ctx.db, before))
   }
-  const prepared = await prepare(options, request, 'resolved')
+  const prepared = await prepare(options, lookupOf(ctx), request, 'resolved')
   const now = ctx.now()
   const numbering = await numberingOf(options, prepared.header.issuer, now)
 

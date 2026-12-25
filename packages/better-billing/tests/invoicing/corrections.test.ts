@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { awa, settings, stay } from './settings.js'
+import { awa, contacts, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -11,7 +11,7 @@ afterEach(async () => {
 const bench = async () => {
   const kit = await testBilling({
     clock: testClock('2027-01-15T08:00:00.000Z'),
-    plugins: [invoicing(settings)],
+    plugins: [contacts(), invoicing(settings)],
   })
   open.push(kit)
   const billing = kit.billing.invoicing
@@ -58,7 +58,10 @@ describe('a credit note', () => {
     let rate = 1925
     const kit = await testBilling({
       clock: testClock('2027-01-15T08:00:00.000Z'),
-      plugins: [invoicing({ ...settings, taxes: () => ({ vat: { label: 'TVA', rateBp: rate } }) })],
+      plugins: [
+        contacts(),
+        invoicing({ ...settings, taxes: () => ({ vat: { label: 'TVA', rateBp: rate } }) }),
+      ],
     })
     open.push(kit)
     const { invoiceId } = await kit.billing.invoicing.issue({ ...stay, idempotencyKey: 'a' })

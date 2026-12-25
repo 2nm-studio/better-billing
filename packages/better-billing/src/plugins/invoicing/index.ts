@@ -1,6 +1,8 @@
 /** `invoicing` : ce qui est dû. */
+
 import type { Context, EventDefinition, Operation } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
+import { getProfile } from '../directory/contract/index.js'
 import { sendNotification } from '../notifications/contract/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
 import type { DocumentKind } from './contract/documents.js'
@@ -112,15 +114,23 @@ const build = <const Required extends readonly Dependency[]>(
     basePath: options.basePath,
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
-      on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event), {
-        effect: 'money',
-      }),
-      on(InvoiceIssued, async (ctx: Context<never, typeof sendNotification>, { data }) => {
-        await producePending(options, ctx, 'invoice', data.invoiceId)
-        if (!produces(options, 'invoice')) {
-          await deliverInvoice(options, ctx, data.invoiceId)
-        }
-      }),
+      on(
+        PaymentSucceeded,
+        async (ctx: Context<never, typeof getProfile>, event) =>
+          await paymentSucceeded(options, ctx, event),
+        {
+          effect: 'money',
+        },
+      ),
+      on(
+        InvoiceIssued,
+        async (ctx: Context<never, typeof getProfile | typeof sendNotification>, { data }) => {
+          await producePending(options, ctx, 'invoice', data.invoiceId)
+          if (!produces(options, 'invoice')) {
+            await deliverInvoice(options, ctx, data.invoiceId)
+          }
+        },
+      ),
       on(InvoiceSettled, async (ctx, { data }) => {
         await producePending(options, ctx, 'invoice', data.invoiceId)
       }),
@@ -133,22 +143,28 @@ const build = <const Required extends readonly Dependency[]>(
       on(QuoteIssued, async (ctx, { data }) => {
         await producePending(options, ctx, 'quote', data.quoteId)
       }),
-      on(ReceiptIssued, async (ctx: Context<never, typeof sendNotification>, { data }) => {
-        await producePending(options, ctx, 'receipt', data.settlementId)
-        if (!produces(options, 'receipt')) {
-          await deliverReceipt(options, ctx, data.settlementId)
-        }
-      }),
-      on(DocumentProduced, async (ctx: Context<never, typeof sendNotification>, { data }) => {
-        const { documentId, documentType } = data
-        if (documentType === 'invoice') {
-          await deliverInvoice(options, ctx, documentId)
-        } else if (documentType === 'receipt') {
-          await deliverReceipt(options, ctx, documentId)
-        }
-      }),
+      on(
+        ReceiptIssued,
+        async (ctx: Context<never, typeof getProfile | typeof sendNotification>, { data }) => {
+          await producePending(options, ctx, 'receipt', data.settlementId)
+          if (!produces(options, 'receipt')) {
+            await deliverReceipt(options, ctx, data.settlementId)
+          }
+        },
+      ),
+      on(
+        DocumentProduced,
+        async (ctx: Context<never, typeof getProfile | typeof sendNotification>, { data }) => {
+          const { documentId, documentType } = data
+          if (documentType === 'invoice') {
+            await deliverInvoice(options, ctx, documentId)
+          } else if (documentType === 'receipt') {
+            await deliverReceipt(options, ctx, documentId)
+          }
+        },
+      ),
     ],
-    optional: [getPayment, PaymentSucceeded, sendNotification],
+    optional: [getPayment, PaymentSucceeded, sendNotification, getProfile],
     // Demander l'envoi sans moteur d'envoi doit se voir au démarrage.
     requires,
     commands: {

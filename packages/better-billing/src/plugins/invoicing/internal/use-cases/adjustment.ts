@@ -1,5 +1,6 @@
 /** Les avoirs et les notes de débit : un document à part, qui corrige une facture émise. */
-import type { Context, DbReader } from '../../../../core/index.js'
+
+import type { DbReader } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
 import { CreditNoteIssued, DebitNoteIssued } from '../../contract/index.js'
 import { MAX_LINES } from '../../contract/schemas.js'
@@ -8,7 +9,8 @@ import type { DocumentContent, Tax } from '../domain/calculation.js'
 import { calculate } from '../domain/calculation.js'
 import { Invoice } from '../domain/invoice.js'
 import { formatNumber } from '../domain/numbering.js'
-import type { InvoicingOptions } from '../settings.js'
+import type { InvoicingOptions, Issuing } from '../settings.js'
+import { lookupOf } from '../settings.js'
 import { insertLines, load, update } from '../store.js'
 import type { DocumentRequest } from './invoice.js'
 import { announce, nextRank, numberingOf, prepare, replayed } from './invoice.js'
@@ -82,7 +84,7 @@ const atRatesOf = (invoice: DocumentContent, content: DocumentContent): Document
 
 export const issueAdjustment = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   kind: Kind,
   request: AdjustmentRequest,
 ) => {
@@ -97,6 +99,7 @@ export const issueAdjustment = async (
   // La devise et les parties sont celles de la facture corrigée, pas un choix de l'appel.
   const prepared = await prepare(
     options,
+    lookupOf(ctx),
     {
       currency: state.currency,
       issuer: { details: header.issuerDetails ?? undefined, ref: header.issuer },

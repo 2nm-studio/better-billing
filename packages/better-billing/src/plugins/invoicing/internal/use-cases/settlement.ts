@@ -1,6 +1,8 @@
 /** L'argent reçu : annoncé par `payments` ou enregistré à la main, pris une seule fois. */
+
 import type { Context, DbReader, Ref, Row, TransactionWriter } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
+import type { getProfile } from '../../../directory/contract/index.js'
 import { getPayment } from '../../../payments/contract/index.js'
 import type { DocumentContent, PartyContent } from '../../contract/documents.js'
 import { ReceiptIssued, SettlementUnallocated } from '../../contract/index.js'
@@ -14,8 +16,8 @@ import { freeze } from '../documents/freeze.js'
 import { Invoice } from '../domain/invoice.js'
 import { dayOf, formatNumber } from '../domain/numbering.js'
 import { Settlement } from '../domain/settlement.js'
-import type { InvoicingOptions, Numbering, Party } from '../settings.js'
-import { resolveIssuer, resolveNumbering } from '../settings.js'
+import type { InvoicingOptions, Issuing, Lookup, Numbering, Party } from '../settings.js'
+import { lookupOf, resolveIssuer, resolveNumbering } from '../settings.js'
 import { load, update } from '../store.js'
 import { announce, nextRank, replayed } from './invoice.js'
 
@@ -83,6 +85,7 @@ interface Signing {
 const signingFor = async (
   options: InvoicingOptions,
   db: DbReader,
+  lookup: Lookup,
   { invoiceId, recipient }: { readonly invoiceId?: string | undefined; readonly recipient: Ref },
   now: Date,
 ): Promise<Signing | undefined> => {
@@ -104,7 +107,7 @@ const signingFor = async (
     // Des détails absents ne retiennent pas l'argent : le reçu montre la référence.
     recipient: invoice
       ? { details: invoice.recipientDetails, ref: invoice.recipient }
-      : { details: (await options.recipient?.({ recipient })) ?? null, ref: recipient },
+      : { details: (await lookup(recipient)) ?? null, ref: recipient },
   }
 }
 
@@ -227,7 +230,7 @@ interface PaymentEvent {
 /** Seules les cibles `invoice` concernent ce plugin. */
 export const paymentSucceeded = async (
   options: InvoicingOptions,
-  ctx: Context,
+  ctx: Issuing,
   { data, time }: PaymentEvent,
 ): Promise<void> => {
   const { amountMinor, currency, payer, paymentId, target } = data
@@ -235,7 +238,13 @@ export const paymentSucceeded = async (
     return
   }
   const now = ctx.now()
-  const signing = await signingFor(options, ctx.db, { invoiceId: target.id, recipient: payer }, now)
+  const signing = await signingFor(
+    options,
+    ctx.db,
+    lookupOf(ctx),
+    { invoiceId: target.id, recipient: payer },
+    now,
+  )
   await ctx.transaction(async (tx) => {
     await take(
       tx,
@@ -261,7 +270,7 @@ export interface MoneyRequest {
   readonly paymentId: string
 }
 
-type Ctx = Context<never, typeof getPayment>
+type Ctx = Context<never, typeof getPayment | typeof getProfile>
 
 /** Avec `payments`, c'est lui qui dit le montant, et seul un paiement réussi compte. */
 const amountOf = async (ctx: Ctx, request: MoneyRequest) => {
@@ -305,7 +314,7 @@ const record = async (
   // La somme d'un paiement déjà pris n'est pas relue.
   const amount = known ?? (await amountOf(ctx, request))
   const now = ctx.now()
-  const signing = await signingFor(options, ctx.db, about, now)
+  const signing = await signingFor(options, ctx.db, lookupOf(ctx), about, now)
 
   const settlementId = await ctx.transaction(async (tx) => {
     const done = await replayed({ db: tx }, command, key)

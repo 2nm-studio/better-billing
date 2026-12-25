@@ -1,7 +1,9 @@
 // L'application de la page Factures : sa propre base, avec le schéma que la bibliothèque génère.
+
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
+import { directory } from '@2nm-studio/better-billing/directory'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
 import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/reminders'
@@ -36,6 +38,7 @@ const email = notificationChannel.fill('email', {
   },
 })
 
+const AWA = { email: 'awa@example.com', name: 'Awa' }
 const account = { country: 'CM', currencies: ['XAF', 'EUR'], holder: 'Clinique Akwa' }
 const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 
@@ -45,9 +48,13 @@ export const billing = createBilling({
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
     notifications({ channels: [email], from: 'facturation@clinique.example' }),
+    // Le nom et l'adresse de chaque client, comme votre base les donnerait.
+    directory({
+      patient: { get: () => Promise.resolve(AWA), kind: 'user', label: { fr: 'Patient' } },
+      user: { get: () => Promise.resolve(AWA) },
+    }),
     invoicing({
       delivery: {},
-      recipient: () => ({ email: 'awa@example.com', name: 'Awa' }),
       colors: { primary: '#4338CA' },
       currencies: ['XAF', 'EUR'],
       defaultCurrency: 'XAF',

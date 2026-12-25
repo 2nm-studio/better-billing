@@ -15,7 +15,7 @@ import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
-import { settings } from './invoicing/settings.js'
+import { contacts, settings } from './invoicing/settings.js'
 import { testBilling } from './kit/index.js'
 
 const awa = { id: 'awa', type: 'user' }
@@ -181,6 +181,7 @@ describe('with the official plugins', () => {
     const billing = await compose(
       [
         payments({ providers: [manualProvider({ id: 'counter' })] }),
+        contacts(),
         invoicing(settings),
         openapi(),
         asyncapi(),
@@ -227,6 +228,7 @@ describe('official titles', () => {
   it('titles every opened function and every event', async () => {
     const billing = await compose([
       payments({ providers: [manualProvider({ id: 'counter' })] }),
+      contacts(),
       invoicing(settings),
       checkout({ url: 'https://shop.test/pay' }),
       notifications({ channels: [] }),

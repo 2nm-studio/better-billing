@@ -1,3 +1,4 @@
+import { directory } from '../../src/plugins/directory/index.js'
 import type { InvoicingOptions } from '../../src/plugins/invoicing/index.js'
 import { drizzleInvoicing } from '../../src/plugins/invoicing/repository/drizzle/index.js'
 
@@ -28,7 +29,6 @@ export const settings: InvoicingOptions = {
     }
     return { format: `FAC-${year}${month}${day}-{sequence:4}`, sequenceId: `invoice-${year}` }
   },
-  recipient: ({ recipient }) => (recipient.id === 'p-42' ? { name: 'Awa' } : undefined),
   taxes: { vat: { label: 'TVA', rateBp: 1925 } },
   timeZone: 'Africa/Douala',
 }
@@ -46,3 +46,12 @@ export const stay = {
   ],
   recipient: { ref: awa },
 }
+
+/** L'annuaire des essais : il ne connaît qu'Awa. */
+export const contacts = () =>
+  directory({
+    patient: {
+      get: (id) => Promise.resolve(id === 'p-42' ? { name: 'Awa' } : null),
+      kind: 'user',
+    },
+  })

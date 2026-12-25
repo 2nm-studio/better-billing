@@ -3,7 +3,7 @@ import { invoicing } from '../../src/plugins/invoicing/index.js'
 import { payments } from '../../src/plugins/payments/index.js'
 import { manualProvider } from '../../src/plugins/payments/manual/index.js'
 import { testBilling, testClock } from '../kit/index.js'
-import { awa, settings, stay } from './settings.js'
+import { awa, contacts, settings, stay } from './settings.js'
 
 const open: { close: () => Promise<void> }[] = []
 afterEach(async () => {
@@ -17,7 +17,7 @@ const alone = async () => {
   const clock = testClock('2027-01-15T08:00:00.000Z')
   const kit = await testBilling({
     clock,
-    plugins: [invoicing(settings)],
+    plugins: [contacts(), invoicing(settings)],
   })
   open.push(kit)
   return { billing: kit.billing.invoicing, clock, kit }
@@ -26,7 +26,7 @@ const alone = async () => {
 const withPayments = async () => {
   const kit = await testBilling({
     clock: testClock('2027-01-15T08:00:00.000Z'),
-    plugins: [payments({ providers: [manualProvider()] }), invoicing(settings)],
+    plugins: [payments({ providers: [manualProvider()] }), contacts(), invoicing(settings)],
   })
   open.push(kit)
   const pay = async (invoiceId: string, amountMinor: number, currency = 'XAF') => {
@@ -106,6 +106,7 @@ describe('money announced by payments', () => {
     const kit = await testBilling({
       plugins: [
         payments({ providers: [manualProvider()] }),
+        contacts(),
         invoicing({ ...settings, issuer: undefined }),
       ],
     })
