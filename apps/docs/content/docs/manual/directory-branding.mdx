@@ -41,13 +41,13 @@ La même forme pour une personne et une organisation.
 | Identité | `firstName`, `lastName` | `name`, `legalForm` |
 | `fullName`, calculé, jamais à fournir | prénom et nom | nom, et forme juridique s'il y en a une |
 | `emails` | une liste, libellés facultatifs | pareil |
-| `phones` | une liste : `countryCode` et `number` obligatoires, `extension` (poste) et `label` facultatifs | pareil |
+| `phones` | une liste : `countryCode` et `number` obligatoires, `areaCode` (indicatif régional), `extension` (poste) et `label` facultatifs | pareil |
 | `address` | `line1`, `city`, `country` obligatoires ; `line2`, `region`, `postalCode` facultatifs | pareil |
 | `taxId`, `imageUrl` | facultatifs | pareil |
 
 La forme juridique est facultative. Un seul champ de nom pour une personne ? Rendez `name`. Le premier e-mail et le premier téléphone sont les principaux. Une adresse sans `line1`, `city` ou `country` compte comme absente. Les autres champs de votre ligne n'en sortent pas. `user` et `organization` n'ont pas besoin de `kind`.
 
-Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis le numéro, sans le poste.
+Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis l'indicatif régional s'il y en a un et le numéro, sans le poste.
 
 ### Exiger des champs sur les factures
 ```ts

@@ -1,6 +1,6 @@
 /** La fiche commune des personnes et des organisations (BB-37). */
 import { afterAll, describe, expect, it } from 'vitest'
-import { normalized, ProfileInput } from '../src/plugins/directory/contract/profile.js'
+import { dialable, normalized, ProfileInput } from '../src/plugins/directory/contract/profile.js'
 import { directory } from '../src/plugins/directory/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { settings, stay } from './invoicing/settings.js'
@@ -74,6 +74,12 @@ describe('a profile', () => {
     const phones = [{ number: '690000000' }, { countryCode: '+237', extension: '12', number: '6' }]
 
     expect(normalized('user', { name: 'Awa', phones }).phones).toEqual([phones[1]])
+  })
+
+  it('dials the area code between the country code and the number', () => {
+    const phone = { areaCode: '11', countryCode: '+55', number: '91234-5678' }
+
+    expect(dialable(phone)).toBe('+5511912345678')
   })
 
   it('takes an address with no city or country as absent', async () => {

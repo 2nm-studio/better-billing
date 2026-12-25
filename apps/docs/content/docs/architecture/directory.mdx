@@ -124,7 +124,7 @@ directory({
 | `fullName`, **calculé**, jamais à fournir | prénom et nom : « Awa Ndiaye » | nom, suivi de la forme juridique s'il y en a une : « Clinique Akwa SARL », ou « Clinique Akwa » |
 | `taxId` | facultatif | facultatif, souvent exigé |
 | `emails` | une liste, avec un libellé facultatif | la même |
-| `phones` | une liste : `countryCode` et `number` obligatoires, `extension` (poste) et `label` facultatifs | la même |
+| `phones` | une liste : `countryCode` et `number` obligatoires, `areaCode` (indicatif régional), `extension` (poste) et `label` facultatifs | la même |
 | `address` | facultative ; voir ci-dessous | la même |
 | `imageUrl` | photo | logo |
 
@@ -145,7 +145,7 @@ Une adresse sans l'un des trois champs obligatoires compte comme **absente** : e
 
 La forme juridique est facultative. Une personne dont vous n'avez qu'un champ de nom : rendez `name`.
 
-Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis le numéro, sans le poste.
+Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis l'indicatif régional s'il y en a un et le numéro, sans le poste.
 
 ### Ce qu'une facture demanderait
 La référence seule. L'annuaire fait le reste, et la facture garde une copie de la fiche.

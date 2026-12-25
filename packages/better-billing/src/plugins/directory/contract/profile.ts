@@ -10,6 +10,8 @@ export type Kind = (typeof KINDS)[number]
 
 export const Email = z.object({ address: Text, label: Shown })
 export const Phone = z.object({
+  /** L'indicatif de la région ou de la ville, là où il se saisit à part : `11`. */
+  areaCode: Shown,
   /** L'indicatif du pays : `+237`. */
   countryCode: z.string().regex(/^\+\d{1,4}$/u),
   /** Le poste, derrière un standard. */
@@ -88,8 +90,8 @@ export const normalized = <Given extends ProfileInput>(kind: Kind, given: Given)
 }
 
 /** Le numéro à composer : l'indicatif puis les chiffres, sans le poste. */
-export const dialable = ({ countryCode, number }: z.output<typeof Phone>): string =>
-  `${countryCode}${number.replaceAll(NOT_DIGIT, '')}`
+export const dialable = ({ areaCode = '', countryCode, number }: z.output<typeof Phone>): string =>
+  `${countryCode}${`${areaCode}${number}`.replaceAll(NOT_DIGIT, '')}`
 
 /** La première adresse de la liste reçoit les envois. */
 export const mainEmail = (details: unknown): string | undefined => {
