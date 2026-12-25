@@ -7,24 +7,51 @@ description: Comment un prestataire de paiement prévient la bibliothèque, quel
 
 Un webhook est l'appel qu'un prestataire fait à votre serveur quand un paiement avance. Cette notion est commune aux prestataires ; un prestataire sans webhook, comme le [règlement manuel](./payments/manual), n'en déclare pas.
 
-## Qui fait quoi
+## Enregistrer d'abord
+**Tout appel reçu est enregistré avant d'être vérifié ou lu**, qu'il soit authentique ou non. Ensuite seulement vient son sort. Rien de ce qui arrive ne se perd : un refus, une erreur ou un arrêt du serveur laisse une ligne, qu'on peut examiner et rejouer.
+
 | Partie | Son travail |
 | --- | --- |
 | Cœur | ouvrir une adresse publique et remettre la requête brute au plugin |
-| Paiements | taille, doublons, réponse, reprise, changement d'état de la tentative |
+| Paiements | enregistrer, faire vérifier, marquer, répondre, reprendre, changer l'état de la tentative |
 | Prestataire | dire si l'appel est authentique et de quelle tentative il parle |
 
 ```mermaid
 sequenceDiagram
   Prestataire->>Cœur: POST /webhooks/payments/identifiant
   Cœur->>Paiements: requête brute
+  Paiements->>billing_webhooks: enregistre (received)
   Paiements->>Module du prestataire: verify
-  Paiements->>Module du prestataire: read
-  Paiements->>Paiements: note l'événement, une seule fois
-  Paiements-->>Prestataire: 200
-  Paiements->>Module du prestataire: status, si besoin
-  Paiements->>Paiements: la tentative change d'état
+  alt refusé
+    Paiements->>billing_webhooks: rejected
+    Paiements-->>Prestataire: 401
+  else authentique
+    Paiements->>Module du prestataire: read
+    Paiements-->>Prestataire: 200
+    Paiements->>Module du prestataire: status, si besoin
+    Paiements->>billing_webhooks: processed ou failed
+  end
 ```
+
+## La table des webhooks
+`billing_webhooks` est réservée aux appels entrants. Elle n'a rien à voir avec `billing_events`, les événements que les plugins publient.
+
+| Colonne | Contenu |
+| --- | --- |
+| `id`, `receivedAt` | l'appel et son heure |
+| `provider` | l'identifiant demandé dans l'adresse |
+| `method`, `url`, `headers`, `body` | la requête telle que reçue |
+| `status` | `received`, `rejected`, `processed`, `failed`, `duplicate` |
+| `eventId?`, `reference?` | connus après vérification |
+| `error?`, `tries`, `processedAt?` | pourquoi il a échoué, combien de fois, quand il a abouti |
+
+| `status` | Quand | Reprise |
+| --- | --- | --- |
+| `received` | enregistré, pas encore traité | par la tâche, si le serveur est tombé |
+| `rejected` | pas authentique | jamais toute seule |
+| `processed` | la tentative est à jour | non |
+| `failed` | authentique, traitement en erreur | oui, puis à la main |
+| `duplicate` | événement déjà traité | non |
 
 ## Ce qu'un prestataire déclare
 ```ts
@@ -59,10 +86,11 @@ Le cœur fournit des aides (HMAC, comparaison à temps constant), pas obligatoir
 | Règle | Pourquoi |
 | --- | --- |
 | Pas d'appelant ni de contrôle d'origine sur ces adresses | c'est un serveur qui appelle |
-| `verify` avant toute lecture ; refus : 401 | l'adresse est publique |
+| Enregistrement, puis `verify`, puis lecture | rien ne se perd, rien de faux n'agit |
 | Corps limité à 1 Mo | même raison |
-| Un `eventId` par prestataire n'est noté qu'une fois | les prestataires répètent leurs appels |
-| Réponse dès que l'événement est noté ; traitement avec reprise | ne pas faire attendre ni perdre |
+| Les doublons se reconnaissent **après** `verify`, sur `eventId` | sinon un faux appel ferait ignorer le vrai |
+| Réponse dès que l'appel est vérifié ; traitement avec reprise | ne pas faire attendre ni perdre |
+| Enregistrement impossible : 500 | le prestataire renverra |
 | Avec `status`, c'est sa réponse qui change l'état, pas le corps reçu | arrivées dans le désordre, corps rejoué |
 | Un paiement réussi ou échoué ne revient pas en arrière | même raison |
 | Montant ou devise différents : pas de succès | protection |
@@ -74,20 +102,20 @@ Certains prestataires exigent une réponse précise ou un appel d'essai : `verif
 Deux comptes chez un même prestataire sont deux identifiants, donc deux adresses et deux secrets.
 
 ## Quand le webhook n'arrive pas
-Le plugin des paiements a **une** tâche planifiée : elle appelle `status` pour les tentatives restées en cours, chez tout prestataire qui le déclare.
+Le plugin des paiements a **une** tâche planifiée : elle reprend les appels restés `received` ou `failed`, puis appelle `status` pour les tentatives en cours, chez tout prestataire qui le déclare.
+
+## Ce que ce choix demande
+| Conséquence | Réponse |
+| --- | --- |
+| N'importe qui peut remplir la table | corps limité à 1 Mo, limite de débit à poser par votre application, purge des `rejected` |
+| Le corps garde des données du payeur | durée de conservation réglable, puis purge |
+| Un secret fixe arrive dans un en-tête | le prestataire désigne les en-têtes à masquer après vérification |
 
 ## Changements nécessaires
 | Où | Quoi |
 | --- | --- |
 | Cœur | une adresse publique qu'un plugin déclare, avec le corps brut |
-| Paiements | table `billing_provider_events`, recherche d'une tentative par prestataire et référence, tâche de vérification |
-
-| `billing_provider_events` | |
-| --- | --- |
-| `provider`, `eventId` | uniques ensemble |
-| `reference` | la tentative visée |
-| `receivedAt`, `processedAt?` | suivi et reprise |
-| `bodyHash` | preuve sans garder les données du payeur |
+| Paiements | table `billing_webhooks`, recherche d'une tentative par prestataire et référence, tâche de reprise |
 
 | Option pour l'adresse | Bon | Moins bon |
 | --- | --- | --- |
@@ -98,5 +126,6 @@ Le plugin des paiements a **une** tâche planifiée : elle appelle `status` pour
 | Terme | Dans le code | Sens | Ne veut pas dire |
 | --- | --- | --- | --- |
 | Webhook | `webhook` | appel entrant d'un prestataire | un événement de la bibliothèque |
+| Appel reçu | `billing_webhooks` | une ligne par appel, authentique ou non | un événement publié (`billing_events`) |
 | Événement du prestataire | `eventId` | une annonce, parfois répétée | un changement d'état certain |
 | État | `status` | ce que le prestataire répond quand on demande | le corps du webhook |
