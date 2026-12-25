@@ -39,12 +39,12 @@ La même forme pour une personne et une organisation.
 | Champ | `user` | `organization` |
 | --- | --- | --- |
 | Identité | `firstName`, `lastName` | `name`, `legalForm` |
-| `fullName`, toujours rendu | prénom et nom | nom et forme juridique |
+| `fullName`, calculé, jamais à fournir | prénom et nom | nom, et forme juridique s'il y en a une |
 | `emails`, `phones` | des listes, libellés facultatifs | pareil |
 | `address` | `line1`, `city`, `country` obligatoires ; `line2`, `region`, `postalCode` facultatifs | pareil |
 | `taxId`, `imageUrl` | facultatifs | pareil |
 
-Un seul champ de nom chez vous ? Rendez `fullName` ou `name`. Le premier e-mail et le premier téléphone sont les principaux. Une adresse sans `line1`, `city` ou `country` compte comme absente. Les autres champs de votre ligne n'en sortent pas. `user` et `organization` n'ont pas besoin de `kind`.
+La forme juridique est facultative. Un seul champ de nom pour une personne ? Rendez `name`. Le premier e-mail et le premier téléphone sont les principaux. Une adresse sans `line1`, `city` ou `country` compte comme absente. Les autres champs de votre ligne n'en sortent pas. `user` et `organization` n'ont pas besoin de `kind`.
 
 ### Exiger des champs sur les factures
 ```ts

@@ -121,7 +121,7 @@ directory({
 | Champ | `user` | `organization` |
 | --- | --- | --- |
 | Identité | `firstName`, `lastName` | `name`, `legalForm` (SARL, SAS, SASU…) |
-| `fullName`, **toujours rendu** | prénom et nom : « Awa Ndiaye » | nom et forme : « Clinique Akwa SARL » |
+| `fullName`, **calculé**, jamais à fournir | prénom et nom : « Awa Ndiaye » | nom, suivi de la forme juridique s'il y en a une : « Clinique Akwa SARL », ou « Clinique Akwa » |
 | `taxId` | facultatif | facultatif, souvent exigé |
 | `emails` | une liste, avec un libellé facultatif | la même |
 | `phones` | une liste, avec un libellé facultatif | la même |
@@ -143,7 +143,7 @@ Une personne et une organisation ont les **mêmes coordonnées** : `emails`, `ph
 
 Une adresse sans l'un des trois champs obligatoires compte comme **absente** : elle n'est pas imprimée à moitié, et `missing` la signale.
 
-Si vos données n'ont qu'un champ, rendez `fullName` directement : le découpage n'est pas obligatoire.
+La forme juridique est facultative. Une personne dont vous n'avez qu'un champ de nom : rendez `name`.
 
 ### Ce qu'une facture demanderait
 La référence seule. L'annuaire fait le reste, et la facture garde une copie de la fiche.
@@ -158,7 +158,7 @@ await billing.invoicing.issue({
 `details` reste accepté pour un client qui n'est dans aucune de vos tables (vente au comptoir), avec les mêmes champs que la fiche.
 
 ### Quand une donnée obligatoire manque
-Vous déclarez ce que vos documents exigent. Par défaut, seul `fullName` l'est.
+Vous déclarez ce que vos documents exigent. Par défaut, seul un nom l'est.
 
 ```ts
 invoicing({

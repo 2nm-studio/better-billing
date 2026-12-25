@@ -1,5 +1,6 @@
 /** La fiche commune des personnes et des organisations (BB-37). */
 import { afterAll, describe, expect, it } from 'vitest'
+import { normalized, ProfileInput } from '../src/plugins/directory/contract/profile.js'
 import { directory } from '../src/plugins/directory/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { settings, stay } from './invoicing/settings.js'
@@ -62,6 +63,11 @@ describe('a profile', () => {
       kind: 'organization',
       phones: [],
     })
+  })
+
+  it('always computes the full name, with or without a legal form', () => {
+    expect(normalized('organization', { name: 'Akwa' }).fullName).toBe('Akwa')
+    expect(ProfileInput.parse({ fullName: 'Autre', name: 'Akwa' })).toEqual({ name: 'Akwa' })
   })
 
   it('takes an address with no city or country as absent', async () => {

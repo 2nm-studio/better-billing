@@ -135,7 +135,7 @@ export interface PartyInput {
 export const frozen = (ref: Ref, details: PartyDetails): PartyDetails =>
   normalized((details.kind as Kind | undefined) ?? kindOf(ref.type, details), details)
 
-/** Les champs de la fiche que vos factures exigent, par forme ; `fullName` l'est toujours. */
+/** Les champs de la fiche que vos factures exigent, par forme ; un nom l'est toujours. */
 export type RequiredField =
   | 'address'
   | 'address.line2'

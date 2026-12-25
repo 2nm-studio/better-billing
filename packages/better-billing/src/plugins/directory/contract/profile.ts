@@ -27,7 +27,6 @@ export const profileFields = {
   address: Address.partial().optional(),
   emails: z.array(Email).optional(),
   firstName: Shown,
-  fullName: Shown,
   imageUrl: Shown,
   lastName: Shown,
   legalForm: Shown,
@@ -53,7 +52,8 @@ const joined = (...parts: (string | undefined)[]): string => parts.filter(Boolea
 export const fullNameOf = (kind: Kind, given: ProfileInput): string => {
   const composed =
     kind === 'user' ? joined(given.firstName, given.lastName) : joined(given.name, given.legalForm)
-  return given.fullName || composed || given.name || ''
+  // Une personne dont vous n'avez qu'un champ de nom : `name`.
+  return composed || given.name || ''
 }
 
 /** La forme d'une référence quand personne ne l'a dite. */

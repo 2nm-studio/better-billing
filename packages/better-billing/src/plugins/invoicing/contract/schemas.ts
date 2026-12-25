@@ -16,8 +16,8 @@ export const RefSchema = z.object({ id: Text, type: Text })
 /** La fiche figée sur un document : les champs de l'annuaire, et les vôtres en plus. */
 export const Details = z
   .looseObject(profileFields)
-  .refine((given) => given.fullName || given.name || given.firstName || given.lastName, {
-    message: 'say fullName, name, or firstName and lastName',
+  .refine((given) => given.name || given.firstName || given.lastName, {
+    message: 'say name, or firstName and lastName',
   })
 
 export const TaxDefinition = z.object({ label: Text, rateBp: Rate })
