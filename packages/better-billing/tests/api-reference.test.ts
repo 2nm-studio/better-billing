@@ -6,11 +6,14 @@ import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
 import { openapi } from '../src/plugins/api-reference/openapi.js'
 import { reference } from '../src/plugins/api-reference/reference.js'
+import { catalog } from '../src/plugins/catalog/index.js'
 import { checkout } from '../src/plugins/checkout/index.js'
+import { entitlements } from '../src/plugins/entitlements/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { subscriptions } from '../src/plugins/subscriptions/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
 import { settings } from './invoicing/settings.js'
 import { testBilling } from './kit/index.js'
@@ -215,6 +218,9 @@ describe('official titles', () => {
       checkout({ url: 'https://shop.test/pay' }),
       notifications({ channels: [] }),
       workflows([]),
+      catalog(),
+      subscriptions(),
+      entitlements(),
     ])
     const { contracts, events, routes } = billing.$registry
     const untitled = [

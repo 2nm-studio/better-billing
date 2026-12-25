@@ -28,77 +28,118 @@ const subscribed = z.object({ period, subscription })
 const subscriber = z.object({ id: text, type: text })
 
 export const createPlan = subscriptionsApi.command('createPlan', {
+  title: 'Créer un plan',
+  tag: 'plans',
   input: planInput,
   output: planVersion,
 })
 export const publishPlanVersion = subscriptionsApi.command('publishPlanVersion', {
+  title: 'Publier une version de plan',
+  tag: 'plans',
   input: versionInput,
   output: planVersion,
 })
 export const archivePlan = subscriptionsApi.command('archivePlan', {
+  title: 'Archiver un plan',
+  tag: 'plans',
   input: z.object({ planId: text }),
   output: planVersion,
 })
 export const getPlanVersion = subscriptionsApi.query('getPlanVersion', {
+  title: 'Lire une version de plan',
+  tag: 'plans',
   input: byPlanVersion,
   output: planVersion.nullable(),
 })
 export const getPublicPlan = subscriptionsApi.query('getPublicPlan', {
+  title: 'Lire un plan publié',
+  tag: 'plans',
   input: z.object({ planId: text }),
   output: planVersion.nullable(),
 })
 export const listPublicPlans = subscriptionsApi.query('listPublicPlans', {
+  title: 'Lister les plans publiés',
+  tag: 'plans',
   input: planPage,
   output: planVersions,
 })
 
 export const subscribe = subscriptionsApi.command('subscribe', {
+  title: 'Souscrire',
+  tag: 'contracts',
   input: z.object({ planVersionId: text, quantity: quantity.default(1), subscriber }),
   output: subscribed,
 })
 export const get = subscriptionsApi.query('get', {
+  title: 'Lire une souscription',
+  tag: 'contracts',
   input: bySubscription,
   output: subscription.nullable(),
 })
 export const list = subscriptionsApi.query('list', {
+  title: 'Lister les souscriptions',
+  tag: 'contracts',
   input: subscriptionPage,
   output: subscriptions,
 })
-export const renew = subscriptionsApi.command('renew', { input: bySubscription, output: period })
+export const renew = subscriptionsApi.command('renew', {
+  title: 'Renouveler',
+  tag: 'contracts',
+  input: bySubscription,
+  output: period,
+})
 export const cancel = subscriptionsApi.command('cancel', {
+  title: 'Résilier',
+  tag: 'contracts',
   input: bySubscription,
   output: subscription,
 })
 export const changePlan = subscriptionsApi.command('changePlan', {
+  title: 'Changer de plan',
+  tag: 'contracts',
   input: z.object({ planVersionId: text, quantity: quantity.optional(), subscriptionId: text }),
   output: period,
 })
 export const addSeats = subscriptionsApi.command('addSeats', {
+  title: 'Ajouter des places',
+  tag: 'contracts',
   input: z.object({ quantity, subscriptionId: text }),
   output: period,
 })
 export const removeSeats = subscriptionsApi.command('removeSeats', {
+  title: 'Retirer des places',
+  tag: 'contracts',
   input: z.object({ quantity, subscriptionId: text }),
   output: subscription,
 })
 export const activatePeriod = subscriptionsApi.command('activatePeriod', {
+  title: 'Activer une période',
+  tag: 'contracts',
   input: z.object({ periodId: text, reference: text.optional() }),
   output: period,
 })
 
 export const createOffer = subscriptionsApi.command('createOffer', {
+  title: 'Créer une offre',
+  tag: 'offers',
   input: offerInput,
   output: offer,
 })
 export const getOffer = subscriptionsApi.query('getOffer', {
+  title: 'Lire une offre',
+  tag: 'offers',
   input: byOffer,
   output: offer.nullable(),
 })
 export const acceptOffer = subscriptionsApi.command('acceptOffer', {
+  title: 'Accepter une offre',
+  tag: 'offers',
   input: z.object({ offerId: text, quantity: quantity.default(1) }),
   output: subscribed,
 })
 export const withdrawOffer = subscriptionsApi.command('withdrawOffer', {
+  title: 'Retirer une offre',
+  tag: 'offers',
   input: byOffer,
   output: offer,
 })

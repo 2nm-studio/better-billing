@@ -8,6 +8,8 @@ const id = z.string()
 const held = { subscriber: ref, subscriptionId: id }
 
 export const SubscriptionPeriodOpened = subscriptionsApi.event('SubscriptionPeriodOpened', {
+  title: 'Période ouverte',
+  tag: 'contracts',
   data: z.object({
     ...held,
     amount: money,
@@ -21,6 +23,8 @@ export const SubscriptionPeriodOpened = subscriptionsApi.event('SubscriptionPeri
 })
 
 export const SubscriptionPeriodActivated = subscriptionsApi.event('SubscriptionPeriodActivated', {
+  title: 'Période activée',
+  tag: 'contracts',
   data: z.object({
     ...held,
     assignment,
@@ -40,6 +44,8 @@ export const SubscriptionPeriodActivated = subscriptionsApi.event('SubscriptionP
 })
 
 export const SubscriptionSeatsAdded = subscriptionsApi.event('SubscriptionSeatsAdded', {
+  title: 'Places ajoutées',
+  tag: 'contracts',
   data: z.object({
     ...held,
     added: z.number(),
@@ -54,18 +60,24 @@ export const SubscriptionSeatsAdded = subscriptionsApi.event('SubscriptionSeatsA
 })
 
 export const SubscriptionCancelled = subscriptionsApi.event('SubscriptionCancelled', {
+  title: 'Souscription résiliée',
+  tag: 'contracts',
   data: z.object({ ...held, paidUntil: z.string().nullable() }),
   type: 'billing.subscription.cancelled',
   version: 1,
 })
 
 export const OfferCreated = subscriptionsApi.event('OfferCreated', {
+  title: 'Offre créée',
+  tag: 'offers',
   data: z.object({ offerId: id, planVersionId: id, subscriber: ref, validUntil: z.string() }),
   type: 'billing.subscription.offer-created',
   version: 1,
 })
 
 export const SubscriptionPaymentUnmatched = subscriptionsApi.event('SubscriptionPaymentUnmatched', {
+  title: 'Paiement sans période',
+  tag: 'contracts',
   data: z.object({
     ...held,
     expected: money,

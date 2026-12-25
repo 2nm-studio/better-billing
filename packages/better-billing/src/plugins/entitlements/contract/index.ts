@@ -3,7 +3,15 @@ import { z } from 'zod'
 import { contract } from '../../../core/index.js'
 import { allocation, featureType, includedValue } from '../../catalog/contract/index.js'
 
-export const entitlementsApi = contract('entitlements', 1)
+export const entitlementsApi = contract('entitlements', 1, {
+  title: 'Droits',
+  description: 'Ce que chacun peut faire, et ce qu’il a consommé.',
+  tags: {
+    usage: { title: 'Droits et consommation' },
+    seats: { title: 'Places' },
+    grants: { title: 'Attributions' },
+  },
+})
 
 const text = z.string().min(1)
 export const ref = z.object({ id: text, type: text })
@@ -62,12 +70,21 @@ export const consumption = z.object({
   status,
 })
 
-export const check = entitlementsApi.query('check', { input: asked, output: answer })
+export const check = entitlementsApi.query('check', {
+  title: 'Vérifier un droit',
+  tag: 'usage',
+  input: asked,
+  output: answer,
+})
 export const list = entitlementsApi.query('list', {
+  title: 'Lister les droits',
+  tag: 'usage',
   input: z.object(holder),
   output: z.object({ rows: z.array(right) }),
 })
 export const listConsumptions = entitlementsApi.query('listConsumptions', {
+  title: 'Lister les consommations',
+  tag: 'usage',
   input: z.object({
     ...holder,
     limit: z.number().int().min(1).max(100).default(50),
@@ -81,31 +98,61 @@ export const listConsumptions = entitlementsApi.query('listConsumptions', {
   }),
 })
 export const listSeatPools = entitlementsApi.query('listSeatPools', {
+  title: 'Lister les places',
+  tag: 'seats',
   input: z.object({ customer: ref }),
   output: z.array(seatPool),
 })
 
-export const consume = entitlementsApi.command('consume', { input: taking, output: operation })
-export const reserve = entitlementsApi.command('reserve', { input: taking, output: operation })
+export const consume = entitlementsApi.command('consume', {
+  title: 'Consommer',
+  tag: 'usage',
+  input: taking,
+  output: operation,
+})
+export const reserve = entitlementsApi.command('reserve', {
+  title: 'Réserver',
+  tag: 'usage',
+  input: taking,
+  output: operation,
+})
 export const confirm = entitlementsApi.command('confirm', {
+  title: 'Confirmer une réservation',
+  tag: 'usage',
   input: z.object({ amount: whole, operationKey: text }),
   output: operation,
 })
 export const release = entitlementsApi.command('release', {
+  title: 'Libérer une réservation',
+  tag: 'usage',
   input: z.object({ operationKey: text }),
   output: operation,
 })
 
 const seat = z.object({ beneficiary: ref, poolId: text })
-export const assignSeat = entitlementsApi.command('assignSeat', { input: seat, output: seatPool })
-export const releaseSeat = entitlementsApi.command('releaseSeat', { input: seat, output: seatPool })
+export const assignSeat = entitlementsApi.command('assignSeat', {
+  title: 'Attribuer une place',
+  tag: 'seats',
+  input: seat,
+  output: seatPool,
+})
+export const releaseSeat = entitlementsApi.command('releaseSeat', {
+  title: 'Libérer une place',
+  tag: 'seats',
+  input: seat,
+  output: seatPool,
+})
 export const autoAssignSeat = entitlementsApi.command('autoAssignSeat', {
+  title: 'Attribuer une place automatiquement',
+  tag: 'seats',
   input: z.object({ beneficiary: ref, customer: ref }),
   output: z.object({ poolIds: z.array(z.string()) }),
 })
 
 const granted = z.object({ grantId: text })
 export const grant = entitlementsApi.command('grant', {
+  title: 'Accorder un droit',
+  tag: 'grants',
   input: z.object({
     ...holder,
     endsAt: z.iso.datetime({ offset: true }).optional(),
@@ -117,4 +164,9 @@ export const grant = entitlementsApi.command('grant', {
   }),
   output: granted,
 })
-export const revoke = entitlementsApi.command('revoke', { input: granted, output: granted })
+export const revoke = entitlementsApi.command('revoke', {
+  title: 'Retirer un droit',
+  tag: 'grants',
+  input: granted,
+  output: granted,
+})
