@@ -165,6 +165,10 @@ Dans le bloc « Essai », chaque ligne affiche par défaut « comme le plan », 
 
 Créer un lien pour une facture ou une somme (avec expiration, paiement partiel permis ou non), le copier **à sa création** (il n'est plus affiché ensuite), voir les liens, en annuler un.
 
+### Documents PDF : pas de « version » à saisir
+
+Pour produire, lire ou télécharger un document, **aucun champ « version » n'est demandé** : sans version, c'est le dernier exemplaire. Le portail peut lister les exemplaires d'un document et les ouvrir, sans rien faire saisir.
+
 ### Workflows
 
 Un workflow enchaîne des étapes à des dates données (relances d'une facture, par exemple) et s'arrête quand elles ne servent plus. Il est **écrit par les développeurs de l'application** : le portail ne permet ni d'en composer ni d'en modifier.
