@@ -111,7 +111,13 @@ directory({
   },
   patient: {
     kind: 'user',
-    get: async (id) => ({ firstName: 'Awa', lastName: 'Ndiaye' }),
+    get: async (id) => ({
+      firstName: 'Awa',
+      lastName: 'Ndiaye',
+      emails: [{ address: 'awa@exemple.cm' }],
+      phones: [{ number: '+237690000000', label: 'Mobile' }],
+      address: { line1: 'Rue des Manguiers', city: 'Yaoundé', country: 'CM' },
+    }),
   },
 });
 ```
@@ -123,10 +129,23 @@ directory({
 | `taxId` | facultatif | facultatif, souvent exigé |
 | `emails` | une liste, avec un libellé facultatif | la même |
 | `phones` | une liste, avec un libellé facultatif | la même |
-| `address` | `line1`, `line2`, `city`, `postalCode`, `country` | la même |
+| `address` | facultative ; voir ci-dessous | la même |
 | `imageUrl` | photo | logo |
 
 Le **premier** e-mail et le premier téléphone de chaque liste sont les principaux : ce sont eux qui reçoivent les envois et les relances. Les gabarits peuvent les imprimer tous.
+
+Une personne et une organisation ont les **mêmes coordonnées** : `emails`, `phones` et `address`.
+
+| Champ de `address` | Obligatoire quand une adresse est donnée |
+| --- | --- |
+| `line1` | oui |
+| `line2` | non |
+| `city` | oui |
+| `region` | non |
+| `postalCode` | non |
+| `country` (code ISO, `CM`) | oui |
+
+Une adresse sans l'un des trois champs obligatoires compte comme **absente** : elle n'est pas imprimée à moitié, et `missing` la signale.
 
 Si vos données n'ont qu'un champ, rendez `fullName` directement : le découpage n'est pas obligatoire.
 
