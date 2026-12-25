@@ -4,7 +4,7 @@ description: Qui a le droit d'appeler quoi, et sur quoi.
 ---
 
 <Status title="En cours d'implémentation">
-Cette page décrit les **politiques** : une règle par action, refus par défaut. Le code publié utilise encore `authorize` et `concerns`, qu'elles remplacent.
+Le cœur accepte déjà `policies` et `fallback`. Les plugins ne déclarent pas encore tous leur `resource` (aujourd'hui : `payments.get`), et `authorize` avec `concerns` marche toujours, jusqu'à la fin de la migration. `resource` est typée par l'annotation que vous écrivez : `resource<Invoice>()`.
 </Status>
 
 ## Ce que fait cette partie
