@@ -1,5 +1,5 @@
 /** La mise en forme : montants et dates selon la langue, avant le gabarit. */
-import type { Address, Profile } from '../../../directory/contract/profile.js'
+import type { Address, Profile } from '../../../directory/contract/index.js'
 import type {
   DocumentContent,
   DocumentData,
@@ -16,6 +16,13 @@ export interface Presentation {
 }
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+const METHODS = {
+  bank: 'Virement',
+  cash: 'Espèces',
+  mobile_money: 'Mobile Money',
+  other: 'Autre',
+} as const
 
 const COUNTRY_CODE = /^[A-Z]{2}$/u
 
@@ -111,6 +118,8 @@ export const dataOf = (content: DocumentContent, presentation: Presentation) => 
     number: content.number,
     paidOn: format.instant(content.paidAt),
     recipient: signatory(content.recipient, presentation),
+    method: content.method && METHODS[content.method],
+    reason: content.reason,
     reference: content.paymentId,
     settles: invoice && {
       due: money(invoice.dueMinor),

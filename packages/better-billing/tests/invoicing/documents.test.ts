@@ -27,6 +27,9 @@ const fakeRenderer = (): DocumentRenderer & { broken: boolean } => {
       invoice: { format: 'jsx' as const, value: 'invoice', version: 'default-1' },
       quote: { format: 'jsx' as const, value: 'quote', version: 'default-1' },
       receipt: { format: 'jsx' as const, value: 'receipt', version: 'default-1' },
+      'credit-note': { format: 'jsx' as const, value: 'credit-note', version: 'default-1' },
+      'debit-note': { format: 'jsx' as const, value: 'debit-note', version: 'default-1' },
+      refund: { format: 'jsx' as const, value: 'refund', version: 'default-1' },
     },
     format: 'jsx' as const,
     render: (template: { value?: unknown }, data: unknown) => {
@@ -66,6 +69,42 @@ const compose = async (options: Parameters<typeof invoicing>[0] = {}) => {
 
 const readBack = (file: { base64?: string | undefined }) =>
   JSON.parse(Buffer.from(file.base64 ?? '', 'base64').toString('utf8'))
+
+describe('the documents that correct or give back', () => {
+  it('are produced for a credit note, then for the refund it allows', async () => {
+    const { billing, kit } = await compose()
+    const { invoiceId } = await billing.issue({ ...stay, idempotencyKey: 'a' })
+    await billing.recordPayment({
+      amountMinor: 41_917,
+      currency: 'XAF',
+      idempotencyKey: 'p',
+      invoiceId,
+      paymentId: 'MP-1',
+    })
+    const { adjustmentId } = await billing.issueCreditNote({
+      idempotencyKey: 'c',
+      invoiceId,
+      lines: [{ description: 'Geste', quantity: 1, unitAmountMinor: 5000 }],
+      reason: 'Geste',
+    })
+    const { overpaidMinor } = await billing.get({ invoiceId })
+    const { refundId } = await billing.recordRefund({
+      amountMinor: overpaidMinor,
+      currency: 'XAF',
+      idempotencyKey: 'f',
+      method: 'cash',
+      reason: 'Trop-perçu',
+      source: { invoiceId },
+    })
+    await kit.billing.$processEvents()
+
+    const credit = await billing.getDocument({ id: adjustmentId, type: 'credit-note' })
+    const voucher = await billing.getDocument({ id: refundId, type: 'refund' })
+
+    expect(readBack(credit)).toMatchObject({ data: { reason: 'Geste' }, template: 'credit-note' })
+    expect(readBack(voucher)).toMatchObject({ data: { method: 'Espèces' }, template: 'refund' })
+  })
+})
 
 describe('the document of an invoice', () => {
   it('is frozen at issue, then produced by the listener with both fingerprints', async () => {

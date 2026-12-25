@@ -117,6 +117,33 @@ export const billing_webhooks = pgTable(
   ],
 )
 
+export const billing_refunds = pgTable(
+  'billing_refunds',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    id: text('id').primaryKey(),
+    invoiceId: text('invoice_id'),
+    method: text('method').notNull(),
+    number: text('number').notNull(),
+    reason: text('reason').notNull(),
+    recipientType: text('recipient_type').notNull(),
+    recipientId: text('recipient_id').notNull(),
+    reference: text('reference'),
+    refundedAt: timestamp('refunded_at', { precision: 3 }).notNull(),
+    settlementId: text('settlement_id'),
+  },
+  (table) => [
+    index('billing_refunds_invoice_id_index').on(table.invoiceId),
+    index('billing_refunds_recipient_type_recipient_id_index').on(
+      table.recipientType,
+      table.recipientId,
+    ),
+    index('billing_refunds_refunded_at_index').on(table.refundedAt),
+    index('billing_refunds_settlement_id_index').on(table.settlementId),
+  ],
+)
+
 export const billing_invoices = pgTable(
   'billing_invoices',
   {

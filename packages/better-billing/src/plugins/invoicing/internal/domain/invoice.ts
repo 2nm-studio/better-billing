@@ -122,6 +122,15 @@ export class Invoice {
     return taken
   }
 
+  /** Détacher de l'argent : ce qui reste « payé » est ce qui est encore sur la facture. */
+  release(amountMinor: number): void {
+    this.#requireIssued()
+    if (amountMinor > this.#state.paidMinor) {
+      throw new BillingError('REFUND_TOO_LARGE', `only ${this.#state.paidMinor} came in`)
+    }
+    this.#move({ paidMinor: this.#state.paidMinor - amountMinor })
+  }
+
   void(): void {
     this.#requireUntouched()
     this.#state = { ...this.#state, status: 'void' }

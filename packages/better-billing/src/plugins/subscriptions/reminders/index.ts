@@ -2,8 +2,7 @@
 
 import { z } from 'zod'
 import type { Ref } from '../../../core/index.js'
-import { getProfile } from '../../directory/contract/index.js'
-import { mainEmail } from '../../directory/contract/profile.js'
+import { getProfile, mainEmail } from '../../directory/contract/index.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { StepContext } from '../../workflows/contract/index.js'
 import { defineWorkflow, when } from '../../workflows/contract/index.js'

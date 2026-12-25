@@ -55,7 +55,23 @@ export const hash = (bytes: Uint8Array): string => createHash('sha256').update(b
 
 export const head = (bytes: Uint8Array): string => Buffer.from(bytes.slice(0, 5)).toString('latin1')
 
+export const adjustment: DocumentData = {
+  ...data,
+  reason: 'Geste commercial',
+  settles: { due: '1 000', number: 'FAC-000001', paid: '0', total: '41 917' },
+}
+
+export const refund: DocumentData = {
+  ...receipt,
+  method: 'Espèces',
+  reason: 'Trop-perçu',
+  settles: undefined,
+}
+
 export const cases = [
+  ['credit-note', adjustment],
+  ['debit-note', adjustment],
+  ['refund', refund],
   ['invoice', data],
   ['invoice', { ...data, paidOn: '20 janvier 2027', state: 'paid' }],
   ['invoice', { ...data, logo: undefined, state: 'voided', voidedOn: '18 janvier 2027' }],

@@ -27,7 +27,14 @@ const fakeRenderer = () => {
   const template = { format: 'jsx' as const, value: 'any', version: 'default-1' }
   const renderer: DocumentRenderer & { broken: boolean } = {
     broken: false,
-    defaults: { invoice: template, quote: template, receipt: template },
+    defaults: {
+      'credit-note': template,
+      'debit-note': template,
+      invoice: template,
+      quote: template,
+      receipt: template,
+      refund: template,
+    },
     format: 'jsx',
     render: (_template, data) =>
       renderer.broken

@@ -25,7 +25,7 @@ export interface DeliveryOptions {
   }
 }
 
-export type DocumentType = 'credit-note' | 'debit-note' | 'invoice' | 'quote' | 'receipt'
+export type DocumentType = 'credit-note' | 'debit-note' | 'invoice' | 'quote' | 'receipt' | 'refund'
 
 export type PartyDetails = z.infer<typeof Details>
 
@@ -285,6 +285,7 @@ const PREFIXES: Readonly<Record<DocumentType, string>> = {
   invoice: 'INV',
   quote: 'QT',
   receipt: 'RC',
+  refund: 'RF',
 }
 
 export const resolveNumbering = async (

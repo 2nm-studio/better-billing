@@ -8,7 +8,7 @@
 
 import type { Context } from '../../../core/index.js'
 import type { getProfile } from '../../directory/contract/index.js'
-import { mainEmail } from '../../directory/contract/profile.js'
+import { mainEmail } from '../../directory/contract/index.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { DocumentKind } from '../contract/documents.js'
 import { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'

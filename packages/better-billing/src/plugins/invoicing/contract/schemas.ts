@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { profileFields } from '../../directory/contract/profile.js'
+import { profileFields } from '../../directory/contract/index.js'
 
 const MAX_TEXT = 255
 export const MAX_LINES = 200
@@ -199,7 +199,41 @@ export const SettlementView = z.object({
   settlementId: Text,
 })
 
-export const DocumentKind = z.enum(['invoice', 'quote', 'receipt'])
+export const DocumentKind = z.enum([
+  'invoice',
+  'quote',
+  'receipt',
+  'credit-note',
+  'debit-note',
+  'refund',
+])
+
+export const RefundMethod = z.enum(['cash', 'mobile_money', 'bank', 'other'])
+
+export const RefundInput = z.object({
+  amountMinor: Amount.min(1),
+  currency: Text,
+  idempotencyKey: Text,
+  method: RefundMethod,
+  reason: Text,
+  reference: Text.optional(),
+  /** D'où sort l'argent : le trop-perçu d'une facture, ou un encaissement. */
+  source: z.union([z.strictObject({ invoiceId: Text }), z.strictObject({ settlementId: Text })]),
+})
+
+export const RefundView = z.object({
+  amountMinor: z.number().int(),
+  currency: Text,
+  invoiceId: Text.nullable(),
+  method: RefundMethod,
+  number: Text,
+  reason: Text,
+  recipient: RefSchema,
+  reference: Text.nullable(),
+  refundedAt: Text,
+  refundId: Text,
+  settlementId: Text.nullable(),
+})
 
 export const DocumentQuery = z.object({
   id: Text,

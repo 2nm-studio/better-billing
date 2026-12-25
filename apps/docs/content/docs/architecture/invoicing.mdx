@@ -467,3 +467,48 @@ Choix confirmé le 24/12. **Ferait changer :** un plugin sans règles, du simple
 - La même clé rappelée : un seul document.
 - Un échec à l'émission : ni document, ni numéro consommé, ni acompte imputé.
 - Le même paiement annoncé deux fois : une seule imputation.
+
+## Rendre ou déplacer de l'argent
+Une facture qui a reçu de l'argent ne pouvait ni s'annuler ni se remplacer, et un trop-perçu ne sortait jamais du plugin.
+
+### Vocabulaire
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Libérer | `releaseMoney` | détacher l'argent d'une facture qu'on annule : il redevient disponible | un remboursement : l'argent reste chez vous |
+| Remboursement | `refund` | de l'argent que vous rendez au client, numéroté | un avoir ; un ordre envoyé au prestataire |
+| Pièce de caisse | document `refund` | le document du remboursement, que le bénéficiaire signe | une dépense de l'entreprise |
+
+### Comment ça marche
+<Mermaid
+  chart={`flowchart LR
+  E[encaissement] -- imputé --> F[facture]
+  F -- "annuler ou remplacer, releaseMoney" --> D[argent disponible]
+  F -- "trop-perçu" --> R[remboursement]
+  D --> R
+  D -- "prochaine facture" --> F`}
+/>
+
+- Annuler avec `releaseMoney` détache tout l'argent de la facture, puis l'annule. Remplacer fait de même, et la nouvelle facture reprend l'argent aussitôt.
+- Sans `releaseMoney`, le refus reste : `INVOICE_HAS_SETTLEMENT`.
+- Une facture qui a un avoir ou une note de débit ne s'annule toujours pas.
+- Un remboursement part d'une facture (au plus son trop-perçu) ou d'un encaissement (au plus ce qui est disponible). Il ne se défait pas.
+- Le reçu d'origine ne change pas : l'argent a bien été reçu ce jour-là.
+
+### Modèle de données
+| Table | Colonnes | Rôle |
+| --- | --- | --- |
+| `billing_refunds` | numéro, destinataire, montant, devise, moyen, motif, référence, date, facture ou encaissement d'origine | un remboursement |
+| `billing_allocations` | montant | baisse quand l'argent est détaché |
+
+Aucune colonne de plus sur la facture : son « payé » est l'argent **qui est encore sur elle**.
+
+### Les documents
+L'avoir, la note de débit et la pièce de caisse ont maintenant leur PDF, produit comme les autres (`getDocument` avec `credit-note`, `debit-note` ou `refund`).
+
+### Choix
+| Question | Retenu | Écarté | Ce qui ferait changer |
+| --- | --- | --- | --- |
+| Libérer | à la demande (`releaseMoney`) | d'office à l'annulation | des annulations toujours suivies d'une libération |
+| Trop-perçu | détaché au moment du remboursement | une colonne « remboursé » sur la facture | le besoin de lire sur la facture ce qui a été rendu |
+| Remboursement Mobile Money | hors de cette version : vous rendez l'argent vous-même | ordre au prestataire | un prestataire qui l'offre et un besoin réel |
+| Dépenses (fournisseurs, salaires) | hors de Better Billing | une caisse complète | un module de comptabilité |

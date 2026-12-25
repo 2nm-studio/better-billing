@@ -62,7 +62,7 @@ export const billing = createBilling({
       defaultTaxes: { document: [], lines: ['vat'] },
       issuer: { details: { name: 'Clinique Akwa' }, ref: { id: 'akwa', type: 'company' } },
       numbering: ({ documentType, year }) => ({
-        format: `${{ 'credit-note': 'AV', 'debit-note': 'ND', invoice: 'FAC', quote: 'DEV', receipt: 'REC' }[documentType]}-${year}-{sequence:4}`,
+        format: `${{ 'credit-note': 'AV', 'debit-note': 'ND', invoice: 'FAC', quote: 'DEV', receipt: 'REC', refund: 'PC' }[documentType]}-${year}-{sequence:4}`,
         sequenceId: `${documentType}-${year}`,
       }),
       paymentUrl: ({ invoiceId }) => `https://pay.example.com/${invoiceId}`,

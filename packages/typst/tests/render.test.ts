@@ -6,7 +6,7 @@ import { typstRenderer } from '../src/index.js'
 import { cases, data, hash, head } from './sample.js'
 
 const renderer = typstRenderer()
-const draw = async (kind: 'invoice' | 'quote' | 'receipt', input = data) =>
+const draw = async (kind: keyof typeof renderer.defaults, input = data) =>
   await renderer.render(renderer.defaults[kind], input)
 
 describe('the Typst renderer', () => {

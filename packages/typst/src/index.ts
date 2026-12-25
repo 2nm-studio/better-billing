@@ -38,6 +38,9 @@ export const typstRenderer = (): DocumentRenderer => {
       invoice: builtIn('invoice'),
       quote: builtIn('quote'),
       receipt: builtIn('receipt'),
+      'credit-note': builtIn('credit-note'),
+      'debit-note': builtIn('debit-note'),
+      refund: builtIn('refund'),
     },
     format: 'typst',
     render: ({ file, value }, data) => {

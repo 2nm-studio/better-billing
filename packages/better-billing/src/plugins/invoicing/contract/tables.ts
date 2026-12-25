@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { contract, field } from '../../../core/index.js'
-import { Details, DiscountSchema, InvoiceStatus, QuoteStatus, SettlementKind } from './schemas.js'
+import {
+  Details,
+  DiscountSchema,
+  InvoiceStatus,
+  QuoteStatus,
+  RefundMethod,
+  SettlementKind,
+} from './schemas.js'
 
 export const invoicingApi = contract('invoicing', 1, {
   title: 'Facturation',
@@ -10,6 +17,7 @@ export const invoicingApi = contract('invoicing', 1, {
     invoices: { title: 'Factures' },
     settlements: { title: 'Règlements' },
     documents: { title: 'Documents' },
+    refunds: { title: 'Remboursements' },
   },
 })
 
@@ -133,13 +141,34 @@ export const allocationsTable = invoicingApi.table(
   { indexes: [{ fields: ['settlementId', 'invoiceId'], unique: true }] },
 )
 
+export const refundsTable = invoicingApi.table('billing_refunds', {
+  amountMinor: field.bigint(),
+  currency: field.string(),
+  id: field.id(),
+  invoiceId: field.string({ index: true }).optional(),
+  method: field.enum(RefundMethod.options),
+  number: field.string(),
+  reason: field.string(),
+  recipient: field.ref({ index: true }),
+  reference: field.string().optional(),
+  refundedAt: field.timestamp({ index: true }),
+  settlementId: field.string({ index: true }).optional(),
+})
+
 export const documentsTable = invoicingApi.table(
   'billing_documents',
   {
     content: field.json(z.record(z.string(), z.unknown())),
     contentHash: field.string(),
     documentId: field.string({ index: true }),
-    documentType: field.enum(['invoice', 'quote', 'receipt']),
+    documentType: field.enum([
+      'invoice',
+      'quote',
+      'receipt',
+      'credit-note',
+      'debit-note',
+      'refund',
+    ]),
     id: field.id(),
     state: field.enum(['open', 'paid', 'voided']),
     version: field.integer(),
@@ -176,6 +205,7 @@ export const operationsTable = invoicingApi.table('billing_invoicing_operations'
 })
 
 export const invoicingTables = [
+  refundsTable,
   invoicesTable,
   linesTable,
   taxesTable,

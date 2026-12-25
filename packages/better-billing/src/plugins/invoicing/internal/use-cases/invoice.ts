@@ -34,7 +34,7 @@ import {
 import type { Header, StoredInvoice } from '../store.js'
 import { insert, load, rowOf, update } from '../store.js'
 import { viewOf } from '../view.js'
-import { allocate, imputeAvailable } from './impute.js'
+import { allocate, imputeAvailable, release } from './impute.js'
 
 export interface DocumentRequest {
   readonly context?: Ref | undefined
@@ -297,10 +297,28 @@ export const issue = async (options: InvoicingOptions, ctx: Issuing, request: Is
   return viewOf(await load(ctx.db, invoiceId))
 }
 
-export const voidInvoice = async (ctx: Issuing, { invoiceId }: { readonly invoiceId: string }) => {
+/** Tout l'argent de la facture redevient disponible. */
+const detach = async (tx: TransactionWriter, invoice: Invoice, invoiceId: string) => {
+  const { paidMinor } = invoice.state
+  if (paidMinor > 0) {
+    invoice.release(paidMinor)
+    await release(tx, invoiceId, paidMinor)
+  }
+}
+
+export const voidInvoice = async (
+  ctx: Issuing,
+  {
+    invoiceId,
+    releaseMoney,
+  }: { readonly invoiceId: string; readonly releaseMoney?: boolean | undefined },
+) => {
   await ctx.transaction(async (tx) => {
     const stored = await load(tx, invoiceId)
     const invoice = Invoice.restore(stored.state)
+    if (releaseMoney) {
+      await detach(tx, invoice, invoiceId)
+    }
     invoice.void()
     await update(tx, { ...stored, state: invoice.state })
     await announce(tx, invoice, stored, ctx.now().toISOString())
@@ -311,7 +329,11 @@ export const voidInvoice = async (ctx: Issuing, { invoiceId }: { readonly invoic
 export const replace = async (
   options: InvoicingOptions,
   ctx: Issuing,
-  request: DocumentRequest & { readonly idempotencyKey: string; readonly invoiceId: string },
+  request: DocumentRequest & {
+    readonly idempotencyKey: string
+    readonly invoiceId: string
+    readonly releaseMoney?: boolean | undefined
+  },
 ) => {
   const key = request.idempotencyKey
   const before = await replayed(ctx, 'replace', key)
@@ -329,6 +351,10 @@ export const replace = async (
     }
     const stored = await load(tx, request.invoiceId)
     const old = Invoice.restore(stored.state)
+    if (request.releaseMoney) {
+      // Avant d'imputer : la nouvelle facture reprend cet argent.
+      await detach(tx, old, request.invoiceId)
+    }
     const next = Invoice.draft(prepared.content)
     const rank = await nextRank(tx, numbering.sequenceId)
     next.issue({ at: now.toISOString(), number: formatNumber(numbering.format, rank) })

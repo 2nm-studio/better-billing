@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Factures : remboursements avec pièce de caisse (`recordRefund`), `releaseMoney` pour annuler ou remplacer une facture payée, PDF de l'avoir et de la note de débit.
 - Annuaire : fiche commune (`firstName`/`lastName`, `name`/`legalForm`, `emails`, `phones`, `address`). **Rupture** : `email`, `phone` et l'adresse en texte disparaissent.
 - Factures : `required`, les champs exigés ; refus `RECIPIENT_DETAILS_INCOMPLETE`.
 - Notifications : `to` accepte une référence ; relances d'essai par l'annuaire (`directoryTrialRemindersWorkflow`).

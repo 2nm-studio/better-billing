@@ -9,7 +9,14 @@ import type {
 const remote = (format: TemplateFormat): DocumentRenderer => {
   const builtIn = (kind: DocumentKind) => ({ format, value: kind, version: 'default-1' })
   return {
-    defaults: { invoice: builtIn('invoice'), quote: builtIn('quote'), receipt: builtIn('receipt') },
+    defaults: {
+      'credit-note': builtIn('credit-note'),
+      'debit-note': builtIn('debit-note'),
+      invoice: builtIn('invoice'),
+      quote: builtIn('quote'),
+      receipt: builtIn('receipt'),
+      refund: builtIn('refund'),
+    },
     format,
     render: async (template, data) => {
       const response = await fetch(`/pdf/${format}/${String(template.value)}`, {

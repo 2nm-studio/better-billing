@@ -7,6 +7,8 @@ import { sendNotification } from '../notifications/contract/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
 import type { DocumentKind } from './contract/documents.js'
 import {
+  CreditNoteIssued,
+  DebitNoteIssued,
   DocumentProduced,
   InvoiceIssued,
   InvoiceReplaced,
@@ -17,8 +19,14 @@ import {
   QuoteIssued,
   quotesTable,
   ReceiptIssued,
+  RefundRecorded,
 } from './contract/index.js'
-import { invoicingTables, settlementsTable } from './contract/tables.js'
+import {
+  adjustmentsTable,
+  invoicingTables,
+  refundsTable,
+  settlementsTable,
+} from './contract/tables.js'
 import { deliverInvoice, deliverReceipt, produces } from './internal/delivery.js'
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
@@ -44,6 +52,7 @@ import {
   quoteView,
   updateQuoteDraft,
 } from './internal/use-cases/quote.js'
+import { listRefunds, recordRefund } from './internal/use-cases/refund.js'
 import {
   listSettlements,
   paymentSucceeded,
@@ -94,7 +103,15 @@ const documentOf = async (ctx: Reading, type: DocumentKind, id: string) => {
   if (type === 'quote') {
     return await quoteOf(ctx, id)
   }
-  return await ctx.db.find(settlementsTable, { id })
+  if (type === 'receipt') {
+    return await ctx.db.find(settlementsTable, { id })
+  }
+  if (type === 'refund') {
+    return await ctx.db.find(refundsTable, { id })
+  }
+  // Un avoir ou une note de débit se lit avec les droits de sa facture.
+  const adjustment = await ctx.db.find(adjustmentsTable, { id })
+  return adjustment ? await invoiceOf(ctx, adjustment.invoiceId) : null
 }
 
 type Dependency = EventDefinition | Operation
@@ -155,6 +172,15 @@ const build = <const Required extends readonly Dependency[]>(
           }
         },
       ),
+      on(CreditNoteIssued, async (ctx, { data }) => {
+        await producePending(options, ctx, 'credit-note', data.adjustmentId)
+      }),
+      on(DebitNoteIssued, async (ctx, { data }) => {
+        await producePending(options, ctx, 'debit-note', data.adjustmentId)
+      }),
+      on(RefundRecorded, async (ctx, { data }) => {
+        await producePending(options, ctx, 'refund', data.refundId)
+      }),
       on(
         DocumentProduced,
         async (ctx: Context<never, typeof getProfile | typeof sendNotification>, { data }) => {
@@ -221,6 +247,14 @@ const build = <const Required extends readonly Dependency[]>(
         target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.recordPayment'),
         handler: async (ctx, input) => await recordPayment(options, ctx, input),
+      },
+      recordRefund: {
+        target: ({ source }) =>
+          'invoiceId' in source
+            ? { id: source.invoiceId, type: 'invoice' }
+            : { id: source.settlementId, type: 'settlement' },
+        access: { action: 'invoicing.recordRefund' },
+        handler: async (ctx, input) => await recordRefund(options, ctx, input),
       },
       replace: {
         target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
@@ -289,6 +323,13 @@ const build = <const Required extends readonly Dependency[]>(
           action: 'invoicing.listSettlements',
         },
         handler: async (ctx, input) => await listSettlements(ctx, input),
+      },
+      listRefunds: {
+        http: { method: 'POST' },
+        access: {
+          action: 'invoicing.listRefunds',
+        },
+        handler: async (ctx, input) => await listRefunds(ctx, input),
       },
       settlementOfPayment: {
         http: true,

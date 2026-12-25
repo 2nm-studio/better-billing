@@ -8,13 +8,17 @@ import type {
 import type { DocumentProps } from '@react-pdf/renderer'
 import type { ReactElement } from 'react'
 import { cloneElement, isValidElement } from 'react'
+import { CreditNote, DebitNote } from './adjustment.js'
 import { Invoice } from './invoice.js'
 import { Quote } from './quote.js'
 import { Receipt } from './receipt.js'
+import { Refund } from './refund.js'
 
+export { CreditNote, DebitNote } from './adjustment.js'
 export { Invoice } from './invoice.js'
 export { Quote } from './quote.js'
 export { Receipt } from './receipt.js'
+export { Refund } from './refund.js'
 
 /** Un gabarit : une fonction qui rend un `<Document>`, sans hooks. */
 export type DocumentTemplate = (props: { data: DocumentData }) => ReactElement<DocumentProps>
@@ -40,7 +44,14 @@ const builtIn = (value: DocumentTemplate) => ({
 })
 
 export const reactPdfRenderer = (): DocumentRenderer => ({
-  defaults: { invoice: builtIn(Invoice), quote: builtIn(Quote), receipt: builtIn(Receipt) },
+  defaults: {
+    'credit-note': builtIn(CreditNote),
+    'debit-note': builtIn(DebitNote),
+    invoice: builtIn(Invoice),
+    quote: builtIn(Quote),
+    receipt: builtIn(Receipt),
+    refund: builtIn(Refund),
+  },
   format: 'jsx',
   render: async (template, data) => {
     const component = await componentOf(template)

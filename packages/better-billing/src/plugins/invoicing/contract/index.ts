@@ -21,6 +21,8 @@ import {
   Receivables,
   ReceivablesQuery,
   RefSchema,
+  RefundInput,
+  RefundView,
   SettlementKind,
   SettlementView,
   Text,
@@ -43,6 +45,8 @@ export {
 
 const Key = Text
 const ById = z.object({ invoiceId: Text })
+/** Annuler ou remplacer une facture qui a reçu de l'argent : le détacher d'abord. */
+const Release = { releaseMoney: z.boolean().optional() }
 const MAX_PAGE = 100
 
 export const createDraft = invoicingApi.command('createDraft', {
@@ -79,7 +83,7 @@ export const voidInvoice = invoicingApi.command('void', {
   effect: 'money',
   title: 'Annuler une facture',
   tag: 'invoices',
-  input: ById,
+  input: ById.extend(Release),
   output: InvoiceView,
 })
 /** La nouvelle facture est émise et l'ancienne fermée, ensemble. */
@@ -87,7 +91,7 @@ export const replace = invoicingApi.command('replace', {
   effect: 'money',
   title: 'Remplacer une facture',
   tag: 'invoices',
-  input: DocumentInput.extend({ idempotencyKey: Key, invoiceId: Text }),
+  input: DocumentInput.extend({ idempotencyKey: Key, invoiceId: Text, ...Release }),
   output: InvoiceView,
 })
 export const issueCreditNote = invoicingApi.command('issueCreditNote', {
@@ -367,7 +371,41 @@ export const DebitNoteIssued = invoicingApi.event('DebitNoteIssued', {
   version: 1,
 })
 
+export const recordRefund = invoicingApi.command('recordRefund', {
+  effect: 'money',
+  title: 'Rembourser',
+  tag: 'refunds',
+  input: RefundInput,
+  output: RefundView,
+})
+export const listRefunds = invoicingApi.query('listRefunds', {
+  title: 'Lister les remboursements',
+  tag: 'refunds',
+  input: z.object({
+    limit: z.number().int().positive().max(MAX_PAGE),
+    offset: z.number().int().min(0).optional(),
+    recipient: RefSchema.optional(),
+  }),
+  output: z.array(RefundView),
+})
+export const RefundRecorded = invoicingApi.event('RefundRecorded', {
+  title: 'Remboursement enregistré',
+  tag: 'refunds',
+  data: z.object({
+    amountMinor: z.number().int(),
+    currency: Text,
+    number: Text,
+    recipient: RefSchema,
+    refundId: Text,
+  }),
+  type: 'billing.refund.recorded',
+  version: 1,
+})
+
 export const invoicingContract = invoicingApi.define([
+  recordRefund,
+  listRefunds,
+  RefundRecorded,
   createDraft,
   updateDraft,
   discardDraft,

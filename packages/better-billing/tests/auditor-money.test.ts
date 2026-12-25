@@ -25,6 +25,7 @@ describe('money actions', () => {
         'issueDebitNote',
         'recordAdvance',
         'recordPayment',
+        'recordRefund',
         'replace',
         'void',
       ].map((name) => `invoicing.${name}`),

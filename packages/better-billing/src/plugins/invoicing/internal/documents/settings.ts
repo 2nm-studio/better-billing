@@ -73,8 +73,17 @@ export const drawerOf = (
   return renderer && { renderer, template: { ...template, format } }
 }
 
+const DOCUMENT_KINDS = [
+  'invoice',
+  'quote',
+  'receipt',
+  'credit-note',
+  'debit-note',
+  'refund',
+] as const
+
 export const checkDocumentOptions = (options: DocumentOptions): void => {
-  for (const kind of ['invoice', 'quote', 'receipt'] as const) {
+  for (const kind of DOCUMENT_KINDS) {
     if (options.templates?.[kind] && !drawerOf(options, kind)) {
       throw new BillingError('SETTINGS_INVALID', `invoicing.templates.${kind}`)
     }

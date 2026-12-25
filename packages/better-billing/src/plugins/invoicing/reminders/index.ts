@@ -1,7 +1,7 @@
 /** Le workflow de relance tout prêt, à donner à `workflows`. */
 
 import { z } from 'zod'
-import { mainEmail } from '../../directory/contract/profile.js'
+import { mainEmail } from '../../directory/contract/index.js'
 import { sendNotification } from '../../notifications/contract/index.js'
 import type { StepContext } from '../../workflows/contract/index.js'
 import { defineWorkflow, when } from '../../workflows/contract/index.js'

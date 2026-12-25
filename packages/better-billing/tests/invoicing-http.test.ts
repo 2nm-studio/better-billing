@@ -66,6 +66,7 @@ describe('reading invoices over HTTP', () => {
       'invoicing.getQuote',
       'invoicing.list',
       'invoicing.listQuotes',
+      'invoicing.listRefunds',
       'invoicing.listSettlements',
       'invoicing.receivables',
       'invoicing.settlementOfPayment',

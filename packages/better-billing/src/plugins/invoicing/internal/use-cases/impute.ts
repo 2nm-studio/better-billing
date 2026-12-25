@@ -51,3 +51,37 @@ export const allocate = async (
   await tx.updateMany(settlementsTable, { set: { availableMinor }, where: { id: settlementId } })
   await allocate(tx, invoiceId, rest)
 }
+
+/** Rend `amountMinor` disponible, en partant de la dernière imputation. */
+export const release = async (
+  tx: TransactionWriter,
+  invoiceId: string,
+  amountMinor: number,
+): Promise<readonly { readonly amountMinor: number; readonly settlementId: string }[]> => {
+  const allocations = await tx.list(allocationsTable, {
+    limit: MAX_WAITING,
+    sortBy: { direction: 'desc', field: 'id' },
+    where: { amountMinor: { gt: 0 }, invoiceId },
+  })
+  const freed: { amountMinor: number; settlementId: string }[] = []
+  let left = amountMinor
+  for (const allocation of allocations) {
+    const taken = Math.min(left, allocation.amountMinor)
+    if (taken === 0) {
+      break
+    }
+    left -= taken
+    // biome-ignore lint/performance/noAwaitInLoops: une transaction, écriture après écriture
+    await tx.updateMany(allocationsTable, {
+      set: { amountMinor: allocation.amountMinor - taken },
+      where: { id: allocation.id },
+    })
+    const settlement = await tx.find(settlementsTable, { id: allocation.settlementId })
+    await tx.updateMany(settlementsTable, {
+      set: { availableMinor: (settlement?.availableMinor ?? 0) + taken },
+      where: { id: allocation.settlementId },
+    })
+    freed.push({ amountMinor: taken, settlementId: allocation.settlementId })
+  }
+  return freed
+}

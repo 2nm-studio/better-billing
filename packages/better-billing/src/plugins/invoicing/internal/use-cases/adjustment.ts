@@ -5,6 +5,7 @@ import { BillingError } from '../../../../core/index.js'
 import { CreditNoteIssued, DebitNoteIssued } from '../../contract/index.js'
 import { MAX_LINES } from '../../contract/schemas.js'
 import { adjustmentsTable, linesTable, operationsTable, taxesTable } from '../../contract/tables.js'
+import { freeze, linesOf, taxesOf } from '../documents/freeze.js'
 import type { DocumentContent, Tax } from '../domain/calculation.js'
 import { calculate } from '../domain/calculation.js'
 import { Invoice } from '../domain/invoice.js'
@@ -139,6 +140,26 @@ export const issueAdjustment = async (
       amounts.lines.map((line) => ({ ...line, dueMinor: 0 })),
     )
     await update(tx, { ...stored, state: invoice.state })
+    await freeze(tx, documentType, row.id, {
+      currency: invoice.state.currency,
+      discountMinor: amounts.discountMinor,
+      invoice: {
+        dueMinor: invoice.state.dueMinor,
+        number: invoice.state.number ?? '',
+        paidMinor: invoice.state.paidMinor,
+        totalMinor: invoice.state.totalMinor,
+      },
+      issuedAt: now.toISOString(),
+      issuer: { details: stored.header.issuerDetails, ref: stored.header.issuer },
+      lines: linesOf(amounts.lines),
+      netMinor: amounts.netMinor,
+      number,
+      reason: request.reason,
+      recipient: { details: stored.header.recipientDetails, ref: stored.header.recipient },
+      state: 'open',
+      taxes: taxesOf(amounts.lines),
+      totalMinor: amounts.totalMinor,
+    })
     await tx.create(operationsTable, { command, documentId: row.id, key })
     await tx.publish(
       kind === 'credit' ? CreditNoteIssued : DebitNoteIssued,

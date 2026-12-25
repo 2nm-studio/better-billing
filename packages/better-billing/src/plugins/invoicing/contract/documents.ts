@@ -1,9 +1,9 @@
 /** Ce qu'un moteur, un stockage et un gabarit se disent. */
 
 import type { Ref } from '../../../core/index.js'
-import type { Address, Profile } from '../../directory/contract/profile.js'
+import type { Address, Profile } from '../../directory/contract/index.js'
 
-export type DocumentKind = 'invoice' | 'quote' | 'receipt'
+export type DocumentKind = 'credit-note' | 'debit-note' | 'invoice' | 'quote' | 'receipt' | 'refund'
 export type TemplateFormat = 'jsx' | 'typst'
 export type DocumentState = 'open' | 'paid' | 'voided'
 
@@ -68,9 +68,13 @@ export interface DocumentData {
     readonly unit: string
   }[]
   readonly logo?: string | undefined
+  /** Pièce de caisse : le moyen, en toutes lettres. */
+  readonly method?: string | undefined
   readonly number: string
   readonly paidOn?: string | undefined
   readonly paymentUrl?: string | undefined
+  /** Avoir, note de débit, pièce de caisse : pourquoi. */
+  readonly reason?: string | undefined
   readonly recipient: Signatory
   readonly reference?: string | undefined
   readonly settles?:
@@ -119,10 +123,12 @@ export interface DocumentContent {
   readonly issuedAt: string
   readonly issuer: PartyContent
   readonly lines: readonly LineContent[]
+  readonly method?: 'bank' | 'cash' | 'mobile_money' | 'other' | undefined
   readonly netMinor: number
   readonly number: string
   readonly paidAt?: string | undefined
   readonly paymentId?: string | undefined
+  readonly reason?: string | undefined
   readonly recipient: PartyContent
   readonly state: DocumentState
   readonly taxes: readonly {

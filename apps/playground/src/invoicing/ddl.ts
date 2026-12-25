@@ -72,6 +72,22 @@ CREATE TABLE "billing_webhooks" (
 );
 
 
+CREATE TABLE "billing_refunds" (
+	"amount_minor" bigint NOT NULL,
+	"currency" text NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"invoice_id" text,
+	"method" text NOT NULL,
+	"number" text NOT NULL,
+	"reason" text NOT NULL,
+	"recipient_type" text NOT NULL,
+	"recipient_id" text NOT NULL,
+	"reference" text,
+	"refunded_at" timestamp (3) NOT NULL,
+	"settlement_id" text
+);
+
+
 CREATE TABLE "billing_invoices" (
 	"context_type" text,
 	"context_id" text,
@@ -361,6 +377,14 @@ CREATE INDEX "billing_payment_transitions_attempt_id_index" ON "billing_payment_
 CREATE INDEX "billing_webhooks_status_index" ON "billing_webhooks" USING btree ("status");
 
 CREATE INDEX "billing_webhooks_provider_index" ON "billing_webhooks" USING btree ("provider");
+
+CREATE INDEX "billing_refunds_invoice_id_index" ON "billing_refunds" USING btree ("invoice_id");
+
+CREATE INDEX "billing_refunds_recipient_type_recipient_id_index" ON "billing_refunds" USING btree ("recipient_type","recipient_id");
+
+CREATE INDEX "billing_refunds_refunded_at_index" ON "billing_refunds" USING btree ("refunded_at");
+
+CREATE INDEX "billing_refunds_settlement_id_index" ON "billing_refunds" USING btree ("settlement_id");
 
 CREATE INDEX "billing_invoices_context_type_context_id_index" ON "billing_invoices" USING btree ("context_type","context_id");
 

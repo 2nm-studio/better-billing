@@ -340,3 +340,24 @@ model Billing_webhooks {
   @@index([provider], map: "billing_webhooks_provider_index")
   @@map("billing_webhooks")
 }
+
+model Billing_refunds {
+  amountMinor   BigInt   @map("amount_minor")
+  currency      String
+  id            String   @id
+  invoiceId     String?  @map("invoice_id")
+  method        String
+  number        String
+  reason        String
+  recipientType String   @map("recipient_type")
+  recipientId   String   @map("recipient_id")
+  reference     String?
+  refundedAt    DateTime @map("refunded_at")
+  settlementId  String?  @map("settlement_id")
+
+  @@index([invoiceId], map: "billing_refunds_invoice_id_index")
+  @@index([recipientType, recipientId], map: "billing_refunds_recipient_type_recipient_id_index")
+  @@index([refundedAt], map: "billing_refunds_refunded_at_index")
+  @@index([settlementId], map: "billing_refunds_settlement_id_index")
+  @@map("billing_refunds")
+}

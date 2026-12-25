@@ -40,11 +40,11 @@ Better Billing **n'est pas encore publié**. Le plugin `invoicing` sait faire le
 ### Les questions fréquentes
 **Un avoir existe-t-il sans facture ?** Non. Il corrige toujours une facture précise, dont il garde la devise et les taux.
 
-**La facture est déjà payée et je fais un avoir : où va l'argent ?** Il reste chez vous. La facture l'affiche dans `overpaidMinor`. Vous remboursez hors de Better Billing : il n'enregistre pas encore les remboursements et ne reporte pas ce trop-perçu sur la facture suivante.
+**La facture est déjà payée et je fais un avoir : où va l'argent ?** Il reste chez vous, affiché dans `overpaidMinor`, jusqu'à un remboursement (`recordRefund`). Il n'est pas reporté tout seul sur la facture suivante.
 
 **Pourquoi une note de débit et pas une nouvelle facture ?** La note de débit complète la **même** dette : même facture, mêmes taux, un seul reste à payer. Une nouvelle facture crée une dette séparée, avec sa propre échéance. Les deux sont permises.
 
-**Une annulation est-elle une facture négative ?** Non. `void` change l'état de la facture : son numéro reste, rien d'autre n'est créé. Elle est refusée si de l'argent est arrivé, y compris un acompte, ou si la facture a déjà une correction. Aucune fonction n'enchaîne aujourd'hui avoir et remboursement.
+**Une annulation est-elle une facture négative ?** Non. `void` change l'état de la facture : son numéro reste, rien d'autre n'est créé. Si de l'argent est arrivé, elle demande `releaseMoney: true`. Elle reste refusée si la facture a déjà une correction.
 
 **Un reçu peut-il exister sans facture ?** Oui : c'est le reçu d'un acompte.
 
@@ -189,6 +189,38 @@ Si un paiement vise une facture inconnue, le reçu est signé par l'émetteur de
 | L'augmenter | `issueDebitNote({ invoiceId, lines, reason })` | facture émise |
 
 Un avoir garde la devise et les taux de la facture. Il ne rembourse rien : l'argent à rendre apparaît dans `overpaidMinor`.
+
+## Rendre l'argent
+Une facture qui a reçu de l'argent s'annule ou se remplace si vous le détachez :
+
+```ts
+await billing.invoicing.void({ invoiceId, releaseMoney: true });
+// ou replace({ invoiceId, releaseMoney: true, ...facture }) : la nouvelle reprend l'argent
+```
+
+Pour le rendre au client, depuis un trop-perçu (`invoiceId`) ou un encaissement non utilisé (`settlementId`) :
+
+```ts
+const refund = await billing.invoicing.recordRefund({
+  idempotencyKey: 'rbt-1',
+  source: { invoiceId },
+  amountMinor: 3000,
+  currency: 'XAF',
+  method: 'cash', // mobile_money, bank, other
+  reason: 'Trop-perçu',
+});
+// refund.number, et son PDF : getDocument({ type: 'refund', id: refund.refundId })
+```
+
+| Refus | Pourquoi |
+| --- | --- |
+| `NOTHING_TO_REFUND` | rien à rendre |
+| `REFUND_TOO_LARGE` | plus que ce qui reste |
+| `CURRENCY_MISMATCH` | autre devise que l'argent reçu |
+
+Le remboursement enregistre un argent que **vous** rendez : il ne déclenche rien chez un prestataire de paiement. Il ne se défait pas. Votre fonction `numbering` reçoit `documentType: 'refund'` ; une politique `invoicing.recordRefund` l'ouvre. `listRefunds` les relit.
+
+L'avoir et la note de débit ont aussi leur PDF : `type: 'credit-note'` ou `'debit-note'`, avec l'identifiant de l'avoir.
 
 ## 6. Lire
 

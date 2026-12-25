@@ -47,7 +47,10 @@ const viewOf = async (db: DbReader, row: SettlementRow) => {
   const { id, ...fields } = row
   return {
     ...fields,
-    allocations: allocations.map(({ amountMinor, invoiceId }) => ({ amountMinor, invoiceId })),
+    // Une imputation détachée reste à zéro : elle n'est pas montrée.
+    allocations: allocations
+      .filter(({ amountMinor }) => amountMinor > 0)
+      .map(({ amountMinor, invoiceId }) => ({ amountMinor, invoiceId })),
     settlementId: id,
   }
 }
