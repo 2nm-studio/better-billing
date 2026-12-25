@@ -2664,6 +2664,24 @@ sortie : ({
 })[]
 ```
 
+#### Les deux workflows de la maquette
+
+```text
+id: "invoice-reminders"
+input: { invoiceId: string }
+key: invoiceId
+steps: day-3, day+1, day+7
+start: billing.invoice.issued
+stop: billing.invoice.settled, billing.invoice.voided, billing.invoice.replaced
+
+id: "trial-reminders"
+input: { subscriptionId: string, endsOn: string }
+key: subscriptionId
+steps: day-7, day-3, day+0
+start: billing.subscription.period-activated (genre trial)
+stop: billing.subscription.period-activated (autre genre), billing.subscription.cancelled
+```
+
 #### Décrire les workflows (`workflows.describe`, lecture)
 
 ```text

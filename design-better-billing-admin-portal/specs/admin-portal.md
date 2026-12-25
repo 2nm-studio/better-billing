@@ -174,6 +174,15 @@ Un workflow enchaîne des étapes à des dates données (relances d'une facture,
 - Voir un parcours : ses étapes, leur échéance, leur état (prévue, faite, sautée, échouée), le nombre d'essais, l'erreur.
 - Arrêter un parcours ; en démarrer un à la main (clé, date de référence facultative, champs demandés par le workflow).
 
+La maquette montre les **deux** workflows fournis par Better Billing :
+
+| Workflow                | Identifiant         | Démarre quand                       | Date de référence          | Étapes (jours)       | S'arrête quand                                                        |
+| ----------------------- | ------------------- | ----------------------------------- | -------------------------- | -------------------- | --------------------------------------------------------------------- |
+| Relances de facture     | `invoice-reminders` | une facture avec échéance est émise | l'échéance                 | −3, +1, +7 (exemple) | la facture est réglée, annulée ou remplacée                           |
+| Relances de fin d'essai | `trial-reminders`   | un essai commence                   | le dernier jour de l'essai | −7, −3, 0 (exemple)  | la suite est payée, l'abonnement passe à un autre plan ou est résilié |
+
+Un parcours de fin d'essai porte la clé de la souscription ; depuis ce parcours, on ouvre la souscription. Son message dit le nom du plan, le dernier jour, et quoi faire (régler la première période, ou souscrire).
+
 ### Journal
 
 Voir qui a fait quoi, quand, sur quoi, avec quel résultat (fait, refusé, échoué) ; filtrer par auteur, action, objet et période. Lecture seule.

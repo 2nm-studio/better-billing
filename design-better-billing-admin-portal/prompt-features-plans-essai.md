@@ -12,4 +12,6 @@ Un plan peut désigner un **plan de repli** gratuit, pris quand l'abonnement se 
 Données de maquette (fictives, inspirées d'Odoo) : le tableau « Exemple » de admin-portal.md. Utilise-le tel quel.
 
 Écrans à revoir : fiche produit (catalogue), création et détail d'un plan avec le tableau des droits, bloc « Essai », détail d'une souscription en essai, fenêtre de résiliation, abonnement expiré.
+Page « Workflows et exécutions » : ajoute le second workflow, **Relances de fin d'essai** (`trial-reminders`), à côté des relances de facture, avec sa définition (démarrage, étapes −7, −3 et jour J, arrêts) et quelques parcours d'essai dans différents états. Ne change rien au workflow existant.
+
 Ne demande pas de précisions : tout est dans les deux specs.
