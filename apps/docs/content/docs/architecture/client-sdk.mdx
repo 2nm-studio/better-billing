@@ -3,7 +3,7 @@ title: SDK client
 description: Appeler Better Billing depuis une autre application ou un navigateur.
 ---
 
-<Status title="Validé">Pas encore codé.</Status>
+<Status title="Implémenté">Sous-chemin `client` et commande `better-billing-client`.</Status>
 
 Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
 
@@ -19,22 +19,18 @@ La seule différence entre ces deux cas. L'appel et l'autorisation sont les mêm
 
 Un projet extérieur ne peut pas importer votre code serveur, et n'a pas à le faire.
 
-```ts
-// Même dépôt : rien à générer
-import type { billing } from './serveur.js';
+Dans les deux cas, le client a besoin de `api`, la méthode et le chemin de chaque fonction : à l'exécution, les types ont disparu. La commande l'écrit à partir du [document OpenAPI](./api-reference) (plugin `openapi()`).
 
-const client = createBillingClient<typeof billing>({
-  baseUrl: 'https://compte.exemple.com/api/billing',
-  headers: () => ({ authorization: `Bearer ${token}` }),
-});
-```
-```bash
-# Autre dépôt : à relancer quand votre API change
-pnpm exec better-billing-client https://compte.exemple.com/api/billing/openapi.json --out src/billing-api.ts
+```sh
+# À relancer quand votre API change
+pnpm exec better-billing-client https://compte.exemple.com/api/billing/openapi/document \
+  --out src/billing-api.ts --header "authorization: Bearer $TOKEN"
 ```
 ```ts
 import { createBillingClient } from '@2nm-studio/better-billing/client';
 import { api, type Api } from './billing-api.js';
+// Même dépôt : vous pouvez préférer `import type { billing } from './serveur.js'`
+// et écrire createBillingClient<typeof billing>.
 
 const client = createBillingClient<Api>({
   api,
@@ -44,7 +40,9 @@ const client = createBillingClient<Api>({
 
 await client.invoicing.list({ recipient, limit: 20 });
 ```
-La commande `better-billing-client` sera livrée **dans le paquet** (champ `bin` de son `package.json`) : la publication du paquet la publie, et `pnpm exec` la lance là où il est installé. Elle fait partie du même lot que le SDK client.
+Une réponse arrive en JSON : un instant y est un texte. Un refus lève `BillingClientError` (`status`, `code`, `issues`).
+
+La commande `better-billing-client` est livrée **dans le paquet** (champ `bin` de son `package.json`) : la publier, c'est publier le paquet, et `pnpm exec` la lance là où il est installé. 
 
 Le fichier généré contient les types, et `api` : la méthode et le chemin de chaque fonction. Il ne contient aucun code serveur. Le projet extérieur installe la bibliothèque pour `client` seulement.
 
@@ -69,10 +67,9 @@ Rien de nouveau : le SDK passe par les mêmes adresses, donc par la même règle
 
 Un autre langage que TypeScript prend le [document OpenAPI](./api-reference) avec un générateur du marché.
 
-## À régler avant de coder
-1. Cas « même dépôt » : à l'exécution les types ont disparu, le client ne sait pas si une fonction attend `GET` ou `POST`. Soit on génère aussi le fichier dans ce cas, soit le serveur accepte `POST` pour les lectures, ce qui modifie le cœur.
-2. Le fichier généré n'est juste que si le document OpenAPI dit tout des entrées et des sorties. À vérifier sur les plugins actuels.
-3. Le document OpenAPI doit être lisible par le générateur : accès à décider (public, ou avec un jeton).
+## Ce qui a été tranché en codant
+- Même dépôt ou non, `api` est généré : le serveur n'accepte pas `POST` pour les lectures, et le cœur ne change pas.
+- Le document OpenAPI passe par `authorize` (action `openapi.document`) : la commande prend `--header`, ou un fichier enregistré.
 
 ## Vocabulaire
 | Terme | Dans le code | Sens | Ne veut pas dire |

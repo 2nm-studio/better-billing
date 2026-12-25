@@ -176,6 +176,7 @@ describe('les paquets installés dans un projet à part', () => {
     expect(Object.keys(manifest.exports)).toStrictEqual([
       '.',
       './core',
+      './client',
       './adapters/drizzle',
       './adapters/prisma',
       './invoicing',
