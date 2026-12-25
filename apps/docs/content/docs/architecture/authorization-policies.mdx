@@ -1,0 +1,229 @@
+---
+title: Autorisation par règles
+description: Ce que l'application écrit aujourd'hui, et ce qu'elle écrirait avec des règles par action.
+---
+
+<Callout title="Proposition, à valider">La partie « Aujourd'hui » est le code actuel. La partie « Proposé » n'existe pas.</Callout>
+
+## Aujourd'hui
+
+### 1. L'instance, sur votre serveur
+```ts title="billing.server.ts"
+export const billing = createBilling({
+  database,
+  authorize: ({ action, caller, concerned }) => {
+    // action   : 'invoicing.get'
+    // caller   : { type: 'patient', id: 'p-42' }
+    // concerned: [{ as: 'recipient', ref: { type: 'patient', id: 'p-42' } }, …]
+    if (caller.type === 'staff') return true;
+    return action === 'invoicing.get' && concerned.some(({ ref }) => ref.type === caller.type && ref.id === caller.id);
+  },
+  plugins: [invoicing(options), payments({ providers: [manualProvider()] })],
+});
+```
+
+### 2. Le montage, une seule route pour tous les plugins
+```ts title="routes/api.billing.ts"
+const handle = async ({ request }) => {
+  const session = await readSession(request); // votre middleware
+  const caller = session && { type: session.role, id: session.userId };
+  return billing.$handler(request, { caller });
+};
+export const loader = handle;
+export const action = handle;
+```
+
+### 3. Dans un plugin, fonction par fonction
+```ts
+definePlugin(contract, {
+  queries: {
+    get: {
+      http: true, // sans cette ligne : réservée à votre serveur
+      access: {
+        action: 'invoicing.get', // le nom que votre règle reçoit
+        concerns: (ctx, { invoiceId }) => concernedBy(ctx, invoiceId), // qui est concerné
+      },
+      handler: (ctx, { invoiceId }) => load(ctx.db, invoiceId),
+    },
+  },
+});
+```
+
+### 4. À chaque requête
+```mermaid
+sequenceDiagram
+  Client->>Votre route: GET /api/billing/invoicing/get
+  Votre route->>Better Billing: $handler(request, { caller })
+  Better Billing->>Plugin: concerns(invoiceId)
+  Plugin-->>Better Billing: destinataire p-42
+  Better Billing->>Votre authorize: action, caller, concerned
+  Votre authorize-->>Better Billing: oui ou non
+  Better Billing-->>Client: la facture, ou « introuvable »
+```
+
+### 5. Toutes les fonctions, telles qu'elles sont déclarées
+
+#### Catalogue
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `addFeature` | `catalog.manage` | POST | personne (réservé au personnel) |
+| `archiveProduct` | `catalog.manage` | POST | personne (réservé au personnel) |
+| `createProduct` | `catalog.manage` | POST | personne (réservé au personnel) |
+| `publishProduct` | `catalog.manage` | POST | personne (réservé au personnel) |
+| `updateProduct` | `catalog.manage` | POST | personne (réservé au personnel) |
+| `getProduct` | `catalog.manage` | GET | personne (réservé au personnel) |
+| `getPublicProduct` | `catalog.browse` | GET | personne (réservé au personnel) |
+| `listProducts` | `catalog.manage` | GET | personne (réservé au personnel) |
+| `listPublicProducts` | `catalog.browse` | GET | personne (réservé au personnel) |
+
+#### Abonnements
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `acceptOffer` | `subscriptions.subscribe` | POST | souscripteur |
+| `activatePeriod` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `addSeats` | `subscriptions.change` | POST | souscripteur |
+| `archivePlan` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `cancel` | `subscriptions.change` | POST | souscripteur |
+| `changePlan` | `subscriptions.change` | POST | souscripteur |
+| `createOffer` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `createPlan` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `publishPlanVersion` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `removeSeats` | `subscriptions.change` | POST | souscripteur |
+| `renew` | `subscriptions.change` | POST | souscripteur |
+| `subscribe` | `subscriptions.subscribe` | POST | souscripteur |
+| `withdrawOffer` | `subscriptions.manage` | POST | personne (réservé au personnel) |
+| `get` | `subscriptions.read` | GET | souscripteur |
+| `getOffer` | `subscriptions.read` | GET | souscripteur |
+| `getPlanVersion` | `subscriptions.manage` | GET | personne (réservé au personnel) |
+| `getPublicPlan` | `subscriptions.browse` | GET | personne (réservé au personnel) |
+| `list` | `subscriptions.read` | POST | souscripteur |
+| `listPublicPlans` | `subscriptions.browse` | GET | personne (réservé au personnel) |
+
+#### Droits
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `assignSeat` | `entitlements.seats` | POST | client |
+| `autoAssignSeat` | `entitlements.seats` | POST | client |
+| `confirm` | `entitlements.use` | POST | client |
+| `consume` | `entitlements.use` | POST | client |
+| `grant` | `entitlements.manage` | POST | personne (réservé au personnel) |
+| `release` | `entitlements.use` | POST | client |
+| `releaseSeat` | `entitlements.seats` | POST | client |
+| `reserve` | `entitlements.use` | POST | client |
+| `revoke` | `entitlements.manage` | POST | personne (réservé au personnel) |
+| `check` | `entitlements.read` | POST | client, bénéficiaire |
+| `list` | `entitlements.read` | POST | client, bénéficiaire |
+| `listConsumptions` | `entitlements.read` | POST | client, bénéficiaire |
+| `listSeatPools` | `entitlements.read` | POST | client |
+
+#### Facturation
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `createDraft` | `invoicing.createDraft` | — | émetteur et destinataire demandés |
+| `discardDraft` | `invoicing.discardDraft` | — | émetteur et destinataire de la facture |
+| `issue` | `invoicing.issue` | — | émetteur et destinataire de la facture, émetteur et destinataire demandés |
+| `issueCreditNote` | `invoicing.issueCreditNote` | — | émetteur et destinataire de la facture |
+| `issueDebitNote` | `invoicing.issueDebitNote` | — | émetteur et destinataire de la facture |
+| `produceDocument` | `invoicing.produceDocument` | — | émetteur et destinataire du document |
+| `recordAdvance` | `invoicing.recordAdvance` | — | destinataire |
+| `recordPayment` | `invoicing.recordPayment` | — | émetteur et destinataire de la facture |
+| `replace` | `invoicing.replace` | — | émetteur et destinataire de la facture |
+| `void` | `invoicing.void` | — | émetteur et destinataire de la facture |
+| `cancelQuote` | `invoicing.cancelQuote` | — | destinataire, émetteur |
+| `convertQuote` | `invoicing.convertQuote` | — | destinataire, émetteur |
+| `createQuoteDraft` | `invoicing.createQuoteDraft` | — | émetteur et destinataire demandés |
+| `discardQuote` | `invoicing.discardQuote` | — | destinataire, émetteur |
+| `issueQuote` | `invoicing.issueQuote` | — | émetteur et destinataire du devis, émetteur et destinataire demandés |
+| `updateQuoteDraft` | `invoicing.updateQuoteDraft` | — | destinataire, émetteur |
+| `updateDraft` | `invoicing.updateDraft` | — | émetteur et destinataire de la facture |
+| `getDocument` | `invoicing.getDocument` | GET | émetteur et destinataire du document |
+| `listSettlements` | `invoicing.listSettlements` | POST | destinataire |
+| `settlementOfPayment` | `invoicing.listSettlements` | GET | destinataire |
+| `receivables` | `invoicing.receivables` | POST | destinataire |
+| `getQuote` | `invoicing.getQuote` | GET | destinataire, émetteur |
+| `listQuotes` | `invoicing.listQuotes` | POST | destinataire |
+| `get` | `invoicing.get` | GET | émetteur et destinataire de la facture |
+| `list` | `invoicing.list` | POST | destinataire |
+
+#### Paiements
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `startAttempt` | — | — | serveur seulement |
+| `listOptions` | — | — | serveur seulement |
+| `get` | `payments.read` | GET | payeur |
+| `list` | `payments.read` | POST | payeur, cible |
+
+#### Portail de paiement
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `cancelSession` | — | — | serveur seulement |
+| `createSession` | — | — | serveur seulement |
+| `pay` | `checkout.pay` | POST | la session de paiement |
+| `regenerateDocument` | `checkout.document` | POST | la session de paiement |
+| `document` | `checkout.document` | GET | la session de paiement |
+| `get` | `checkout.get` | GET | la session de paiement |
+| `resolve` | — | — | serveur seulement |
+
+#### Prestataire manuel
+| Fonction | Action reçue | En HTTP | Concernés |
+| --- | --- | --- | --- |
+| `declare` | `payments.declare` | POST | payeur |
+| `instructions` | `payments.declare` | POST | payeur |
+| `record` | `payments.record` | POST | payeur |
+| `confirm`, `reject` | `payments.validate` | POST | payeur |
+
+## Proposé
+
+### Côté plugin
+```ts
+get: {
+  access: {
+    action: 'invoicing.get',
+    title: 'Lire une facture',
+    kind: 'read', // 'read' | 'write' | 'money'
+    resource: (ctx, { invoiceId }) => load(ctx.db, invoiceId), // l'objet visé
+  },
+  handler,
+},
+```
+
+### Côté application
+```ts
+const isOwner = (caller, ref) => caller.type === ref.type && caller.id === ref.id;
+
+export const billing = createBilling({
+  database,
+  plugins,
+  policies: {
+    // L'éditeur propose les actions des plugins installés, et type « resource ».
+    'invoicing.get': ({ caller, resource }) => isOwner(caller, resource.recipient),
+    'payments.declare': ({ caller, input }) => isOwner(caller, input.payer),
+    'payments.validate': ({ caller }) => caller.type === 'staff',
+  },
+  // Facultatif : ce qui vaut pour toute action sans règle. Absent : refus.
+  fallback: ({ caller }) => caller.type === 'staff',
+});
+```
+
+| Situation | Résultat |
+| --- | --- |
+| Action avec règle | la règle décide |
+| Action sans règle, sans `fallback` | refusée |
+| Nouveau plugin installé | ses actions sont refusées tant que vous n'avez rien écrit |
+| Nom d'action faux | TypeScript le signale, et le démarrage échoue |
+
+Un plugin peut proposer des règles, que vous activez :
+```ts
+policies: { ...invoicingDefaults.recipientReadsOwn(), 'payments.validate': staffOnly },
+```
+
+Et la liste des actions se lit : `billing.$registry.actions` (nom, titre, nature).
+
+## Ce que ça change dans le cœur
+| Ajout | Pourquoi |
+| --- | --- |
+| `title`, `kind`, `resource` dans `access` | que la règle sache sur quoi elle décide |
+| `policies` et `fallback` | une règle par action, typée |
+| actions dans le registre | les découvrir sans lire le code |
+
+`authorize` disparaîtrait : la bibliothèque n'est pas publiée, rien à préserver.

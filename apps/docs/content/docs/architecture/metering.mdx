@@ -1,77 +1,105 @@
 ---
-title: Metering et consommation
-description: Mesurer ce qui a été consommé, pour pouvoir le facturer.
+title: Consommation et facturation à l'usage
+description: Qui garde la consommation, et comment elle devient une facture.
 ---
 
-<Callout title="Proposition, à valider">Rien de cette page n'est codé. Les droits (`entitlements`) existent, pas le metering.</Callout>
+<Callout title="Proposition, à valider">« Aujourd'hui » décrit le code actuel. Le reste n'existe pas.</Callout>
 
-Les droits disent **si on peut** consommer. Le metering compte **ce qui a été consommé**, pour le facturer.
+## Aujourd'hui
+| Besoin | Possible |
+| --- | --- |
+| Payer d'avance et bloquer au quota | oui : `consume`, puis `LIMIT_REACHED` |
+| Laisser dépasser le quota | non |
+| Facturer à l'usage sans quota | non |
+| Additionner la consommation d'un mois | non : la liste n'a pas de filtre par date |
+| Émettre une facture avec vos lignes | oui : `invoicing.issue` |
 
-## Deux demandes différentes
-| Demande | Fonction | Peut être refusée | Exemple |
-| --- | --- | --- | --- |
-| « Je veux consommer » | `consume` | oui | envoyer 100 SMS s'il en reste 100 |
-| « Je veux bloquer, l'action est longue » | `reserve`, puis `confirm` ou `release` | oui, à la réservation | une génération IA qui peut échouer |
-| « C'est déjà consommé » | `record` (à ajouter) | non, même au-delà du quota | 12 minutes d'appel terminé |
+Pour facturer à l'usage aujourd'hui, votre application compte elle-même.
 
-`reserve` met la quantité de côté, pour que personne d'autre ne la prenne. L'action réussit : `confirm` avec la quantité réelle. Elle échoue : `release` la rend. Une réservation n'expire pas seule aujourd'hui.
+## Un seul propriétaire de la consommation
+**Les droits (`entitlements`) gardent le journal de consommation.** La facturation à l'usage le lit, elle ne recopie rien.
 
-## Ce qui est mesuré
-Seulement ce qui est acquis. Un refus, une réservation ou une libération ne comptent pas.
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Journal dans les droits (proposé) | une seule vérité ; vérification et écriture ensemble | facturer à l'usage demande les droits |
+| B. Journal dans un plugin de mesure | mesurer sans droits | les droits devraient écrire chez un autre plugin, hors de leur transaction |
+| C. Un seul plugin pour tout | rien à relier | des réglages de facture pour qui n'en veut pas |
+
+B est écartée pour une raison technique : deux plugins n'écrivent pas dans la même transaction. Le quota pourrait être débité sans que la consommation soit notée.
+
+## Trois réglages sur un quota
+| Vous voulez | Réglage | Au-delà |
+| --- | --- | --- |
+| Payer d'avance | `value: 1000` | refusé |
+| Forfait puis dépassement | `value: 1000, beyond: prix` | accepté et facturé |
+| Tout à l'usage | `value: 0, beyond: prix` | tout est facturé |
+
+## Exemple complet : des SMS
+```ts
+// 1. Le plan
+await billing.subscriptions.createPlan({
+  name: 'Clinique',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 20_000, currency: 'XAF' },
+  visibility: 'public',
+  products: [{ key: 'messaging', includes: {
+    sms: { value: 1000, reset: 'month', beyond: { amountMinor: 25, currency: 'XAF' } }, // nouveau
+  } }],
+});
+
+// 2. À chaque envoi, comme aujourd'hui
+await billing.entitlements.consume({ customer, product: 'messaging', feature: 'sms', amount: 100, operationKey: 'campagne-7' });
+
+// 3. L'envoi est déjà fait (rapport d'un opérateur) : jamais refusé
+await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' }); // nouveau
+
+// 4. La facturation à l'usage, à installer
+plugins: [entitlements(), invoicing(options), usageBilling()]; // usageBilling est nouveau
+```
+
+À la fin du mois, une tâche planifiée fait le reste :
 
 ```mermaid
 sequenceDiagram
-  App->>Droits: consume (100 SMS)
-  alt quota suffisant
-    Droits-->>App: accepté
-    Droits->>Metering: événement ConsumptionRecorded
-    Metering->>Metering: note le fait, une fois par operationKey
-  else quota dépassé
-    Droits-->>App: refusé, rien n'est mesuré
-  end
+  Tâche->>Facturation à l'usage: la période est finie
+  Facturation à l'usage->>Droits: dépassements de la période
+  Droits-->>Facturation à l'usage: SMS, 300 au-delà
+  Facturation à l'usage->>Factures: issue(300 × 25 XAF, clé client + période)
+  Factures-->>Client: facture, puis paiement comme d'habitude
 ```
 
-`confirm` et `record` publient le même événement. Vous n'appelez qu'une fonction.
+La clé « client + période » empêche deux factures pour le même mois.
 
-## Deux plugins
-| Option | Bon | Moins bon |
-| --- | --- | --- |
-| A. Deux plugins reliés par un événement (proposé) | des quotas sans facturation à l'usage, et l'inverse | une dépendance facultative à gérer |
-| B. Un seul plugin | un seul endroit | des tables et des réglages inutiles pour qui ne veut que des quotas |
-
-Sans les droits, ou pour une mesure sans quota, vous appelez le metering directement. La même `operationKey` empêche de compter deux fois. Ce qui ferait choisir B : si presque tout le monde installe les deux.
-
-## Modèle de données
+## Données
 ```mermaid
 erDiagram
-  billing_usage_facts }o--|| billing_usage_totals : "additionnés dans"
-  billing_usage_facts {
-    string operationKey UK
+  billing_consumptions }o--|| billing_usage_runs : "facturées par"
+  billing_consumptions {
+    string operationKey
     string customer
-    string beneficiary
-    string metric
-    bigint quantity
-    timestamp occurredAt
+    string featureKey
+    bigint amount
+    bigint beyondAmount
+    timestamp acquiredAt
   }
-  billing_usage_totals {
+  billing_usage_runs {
     string customer
-    string metric
-    string window
-    bigint quantity
+    string period
+    string invoiceId
   }
 ```
 
-| Table | Contient |
-| --- | --- |
-| `billing_usage_facts` | un fait brut par consommation acquise, jamais modifié |
-| `billing_usage_totals` | la somme par client, mesure et période (jour, semaine, mois, année) |
+| Table | À qui | Change |
+| --- | --- | --- |
+| `billing_consumptions` | droits | existe ; on ajoute la part au-delà et la date d'acquisition |
+| `billing_usage_runs` | facturation à l'usage | nouvelle : ce qui a déjà été facturé |
 
-Le prix et les lignes de facture viennent dans une étape suivante.
+Une réservation compte à sa confirmation, pour la quantité confirmée.
 
 ## Vocabulaire
 | Terme | Dans le code | Sens | Ne veut pas dire |
 | --- | --- | --- | --- |
-| Consommation | `consume`, `record` | une quantité prise sur un droit | un paiement |
-| Réservation | `reserve` | une quantité mise de côté | une consommation acquise |
-| Fait d'usage | `UsageFact` | une consommation acquise et notée | une ligne de facture |
-| Mesure | `metric` | ce qu'on compte (SMS, minutes) | un prix |
+| Consommation | `consume`, `record` | une quantité acquise | un paiement |
+| Réservation | `reserve` | une quantité mise de côté | une consommation |
+| Dépassement | `beyond` | la part au-delà du quota, à facturer | un refus |
+| Facturation à l'usage | `usageBilling` | transformer les dépassements en facture | compter la consommation |
