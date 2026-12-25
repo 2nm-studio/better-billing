@@ -183,6 +183,8 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 
 Le premier prestataire est `manualProvider` (virement). Un prestataire déclare son bouton par `checkout: { options, start }` dans ses détails ; Notch Pay éprouvera cette forme.
 
+Un prestataire à distance demande des changements, décrits dans [Notch Pay](./notchpay#ce-que-le-portail-doit-changer-dabord) (proposition, à valider) : enregistrer la tentative avant de l'appeler, et afficher un message pendant l'attente.
+
 ## Données
 
 <Mermaid
