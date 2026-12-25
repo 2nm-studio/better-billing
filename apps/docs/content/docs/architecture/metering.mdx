@@ -1,0 +1,77 @@
+---
+title: Metering et consommation
+description: Mesurer ce qui a été consommé, pour pouvoir le facturer.
+---
+
+<Callout title="Proposition, à valider">Rien de cette page n'est codé. Les droits (`entitlements`) existent, pas le metering.</Callout>
+
+Les droits disent **si on peut** consommer. Le metering compte **ce qui a été consommé**, pour le facturer.
+
+## Deux demandes différentes
+| Demande | Fonction | Peut être refusée | Exemple |
+| --- | --- | --- | --- |
+| « Je veux consommer » | `consume` | oui | envoyer 100 SMS s'il en reste 100 |
+| « Je veux bloquer, l'action est longue » | `reserve`, puis `confirm` ou `release` | oui, à la réservation | une génération IA qui peut échouer |
+| « C'est déjà consommé » | `record` (à ajouter) | non, même au-delà du quota | 12 minutes d'appel terminé |
+
+`reserve` met la quantité de côté, pour que personne d'autre ne la prenne. L'action réussit : `confirm` avec la quantité réelle. Elle échoue : `release` la rend. Une réservation n'expire pas seule aujourd'hui.
+
+## Ce qui est mesuré
+Seulement ce qui est acquis. Un refus, une réservation ou une libération ne comptent pas.
+
+```mermaid
+sequenceDiagram
+  App->>Droits: consume (100 SMS)
+  alt quota suffisant
+    Droits-->>App: accepté
+    Droits->>Metering: événement ConsumptionRecorded
+    Metering->>Metering: note le fait, une fois par operationKey
+  else quota dépassé
+    Droits-->>App: refusé, rien n'est mesuré
+  end
+```
+
+`confirm` et `record` publient le même événement. Vous n'appelez qu'une fonction.
+
+## Deux plugins
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Deux plugins reliés par un événement (proposé) | des quotas sans facturation à l'usage, et l'inverse | une dépendance facultative à gérer |
+| B. Un seul plugin | un seul endroit | des tables et des réglages inutiles pour qui ne veut que des quotas |
+
+Sans les droits, ou pour une mesure sans quota, vous appelez le metering directement. La même `operationKey` empêche de compter deux fois. Ce qui ferait choisir B : si presque tout le monde installe les deux.
+
+## Modèle de données
+```mermaid
+erDiagram
+  billing_usage_facts }o--|| billing_usage_totals : "additionnés dans"
+  billing_usage_facts {
+    string operationKey UK
+    string customer
+    string beneficiary
+    string metric
+    bigint quantity
+    timestamp occurredAt
+  }
+  billing_usage_totals {
+    string customer
+    string metric
+    string window
+    bigint quantity
+  }
+```
+
+| Table | Contient |
+| --- | --- |
+| `billing_usage_facts` | un fait brut par consommation acquise, jamais modifié |
+| `billing_usage_totals` | la somme par client, mesure et période (jour, semaine, mois, année) |
+
+Le prix et les lignes de facture viennent dans une étape suivante.
+
+## Vocabulaire
+| Terme | Dans le code | Sens | Ne veut pas dire |
+| --- | --- | --- | --- |
+| Consommation | `consume`, `record` | une quantité prise sur un droit | un paiement |
+| Réservation | `reserve` | une quantité mise de côté | une consommation acquise |
+| Fait d'usage | `UsageFact` | une consommation acquise et notée | une ligne de facture |
+| Mesure | `metric` | ce qu'on compte (SMS, minutes) | un prix |

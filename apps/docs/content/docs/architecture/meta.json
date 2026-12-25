@@ -33,6 +33,7 @@
     "products-and-access/catalog",
     "products-and-access/subscriptions",
     "products-and-access/entitlements",
+    "metering",
     "---Automatiser et prévenir---",
     "workflows",
     "notifications"
