@@ -44,6 +44,7 @@ L'application hôte fournit :
 - Le texte reste lisible quelle que soit la couleur choisie, très claire ou très foncée comprise.
 - **Deux thèmes** sont attendus, avec exactement les mêmes fonctions.
 - Thème et disposition se choisissent **indépendamment** : toute disposition fonctionne avec tout thème.
+- Une disposition (**layout**) est un **template complet** de l'interface, livré comme un paquet : quelqu'un d'autre peut en développer un et l'installer, sans toucher au portail. Les droits, les modules retirés, la marque et les fonctions appelées restent au portail.
 - **Deux dispositions** sont attendues : deux organisations réellement différentes, pas deux habillages. Elles offrent les mêmes fonctions. Le design propose un nom pour chacune, et pour chaque thème.
 - Les états (réussi, en attente, échec) se lisent sans dépendre de la couleur de la marque.
 

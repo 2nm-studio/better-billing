@@ -19,7 +19,8 @@ createBilling({
     directory(people),
     branding({ brand }),
     adminPortal({
-      layout: 'sidebar', // ou 'topbar'
+      // Le premier est celui par défaut ; le vôtre ou celui d'un tiers s'ajoute ici.
+      layouts: [sidebarLayout(), topbarLayout()],
       modules: { quotes: false }, // retire une section
       locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
     }),
@@ -37,12 +38,12 @@ app.all('/api/billing/*', serveBilling);
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
 | Admin portal | `adminPortal` | l'interface de l'équipe qui exploite | le portail du client |
-| Disposition | `layout` | la forme de la navigation : volet à gauche (`sidebar`) ou bandeau en haut (`topbar`) | le thème clair ou sombre |
+| Layout | `layouts` | un template complet de l'interface : ses écrans, sa navigation, ses langues ; n'importe qui peut en écrire un | un thème ; la seule place du menu |
 | Section | `modules` | une entrée du menu et ses écrans | un plugin : un plugin peut en porter plusieurs |
 | Tableau de bord | | la vue d'ensemble, que chacun compose | un rapport comptable |
 | Mode IA | | la discussion qui agit à la demande, à venir | un passe-droit |
 | Langue demandée | `locale` | celle que votre application veut montrer | toujours disponible |
-| Langue de repli | `fallbackLocale` | la langue que la disposition sait toujours montrer | la même pour toutes les dispositions |
+| Langue de repli | `fallbackLocale` | la langue que le layout sait toujours montrer | la même pour tous les layouts |
 | Appelant | `caller` | la personne que votre middleware reconnaît | un compte du portail |
 
 ## Comment ça marche
@@ -69,7 +70,22 @@ app.all('/api/billing/*', serveBilling);
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
 
+## Les layouts
+Un layout est un paquet : une interface entière, construite à l'avance. Le portail en fournit deux, « Volet » et « Bandeau » ; vous pouvez en écrire un autre, ou installer celui d'un tiers.
+
+| Ce que garde le portail | Ce que décide le layout |
+| --- | --- |
+| l'accès et les politiques | les écrans et leur disposition |
+| les sections retirées | la navigation |
+| la marque, la langue demandée | l'apparence, les langues qu'il connaît et sa langue de repli |
+| les fonctions appelées, l'agent du mode IA | la façon de les présenter |
+
+Un layout ne donne aucun droit : il appelle les mêmes adresses, sous les mêmes politiques. Il annonce son nom, ses langues et ses fichiers. La forme exacte de ce contrat reste à écrire, avec le premier layout.
+
 ## Les écrans
+
+Ceux des deux layouts fournis :
+
 | Groupe | Section | Plugin |
 | --- | --- | --- |
 | | Vue d'ensemble | portail |
@@ -93,9 +109,9 @@ app.all('/api/billing/*', serveBilling);
 | Réglage | Qui | Effet |
 | --- | --- | --- |
 | `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous leurs politiques |
-| `layout`, `locale` | le développeur | la disposition et la langue de départ |
+| `layouts`, `locale` | le développeur | les templates installés et la langue de départ |
 | marque | le développeur, par `branding` | nom, logo, couleurs ; voir [branding](./branding) |
-| disposition, thème | la personne | un bouton dans la barre, pour elle seule |
+| layout, thème | la personne | un bouton dans la barre, parmi les templates installés |
 | tableau de bord | la personne | indicateurs et graphiques choisis, déplacés, redimensionnés |
 
 Les choix de la personne restent dans son navigateur.
@@ -125,9 +141,9 @@ Le tableau de bord propose des compteurs (factures en retard, paiements à véri
 
 ## Langues
 
-Chaque disposition annonce les langues qu'elle connaît et sa langue de repli.
+Chaque layout annonce les langues qu'il connaît et sa langue de repli.
 
-| Langue demandée | La disposition connaît | Montré |
+| Langue demandée | Le layout connaît | Montré |
 | --- | --- | --- |
 | `en` | `fr`, `en` (repli `fr`) | `en` |
 | `fr-CM` | `fr`, `en` | `fr` |
@@ -213,8 +229,9 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 | Retirer une section | configuration du développeur | un réglage à l'écran | rien à stocker ni à protéger | des clients sans développeur disponible |
 | Choix de la personne | dans son navigateur | une table du portail | aucune donnée nouvelle | le même tableau de bord attendu sur plusieurs appareils |
 | Mode IA | outils du plugin MCP | des outils propres au portail | une seule liste d'outils et une seule règle d'accès | des actions d'écran que les outils ne savent pas faire |
-| Langues | déclarées par disposition | une liste commune | une disposition peut être moins traduite | des traductions toujours alignées |
+| Layouts | des templates installables | un seul gabarit à options | une équipe peut changer toute l'interface | personne n'en écrit un second |
+| Langues | déclarées par layout | une liste commune | un layout peut être moins traduit | des traductions toujours alignées |
 
 ## À confirmer avec vous
 1. La maquette dessine ses graphiques avec des composants copiés (EvilCharts) sur Recharts, et sa grille avec `react-grid-layout` : ce sont de nouvelles dépendances.
-2. Les valeurs `sidebar` et `topbar` pour les dispositions « Volet » et « Bandeau » de la maquette.
+2. Plusieurs layouts installés à la fois, entre lesquels la personne passe (proposition tirée du bouton de la maquette).
