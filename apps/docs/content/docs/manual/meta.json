@@ -10,6 +10,7 @@
     "catalog",
     "subscriptions",
     "entitlements",
+    "usage-billing",
     "---Encaisser---",
     "payments",
     "checkout-portal",

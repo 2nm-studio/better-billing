@@ -1,0 +1,68 @@
+---
+title: Facturer à l’usage
+description: Faire payer ce qui est consommé, avec ou sans abonnement de base.
+---
+
+Better Billing n'est pas encore publié. Ce guide décrit ce qui est codé.
+
+## Faut-il un abonnement ?
+**Oui.** C'est lui qui dit qui consomme, à quel prix l'unité, et quand on compte. Pour un usage pur, c'est un abonnement à **0** : le client ne paie rien à la souscription et il est actif tout de suite.
+
+| Ce que vous vendez | `price` du plan | `value` (inclus) | `beyond` (prix en plus) |
+| --- | --- | --- | --- |
+| Usage pur : « 25 F par SMS » | 0 | 0 | 25 F |
+| Forfait puis usage : « 20 000 F, 100 SMS, puis 25 F » | 20 000 F | 100 | 25 F |
+| Forfait avec plafond | 20 000 F | 100 | aucun : refusé au 101e |
+
+Seul un feature `consumable` (au catalogue) peut avoir un prix au-delà.
+
+## 1. Le plan
+```ts
+const plan = await billing.subscriptions.createPlan({
+  name: 'SMS à l’usage',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 0, currency: 'XAF' },
+  products: [{
+    key: 'studio',
+    includes: {
+      sms: { value: 0, reset: 'month', beyond: { amountMinor: 25, currency: 'XAF' } },
+    },
+  }],
+  visibility: 'public',
+});
+```
+
+## 2. Souscrire
+```ts
+const { subscription } = await billing.subscriptions.subscribe({
+  planVersionId: plan.planVersionId,
+  subscriber: { type: 'company', id: 'acme' },
+});
+```
+Aucun paiement à attendre.
+
+## 3. Noter l'usage
+```ts
+await billing.entitlements.consume({
+  customer: { type: 'company', id: 'acme' },
+  product: 'studio',
+  feature: 'sms',
+  amount: 8,
+  operationKey: 'campagne-42', // rejouer la même clé ne compte pas deux fois
+});
+```
+`consume` avant d'agir, `record` pour noter ce qui est déjà fait.
+
+## 4. Facturer
+```ts
+await billing.entitlements.claimOverage({ subscriptionId: subscription.id });
+// { amount: { amountMinor: 200, currency: 'XAF' } }
+```
+Le montant apparaît dans `subscriptions.get(...).overagesDue`. L'appel se fait seul au renouvellement et à la résiliation ; pour un autre rythme, appelez-le depuis une [tâche planifiée](/docs/manual/scheduled-tasks).
+
+## 5. Encaisser
+Chaque montant de `overagesDue` se règle comme une période : un paiement de cible `{ type: 'subscription-period', id }`, une facture, ou `activatePeriod` pour des espèces. Voir [Abonnements](/docs/manual/subscriptions).
+
+## Ce qui n'existe pas
+- des prix par paliers (les 100 premiers à 25 F, puis 20 F) ;
+- la facture d'usage créée toute seule.
