@@ -24,7 +24,7 @@ Langue : français d'abord. Les montants sont dans plusieurs devises (XAF, EUR�
 - **Listes** : filtres, recherche, pagination. États vide, chargement et erreur à prévoir pour chaque liste et chaque fiche.
 - L'usage principal est sur ordinateur ; consulter et valider un paiement doit rester possible sur téléphone.
 
-## 3. Marque et thèmes
+## 3. Marque, thème et disposition
 
 L'application hôte fournit :
 
@@ -34,11 +34,14 @@ L'application hôte fournit :
 | Logo | non | sinon, le nom seul |
 | Couleur principale | non | sinon, celle du thème |
 | Couleur secondaire | non | sinon, **calculée** à partir de la principale |
-| Thème | non | direction visuelle : typographie et traitement des couleurs |
+| Thème | non | l'**apparence** : typographie et traitement des couleurs |
+| Disposition | non | la **structure** : comment l'application est organisée à l'écran |
 
 - La couleur calculée est **déterministe** : la même couleur principale donne toujours la même secondaire.
 - Le texte reste lisible quelle que soit la couleur choisie, très claire ou très foncée comprise.
 - **Deux thèmes** sont attendus, avec exactement les mêmes fonctions.
+- Thème et disposition se choisissent **indépendamment** : toute disposition fonctionne avec tout thème.
+- **Deux dispositions** sont attendues : deux organisations réellement différentes, pas deux habillages. Elles offrent les mêmes fonctions.
 - Les états (réussi, en attente, échec) se lisent sans dépendre de la couleur de la marque.
 
 ## 4. Les personnes et les organisations
@@ -156,4 +159,4 @@ erDiagram
 
 ## 7. Hors de cette version
 
-Portail du client, réglage des notifications et des relances, écrans des workflows, ajout d'écrans par des modules tiers, choix de modèles de mise en page.
+Portail du client, réglage des notifications et des relances, écrans des workflows, ajout d'écrans par des modules tiers.
