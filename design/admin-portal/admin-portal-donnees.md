@@ -8,13 +8,13 @@ Annexe de [admin-portal.md](./admin-portal.md). Pour chaque lecture et chaque ac
 - Un champ, un état ou une action absent d'ici n'existe pas : le design ne l'invente pas.
 - `idempotencyKey`, `operationKey`, `paymentReference` et `dueKey` sont techniques : jamais saisis ni montrés.
 
-## Annuaire, marque et disposition (à créer)
+## Annuaire et marque (existent) ; disposition (à créer)
 
 ```text
 Type de référence : { type: string, kind: "user" | "organization", label?: texte par langue }
 Fiche             : { name: string, email?, phone?, address?, taxId? (organisation), imageUrl? }
 Recherche         : entrée { type, query?, cursor?, limit } ; sortie { items: (référence + Fiche)[], nextCursor? }
-Marque            : { name: string, logo?, primary?, secondary (calculée si absente), theme? }
+Marque            : { name: string, logo?, primary?, secondary (calculée si absente) }
 Disposition       : { name, languages: string[], fallbackLocale }
 ```
 
