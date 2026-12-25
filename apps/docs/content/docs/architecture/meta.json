@@ -15,6 +15,7 @@
     "authorization",
     "http",
     "api-reference",
+    "client-sdk",
     "---Écrire un plugin---",
     "plugin-packages",
     "plugin-testing",

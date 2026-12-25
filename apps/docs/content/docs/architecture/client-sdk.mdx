@@ -1,0 +1,53 @@
+---
+title: SDK client
+description: Appeler Better Billing depuis une autre application ou un navigateur.
+---
+
+<Callout title="Proposition, à valider">Rien de cette page n'est encore codé.</Callout>
+
+Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
+
+```ts
+import type { billing } from './serveur.js';
+
+const client = createBillingClient<typeof billing>({
+  baseUrl: 'https://compte.exemple.com/api/billing',
+  headers: () => ({ authorization: `Bearer ${token}` }),
+});
+
+await client.invoicing.list({ recipient, limit: 20 });
+```
+
+```mermaid
+sequenceDiagram
+  Client->>Application: requête et jeton
+  Application->>Application: qui appelle ? (caller)
+  Application->>Better Billing: $handler(request, { caller })
+  Better Billing->>Application: authorize(action, caller, concernés)
+  Better Billing-->>Client: résultat ou refus
+```
+
+## Autorisations
+Rien de nouveau : le SDK passe par les mêmes adresses, donc par la même règle `authorize`. Il transporte le jeton ; votre application en déduit `caller`.
+
+## Trois façons de le construire
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Types déduits de votre `billing` (proposé) | toujours à jour, plugins maison compris, rien à générer | il faut partager les types |
+| B. Code généré depuis OpenAPI | marche sans partager de code, dans tous les langages | une étape de génération à relancer |
+| C. Client écrit à la main par plugin | simple à lire | à refaire à chaque plugin, rien pour les vôtres |
+
+A pour vos applications TypeScript. B reste possible dès aujourd'hui, avec un outil du marché, grâce au [document OpenAPI](./api-reference).
+
+## Deux points à régler avant de coder
+1. À l'exécution, les types ont disparu : le client ne sait pas si une fonction attend `GET` ou `POST`. Proposé : le serveur accepte aussi `POST` pour les lectures. **C'est une modification du cœur.**
+2. Le type ne doit montrer que les fonctions ouvertes en HTTP. À vérifier : les types actuels portent-ils cette information ? Sinon, autre modification du cœur.
+
+## Vocabulaire
+| Terme | Dans le code | Sens | Ne veut pas dire |
+| --- | --- | --- | --- |
+| SDK serveur | `billing` | appels directs, sans contrôle d'accès | une API HTTP |
+| SDK client | `createBillingClient` | appels à distance, sous `authorize` | un accès à la base |
+| Appelant | `caller` | qui fait la requête, donné par votre application | le destinataire d'une facture |
+
+Sa place : un sous-chemin du paquet, `@2nm-studio/better-billing/client`.
