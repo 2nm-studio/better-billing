@@ -18,6 +18,7 @@ Better Billing est une bibliothèque de facturation qu'une application installe 
 ## 2. Règles valables partout
 
 - **Seul ce qui est installé existe.** Chaque domaine ci-dessous vient d'un module facultatif. Module absent : aucune trace dans le portail, aucun lien mort.
+- **Le développeur peut retirer un module du portail**, dans sa configuration (forme indicative : `adminPortal({ modules: { quotes: false } })`). Le portail le traite comme absent : ni écran, ni lien, ni action, y compris pour le mode IA à venir. Le plugin continue de fonctionner : le code de l'application et l'API gardent leurs règles d'accès. Aucun réglage à l'écran.
 - **Seul ce qui est permis est proposé.** Une personne peut voir sans pouvoir agir.
 - **Refus et absence se répondent pareil** : « introuvable ».
 - **Toute action qui touche à l'argent ou ne se défait pas** se confirme en disant ce qui va se passer.
