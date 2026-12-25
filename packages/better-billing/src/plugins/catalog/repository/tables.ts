@@ -18,6 +18,8 @@ export const features = catalogApi.table(
     createdAt: field.timestamp(),
     id: field.id(),
     key: field.string(),
+    /** Le libellé par langue, en JSON. */
+    name: field.string().optional(),
     productId: field.string({
       index: true,
       references: { field: 'id', model: 'billing_products', onDelete: 'restrict' },

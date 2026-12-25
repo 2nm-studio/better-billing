@@ -21,7 +21,15 @@ export const productStatus = z.enum(['draft', 'published', 'archived'])
 const key = z.string().min(1)
 const name = z.string().min(1)
 
-export const feature = z.object({ key, type: featureType, unit: z.string().nullable() })
+/** Un libellé par langue : `{ en: 'Storage', fr: 'Stockage' }`. */
+export const featureName = z.record(z.string().min(2), z.string().min(1))
+
+export const feature = z.object({
+  key,
+  name: featureName.nullable(),
+  type: featureType,
+  unit: z.string().nullable(),
+})
 
 export const product = z.object({
   features: z.array(feature),
@@ -63,7 +71,13 @@ export const updateProduct = catalogApi.command('updateProduct', {
 export const addFeature = catalogApi.command('addFeature', {
   tag: 'products',
   title: 'Ajouter une fonctionnalité',
-  input: z.object({ key, productKey: key, type: featureType, unit: z.string().min(1).optional() }),
+  input: z.object({
+    key,
+    name: featureName.optional(),
+    productKey: key,
+    type: featureType,
+    unit: z.string().min(1).optional(),
+  }),
   output: product,
 })
 export const publishProduct = catalogApi.command('publishProduct', {

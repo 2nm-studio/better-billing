@@ -32,6 +32,8 @@ model Billing_features {
   unit      String?
   product   Billing_products @relation(fields: [productId], references: [id], onDelete: Restrict)
 
+  name String?
+
   @@index([productId], map: "billing_features_product_id_index")
   @@unique([productId, key], map: "billing_features_product_id_key_unique")
   @@map("billing_features")

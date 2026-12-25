@@ -35,14 +35,20 @@ const contract = catalogApi.define([
   ProductArchived,
 ])
 
-export const catalog = (options: MountOptions = {}) =>
+export interface CatalogOptions extends MountOptions {
+  /** La langue que tout nom de fonctionnalité doit porter ; `en` si absente. */
+  readonly fallbackLocale?: string | undefined
+}
+
+export const catalog = (options: CatalogOptions = {}) =>
   definePlugin(contract, {
     basePath: options.basePath,
     commands: {
       addFeature: {
         target: ({ productKey }) => ({ id: productKey, type: 'product' }),
         ...manage,
-        handler: use.addFeature,
+        handler: async (ctx, input) =>
+          await use.addFeature(ctx, input, options.fallbackLocale ?? 'en'),
       },
       archiveProduct: {
         target: ({ key }) => ({ id: key, type: 'product' }),

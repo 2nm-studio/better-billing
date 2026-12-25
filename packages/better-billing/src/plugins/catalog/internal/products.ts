@@ -2,7 +2,7 @@
 import type { Context, QueryContext, Row } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { FeatureType, Product } from '../contract/index.js'
-import { ProductArchived, ProductPublished } from '../contract/index.js'
+import { featureName, ProductArchived, ProductPublished } from '../contract/index.js'
 import { features, products } from '../repository/tables.js'
 
 /** Au-delà, un produit ne se lit plus. */
@@ -20,7 +20,12 @@ const viewOf = async (db: QueryContext['db'], row: ProductRow): Promise<Product>
     where: { productId: row.id },
   })
   return {
-    features: rows.map(({ key, type, unit }) => ({ key, type, unit })),
+    features: rows.map(({ key, name, type, unit }) => ({
+      key,
+      name: name ? featureName.parse(JSON.parse(name)) : null,
+      type,
+      unit,
+    })),
     id: row.id,
     key: row.key,
     kind: row.kind,
@@ -83,12 +88,17 @@ export const addFeature = async (
   ctx: Context,
   input: {
     readonly key: string
+    readonly name?: Readonly<Record<string, string>> | undefined
     readonly productKey: string
     readonly type: FeatureType
     readonly unit?: string | undefined
   },
-) =>
-  await ctx.transaction(async (tx) => {
+  fallbackLocale: string,
+) => {
+  if (input.name && !input.name[fallbackLocale]) {
+    throw refusal('FEATURE_NAME_INVALID', `${input.key} has no ${fallbackLocale} name`)
+  }
+  return await ctx.transaction(async (tx) => {
     const row = await open(tx, input.productKey)
     if (await tx.find(features, { key: input.key, productId: row.id })) {
       throw refusal('FEATURE_KEY_TAKEN', `${input.productKey}.${input.key}`)
@@ -96,12 +106,14 @@ export const addFeature = async (
     await tx.create(features, {
       createdAt: ctx.now().toISOString(),
       key: input.key,
+      name: input.name ? JSON.stringify(input.name) : null,
       productId: row.id,
       type: input.type,
       unit: input.unit ?? null,
     })
     return await viewOf(tx, row)
   })
+}
 
 const moveTo = async (ctx: Context, key: string, status: 'archived' | 'published') =>
   await ctx.transaction(async (tx) => {

@@ -16,6 +16,7 @@ CREATE TABLE "billing_features" (
 	"created_at" timestamp (3) NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
 	"key" text NOT NULL,
+	"name" text,
 	"product_id" text NOT NULL,
 	"type" text NOT NULL,
 	"unit" text

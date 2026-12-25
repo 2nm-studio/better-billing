@@ -4,11 +4,11 @@ import { testBilling, testClock } from './kit/index.js'
 
 const closers: (() => Promise<void>)[] = []
 
-const start = async () => {
+const start = async (fallbackLocale?: string) => {
   const kit = await testBilling({
     fallback: ({ action }) => action === 'catalog.browse',
     clock: testClock('2026-12-24T10:00:00Z'),
-    plugins: [catalog()],
+    plugins: [catalog({ fallbackLocale })],
   })
   closers.push(kit.close)
   return kit
@@ -90,5 +90,44 @@ describe('catalog', () => {
     await expect(visitor.catalog.getPublicProduct({ key: 'payroll' })).resolves.toBeNull()
     await expect(visitor.catalog.listProducts({})).rejects.toBeDefined()
     await expect(billing.catalog.listProducts({})).resolves.toMatchObject({ total: 2 })
+  })
+})
+
+describe('the name of a feature', () => {
+  const storage = { key: 'storage', productKey: 'payroll', type: 'capacity', unit: 'GB' } as const
+
+  it('keeps one label per language', async () => {
+    const { billing } = await start()
+    await billing.catalog.createProduct(payroll)
+
+    await billing.catalog.addFeature({ ...storage, name: { en: 'Storage', fr: 'Stockage' } })
+
+    await expect(billing.catalog.getProduct({ key: 'payroll' })).resolves.toMatchObject({
+      features: [{ key: 'storage', name: { en: 'Storage', fr: 'Stockage' } }],
+    })
+  })
+
+  it('asks for the fallback language, english unless told otherwise', async () => {
+    const { billing } = await start()
+    await billing.catalog.createProduct(payroll)
+
+    await expect(
+      billing.catalog.addFeature({ ...storage, name: { fr: 'Stockage' } }),
+    ).rejects.toMatchObject({ code: 'FEATURE_NAME_INVALID' })
+
+    const french = await start('fr')
+    await french.billing.catalog.createProduct(payroll)
+    await expect(
+      french.billing.catalog.addFeature({ ...storage, name: { fr: 'Stockage' } }),
+    ).resolves.toMatchObject({ features: [{ name: { fr: 'Stockage' } }] })
+  })
+
+  it('stays empty when none is given', async () => {
+    const { billing } = await start()
+    await billing.catalog.createProduct(payroll)
+
+    await expect(billing.catalog.addFeature(storage)).resolves.toMatchObject({
+      features: [{ name: null }],
+    })
   })
 })

@@ -32,6 +32,7 @@ export const billing_features = pgTable(
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     id: text('id').primaryKey(),
     key: text('key').notNull(),
+    name: text('name'),
     productId: text('product_id')
       .notNull()
       .references(() => billing_products.id, { onDelete: 'restrict' }),
