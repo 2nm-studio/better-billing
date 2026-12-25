@@ -51,7 +51,7 @@ export const tagTree = (
       }
       const declared = about.tags?.[tag]
       const name = tagName(plugin, tag)
-      const summary = declared?.title ?? tag
+      const summary = declared?.title ?? `${tag.charAt(0).toUpperCase()}${tag.slice(1)}`
       return [{ description: declared?.description, name, parent: plugin, summary }]
     })
     return [root, ...children]

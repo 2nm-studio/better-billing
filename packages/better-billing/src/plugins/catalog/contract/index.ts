@@ -9,6 +9,10 @@ export * from './includes.js'
 export const catalogApi = contract('catalog', 1, {
   title: 'Catalogue',
   description: 'Les produits et ce qu’ils permettent.',
+  tags: {
+    products: { title: 'Produits' },
+    showcase: { title: 'Vitrine', description: 'Ce que vos clients voient.' },
+  },
 })
 
 export const productKind = z.enum(['good', 'service'])
@@ -45,47 +49,56 @@ const products = z.object({
 })
 
 export const createProduct = catalogApi.command('createProduct', {
+  tag: 'products',
   title: 'Créer un produit',
   input: z.object({ key, kind: productKind, name }),
   output: product,
 })
 export const updateProduct = catalogApi.command('updateProduct', {
+  tag: 'products',
   title: 'Modifier un produit',
   input: z.object({ key, name }),
   output: product,
 })
 export const addFeature = catalogApi.command('addFeature', {
+  tag: 'products',
   title: 'Ajouter une fonctionnalité',
   input: z.object({ key, productKey: key, type: featureType, unit: z.string().min(1).optional() }),
   output: product,
 })
 export const publishProduct = catalogApi.command('publishProduct', {
+  tag: 'products',
   title: 'Publier un produit',
   input: byKey,
   output: product,
 })
 export const archiveProduct = catalogApi.command('archiveProduct', {
+  tag: 'products',
   title: 'Archiver un produit',
   input: byKey,
   output: product,
 })
 
 export const getProduct = catalogApi.query('getProduct', {
+  tag: 'products',
   title: 'Lire un produit',
   input: byKey,
   output: product.nullable(),
 })
 export const listProducts = catalogApi.query('listProducts', {
+  tag: 'products',
   title: 'Lister les produits',
   input: page.extend({ kind: productKind.optional(), status: productStatus.optional() }),
   output: products,
 })
 export const getPublicProduct = catalogApi.query('getPublicProduct', {
+  tag: 'showcase',
   title: 'Lire un produit publié',
   input: byKey,
   output: product.nullable(),
 })
 export const listPublicProducts = catalogApi.query('listPublicProducts', {
+  tag: 'showcase',
   title: 'Lister les produits publiés',
   input: page.extend({ kind: productKind.optional() }),
   output: products,
@@ -94,12 +107,14 @@ export const listPublicProducts = catalogApi.query('listPublicProducts', {
 const productData = z.object({ key, kind: productKind, productId: z.string() })
 
 export const ProductPublished = catalogApi.event('ProductPublished', {
+  tag: 'products',
   title: 'Produit publié',
   data: productData,
   type: 'billing.product.published',
   version: 1,
 })
 export const ProductArchived = catalogApi.event('ProductArchived', {
+  tag: 'products',
   title: 'Produit archivé',
   data: productData,
   type: 'billing.product.archived',

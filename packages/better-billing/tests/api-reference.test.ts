@@ -218,7 +218,7 @@ describe('with the official plugins', () => {
     expect(api.tags).toContainEqual({
       name: 'payments.counter',
       parent: 'payments',
-      summary: 'counter',
+      summary: 'Counter',
     })
   })
 })
