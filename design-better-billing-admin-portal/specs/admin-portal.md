@@ -29,6 +29,8 @@ Better Billing est une bibliothèque de facturation qu'une application installe 
 
 ## 3. Marque, thème et disposition
 
+> **V1 : faire simple. Une seule disposition ; seul le thème se modifie.** Ce qui suit sur les dispositions multiples ou développées par d'autres vaut pour plus tard.
+
 L'application hôte fournit :
 
 | Réglage             | Obligatoire | Effet                                                            |

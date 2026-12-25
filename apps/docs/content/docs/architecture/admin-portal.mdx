@@ -19,8 +19,6 @@ createBilling({
     directory(people),
     branding({ brand }),
     adminPortal({
-      // Le premier est celui par défaut ; le vôtre ou celui d'un tiers s'ajoute ici.
-      layouts: [sidebarLayout(), topbarLayout()],
       modules: { quotes: false }, // retire une section
       locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
     }),
@@ -71,7 +69,9 @@ app.all('/api/billing/*', serveBilling);
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
 
 ## Les layouts
-Un layout est un paquet : une interface entière, construite à l'avance. Le portail en fournit deux, « Volet » et « Bandeau » ; vous pouvez en écrire un autre, ou installer celui d'un tiers.
+**V1 : un seul layout fourni, et seul le thème se modifie.** Ce qui suit est la direction pour plus tard.
+
+Un layout est un paquet : une interface entière, construite à l'avance. La V1 livre « Volet » ; plus tard, vous pourrez en écrire un autre, ou installer celui d'un tiers.
 
 | Ce que garde le portail | Ce que décide le layout |
 | --- | --- |
@@ -84,7 +84,7 @@ Un layout ne donne aucun droit : il appelle les mêmes adresses, sous les mêmes
 
 ## Les écrans
 
-Ceux des deux layouts fournis :
+Ceux du layout fourni :
 
 | Groupe | Section | Plugin |
 | --- | --- | --- |
@@ -109,9 +109,9 @@ Ceux des deux layouts fournis :
 | Réglage | Qui | Effet |
 | --- | --- | --- |
 | `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous leurs politiques |
-| `layouts`, `locale` | le développeur | les templates installés et la langue de départ |
+| `locale` | le développeur | la langue de départ |
 | marque | le développeur, par `branding` | nom, logo, couleurs ; voir [branding](./branding) |
-| layout, thème | la personne | un bouton dans la barre, parmi les templates installés |
+| thème | la personne | un bouton dans la barre, pour elle seule |
 | tableau de bord | la personne | indicateurs et graphiques choisis, déplacés, redimensionnés |
 
 Les choix de la personne restent dans son navigateur.
@@ -234,4 +234,4 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 
 ## À confirmer avec vous
 1. La maquette dessine ses graphiques avec des composants copiés (EvilCharts) sur Recharts, et sa grille avec `react-grid-layout` : ce sont de nouvelles dépendances.
-2. Plusieurs layouts installés à la fois, entre lesquels la personne passe (proposition tirée du bouton de la maquette).
+2. « Volet » comme layout de la V1 ; « Bandeau », aussi dessiné dans la maquette, attendrait.
