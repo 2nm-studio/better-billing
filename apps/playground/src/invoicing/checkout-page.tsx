@@ -18,15 +18,23 @@ interface Opened {
   readonly url: string
 }
 
+interface Waiting {
+  readonly attemptId: string
+  readonly provider: string
+}
+
+/** Gardé hors des pages : passer de l'une à l'autre ne doit rien perdre. */
+const demo: { opened?: Opened | undefined; waiting?: Waiting | undefined } = {}
+
 /** La page parle à la bibliothèque au nom du porteur du lien. */
-const clientOf = (sessionId: string, onAttempt: (attemptId: string) => void): CheckoutClient => {
+const clientOf = (sessionId: string): CheckoutClient => {
   const holder = billing.$as(sessionCaller(sessionId)).checkout
   return {
     document: async (ref) => await holder.document({ ...ref, sessionId }),
     get: async () => await holder.get({ sessionId }),
     pay: async (chosen) => {
       const attempt = await holder.pay({ ...chosen, sessionId })
-      onAttempt(attempt.attemptId)
+      demo.waiting = { attemptId: attempt.attemptId, provider: chosen.provider }
       return attempt
     },
     regenerate: async (ref) => await holder.regenerateDocument({ ...ref, sessionId }),
@@ -44,25 +52,14 @@ const openSession = async (): Promise<Opened> => {
   })
 }
 
-/** La page qu'Awa ouvre : seule, comme chez vous, avec le bouton du guichet pour l'essai. */
+/** La page qu'Awa ouvre : celle du plugin, sans rien du playground autour. */
 export const PayerPage = () => {
   const { token = '' } = useParams()
   const [sessionId, setSessionId] = useState<string | null>()
-  const [attemptId, setAttemptId] = useState<string>()
-  const [round, setRound] = useState(0)
   useEffect(() => {
     billing.checkout.resolve({ token }).then((found) => setSessionId(found?.sessionId ?? null))
   }, [token])
-  // `round` change après la confirmation : un client neuf fait relire la page.
-  const client = useMemo(
-    () => (sessionId ? { ...clientOf(sessionId, setAttemptId), round } : undefined),
-    [sessionId, round],
-  )
-  const confirm = async (id: string) => {
-    await billing.payments.manual.confirm({ attemptId: id })
-    setAttemptId(undefined)
-    setRound(round + 1)
-  }
+  const client = useMemo(() => (sessionId ? clientOf(sessionId) : undefined), [sessionId])
   return (
     <main className="payer">
       {client ? (
@@ -71,31 +68,39 @@ export const PayerPage = () => {
       {sessionId === null ? (
         <p>Ce lien n'existe plus. La base d'essai repart à chaque rechargement.</p>
       ) : null}
-      <p className="actions">
-        <Link to="/paiement">Retour au playground</Link>
-        {attemptId ? (
-          <button onClick={async () => await confirm(attemptId)} type="button">
-            Confirmer le virement (guichet)
-          </button>
-        ) : null}
-      </p>
     </main>
   )
 }
 
 export const CheckoutDemoPage = () => {
-  const [opened, setOpened] = useState<Opened>()
+  const [opened, setOpened] = useState(demo.opened)
+  const [waiting, setWaiting] = useState(demo.waiting)
+  const open = async () => {
+    demo.opened = await openSession()
+    setOpened(demo.opened)
+  }
+  const confirm = async ({ attemptId, provider }: Waiting) => {
+    const owner = provider === 'notchpay' ? billing.payments.notchpay : billing.payments.manual
+    await owner.confirm({ attemptId })
+    demo.waiting = undefined
+    setWaiting(undefined)
+  }
   return (
     <>
       <h1>Portail de paiement</h1>
       <p>
         La clinique émet une facture et ouvre un lien. Awa paie, en une ou plusieurs fois. Aucun
-        argent ne circule.
+        argent ne circule ; Notch Pay est simulé.
       </p>
       <p className="actions">
-        <button onClick={async () => setOpened(await openSession())} type="button">
+        <button onClick={open} type="button">
           Créer un lien de paiement
         </button>
+        {waiting ? (
+          <button onClick={async () => await confirm(waiting)} type="button">
+            Confirmer le paiement d'Awa
+          </button>
+        ) : null}
       </p>
       {opened ? (
         <p>

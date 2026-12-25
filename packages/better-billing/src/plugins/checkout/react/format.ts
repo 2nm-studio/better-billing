@@ -6,6 +6,12 @@ const formatOf = (currency: string) =>
 export const scaleOf = (currency: string): number =>
   10 ** (formatOf(currency).resolvedOptions().maximumFractionDigits ?? 0)
 
+/** « FCFA », « € » : ce qui suit le champ du montant. */
+export const symbolOf = (currency: string): string =>
+  formatOf(currency)
+    .formatToParts(0)
+    .find(({ type }) => type === 'currency')?.value ?? currency
+
 export const money = (amountMinor: number, currency: string): string =>
   formatOf(currency).format(amountMinor / scaleOf(currency))
 

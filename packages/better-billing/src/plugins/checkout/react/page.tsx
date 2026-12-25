@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition } from 'react'
 import type { SessionView } from '../contract/index.js'
 import type { CheckoutClient, DocumentFile, DocumentRef } from './client.js'
 import { day, money } from './format.js'
-import { Options } from './options.js'
+import { Icon, Options } from './options.js'
 import { STYLES } from './styles.js'
 
 /** Tant qu'une personne vérifie, la page redemande. */
@@ -18,6 +18,11 @@ const HEADLINES: Record<SessionView['state'], string> = {
   processing: 'Paiement en cours de vérification.',
 }
 
+/** Ce que dit le volet de droite quand il n'y a plus rien à saisir. */
+const NEXT_STEP: Partial<Record<SessionView['state'], string>> = {
+  processing: 'Cette page se met à jour toute seule, vous pouvez la laisser ouverte.',
+}
+
 const save = ({ base64, contentType, fileName }: DocumentFile) => {
   const link = document.createElement('a')
   link.href = `data:${contentType};base64,${base64}`
@@ -26,29 +31,39 @@ const save = ({ base64, contentType, fileName }: DocumentFile) => {
 }
 
 interface Documents {
+  /** Après un échec, la page propose de refaire le document. */
+  readonly failed: boolean
   readonly open: (ref: DocumentRef) => void
   readonly regenerate: (ref: DocumentRef) => void
 }
 
+const FILE = 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6'
+
 const DocumentRow = ({
   actions,
+  detail,
   reference,
   title,
 }: {
   readonly actions: Documents
+  readonly detail: string
   readonly reference: DocumentRef
   readonly title: string
 }) => (
   <li className="bb-row">
-    <span>{title}</span>
+    <Icon path={FILE} />
     <span>
-      <button className="bb-link" onClick={() => actions.open(reference)} type="button">
-        Télécharger
-      </button>{' '}
+      {title}
+      <small>{detail}</small>
+    </span>
+    <button className="bb-link" onClick={() => actions.open(reference)} type="button">
+      Télécharger
+    </button>
+    {actions.failed ? (
       <button className="bb-link" onClick={() => actions.regenerate(reference)} type="button">
         Régénérer
       </button>
-    </span>
+    ) : null}
   </li>
 )
 
@@ -61,16 +76,14 @@ const History = ({
 }) => (
   <>
     {view.invoice ? (
-      <section>
-        <h2>Facture</h2>
-        <ul>
-          <DocumentRow
-            actions={actions}
-            reference={{ id: view.invoice.invoiceId, type: 'invoice' }}
-            title={`${view.invoice.number} · ${money(view.invoice.totalMinor, view.currency)}`}
-          />
-        </ul>
-      </section>
+      <ul>
+        <DocumentRow
+          actions={actions}
+          detail={money(view.invoice.totalMinor, view.currency)}
+          reference={{ id: view.invoice.invoiceId, type: 'invoice' }}
+          title={`Facture ${view.invoice.number}`}
+        />
+      </ul>
     ) : null}
     {view.payments.length === 0 ? null : (
       <section>
@@ -82,18 +95,19 @@ const History = ({
               return (
                 <DocumentRow
                   actions={actions}
+                  detail={paid}
                   key={paymentId}
                   reference={{ id: receipt.settlementId, type: 'receipt' }}
-                  title={`${paid} · reçu ${receipt.number ?? ''}`}
+                  title={`Reçu ${receipt.number ?? ''}`}
                 />
               )
             }
             const note = view.invoice ? 'reçu en préparation' : 'reçu'
             return (
               <li className="bb-row" key={paymentId}>
-                <span>{paid}</span>
-                <span className="bb-muted">
-                  {status === 'processing' ? 'en vérification' : note}
+                <span>
+                  {paid}
+                  <small>{status === 'processing' ? 'en vérification' : note}</small>
                 </span>
               </li>
             )
@@ -146,6 +160,7 @@ export interface CheckoutPageProps {
 export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
   const { failure, pending, run, view } = useCheckout(client)
   const actions: Documents = {
+    failed: Boolean(failure),
     open: (ref) => run(async () => save(await client.document(ref))),
     regenerate: (ref) => run(async () => await client.regenerate(ref)),
   }
@@ -155,23 +170,39 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
       <style href="bb-checkout" precedence="default">
         {STYLES}
       </style>
-      <header className="bb-merchant">
-        {logo ? <img alt="" height="40" src={logo} width="40" /> : null}
-        <h2>{merchant}</h2>
-      </header>
-      {failure ? (
-        <p className="bb-error" role="alert">
-          {failure}
-        </p>
-      ) : null}
-      {view ? (
-        <>
-          <p aria-live="polite">{HEADLINES[view.state]}</p>
-          {view.state === 'paid' ? null : (
-            <p className="bb-due">{money(view.dueMinor, view.currency)}</p>
+      <div className="bb-card">
+        <div className="bb-summary">
+          <header className="bb-merchant">
+            {logo ? <img alt="" height="40" src={logo} width="40" /> : null}
+            <h1>{merchant}</h1>
+          </header>
+          {view ? (
+            <>
+              <p aria-live="polite" className="bb-headline">
+                {HEADLINES[view.state]}
+              </p>
+              {view.state === 'paid' ? null : (
+                <p className="bb-due">{money(view.dueMinor, view.currency)}</p>
+              )}
+              {payable ? <small>Lien valable jusqu'au {day(view.expiresAt)}</small> : null}
+              <History actions={actions} view={view} />
+              {view.returnUrl ? (
+                <p>
+                  <a href={view.returnUrl}>Retour</a>
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p>Chargement…</p>
           )}
-          {payable ? <p className="bb-muted">Lien valable jusqu'au {day(view.expiresAt)}</p> : null}
-          {payable ? (
+        </div>
+        <div className="bb-pane">
+          {failure ? (
+            <p className="bb-error" role="alert">
+              {failure}
+            </p>
+          ) : null}
+          {view && payable ? (
             <Options
               key={view.paidMinor}
               onPay={(chosen) =>
@@ -186,16 +217,11 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
               view={view}
             />
           ) : null}
-          <History actions={actions} view={view} />
-          {view.returnUrl ? (
-            <p>
-              <a href={view.returnUrl}>Retour</a>
-            </p>
+          {view && !payable ? (
+            <p className="bb-state">{NEXT_STEP[view.state] ?? HEADLINES[view.state]}</p>
           ) : null}
-        </>
-      ) : (
-        <p className="bb-muted">Chargement…</p>
-      )}
+        </div>
+      </div>
     </div>
   )
 }

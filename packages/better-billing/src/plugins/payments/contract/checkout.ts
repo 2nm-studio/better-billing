@@ -14,6 +14,8 @@ export const paymentOption = z.object({
   method: z.string().min(1),
   /** La mention sous le bouton : « via Notch Pay ». */
   via: z.string().optional(),
+  /** Le logo de qui traite, montré à côté de la mention. */
+  viaLogo: z.string().optional(),
 })
 export type PaymentOption = z.infer<typeof paymentOption>
 

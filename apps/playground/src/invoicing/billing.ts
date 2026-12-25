@@ -20,6 +20,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
 import { ddl } from './ddl.js'
 import { memoryStorage, react, typst } from './documents.js'
+import { notchPayDemo } from './notchpay-demo.js'
 import * as schema from './schema.js'
 
 const client = new PGlite()
@@ -34,6 +35,9 @@ const email = notificationChannel.fill('email', {
     return Promise.resolve({ outcome: 'sent' })
   },
 })
+
+const account = { country: 'CM', currencies: ['XAF', 'EUR'], holder: 'Clinique Akwa' }
+const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 
 export const billing = createBilling({
   advanced: { clock },
@@ -67,31 +71,25 @@ export const billing = createBilling({
       providers: [
         manualProvider({
           methods: [
-            bankTransfer({
-              account: 'CM21 0000 1234 5678',
-              bank: 'UBA',
-              country: 'CM',
-              currencies: ['XAF', 'EUR'],
-              holder: 'Clinique Akwa',
-            }),
+            bankTransfer({ ...account, account: 'CM21 0000 1234 5678', bank: 'UBA' }),
+            bankTransfer({ ...account, account: 'CM21 0000 8765 4321', bank: 'Afriland' }),
             mobileMoneyTransfer({
-              country: 'CM',
-              currencies: ['XAF'],
-              holder: 'Clinique Akwa',
+              ...wallet,
+              label: 'Envoi MTN MoMo',
               logo: '/logos/mtn-momo.png',
               operator: 'MTN MoMo',
               phone: '6 70 00 00 00',
             }),
             mobileMoneyTransfer({
-              country: 'CM',
-              currencies: ['XAF'],
-              holder: 'Clinique Akwa',
+              ...wallet,
+              label: 'Envoi Orange Money',
               logo: '/logos/orange-money.png',
               operator: 'Orange Money',
               phone: '6 90 00 00 00',
             }),
           ],
         }),
+        notchPayDemo,
         manualProvider({ checkout: false, id: 'counter' }),
       ],
     }),

@@ -300,10 +300,13 @@ th {
 }
 
 .payer {
-  max-width: 30rem;
+  display: grid;
+  align-content: center;
+  min-height: 100dvh;
   padding: 1.5rem 1rem;
-  margin: 0 auto;
 }
-.payer .actions {
-  justify-content: space-between;
+/* La couleur de la clinique : ce que fait un marchand avec les variables `--bb-*`. */
+.payer .bb-pay {
+  --bb-accent: light-dark(#4338ca, #a5b4fc);
+  --bb-on-accent: light-dark(#fff, #1e1b4b);
 }

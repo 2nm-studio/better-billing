@@ -1,26 +1,24 @@
-/** Un bouton par moyen et par prestataire ; le choisi déplie ce qu'il demande. */
+/** Le payeur choisit un moyen ; dessous, un seul formulaire s'adapte à son choix. */
 import { useState } from 'react'
 import { categoryIcons } from '../../payments/contract/index.js'
 import type { SessionView } from '../contract/index.js'
 import type { Chosen } from './client.js'
-import { money, scaleOf } from './format.js'
+import { money, scaleOf, symbolOf } from './format.js'
 
 type Option = SessionView['options'][number]
 
 const FAMILIES = {
-  bank: 'Virement',
+  mobile_money: 'Argent mobile',
+  bank: 'Banque',
   card: 'Carte',
   cash: 'Espèces',
-  mobile_money: 'Argent mobile',
 } as const
 
-const Icon = ({ path }: { readonly path: string }) => (
+export const Icon = ({ path }: { readonly path: string }) => (
   <svg aria-hidden="true" className="bb-icon" viewBox="0 0 24 24">
     <path d={path} />
   </svg>
 )
-
-const CHEVRON = 'm9 6 6 6-6 6'
 
 interface Paying {
   readonly onPay: (chosen: Chosen) => void
@@ -28,12 +26,19 @@ interface Paying {
   readonly view: SessionView
 }
 
+const keyOf = ({ method, provider }: Option): string => `${provider}/${method}`
+
 const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: Option }) => {
-  const free = view.partial?.mode === 'free'
   const scale = scaleOf(view.currency)
+  const free = view.partial?.mode === 'free'
   // Le champ parle en FCFA ou en euros ; la bibliothèque, en unités mineures.
   const [typed, setTyped] = useState(String(view.dueMinor / scale))
   const amount = free ? Math.round(Number(typed) * scale) : view.nextMinor
+  // Les consignes annoncent tout le reste : elles suivent le montant saisi.
+  const instructions = option.instructions?.value.replaceAll(
+    money(view.dueMinor, view.currency),
+    money(amount, view.currency),
+  )
   const submit = (data: FormData) => {
     onPay({
       amountMinor: amount,
@@ -45,26 +50,34 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
     })
   }
   return (
-    <form action={submit}>
-      {option.instructions ? <pre>{option.instructions.value}</pre> : null}
-      {free ? (
-        <label>
-          Montant à payer, au moins {money(view.nextMinor, view.currency)}
+    <form action={submit} className="bb-form">
+      {instructions ? <p className="bb-instructions">{instructions}</p> : null}
+      <label>
+        Montant
+        <span className="bb-group">
           <input
+            inputMode="decimal"
             max={view.dueMinor / scale}
             min={view.nextMinor / scale}
             onChange={(event) => setTyped(event.target.value)}
+            readOnly={!free}
             required
             step={1 / scale}
             type="number"
-            value={typed}
+            value={free ? typed : view.nextMinor / scale}
           />
-        </label>
-      ) : null}
+          <span>{symbolOf(view.currency)}</span>
+        </span>
+        {free ? (
+          <small>
+            Vous pouvez payer en plusieurs fois, au moins {money(view.nextMinor, view.currency)}.
+          </small>
+        ) : null}
+      </label>
       {option.fields.map(({ label, name }) => (
-        <label key={name}>
+        <label key={`${keyOf(option)}/${name}`}>
           {label}
-          <input name={name} required />
+          <input name={name} required type={name === 'phone' ? 'tel' : 'text'} />
         </label>
       ))}
       <button className="bb-submit" disabled={pending} type="submit">
@@ -74,51 +87,69 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
   )
 }
 
+const Choice = ({
+  checked,
+  onChoose,
+  option,
+}: {
+  readonly checked: boolean
+  readonly onChoose: () => void
+  readonly option: Option
+}) => (
+  <label className="bb-choice">
+    <input checked={checked} name="bb-method" onChange={onChoose} type="radio" />
+    <span className="bb-mark">
+      {option.logo ? (
+        <img alt="" height="40" src={option.logo} width="40" />
+      ) : (
+        <Icon path={categoryIcons[option.family]} />
+      )}
+    </span>
+    <span className="bb-name">
+      {option.label}
+      {option.via ? (
+        <small>
+          {option.viaLogo ? <img alt="" height="12" src={option.viaLogo} width="12" /> : null}
+          {option.via}
+        </small>
+      ) : null}
+    </span>
+  </label>
+)
+
 export const Options = (props: Paying) => {
-  const [open, setOpen] = useState<string>()
   const { options } = props.view
-  if (options.length === 0) {
+  const [chosen, setChosen] = useState<string>()
+  const current =
+    options.find((option) => keyOf(option) === chosen) ??
+    // Sans choix, le premier affiché : les catégories ont leur ordre.
+    Object.keys(FAMILIES)
+      .map((family) => options.find((option) => option.family === family))
+      .find(Boolean)
+  if (!current) {
     return <p className="bb-error">Aucun moyen de paiement n'accepte ce montant.</p>
   }
-  // Un titre de famille ne sert qu'à départager : seul, il répète le bouton.
-  const grouped = new Set(options.map(({ family }) => family)).size > 1
   return (
     <>
       {Object.entries(FAMILIES).map(([family, title]) => {
         const offered = options.filter((option) => option.family === family)
         return offered.length === 0 ? null : (
-          <section key={family}>
-            {grouped ? <h2>{title}</h2> : null}
-            {offered.map((option) => {
-              const key = `${option.provider}/${option.method}`
-              return (
-                <div className="bb-method" data-open={open === key} key={key}>
-                  <button
-                    aria-expanded={open === key}
-                    className="bb-option"
-                    onClick={() => setOpen(open === key ? undefined : key)}
-                    type="button"
-                  >
-                    <span className="bb-mark">
-                      {option.logo ? (
-                        <img alt="" height="44" src={option.logo} width="44" />
-                      ) : (
-                        <Icon path={categoryIcons[option.family]} />
-                      )}
-                    </span>
-                    <span className="bb-name">
-                      {option.label}
-                      {option.via ? <span className="bb-muted">{option.via}</span> : null}
-                    </span>
-                    <Icon path={CHEVRON} />
-                  </button>
-                  {open === key ? <PayForm {...props} option={option} /> : null}
-                </div>
-              )
-            })}
-          </section>
+          <fieldset key={family}>
+            <legend>{title}</legend>
+            <div className="bb-choices">
+              {offered.map((option) => (
+                <Choice
+                  checked={option === current}
+                  key={keyOf(option)}
+                  onChoose={() => setChosen(keyOf(option))}
+                  option={option}
+                />
+              ))}
+            </div>
+          </fieldset>
         )
       })}
+      <PayForm {...props} option={current} />
     </>
   )
 }

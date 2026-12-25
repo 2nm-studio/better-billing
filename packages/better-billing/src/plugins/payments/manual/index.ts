@@ -34,7 +34,12 @@ const payerAsked = (_ctx: Owner, { payer }: { payer: z.infer<typeof ref> }) => [
   { as: 'payer', ref: payer },
 ]
 
-const REFERENCE = [{ label: 'Référence du virement', name: 'reference' }]
+const referenceOf = (family: ManualMethod['family']) => [
+  {
+    label: family === 'mobile_money' ? 'Référence de la transaction' : 'Référence du virement',
+    name: 'reference',
+  },
+]
 
 /** Le bouton d'une application qui ne déclare aucun moyen. */
 const single = ({ checkout, instructions }: ManualOptions): ManualMethod => ({
@@ -59,7 +64,7 @@ const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
         .filter(({ currencies }) => !methods || currencies.includes(asked.currency))
         .map((method) => ({
           family: method.family,
-          fields: REFERENCE,
+          fields: referenceOf(method.family),
           instructions: methods || instructions ? method.instructions(asked) : null,
           label: method.label,
           ...(method.logo ? { logo: method.logo } : {}),
