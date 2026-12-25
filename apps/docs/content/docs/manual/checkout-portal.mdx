@@ -96,7 +96,7 @@ export async function loader({ params }) {
 
 export default function Payer({ loaderData }) {
   const client = useMemo(() => checkoutHttpClient(loaderData), [loaderData]);
-  return <CheckoutPage client={client} merchant="Clinique Akwa" />;
+  return <CheckoutPage client={client} />;
 }
 ```
 
@@ -134,7 +134,7 @@ manualProvider({
 | `bankTransfer` | `bank` | `bank_transfer_uba_cm` | `amount`, `currency`, `bank`, `account`, `holder` |
 | `mobileMoneyTransfer` | `mobile_money` | `mobile_money_mtn_momo_cm` | `amount`, `currency`, `operator`, `phone`, `holder` |
 
-`logo` donne l'adresse d'une image pour le bouton ; sans lui, la page montre l'icône de la catégorie. Le logo de qui encaisse se passe à la page : `<CheckoutPage logo="/logo.svg" merchant="…" />`.
+`logo` donne l'adresse d'une image pour le bouton ; sans lui, la page montre l'icône de la catégorie. Le nom et le logo de qui encaisse viennent de la [marque](#la-marque).
 
 `label` renomme le bouton, `method` change son identifiant (obligatoire pour deux comptes de la même banque). `instructions: { format, value }` remplace le texte :
 
@@ -147,7 +147,25 @@ Un emplacement inconnu, un pays hors ISO 3166-1 ou une devise hors ISO 4217 arr�
 La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
 
 ## Changer l'apparence
-Les couleurs sont des variables CSS sur `.bb-pay` : `--bb-ink`, `--bb-ground`, `--bb-accent`, `--bb-on-accent`, `--bb-muted`, `--bb-line`, `--bb-edge`, `--bb-error`.
+## La marque
+
+Déclarez-la dans `checkout()`. La fonction est appelée à chaque lecture de la page : rendez des valeurs fixes, ou cherchez-les selon la session.
+
+```ts
+checkout({
+  url,
+  brand: async ({ payer, target }) => ({
+    name: 'Clinique Akwa',
+    logo: 'https://clinique.example/logo.svg',
+    primary: '#4338ca',
+    secondary: '#0f766e', // facultative : déduite de `primary`
+  }),
+});
+```
+
+Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée. `logo` et `merchant` de `<CheckoutPage>` remplacent ceux de la marque.
+
+Sans `primary`, les couleurs se règlent par des variables CSS sur `.bb-pay` : `--bb-ink`, `--bb-ground`, `--bb-accent`, `--bb-on-accent`, `--bb-muted`, `--bb-line`, `--bb-edge`, `--bb-error`.
 
 ```css
 .bb-pay { --bb-accent: #4338ca; --bb-on-accent: white; }

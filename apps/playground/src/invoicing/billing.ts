@@ -99,6 +99,13 @@ export const billing = createBilling({
         manualProvider({ checkout: false, id: 'counter' }),
       ],
     }),
-    checkout({ url: `${location.origin}/paiement` }),
+    checkout({
+      brand: () => ({
+        logo: '/logos/clinique-akwa.svg',
+        name: 'Clinique Akwa',
+        primary: '#4338ca',
+      }),
+      url: `${location.origin}/paiement`,
+    }),
   ],
 })

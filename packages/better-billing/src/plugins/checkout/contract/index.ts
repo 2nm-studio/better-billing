@@ -43,7 +43,21 @@ export const sessionState = z.enum([
   'cancelled',
 ])
 
+/** `#rgb` ou `#rrggbb` : la couleur finit dans une feuille de style. */
+const colour = z.string().regex(/^#(?:[0-9a-f]{3}){1,2}$/iu, 'a hexadecimal colour')
+
+/** Qui encaisse, tel que la page le montre. */
+export const brand = z.object({
+  logo: z.string().optional(),
+  name: z.string().min(1),
+  primary: colour.optional(),
+  /** Déduite de `primary` quand elle manque. */
+  secondary: colour.optional(),
+})
+export type Brand = z.infer<typeof brand>
+
 export const sessionView = z.object({
+  brand: brand.nullable(),
   amountMinor: z.number(),
   currency,
   dueMinor: z.number(),

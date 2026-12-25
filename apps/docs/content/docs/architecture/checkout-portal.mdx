@@ -338,3 +338,9 @@ Portail client et portail d'administration, Notch Pay, dates d'échéance par tr
 Un champ nommé `phone` s'affiche avec son indicatif. Le formatage et la détection du pays viennent de `react-international-phone`, dont seul le crochet `usePhoneInput` est utilisé : la page garde son style, sans feuille CSS ni image chargée ailleurs. Le prestataire reçoit le numéro international (`+237690000000`).
 
 `react-phone-number-input` a été écarté : cinq dépendances et environ 10 Mo de données. Les drapeaux sont des emojis ; Windows les affiche en deux lettres.
+
+## La marque appartient au portail
+
+Le nom, le logo et les couleurs ne concernent que la page de paiement : ils se déclarent dans `checkout({ brand })`, pas dans l'instance ni dans la facturation, car un paiement n'a pas toujours de facture. `brand` est une fonction appelée à chaque lecture, avec le payeur et la cible : une application à plusieurs enseignes rend la bonne. Les couleurs sont hexadécimales et validées, puisqu'elles finissent dans une feuille de style.
+
+Écarté : les passer seulement à `<CheckoutPage>` — chaque application cliente devrait les connaître. Ces propriétés restent possibles pour remplacer.

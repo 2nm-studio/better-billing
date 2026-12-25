@@ -6,6 +6,7 @@ import { day, money } from './format.js'
 import { Icon, Options } from './options.js'
 import { Status } from './status.js'
 import { STYLES } from './styles.js'
+import { themeOf } from './theme.js'
 
 /** Tant qu'une personne vérifie, la page redemande. */
 const REFRESH_MS = 5000
@@ -147,10 +148,10 @@ const useCheckout = (client: CheckoutClient) => {
 export interface CheckoutPageProps {
   /** Gardez le même d'un rendu à l'autre : la page relit quand il change. */
   readonly client: CheckoutClient
-  /** Le logo de qui encaisse. */
+  /** Remplace le logo de la marque déclarée dans `checkout()`. */
   readonly logo?: string | undefined
-  /** Qui encaisse, affiché en tête. */
-  readonly merchant: string
+  /** Remplace le nom de la marque déclarée dans `checkout()`. */
+  readonly merchant?: string | undefined
 }
 
 export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
@@ -161,16 +162,18 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
     regenerate: (ref) => run(async () => await client.regenerate(ref)),
   }
   const payable = view?.state === 'open' || view?.state === 'partially_paid'
+  const name = merchant ?? view?.brand?.name ?? ''
+  const image = logo ?? view?.brand?.logo
   return (
-    <div className="bb-pay">
+    <div className="bb-pay" style={view?.brand ? themeOf(view.brand) : undefined}>
       <style href="bb-checkout" precedence="default">
         {STYLES}
       </style>
       <div className="bb-card">
         <div className="bb-summary">
           <header className="bb-merchant">
-            {logo ? <img alt="" height="40" src={logo} width="40" /> : null}
-            <h1>{merchant}</h1>
+            {image ? <img alt="" height="40" src={image} width="40" /> : null}
+            <h1>{name}</h1>
           </header>
           {view ? (
             <>
@@ -214,7 +217,7 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
             />
           ) : null}
           {view && view.state !== 'open' && view.state !== 'partially_paid' ? (
-            <Status merchant={merchant} state={view.state} view={view} />
+            <Status merchant={name} state={view.state} view={view} />
           ) : null}
         </div>
       </div>

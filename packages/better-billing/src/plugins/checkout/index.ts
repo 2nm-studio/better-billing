@@ -12,7 +12,7 @@ import * as contracts from './contract/index.js'
 import * as sessions from './internal/sessions.js'
 import { sessions as sessionsTable } from './repository/tables.js'
 
-export type { PartialPayment, SessionView } from './contract/index.js'
+export type { Brand, PartialPayment, SessionView } from './contract/index.js'
 export { invoiceTarget } from './contract/index.js'
 
 const SESSION = 'checkout-session'
@@ -45,13 +45,19 @@ const own = (action: string) => ({
 })
 
 export interface CheckoutOptions {
+  /** La marque de la page, demandée à chaque lecture : fixe ou selon la session. */
+  readonly brand?: sessions.BrandResolver | undefined
   /** Ordonne, renomme ou masque les boutons de la page. */
   readonly options?: sessions.ArrangeOptions
   /** L'adresse de la page de paiement : le jeton y est ajouté. */
   readonly url: string
 }
 
-export const checkout = ({ options: arrange = (offered) => offered, url }: CheckoutOptions) =>
+export const checkout = ({
+  brand,
+  options: arrange = (offered) => offered,
+  url,
+}: CheckoutOptions) =>
   definePlugin(contract, {
     commands: {
       cancelSession: {
@@ -98,7 +104,8 @@ export const checkout = ({ options: arrange = (offered) => offered, url }: Check
       },
       get: {
         access: own('checkout.get'),
-        handler: async (ctx, { sessionId }) => await sessions.view(ctx, sessionId, arrange),
+        handler: async (ctx, { sessionId }) =>
+          await sessions.view(ctx, sessionId, { arrange, brand }),
         http: true,
       },
       resolve: {

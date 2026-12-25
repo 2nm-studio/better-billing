@@ -5,11 +5,13 @@ import type { getDocument, produceDocument } from '../../invoicing/contract/inde
 import { get as getInvoice, settlementOfPayment } from '../../invoicing/contract/index.js'
 import { listOptions, listPayments, startAttempt } from '../../payments/contract/index.js'
 import type {
+  Brand,
   PartialPayment,
   pay as payOperation,
   SessionView,
   sessionInput,
 } from '../contract/index.js'
+import { brand as brandSchema } from '../contract/index.js'
 import { sessions } from '../repository/tables.js'
 import { acceptsAmount, nextAmount } from './amounts.js'
 import { hashToken, newToken } from './token.js'
@@ -184,17 +186,28 @@ const shownPayments = async (ctx: Reading, listed: Awaited<ReturnType<typeof pay
       })),
   )
 
+/** La marque selon la session : une autre par clinique, par exemple. */
+export type BrandResolver = (asked: {
+  readonly payer: { readonly id: string; readonly type: string }
+  readonly target: { readonly id: string; readonly type: string }
+}) => Brand | Promise<Brand>
+
 export const view = async (
   ctx: Reading,
   sessionId: string,
-  arrange: ArrangeOptions,
+  {
+    arrange,
+    brand,
+  }: { readonly arrange: ArrangeOptions; readonly brand?: BrandResolver | undefined },
 ): Promise<SessionView> => {
   const found = await find(ctx, sessionId)
   const situation = await situationOf(ctx, found)
   const { due, invoice, next, paid, partial } = situation
   const state = stateOf(ctx.now(), found, situation)
+  const declared = await brand?.({ payer: payerOf(found), target: targetOf(found) })
   return {
     amountMinor: found.amountMinor,
+    brand: brandSchema.nullable().parse(declared ?? null),
     currency: found.currency,
     dueMinor: due,
     expiresAt: found.expiresAt,

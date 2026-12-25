@@ -63,9 +63,7 @@ export const PayerPage = () => {
   const client = useMemo(() => (sessionId ? clientOf(sessionId) : undefined), [sessionId])
   return (
     <main className="payer">
-      {client ? (
-        <CheckoutPage client={client} logo="/logos/clinique-akwa.svg" merchant="Clinique Akwa" />
-      ) : null}
+      {client ? <CheckoutPage client={client} /> : null}
       {sessionId === null ? (
         <p>Ce lien n'existe plus. La base d'essai repart à chaque rechargement.</p>
       ) : null}
