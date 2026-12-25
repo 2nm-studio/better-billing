@@ -27,6 +27,11 @@
     "invoicing",
     "invoicing-documents",
     "invoicing-delivery",
+    "---Produits, abonnements et droits---",
+    "products-and-access/index",
+    "products-and-access/catalog",
+    "products-and-access/subscriptions",
+    "products-and-access/entitlements",
     "---Automatiser et prévenir---",
     "workflows",
     "notifications"

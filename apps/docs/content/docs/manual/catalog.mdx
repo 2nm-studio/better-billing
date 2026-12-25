@@ -1,0 +1,62 @@
+---
+title: Le catalogue
+description: Déclarer ses produits et leurs features, les publier, les afficher.
+---
+
+<Callout type="warn">
+Better Billing **n'est pas encore publié**. Le plugin `catalog` sait créer des produits et leurs features, les publier et les archiver.
+</Callout>
+
+`catalog` dit ce qui existe à la vente. Il ne contient ni prix ni client : les prix viennent avec [les abonnements](/docs/manual/subscriptions). La [page d'architecture](/docs/architecture/products-and-access/catalog) explique les choix.
+
+## 1. Installer
+```ts title="billing.ts"
+import { createBilling } from '@2nm-studio/better-billing'
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { catalog } from '@2nm-studio/better-billing/catalog'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [catalog()],
+})
+```
+Les tables se génèrent comme les autres : voir [Les données d'un plugin](/docs/manual/data).
+
+## 2. Créer un produit
+```ts
+await billing.catalog.createProduct({ key: 'studio', kind: 'service', name: 'Studio' })
+await billing.catalog.addFeature({ productKey: 'studio', key: 'export', type: 'boolean' })
+await billing.catalog.addFeature({ productKey: 'studio', key: 'ai-credits', type: 'consumable' })
+await billing.catalog.addFeature({ productKey: 'studio', key: 'storage', type: 'capacity', unit: 'Mo' })
+await billing.catalog.publishProduct({ key: 'studio' })
+```
+
+La **clé** est le nom que votre code emploie. Elle ne change pas. Un produit est `draft`, puis `published`, puis `archived` ; seul un produit publié entre dans un plan.
+
+## 3. Les quatre types de feature
+Le type se choisit au catalogue. La valeur se donne plus tard, dans un plan.
+
+| Type | Ce qu'on en fait | Valeur écrite dans un plan | Exemple |
+| --- | --- | --- | --- |
+| `boolean` | on l'a ou on ne l'a pas | `true` ou `false` | export PDF |
+| `value` | on la lit | un texte | qualité `'1080p'`, réponse `'4 h'` |
+| `capacity` | on occupe, puis on rend | un entier | 1024 Mo de stockage |
+| `consumable` | on prend, ça ne revient qu'à la remise à zéro | un entier, avec `reset` | 20 000 crédits par mois |
+
+`false` veut dire « pas inclus ».
+
+## 4. Afficher une page de tarifs
+```ts
+const { rows } = await billing.catalog.listPublicProducts({ sortBy: 'name' })
+const studio = await billing.catalog.getPublicProduct({ key: 'studio' })
+```
+Ces deux lectures ne rendent que les produits publiés.
+
+## Qui peut appeler quoi
+| Action | Appels |
+| --- | --- |
+| `catalog.browse` | `listPublicProducts`, `getPublicProduct` |
+| `catalog.manage` | tous les autres |
+
+## Refus
+`PRODUCT_KEY_TAKEN`, `FEATURE_KEY_TAKEN`, `PRODUCT_NOT_FOUND`, `PRODUCT_ARCHIVED`.

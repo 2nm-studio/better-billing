@@ -24,6 +24,7 @@ export default defineConfig({
       'tests/payments-db/payments.test.ts',
       'tests/notifications-db/notifications.test.ts',
       'tests/workflows-db/workflows.test.ts',
+      'tests/products-db/products.test.ts',
     ],
   },
 })

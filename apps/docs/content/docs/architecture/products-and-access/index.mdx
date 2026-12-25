@@ -1,0 +1,86 @@
+---
+title: Produits, abonnements et droits
+description: Ce qu'on vend, à qui, et ce qu'il a le droit de faire. Trois plugins, leurs frontières et ce qui passe de l'un à l'autre.
+---
+
+<Callout>
+**Validé le 24/12**, implémenté.
+</Callout>
+
+## Où trouver les plugins
+Les trois sont officiels et livrés dans le paquet principal, `@2nm-studio/better-billing`.
+
+| Plugin | Import | Espace de noms | Requiert |
+| --- | --- | --- | --- |
+| [`catalog`](/docs/architecture/products-and-access/catalog) | `…/catalog` | `billing.catalog` | rien |
+| [`subscriptions`](/docs/architecture/products-and-access/subscriptions) | `…/subscriptions` | `billing.subscriptions` | `catalog` |
+| [`entitlements`](/docs/architecture/products-and-access/entitlements) | `…/entitlements` | `billing.entitlements` | `catalog` |
+
+Les offres privées font partie de `subscriptions` : `billing.subscriptions.createOffer`.
+
+## Qui possède quoi
+Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés traverse une frontière : il passe par un contrat ou un événement, jamais par les tables d'un autre.
+
+<Mermaid
+  chart={`flowchart TB
+  subgraph catalog["catalog : ce qui existe"]
+    Product["Product<br/>key, kind, name, status"]
+    Feature["Feature<br/>key, type, unit"]
+    Product --> Feature
+  end
+  subgraph subscriptions["subscriptions : comment on le vend, et qui l'a pris"]
+    Plan["Plan<br/>name, visibility"]
+    Version["PlanVersion<br/>price, per, every<br/>assignment,<br/>reassignment"]
+    Included["inclus<br/>productKey, featureKey<br/>value, allocation, reset"]
+    Offer["Offer<br/>subscriber, validUntil"]
+    Subscription["Subscription<br/>subscriber, quantity"]
+    Period["Period<br/>montant, début, fin"]
+    Plan --> Version
+    Version --> Included
+    Offer --> Version
+    Subscription --> Version
+    Subscription --> Period
+  end
+  subgraph entitlements["entitlements : ce qu'on peut faire"]
+    Grant["Grant<br/>customer, seats, début, fin"]
+    Value["GrantValue<br/>productKey,<br/>featureKey, value"]
+    Pool["SeatPool<br/>size"]
+    Assignment["Assignment<br/>holder, du, au"]
+    Counter["Counter<br/>used"]
+    Consumption["Consumption<br/>amount, status"]
+    Pool --> Grant
+    Pool --> Assignment
+    Grant --> Value
+    Value --> Counter
+    Counter --> Consumption
+  end
+  Included -. "clés" .-> Feature
+  Period -. "événement : période réglée" .-> Grant`}
+/>
+
+## Les autres modules, sans toucher aux trois
+<Mermaid
+  chart={`flowchart LR
+  catalog
+  subscriptions
+  entitlements
+  orders["orders, plus tard<br/>prix à l'unité, panier, commandes"]
+  metering["metering, plus tard<br/>usage à facturer"]
+  invoicing
+  payments
+  subscriptions -->|lit| catalog
+  orders -->|lit| catalog
+  subscriptions -.->|droits d'une période| entitlements
+  orders -.->|droits d'un achat| entitlements
+  subscriptions -.->|à facturer| invoicing
+  orders -.->|à facturer| invoicing
+  payments -.->|réglé| subscriptions
+  metering -.->|montant de l'usage| invoicing`}
+/>
+
+## Une phrase par module
+| Module | Sait | Ignore |
+| --- | --- | --- |
+| [`catalog`](/docs/architecture/products-and-access/catalog) | les produits et ce qu'ils permettent | les prix, les durées, les clients |
+| [`subscriptions`](/docs/architecture/products-and-access/subscriptions) | les plans, les offres, les périodes | ce que le client consomme |
+| [`entitlements`](/docs/architecture/products-and-access/entitlements) | les droits reçus, les places, les compteurs | les prix et les paiements |

@@ -1,0 +1,312 @@
+---
+title: Le plugin entitlements
+description: Ce qu'un client a le droit de faire maintenant, ce qu'il lui reste, et qui occupe ses places.
+---
+
+<Callout>
+**Validé le 24/12**, implémenté. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+</Callout>
+
+## Ce que fait cette partie
+C'est le portier. Votre application demande, sans savoir si le droit vient d'un abonnement, d'un achat ou d'un geste commercial.
+
+```ts
+const who = { customer: acme, beneficiary: bruno, product: 'studio' };
+
+await billing.entitlements.check(who); // a-t-il accès au produit ?
+await billing.entitlements.consume({ ...who, feature: 'ai-credits', amount: 350, operationKey: 'gen-881' });
+await billing.entitlements.reserve({ ...who, feature: 'recording', amount: 60, operationKey: 'rec-12' });
+await billing.entitlements.confirm({ operationKey: 'rec-12', amount: 23 }); // il a duré 23 minutes
+await billing.entitlements.release({ operationKey: 'file-77' }); // fichier supprimé
+```
+
+`check` lit **les droits enregistrés ici**, jamais les souscriptions. `entitlements` ne connaît ni les prix ni les paiements.
+
+## Où le trouver
+| | |
+| --- | --- |
+| Paquet | `@2nm-studio/better-billing`, le paquet principal : rien d'autre à installer |
+| Plugin | `import { entitlements } from '@2nm-studio/better-billing/entitlements'` |
+| Contrat | `@2nm-studio/better-billing/entitlements/contract` |
+| Espace de noms | `billing.entitlements.*` |
+| Code | `packages/better-billing/src/plugins/entitlements/` |
+| Tables | `billing_seat_pools`, `billing_assignments`, `billing_grants`, `billing_grant_values`, `billing_counters`, `billing_consumptions` |
+| Événements | aucun dans cette étape |
+| Actions d'autorisation | `entitlements.read`, `.use`, `.seats`, `.manage` |
+| Dépendances | requiert `catalog` ; écoute `subscriptions` s'il est installé |
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { entitlements } from '@2nm-studio/better-billing/entitlements';
+import { catalog } from '@2nm-studio/better-billing/catalog';
+
+export const billing = createBilling({
+  database,
+  plugins: [catalog(), entitlements({ beneficiariesOf })],
+});
+```
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Droit | `Grant` | ce qu'un client a reçu, d'une date à une autre | la promesse du plan |
+| Client | `customer` | à qui le droit appartient | celui qui utilise |
+| Bénéficiaire | `beneficiary` | la personne qui utilise | le payeur ; un compte avec permissions |
+| Lot de places | `SeatPool` | les places d'un abonnement, aussi longtemps que lui | les droits d'une période |
+| Attribution | `Assignment` | telle personne a occupé telle place, de telle date à telle date | un droit permanent |
+| Répartition | `allocation` | qui peut prendre une quantité, et si elle grandit avec les places : `per-seat`, `per-seat-pooled`, `per-customer` | le prix |
+| Remise à zéro | `reset` | le rythme auquel un consommable redevient entier | le rythme de paiement |
+| Fenêtre | `window` | l'intervalle entre deux remises à zéro | la période payée |
+| Restant | `remaining` | limite moins utilisé et réservé | un solde d'argent |
+
+**Avoir une place donne accès aux produits du plan.** Les features disent seulement ce que la place permet.
+
+## Les trois répartitions
+Une quantité, « 10 Go » ou « 20 000 crédits », ne veut rien dire tant qu'on n'a pas répondu à deux questions : **qui peut la prendre**, et **grandit-elle quand on ajoute des places** ?
+
+| `allocation` | Son nom | Qui peut la prendre | Grandit avec les places |
+| --- | --- | --- | --- |
+| `per-seat` | **chacun sa part** | l'occupant de la place, lui seul | oui |
+| `per-seat-pooled` | **pot par place** | toute personne qui a une place | oui |
+| `per-customer` | **pot fixe** | tout le monde | non |
+
+Les exemples suivent Acme, qui achète 5 places.
+
+### `per-seat` : chacun sa part
+La page de tarifs dit : « 10 Go **par utilisateur** ».
+
+```
+Awa [10 Go]   Bruno [10 Go]   Chloé [10 Go]   Dan [10 Go]   Eve [10 Go]
+
+Bruno remplit ses 10 Go  →  Bruno est bloqué, les quatre autres continuent
+une 6e place             →  10 Go de plus, pour la 6e personne seulement
+```
+
+À choisir quand l'usage d'une personne ne doit jamais gêner les autres : des minutes d'enregistrement, des crédits individuels.
+
+### `per-seat-pooled` : pot par place
+La page de tarifs dit : « 10 Go **par utilisateur, mis en commun** ».
+
+```
+[ 50 Go pour les cinq ]
+
+Bruno en prend 45        →  les quatre autres se partagent les 5 Go restants
+Bruno prend les 50       →  tout le monde est bloqué
+une 6e place             →  le pot passe à 60 Go
+```
+
+« Par utilisateur » ne sert qu'à **calculer la taille du pot** : ce n'est pas la part de chacun. À choisir quand la quantité doit grandir avec l'équipe, mais que l'usage est très inégal.
+
+### `per-customer` : pot fixe
+La page de tarifs dit : « 10 Go **pour votre entreprise** ».
+
+```
+[ 10 Go pour les cinq ]
+
+Bruno prend les 10 Go    →  tout le monde est bloqué
+une 6e place             →  toujours 10 Go
+```
+
+À choisir pour une limite du compte (nombre de projets, de domaines). Un plan vendu sans places n'a que cette répartition.
+
+### Côte à côte, « 10 Go » et 5 places
+| Situation | chacun sa part | pot par place | pot fixe |
+| --- | --- | --- | --- |
+| taille | 5 parts de 10 Go | 50 Go | 10 Go |
+| Bruno peut prendre au plus | 10 Go | 50 Go | 10 Go |
+| il prend son maximum | lui seul est bloqué | tous sont bloqués | tous sont bloqués |
+| une place de plus | 10 Go pour elle | le pot grandit de 10 Go | rien |
+| la place de Bruno passe à Fatou | Fatou reçoit le reste de Bruno | rien ne change | rien ne change |
+| une place de moins | sa part disparaît | le pot diminue de 10 Go | rien |
+| `check` répond | le restant de la personne | le restant du pot | le restant du pot |
+| compteur en base | un par place | un par lot de places | un par client |
+
+Une place retirée prend effet au renouvellement. Si le pot devient plus petit que ce qui est déjà utilisé, rien n'est supprimé : plus rien ne s'ajoute.
+
+## Ce qui a été consommé
+```ts
+// Ce que le client a, et où il en est : une ligne par produit et par feature.
+await billing.entitlements.list({ customer: acme, beneficiary: bruno });
+// { rows: [{ product: 'studio', feature: 'ai-credits', limit: 20_000, used: 350, remaining: 19_650, … }] }
+
+// Le journal : qui a pris combien, quand, avec quelle opération.
+await billing.entitlements.listConsumptions({ customer: acme });
+// { rows: [{ beneficiary: bruno, feature: 'ai-credits', amount: 350, status: 'used', at: '…' }], total: 1 }
+```
+
+`used` porte sur la fenêtre en cours pour un consommable, sur ce qui est occupé pour une capacité. Le journal garde les périodes passées. Facturer à l'usage reste l'affaire de `metering`.
+
+## Accorder à la main
+```ts
+const { grantId } = await billing.entitlements.grant({
+  customer: acme, product: 'studio', feature: 'ai-credits', value: 5_000, key: 'geste-42',
+});
+await billing.entitlements.revoke({ grantId });
+```
+
+`key` rend l'appel rejouable. Un droit accordé à la main est `per-customer`, réservé à une personne si `beneficiary` est donné.
+
+## Les règles
+Deux questions indépendantes. **Le type** de la feature dit ce qu'on fait avec la quantité ; **la répartition** dit à qui elle est.
+
+### Ce que dit le type
+| Type | Compté | Se rend | Repart de zéro |
+| --- | --- | --- | --- |
+| `boolean` (export HD) | non | | |
+| `value` (réponse en 4 h) | non | | |
+| `capacity` (1 Go) | oui | oui : un fichier supprimé | jamais |
+| `consumable` (20 000 crédits) | oui | seulement une réservation | à chaque fenêtre |
+
+### Ce qui est permis
+| | `per-seat` | `per-seat-pooled` | `per-customer` |
+| --- | --- | --- | --- |
+| `boolean` | oui | **refusé** | oui |
+| `value` | oui | **refusé** | oui |
+| `capacity` | oui | oui | oui |
+| `consumable` | oui | oui | oui |
+
+40 fois « oui » n'a pas de sens : la combinaison est refusée dès la [création du plan](/docs/architecture/products-and-access/subscriptions#les-places). Un plan sans places n'a que du `per-customer`. `per-seat` exige une personne qui occupe une place ; `per-seat-pooled` aussi, pour puiser dans le pot ; `per-customer` se demande au niveau du client.
+
+### Les invariants
+| № | Règle | Exemple |
+| --- | --- | --- |
+| 1 | on ne prend jamais plus que la limite, même à deux en même temps | un seul obtient le dernier crédit |
+| 2 | une limite qui baisse ne supprime rien : restant 0, ajout refusé | 1,2 Go utilisés, limite passée à 1 Go |
+| 3 | le pot par place suit les places **achetées**, pas occupées | 40 places, 12 occupées : 40 × la quantité |
+| 4 | changer la personne d'une place ne redonne rien | 15 000 consommés par Awa : Bruno a 5 000 |
+| 5 | **une fenêtre entamée est au prorata** | 10 places ajoutées 1 jour avant la fin d'un mois de 31 jours : 6 451 crédits, pas 200 000 |
+| 6 | les droits d'une même feature s'additionnent | plan et recharge de 5 000 |
+| 7 | on consomme d'abord ce qui expire le premier ; à date égale `per-seat`, puis `per-seat-pooled`, puis `per-customer` | |
+| 8 | une opération rejouée compte une fois | même `operationKey` |
+| 9 | on ne confirme ni ne rend plus que ce qui a été pris | réservé 60, confirmé 23 |
+| 10 | jamais plus d'attributions en cours que de places | la 41e est refusée |
+| 11 | `boolean` : un droit suffit. `value` : le plus récent l'emporte | |
+
+Sans la règle 5, ajouter des places la veille de l'échéance coûterait presque rien et donnerait un mois entier de crédits.
+
+Au changement de plan, une capacité qui passe de `per-seat` à `per-seat-pooled` n'a rien à recalculer : l'usage est toujours compté par place, et le pot les additionne.
+
+### Quand l'échéance se déplace
+Des places confirmées en retard repoussent l'échéance ([tout part de la confirmation](/docs/architecture/products-and-access/subscriptions#tout-part-de-la-confirmation)). Les droits en cours sont prolongés jusqu'à elle, sans remettre les compteurs à zéro. Les jours qui dépassent la fenêtre en cours forment une fenêtre courte, au prorata (règle 5). Acme, 20 000 crédits par place, abonnée du 1er avril au 1er mai : 10 places demandées le 21, confirmées le 26, l'échéance passe au 4 mai à 8 h.
+
+| Places | Jusqu'au 1er mai | Du 1er au 4 mai |
+| --- | --- | --- |
+| les 5 anciennes | leurs 20 000, inchangés | 2 150 chacune (3 j 8 h sur les 31 de mai) |
+| les 10 nouvelles | 3 333 chacune, à partir du 26 | 2 150 chacune |
+
+Confirmées après l'échéance, plus rien ne court : toutes les places repartent de la confirmation, avec des crédits au prorata.
+
+## Les places
+<Mermaid
+  chart={`sequenceDiagram
+  participant S as subscriptions
+  participant E as entitlements
+  participant A as Application
+  S--)E: première période réglée
+  E->>E: créer le lot de 40 places et son droit
+  A->>E: assignSeat(lot, Awa)
+  A->>E: releaseSeat(lot, Awa), assignSeat(lot, Bruno)
+  S--)E: période suivante : un droit de plus, même lot
+  S--)E: 10 places ajoutées : le lot passe à 50`}
+/>
+
+```ts
+const [pool] = await billing.entitlements.listSeatPools({ customer: acme });
+// { id: 'pool_1', products: ['studio'], size: 40, used: 12 }
+await billing.entitlements.assignSeat({ poolId: pool.id, beneficiary: awa });
+```
+
+| Réglage du plan | Valeurs | Sens |
+| --- | --- | --- |
+| `assignment` | `manual` | le client attribue une à une |
+| | `automatic` | les personnes connues sont installées au paiement ; votre application signale les suivantes avec `autoAssignSeat` |
+| `reassignment` | `free` | la place se donne à tout moment |
+| | `period-end` | la personne la garde jusqu'à la fin de la période |
+
+`entitlements` ne connaît pas vos utilisateurs : en automatique, il les demande à votre application.
+
+```ts
+entitlements({ beneficiariesOf: async ({ customer, products }) => await staffOf(customer.id) });
+```
+
+Moins de places au renouvellement que d'occupants : le client choisit avant l'échéance, sinon les places de numéro le plus élevé se libèrent. Une nouvelle personne prenant le plus petit numéro libre, ce sont en général les dernières arrivées.
+
+En `period-end`, une place attribuée pendant la période en cours ne se libère pas avant son terme.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_seat_pools ||--o{ billing_grants : "reçoit"
+  billing_seat_pools ||--o{ billing_assignments : "compte"
+  billing_grants ||--|{ billing_grant_values : "contient"
+  billing_counters ||--o{ billing_consumptions : "journal"`}
+/>
+
+| Table | Champs | Règles |
+| --- | --- | --- |
+| `billing_seat_pools` | `customer`, `source`, `assignment`, `reassignment`, `createdAt` | un par abonnement ; la taille se calcule sur les droits en cours |
+| `billing_assignments` | `poolId`, `seat`, `holder`, `assignedAt`, `releasedAt?`, `seatKey?`, `holderKey?` | `seatKey` et `holderKey` **uniques**, vidés à la libération |
+| `billing_grants` | `customer`, `poolId?`, `beneficiary?`, `source`, `sourceKey`, `firstSeat`, `seats`, `anchorAt`, `startsAt`, `endsAt?` | `sourceKey` **unique** : un droit par période ; `firstSeat` : les places qu'un supplément couvre |
+| `billing_grant_values` | `grantId`, `productKey`, `featureKey?`, `type?`, `value?`, `allocation?`, `reset?` | sans feature : le seul accès au produit |
+| `billing_counters` | `counterKey`, `scope`, `feature`, `used` (`bigint`) | `counterKey` **unique** |
+| `billing_consumptions` | `customer`, `beneficiary?`, `productKey`, `featureKey`, `type`, `counterId`, `operationKey`, `lineKey`, `position`, `amount`, `asked`, `status` (`reserved`, `used`, `released`), `createdAt` | `lineKey` **unique** : opération et compteur |
+
+| Compteur | Sa clé |
+| --- | --- |
+| capacité | le lot et la place (le client en `per-customer`), la feature ; le pot par place additionne les places |
+| consommable | le droit, la feature, le début de la fenêtre, et la place en `per-seat` |
+
+## Droits et refus
+| Fonction | Action | Concerné |
+| --- | --- | --- |
+| `check`, `list`, `listConsumptions`, `listSeatPools` | `entitlements.read` | le client, le bénéficiaire |
+| `consume`, `reserve`, `confirm`, `release` | `entitlements.use` | le client |
+| `assignSeat`, `autoAssignSeat`, `releaseSeat` | `entitlements.seats` | le client |
+| `grant`, `revoke` | `entitlements.manage` | l'administration |
+
+| Code | Quand |
+| --- | --- |
+| `NOT_ENTITLED` | aucun droit en cours |
+| `LIMIT_REACHED` | plus assez |
+| `NO_SEAT_AVAILABLE`, `ALREADY_SEATED`, `SEAT_REQUIRED` | places |
+| `SEAT_LOCKED` | libération avant la fin, en `period-end` |
+| `AMOUNT_TOO_HIGH` | confirmer plus que réservé |
+| `OPERATION_CONFLICT` | même `operationKey`, autre quantité ; rendre un consommable déjà utilisé |
+| `NOT_COUNTED` | consommer un `boolean` ou une `value` |
+| `OPERATION_NOT_FOUND`, `POOL_NOT_FOUND`, `GRANT_NOT_FOUND` | identifiant inconnu |
+
+## Choix d'architecture
+
+### 1. Où vivent les règles
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Des fonctions de domaine pures calculent limite, restant et prise** | les douze cases et les invariants se testent sans base | une couche entre les lignes et le domaine |
+| B. Des conditions dans les commandes | court au début | la même règle écrite dans `check`, `consume` et `reserve`, qui finissent par diverger |
+
+Le calcul vit dans des fonctions de domaine pures (limite, restant, prise, fenêtres). La règle 1 tient parce que le cœur met à la queue les transactions d'un même plugin : lire le compteur puis l'écrire ne laisse passer personne entre les deux.
+
+### 2. Le lot de places
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Un lot et des attributions** (proposé) | survit aux renouvellements, garde l'historique | deux tables |
+| B. Les places rattachées au droit de chaque période | plus simple | tout est à réattribuer chaque mois |
+
+### 3. Vérifier une limite
+**Un compteur** tenu à jour dans la même transaction que le journal, plutôt que la somme d'un journal qui grossit sans fin.
+
+## Et la mesure de l'usage ?
+| Module | Question | Exemple |
+| --- | --- | --- |
+| `entitlements` | a-t-il encore le droit ? | bloquer le 11e examen |
+| `metering`, plus tard | combien a-t-il utilisé, pour le facturer ? | 1 240 SMS en janvier |
+
+Chacun a ses tables. `metering` n'écrit ni ne lit celles d'`entitlements`.
+
+## Pas dans cette étape
+Plusieurs types de places dans un même abonnement (à décider), le report des unités non consommées, les quotas par équipe, les alertes de seuil.
+
+## Ce que les tests devront prouver
+- Les douze cases du tableau, puis chaque invariant.
+- La règle 1 avec des appels simultanés, sur PostgreSQL et MySQL, avec Drizzle et Prisma.
+- Un renouvellement garde places et capacités, et remet les consommables à zéro.
+- Un client ne lit pas les droits d'un autre.

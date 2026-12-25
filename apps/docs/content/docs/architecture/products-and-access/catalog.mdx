@@ -1,0 +1,162 @@
+---
+title: Le plugin catalog
+description: Ce qui existe à la vente. Des produits et leurs features, sans prix ni client.
+---
+
+<Callout>
+**Validé le 24/12**, implémenté. Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+</Callout>
+
+## Ce que fait cette partie
+Le catalogue répond à **« qu'est-ce qui existe, et que sait-il faire ? »**. Rien d'autre : pas de prix, pas de durée, pas de client.
+
+| Produit | Nature | Ses features |
+| --- | --- | --- |
+| Un logiciel de paie | `service` | `employees`, `qr-activation`, `stamp` |
+| Une assistance | `service` | `sla`, `response-delay` |
+| Une formation | `service` | `exams`, `library` |
+| Une clé de sécurité | `good` | aucune |
+
+| Question | Qui répond |
+| --- | --- |
+| Qu'est-ce qui existe ? | `catalog` |
+| À quel prix par mois, pour qui ? | [`subscriptions`](/docs/architecture/products-and-access/subscriptions) |
+| À quel prix à l'unité ? | `orders`, plus tard |
+| Ce client a-t-il le droit ? | [`entitlements`](/docs/architecture/products-and-access/entitlements) |
+
+## Où le trouver
+| | |
+| --- | --- |
+| Paquet | `@2nm-studio/better-billing`, le paquet principal : rien d'autre à installer |
+| Plugin | `import { catalog } from '@2nm-studio/better-billing/catalog'` |
+| Contrat | `@2nm-studio/better-billing/catalog/contract` |
+| Espace de noms | `billing.catalog.*` |
+| Code | `packages/better-billing/src/plugins/catalog/` |
+| Tables | `billing_products`, `billing_features` |
+| Événements | `billing.product.*` |
+| Actions d'autorisation | `catalog.browse`, `catalog.manage` |
+| Dépendances | aucune |
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { catalog } from '@2nm-studio/better-billing/catalog';
+
+export const billing = createBilling({ database, plugins: [catalog()] });
+```
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Produit | `Product` | une chose que l'on peut vendre | un plan, une ligne de facture |
+| Nature | `kind` : `good`, `service` | un bien qu'on remet, ou un service qu'on rend ; un logiciel auquel on donne accès est un service | la façon de le payer |
+| Feature | `Feature` | ce qu'un produit permet, **sans** quantité | le droit d'un client |
+| Type de feature | `type` | `boolean` (oui ou non), `capacity` (limite en même temps), `consumable` (s'épuise), `value` (engagement, écrit en texte dans un plan) | une unité |
+| Archiver | `archive…` | ne plus proposer, en gardant la ligne | supprimer |
+
+## Cas d'usage
+| Qui | Situation | Fonction | Événement |
+| --- | --- | --- | --- |
+| L'administrateur | « nous avons un nouveau logiciel » | `createProduct`, `addFeature`, `publishProduct` | `ProductPublished` |
+| | corrige un nom | `updateProduct` | |
+| | « ce logiciel est arrêté » | `archiveProduct` | `ProductArchived` |
+| Votre site | montre ce qui existe | `listPublicProducts` | |
+| Un autre plugin | vérifie un produit et ses features | `getProduct` | |
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> draft: createProduct
+  draft --> published: publishProduct
+  draft --> archived: archiveProduct
+  published --> archived: archiveProduct`}
+/>
+
+## Ce que les autres plugins lisent
+Un plugin n'accède jamais aux tables du catalogue : il importe son contrat.
+
+```ts
+// catalog/contract
+export const Product = z.object({
+  id: z.string(),
+  key: z.string(),
+  kind: z.enum(['good', 'service']),
+  name: z.string(),
+  status: z.enum(['draft', 'published', 'archived']),
+  features: z.array(
+    z.object({
+      key: z.string(),
+      type: z.enum(['boolean', 'capacity', 'consumable', 'value']),
+      unit: z.string().nullable(),
+    }),
+  ),
+});
+```
+
+Les autres plugins désignent un produit et une feature par leurs **clés** (`payroll`, `employees`), qui ne changent jamais.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_products ||--o{ billing_features : "a"`}
+/>
+
+**`billing_products`**
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `key` | `string` | **unique** |
+| `kind` | `good`, `service` | |
+| `name` | `string` | |
+| `status` | `draft`, `published`, `archived` | index |
+| `createdAt`, `updatedAt` | `timestamp` | `ctx.now()` |
+
+**`billing_features`**
+
+| Champ | Type | Règle |
+| --- | --- | --- |
+| `id` | `id` | |
+| `productId` | `string` | lien, suppression refusée |
+| `key` | `string` | **unique avec `productId`** |
+| `type` | `boolean`, `capacity`, `consumable`, `value` | |
+| `unit` | `string`, facultatif | `employee` |
+| `createdAt` | `timestamp` | |
+
+## Droits et refus
+| Action | Fonctions | Pour qui |
+| --- | --- | --- |
+| `catalog.browse` | `listPublicProducts`, `getPublicProduct` : publiés seulement | tout le monde, si votre `authorize` l'accepte |
+| `catalog.manage` | tout le reste | l'administration |
+
+| Code | Quand |
+| --- | --- |
+| `PRODUCT_KEY_TAKEN`, `FEATURE_KEY_TAKEN` | la clé existe déjà |
+| `PRODUCT_NOT_FOUND` | le produit n'existe pas |
+| `PRODUCT_ARCHIVED` | feature ou publication sur un produit archivé |
+
+## Choix d'architecture
+
+### 1. Où vit le prix
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Chez celui qui vend** : au mois dans `subscriptions`, à l'unité dans `orders` (proposé) | chaque prix est écrit une fois ; `catalog` ignore les durées et les paniers | un même lot vendu à l'unité et au mois se décrit à deux endroits |
+| B. Sur le produit | simple pour une boutique | un abonnement doit répéter ce prix, ou le contredire |
+| C. Une table de prix dans `catalog`, avec rythme | un seul endroit | `catalog` connaît les abonnements ; un prix pour plusieurs produits n'a pas sa place |
+
+Ce qui ferait changer d'avis : `orders` et `subscriptions` devant partager les mêmes listes de tarifs.
+
+### 2. La nature d'un produit
+**Deux valeurs fixes, `good` et `service`** (retenu), plutôt qu'un texte libre : le code peut s'y fier.
+
+### 3. La forme du code
+**Des fonctions simples sur `ctx.db`** (retenu) : il n'y a presque aucune règle. Un [repository](/docs/architecture/plugin-repository) si une liste devient lente.
+
+## Et la boutique en ligne ?
+Les variantes (bleu, blanc) s'ajouteront ici, comme une table de plus sous le produit. Les prix, le panier et les commandes seront dans `orders`. Rien de ce qui précède n'est à défaire.
+
+## Pas dans cette étape
+Les variantes, le stock, les catégories, les images, les traductions, la suppression.
+
+## Ce que les tests devront prouver
+- Deux produits ne peuvent pas avoir la même clé, même créés au même instant.
+- Un produit non publié ne sort jamais des lectures publiques.
+- Les mêmes réponses sur PostgreSQL et MySQL, avec Drizzle et Prisma.

@@ -32,6 +32,12 @@ const router = createBrowserRouter([
         }),
         path: 'notifications',
       },
+      {
+        lazy: async () => ({
+          Component: (await import('./subscriptions/page.js')).SubscriptionsPage,
+        }),
+        path: 'abonnements',
+      },
     ],
     Component: Layout,
     path: '/',

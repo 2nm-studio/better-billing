@@ -194,6 +194,15 @@ describe('les paquets installés dans un projet à part', () => {
       './checkout',
       './checkout/contract',
       './checkout/react',
+      './openapi',
+      './asyncapi',
+      './reference',
+      './catalog',
+      './catalog/contract',
+      './subscriptions',
+      './subscriptions/contract',
+      './entitlements',
+      './entitlements/contract',
     ])
   })
 

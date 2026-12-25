@@ -1,0 +1,388 @@
+---
+title: Le plugin subscriptions
+description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. Plans, offres privées, souscriptions, périodes.
+---
+
+<Callout>
+**Validé le 24/12**, implémenté, y compris la règle [tout part de la confirmation](#tout-part-de-la-confirmation). Vue d'ensemble : [produits, abonnements et droits](/docs/architecture/products-and-access).
+</Callout>
+
+## Ce que fait cette partie
+[`catalog`](/docs/architecture/products-and-access/catalog) dit ce qui existe. `subscriptions` dit **comment on le vend dans la durée** (les plans) et **qui l'a pris** (les souscriptions). Ce que le client peut faire ensuite relève d'[`entitlements`](/docs/architecture/products-and-access/entitlements).
+
+| 1er janvier, la Clinique Akwa | Ce qui existe |
+| --- | --- |
+| choisit « Suite Pro », 50 000 XAF par mois | une souscription, une période de 50 000 XAF à payer |
+| paie le 3 janvier | la période va du 3 janvier au 3 février |
+| le 27 janvier, on prépare la suite | une deuxième période à payer |
+| ne paie pas | le 3 février, la souscription est expirée |
+
+**Rien n'est prélevé tout seul** : une période est demandée, puis payée.
+
+## Où le trouver
+| | |
+| --- | --- |
+| Paquet | `@2nm-studio/better-billing`, le paquet principal : rien d'autre à installer |
+| Plugin | `import { subscriptions } from '@2nm-studio/better-billing/subscriptions'` |
+| Contrat | `@2nm-studio/better-billing/subscriptions/contract` |
+| Espace de noms | `billing.subscriptions.*` |
+| Code | `packages/better-billing/src/plugins/subscriptions/` |
+| Tables | `billing_plans`, `billing_plan_versions`, `billing_plan_version_products`, `billing_plan_version_features`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
+| Événements | `billing.subscription.*` |
+| Actions d'autorisation | `subscriptions.browse`, `.subscribe`, `.read`, `.change`, `.manage` |
+| Dépendances | requiert `catalog` ; écoute `payments` et `invoicing` s'ils sont installés |
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { subscriptions } from '@2nm-studio/better-billing/subscriptions';
+import { catalog } from '@2nm-studio/better-billing/catalog';
+
+export const billing = createBilling({ database, plugins: [catalog(), subscriptions()] });
+```
+
+## Langage omniprésent
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Plan | `Plan` | ce qu'on met en vente sous un nom | une souscription ; un produit |
+| Version | `PlanVersion` | les conditions d'un plan à un moment | un brouillon |
+| Inclus | `includes` | ce qu'une version donne : `{ employees: { value: 50 } }` | une ligne avec un prix |
+| Rythme | `every` | 1 mois, 12 mois | une durée d'engagement |
+| Public, privé | `visibility` | sur la page des tarifs, ou fait pour un seul client | un droit d'accès |
+| Offre privée | `Offer` | un plan privé proposé à **un** souscripteur, avec une date limite | un pack |
+| Souscription | `Subscription` | l'engagement d'un souscripteur sur une version | les droits |
+| Quantité | `quantity` | le nombre de places achetées | une limite écrite dans le plan |
+| Période | `Period` | une tranche de temps, avec son montant | une facture |
+| Activer | `activate` | marquer une période réglée et lui donner ses dates | encaisser |
+| Confirmation | le règlement d'une période | le moment où le paiement est établi ; il déclenche dates, droits et prorata | la demande de paiement |
+| Crédit | `creditMinor` | la valeur payée et non consommée, reportée à un changement de plan ou de places | un porte-monnaie |
+
+Un montant est un entier dans la plus petite unité : `19,99 EUR` s'écrit `1999`, `5 000 XAF` s'écrit `5000`.
+
+## Les plans
+| | Suite Pro | Suite Premium |
+| --- | --- | --- |
+| **Prix par mois** | **50 000 XAF** | **90 000 XAF** |
+| Paie : employés | 50 | 200 |
+| Paie : activation par QR code, cachet | oui | oui |
+| Documents par mois | 200 | 1 000 |
+| Assistance : SLA, réponse | 99.99, 48h | 99.999, 24h |
+
+**Il n'y a qu'un prix, sur la version.** Les lignes disent ce qui est inclus, sans montant : aucune somme à faire correspondre, et la remise est libre.
+
+```ts
+await billing.subscriptions.createPlan({
+  name: 'Suite Pro',
+  visibility: 'public',
+  price: { amountMinor: 50_000, currency: 'XAF' },
+  every: { count: 1, unit: 'month' },
+  products: [
+    { key: 'payroll', includes: {
+      employees: { value: 50 },
+      'qr-activation': { value: true },
+      stamp: { value: true },
+    } },
+    { key: 'documents', includes: { documents: { value: 200, reset: 'month' } } },
+    { key: 'support', includes: { sla: { value: '99.99' }, 'response-delay': { value: '48h' } } },
+  ],
+});
+```
+
+Un plan d'un seul produit s'écrit pareil, avec une seule entrée dans `products`.
+
+### Les places
+```ts
+await billing.subscriptions.createPlan({
+  name: 'Studio Pro',
+  visibility: 'public',
+  price: { amountMinor: 20_000, currency: 'XAF' },
+  per: 'seat', // le prix d'UNE place
+  every: { count: 1, unit: 'month' },
+  seats: { assignment: 'automatic', reassignment: 'free' },
+  products: [{ key: 'studio', includes: {
+    'ai-credits': { value: 20_000, reset: 'month', allocation: 'per-seat' },
+    recording: { value: 60, reset: 'month', allocation: 'per-seat' },
+    storage: { value: 1024, allocation: 'per-seat-pooled' },
+    projects: { value: 5, allocation: 'per-customer' },
+  } }],
+});
+
+// Le NOMBRE de places se choisit en souscrivant.
+await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, quantity: 5 });
+```
+
+### Le calcul du prix
+**Le prix ne dépend jamais des features** : montant = prix × nombre de places (1 sans `per: 'seat'`), moins le crédit éventuel. `allocation` ne décide que des quantités reçues.
+
+| Studio Pro | 1 place | 5 places |
+| --- | --- | --- |
+| à payer par mois | 20 000 XAF | 100 000 XAF |
+| crédits IA (`per-seat`) | 20 000 | 20 000 chacun, non transférables |
+| enregistrement (`per-seat`) | 60 min | 60 min chacun |
+| stockage (`per-seat-pooled`) | 1 Go | 5 Go en commun |
+| projets (`per-customer`) | 5 | 5 |
+
+Sans `per: 'seat'`, tout est `per-customer` et `quantity` vaut 1. Avec, chaque feature dit son `allocation` ; les [combinaisons permises](/docs/architecture/products-and-access/entitlements#ce-qui-est-permis) sont vérifiées à la création du plan.
+
+Non couverts : un forfait de base plus un prix par place, un tarif dégressif, plusieurs types de places.
+
+**Ajouter des places en cours de période** (`addSeats`) : le montant annoncé est le prix des seules places ajoutées pour les jours restants ; [confirmé sur-le-champ](#tout-part-de-la-confirmation), la date de fin ne bouge pas. À $20 la place, 10 places de plus avec 20 jours restants sur 31 : `10 × 20 × 20 / 31 = $129.03`. Réglé, `SubscriptionSeatsAdded` porte le nouveau total, et [`entitlements`](/docs/architecture/products-and-access/entitlements) ajoute les places sans remettre les compteurs à zéro. **Retirer des places** prend effet au renouvellement, sans remboursement.
+
+### Changer un tarif
+Une version publiée ne change jamais.
+
+```ts
+await billing.subscriptions.publishPlanVersion({
+  planId,
+  price: { amountMinor: 55_000, currency: 'XAF' },
+  every: { count: 1, unit: 'month' },
+  products,
+  existingSubscribers: 'keep', // ou 'move-at-renewal'
+});
+```
+
+| `existingSubscribers` | La Clinique Akwa, abonnée à la version 1 |
+| --- | --- |
+| `keep` | reste à 50 000 XAF |
+| `move-at-renewal` | sa prochaine période est à 55 000 XAF ; elle l'accepte en payant |
+
+## L'offre privée
+La Clinique Akwa veut la Suite Pro avec 80 employés et sans cachet, à 60 000 XAF.
+
+```ts
+await billing.subscriptions.createOffer({
+  subscriber: clinic,
+  from: suiteProVersionId, // tout est recopié, puis vous corrigez
+  price: { amountMinor: 60_000, currency: 'XAF' },
+  products: [{ key: 'payroll', includes: { employees: { value: 80 }, stamp: { value: false } } }],
+  validUntil: '2027-01-15',
+});
+```
+
+Un seul appel crée le **plan privé**, sa version et l'offre.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Administrateur
+  participant S as subscriptions
+  participant K as Clinique Akwa
+  A->>S: createOffer(clinique, à partir de Suite Pro)
+  S->>S: plan privé, version 1, offre
+  S--)A: OfferCreated
+  K->>S: acceptOffer
+  S-->>K: souscription et période due`}
+/>
+
+| Règle | Détail |
+| --- | --- |
+| Une nouvelle offre remplace celles encore ouvertes du même souscripteur | une seule proposition à la fois |
+| Accepter deux fois rend la même souscription | un double clic ne crée rien |
+| Passé `validUntil`, elle ne s'accepte plus | calculé à la lecture |
+| L'offre acceptée sert aux renouvellements | la souscription garde sa version |
+| Une renégociation est une nouvelle version du plan privé | `publishPlanVersion` avec `move-at-renewal` : la souscription la prend au renouvellement |
+
+## Du choix au droit
+<Mermaid
+  chart={`sequenceDiagram
+  participant A as Application
+  participant S as subscriptions
+  participant P as payments
+  participant E as entitlements
+  A->>S: subscribe(clinique, version, quantité)
+  S-->>A: période due
+  S--)A: SubscriptionPeriodOpened
+  A->>P: encaisser, target = la période
+  P--)S: PaymentSucceeded
+  S->>S: activer la période, fixer ses dates
+  S--)E: SubscriptionPeriodActivated`}
+/>
+
+| Votre installation | Ce qui active la période |
+| --- | --- |
+| avec `payments` seul | `PaymentSucceeded` dont la cible est `{ type: 'subscription-period', id }`, au montant et à la monnaie exacts |
+| avec `invoicing` | la facture dont le `context` est `{ type: 'subscription-period', id }` est soldée (`billing.invoice.settled`), même monnaie, total au moins égal (les taxes peuvent l'augmenter) |
+| sans les deux, ou espèces | votre appel `activatePeriod` |
+| plan à 0 XAF | tout de suite |
+
+Les trois aboutissent à la même opération, qui ne s'applique qu'une fois. Un montant différent n'active rien et publie `SubscriptionPaymentUnmatched`.
+
+## Tout part de la confirmation
+**Rien ne s'active et rien ne se calcule tant que le paiement n'est pas confirmé**, qu'il soit manuel ou automatique. La confirmation est la date de début effective : ni le vendeur ni le client ne perd de jours.
+
+| Ce qui est confirmé | Ce qui se passe à cet instant |
+| --- | --- |
+| première période, ou renouvellement après l'échéance | une période entière commence |
+| renouvellement avant l'échéance | la période commence à l'échéance : aucun jour payé n'est perdu |
+| places ajoutées, ou changement de plan | ce qui reste payé est compté **à cet instant**, ajouté à l'argent confirmé, puis converti en durée |
+
+Pour les places et le changement de plan :
+
+```
+durée    = (reste payé + argent confirmé)
+           / prix d'une période × durée d'une période
+échéance = confirmation + durée
+```
+
+Le prix d'une période est celui d'**après** l'opération (nouveau nombre de places, ou nouveau plan). Le montant à payer reste annoncé à la demande, comme décrit plus bas : confirmé sur-le-champ, il donne exactement l'échéance attendue. En retard, l'échéance s'ajuste.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant K as Client
+  participant S as subscriptions
+  participant E as entitlements
+  K->>S: demande (places, ou nouveau plan)
+  S-->>K: montant à payer
+  Note over S,E: rien ne change tant que ce n'est pas confirmé
+  K--)S: paiement confirmé
+  S->>S: compter le reste payé à cet instant
+  S->>S: fixer la nouvelle échéance
+  S--)E: droits jusqu'à la nouvelle échéance`}
+/>
+
+**Places ajoutées.** Acme paie 100 000 XAF pour 5 places et 30 jours. Le 20, elle demande 10 places : il reste 10 jours, le montant annoncé est 66 667 XAF. À 15 places, une période vaut 300 000 XAF.
+
+| Confirmé | Reste payé | Avec le paiement | Durée | Échéance |
+| --- | --- | --- | --- | --- |
+| le 20 | 33 333 | 100 000 | 10 jours | le 30, inchangée |
+| le 25 | 16 667 | 83 333 | 8 jours 8 h | 3 jours 8 h après le 30 |
+
+**Changement de plan.** 30 000 XAF payés pour 31 jours à partir du 01/01. Le 16/01, passage à 60 000 XAF : montant annoncé 44 517.
+
+| Confirmé | Reste payé | Avec le paiement | Nouveau plan |
+| --- | --- | --- | --- |
+| le 16/01 | 15 483 | 60 000 | du 16/01 au 16/02 |
+| le 26/01 | 5 806 | 50 323 | du 26/01 au 21/02 |
+
+| Cas | Résultat |
+| --- | --- |
+| jamais confirmé | rien ne change |
+| places confirmées après l'échéance | il ne reste rien de payé : 66 667 XAF donnent 6 jours 16 h à 15 places, à partir de la confirmation |
+| un renouvellement demandé après l'échéance, avant cette confirmation | le supplément est annulé : son paiement publie `SubscriptionPaymentUnmatched` |
+| passage à un plan gratuit | le reste payé est abandonné : un prix nul ne se convertit pas en jours |
+| le reste payé dépasse le prix du nouveau plan | rien à payer, et la durée dépasse une période : 45 000 de reste sur un plan à 30 000 donnent une période et demie |
+| un renouvellement est déjà payé d'avance | il fait partie du reste payé |
+| renouvellements suivants | ils partent de la nouvelle échéance |
+
+## Statut, renouvellement, changement
+| Statut | Condition |
+| --- | --- |
+| `pending` | aucune période réglée |
+| `active` | maintenant est avant `paidUntil` |
+| `expired` | `paidUntil` est passé |
+
+Le statut est **calculé** avec `ctx.now()`. La résiliation (`cancelledAt`) est un autre fait : les droits vont jusqu'au terme.
+
+`renew` crée la période suivante ; votre tâche planifiée l'appelle, avec `list({ paidBefore })`. Réglée avant le terme, elle commence au terme ; réglée après, le jour du règlement. Une seule période due par souscription.
+
+| Changer de plan : 30 000 XAF payés pour 31 jours, il en reste 16 | Montant |
+| --- | --- |
+| crédit : 30 000 × 16 / 31, arrondi vers le bas | 15 483 |
+| à payer pour un plan à 60 000 | 44 517 |
+
+Le montant demandé n'est jamais négatif ; même monnaie obligatoire. Ces chiffres sont ceux de la demande : [à la confirmation](#tout-part-de-la-confirmation), le reste est recompté.
+
+## Ce que les autres plugins lisent
+| Événement | Quand | Qui s'en sert |
+| --- | --- | --- |
+| `SubscriptionPeriodOpened` | une période est due | votre application : facturer, rappeler |
+| `SubscriptionPeriodActivated` | elle est réglée | `entitlements` : accorder les droits |
+| `SubscriptionSeatsAdded` | le supplément de places est réglé | `entitlements` : ajouter les places, prolonger les droits de `previousEndsAt` à `endsAt` |
+| `SubscriptionCancelled` | résiliation | arrêter les rappels |
+| `OfferCreated` | nouvelle offre | prévenir le souscripteur |
+| `SubscriptionPaymentUnmatched` | montant ou monnaie différents | l'administration |
+
+`SubscriptionPeriodActivated` porte `subscriber`, `quantity`, `assignment`, `reassignment`, `startsAt`, `endsAt`, `replacesPeriodId` et les produits avec leurs `includes` : [`entitlements`](/docs/architecture/products-and-access/entitlements) n'a rien à relire.
+
+`subscriptions` requiert `catalog` (`getProduct`, pour vérifier les clés et les valeurs). `payments` et `invoicing` sont facultatifs : il les écoute, sans les appeler.
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  billing_plans ||--|{ billing_plan_versions : "a"
+  billing_plan_versions ||--|{ billing_plan_version_products : "réunit"
+  billing_plan_versions ||--o{ billing_plan_version_features : "inclut"
+  billing_plan_versions ||--o{ billing_offers : "est proposée par"
+  billing_plan_versions ||--o{ billing_subscriptions : "est suivie par"
+  billing_offers |o--o| billing_subscriptions : "donne"
+  billing_subscriptions ||--|{ billing_periods : "a"`}
+/>
+
+| Table | Champs | Règles |
+| --- | --- | --- |
+| `billing_plans` | `name`, `visibility`, `status` (`active`, `archived`), `createdAt`, `archivedAt?` | |
+| `billing_plan_versions` | `planId`, `number`, `amountMinor` (`bigint`), `currency`, `per`, `everyCount`, `everyUnit`, `assignment`, `reassignment`, `existingSubscribers`, `createdAt` | **unique** `planId` + `number` |
+| `billing_plan_version_products` | `planVersionId`, `productKey` | **unique** ensemble |
+| `billing_plan_version_features` | `planVersionId`, `productKey`, `featureKey`, `type`, `value`, `allocation`, `reset?` | **unique** `planVersionId` + les deux clés |
+| `billing_offers` | `subscriber`, `planVersionId`, `validUntil`, `status` (`open`, `accepted`, `replaced`, `withdrawn`), `subscriptionId?`, `createdAt` | l'expiration est calculée |
+| `billing_subscriptions` | `subscriber`, `planVersionId`, `quantity`, `nextQuantity?`, `paidUntil?`, `anchorDay?`, `cancelledAt?`, `createdAt` | `anchorDay` : 31 janvier, 28 février, 31 mars |
+| `billing_periods` | `subscriptionId`, `planVersionId`, `quantity`, `kind` (`first`, `renewal`, `seats`, `change`), `amountMinor`, `currency`, `creditMinor`, `status` (`due`, `paid`, `void`), `dueKey?`, `startsAt?`, `endsAt?`, `paymentReference?`, `createdAt` | `dueKey` **unique** : une seule période due ; `creditMinor` est estimé à la demande, compté à la confirmation |
+
+Un plan, sa version et ses inclus s'écrivent dans la même transaction.
+
+## Droits et refus
+| Fonctions | Action | Concerné |
+| --- | --- | --- |
+| `listPublicPlans`, `getPublicPlan` | `subscriptions.browse` | personne en particulier |
+| `subscribe`, `acceptOffer` | `subscriptions.subscribe` | le souscripteur |
+| lectures d'un souscripteur, `getOffer` | `subscriptions.read` | le souscripteur |
+| `renew`, `changePlan`, `addSeats`, `removeSeats`, `cancel` | `subscriptions.change` | le souscripteur |
+| plans, offres, `activatePeriod` | `subscriptions.manage` | l'administration |
+| `list` | `subscriptions.read` | le `subscriber` demandé ; sans lui, l'administration |
+
+| Code | Quand |
+| --- | --- |
+| `PLAN_NOT_FOUND`, `PLAN_NOT_AVAILABLE` | inconnu ; privé ou archivé |
+| `PRODUCT_NOT_PUBLISHED`, `FEATURE_UNKNOWN`, `VALUE_INVALID` | inclus qui ne va pas avec le catalogue |
+| `CURRENCY_UNKNOWN`, `CURRENCY_MISMATCH` | monnaie inconnue ou différente |
+| `QUANTITY_NOT_SUPPORTED` | plusieurs places sur un plan sans `per: 'seat'` |
+| `ALLOCATION_NOT_ALLOWED`, `ALLOCATION_REQUIRED` | `boolean` ou `value` en `per-seat-pooled` ; `per-seat` sans places ; aucun partage dit sur un plan avec places |
+| `SUBSCRIPTION_NOT_ACTIVE` | changer ou ajouter des places sans terme en cours |
+| `PERIOD_NOT_DUE`, `PERIOD_NOT_FOUND`, `SUBSCRIPTION_NOT_FOUND`, `OFFER_NOT_FOUND` | période annulée ; identifiant inconnu |
+| `PERIOD_ALREADY_DUE` | une période attend déjà |
+| `SUBSCRIPTION_CANCELLED` | renouveler ou changer après résiliation |
+| `OFFER_NOT_OPEN`, `OFFER_EXPIRED` | offre utilisée, remplacée ou périmée |
+
+## Choix d'architecture
+
+### 1. Où vivent les plans
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Ici** (proposé) | rythme, versions, abonnés et offres au même endroit ; `catalog` reste sans argent | un lot vendu une fois se décrira aussi dans `orders` |
+| B. Dans `catalog` | un seul endroit pour composer | `catalog` doit connaître les abonnés (`existingSubscribers`), et l'offre se coupe en deux plugins |
+
+### 2. L'offre privée
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Une offre qui pointe vers un plan privé** (proposé) | un seul endroit décrit prix et inclus ; souscrire suit le même chemin | un plan de plus par client sur mesure |
+| B. Une offre avec ses propres prix et inclus | pas de plan caché | la même structure écrite deux fois |
+| C. Un plan privé sans offre | plus court | ni date limite ni acceptation |
+
+### 3. Changer un tarif
+**Des versions** (proposé), plutôt qu'un nouveau plan à chaque tarif (aucun lien entre eux) ou une modification du plan (les abonnés changent de prix sans l'avoir accepté).
+
+### 4. La forme du code
+**Des fonctions de domaine pures** pour les dates, le crédit et le statut, testées sans base ; des fonctions simples pour les plans.
+
+### 5. L'expiration et la facture
+L'expiration est calculée à la lecture, le cœur n'ayant pas de planificateur. La facture est créée par votre application sur `SubscriptionPeriodOpened` : `subscriptions` ignore les adresses, les taxes et les prestataires.
+
+## Ordre de construction
+1. Plans et versions.
+2. Souscrire, plan gratuit, activer au règlement.
+3. Renouveler, résilier.
+4. Offres privées, changement de plan.
+
+## Pas dans cette étape
+La suspension, la période d'essai, les rappels, le prélèvement automatique, le retour automatique au plan gratuit, la reprise d'un ancien système.
+
+## Ce que les tests devront prouver
+- Une version n'apparaît jamais sans ses inclus ; deux publications au même instant n'ont pas le même numéro.
+- Un plan privé ne sort jamais des listes publiques.
+- Deux règlements de la même période ne l'activent qu'une fois.
+- Deux `renew` au même instant ne créent qu'une période.
+- Le crédit : 30 000, 16 jours sur 31, donne 15 483.
+- Rien ne change avant la confirmation.
+- Un changement demandé le 16/01 et confirmé le 26/01 court jusqu'au 21/02.
+- 10 places demandées le 20 et confirmées le 25 repoussent l'échéance de 3 jours 8 h ; confirmées le 20, elle ne bouge pas.
+- Des places confirmées après l'échéance donnent des jours à partir de la confirmation.
+- Un souscripteur ne lit ni la souscription ni l'offre d'un autre.
+- Les mêmes réponses sur PostgreSQL et MySQL, avec Drizzle et Prisma.

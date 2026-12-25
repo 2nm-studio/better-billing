@@ -1,0 +1,461 @@
+// Généré par Better Billing : une nouvelle génération réécrit ce fichier.
+import {
+  bigint,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
+
+export const billing_products = pgTable(
+  'billing_products',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    key: text('key').notNull().unique(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull(),
+    updatedAt: timestamp('updated_at', { precision: 3 }).notNull(),
+  },
+  (table) => [index('billing_products_status_index').on(table.status)],
+)
+
+export const billing_features = pgTable(
+  'billing_features',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    productId: text('product_id')
+      .notNull()
+      .references(() => billing_products.id, { onDelete: 'restrict' }),
+    type: text('type').notNull(),
+    unit: text('unit'),
+  },
+  (table) => [
+    index('billing_features_product_id_index').on(table.productId),
+    uniqueIndex('billing_features_product_id_key_unique').on(table.productId, table.key),
+  ],
+)
+
+export const billing_seat_pools = pgTable(
+  'billing_seat_pools',
+  {
+    assignment: text('assignment').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    customerType: text('customer_type').notNull(),
+    customerId: text('customer_id').notNull(),
+    id: text('id').primaryKey(),
+    reassignment: text('reassignment').notNull(),
+    source: text('source').notNull().unique(),
+  },
+  (table) => [
+    index('billing_seat_pools_created_at_index').on(table.createdAt),
+    index('billing_seat_pools_customer_type_customer_id_index').on(
+      table.customerType,
+      table.customerId,
+    ),
+  ],
+)
+
+export const billing_assignments = pgTable(
+  'billing_assignments',
+  {
+    assignedAt: timestamp('assigned_at', { precision: 3 }).notNull(),
+    holderType: text('holder_type').notNull(),
+    holderId: text('holder_id').notNull(),
+    holderKey: text('holder_key').unique(),
+    id: text('id').primaryKey(),
+    poolId: text('pool_id')
+      .notNull()
+      .references(() => billing_seat_pools.id, { onDelete: 'restrict' }),
+    releasedAt: timestamp('released_at', { precision: 3 }),
+    seat: integer('seat').notNull(),
+    seatKey: text('seat_key').unique(),
+  },
+  (table) => [index('billing_assignments_pool_id_index').on(table.poolId)],
+)
+
+export const billing_grants = pgTable(
+  'billing_grants',
+  {
+    anchorAt: timestamp('anchor_at', { precision: 3 }).notNull(),
+    beneficiaryType: text('beneficiary_type'),
+    beneficiaryId: text('beneficiary_id'),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    customerType: text('customer_type').notNull(),
+    customerId: text('customer_id').notNull(),
+    endsAt: timestamp('ends_at', { precision: 3 }),
+    firstSeat: integer('first_seat').notNull(),
+    id: text('id').primaryKey(),
+    poolId: text('pool_id'),
+    seats: integer('seats').notNull(),
+    source: text('source').notNull(),
+    sourceKey: text('source_key').notNull().unique(),
+    startsAt: timestamp('starts_at', { precision: 3 }).notNull(),
+  },
+  (table) => [
+    index('billing_grants_customer_type_customer_id_index').on(
+      table.customerType,
+      table.customerId,
+    ),
+    index('billing_grants_pool_id_index').on(table.poolId),
+    index('billing_grants_source_index').on(table.source),
+  ],
+)
+
+export const billing_grant_values = pgTable(
+  'billing_grant_values',
+  {
+    allocation: text('allocation'),
+    featureKey: text('feature_key'),
+    grantId: text('grant_id')
+      .notNull()
+      .references(() => billing_grants.id, { onDelete: 'restrict' }),
+    id: text('id').primaryKey(),
+    productKey: text('product_key').notNull(),
+    reset: text('reset'),
+    type: text('type'),
+    value: text('value'),
+  },
+  (table) => [index('billing_grant_values_grant_id_index').on(table.grantId)],
+)
+
+export const billing_counters = pgTable(
+  'billing_counters',
+  {
+    counterKey: text('counter_key').notNull().unique(),
+    feature: text('feature').notNull(),
+    id: text('id').primaryKey(),
+    scope: text('scope').notNull(),
+    used: bigint('used', { mode: 'bigint' }).notNull(),
+  },
+  (table) => [index('billing_counters_scope_index').on(table.scope)],
+)
+
+export const billing_consumptions = pgTable(
+  'billing_consumptions',
+  {
+    amount: bigint('amount', { mode: 'bigint' }).notNull(),
+    asked: bigint('asked', { mode: 'bigint' }).notNull(),
+    beneficiaryType: text('beneficiary_type'),
+    beneficiaryId: text('beneficiary_id'),
+    counterId: text('counter_id').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    customerType: text('customer_type').notNull(),
+    customerId: text('customer_id').notNull(),
+    featureKey: text('feature_key').notNull(),
+    id: text('id').primaryKey(),
+    lineKey: text('line_key').notNull().unique(),
+    operationKey: text('operation_key').notNull(),
+    position: integer('position').notNull(),
+    productKey: text('product_key').notNull(),
+    status: text('status').notNull(),
+    type: text('type').notNull(),
+  },
+  (table) => [
+    index('billing_consumptions_created_at_index').on(table.createdAt),
+    index('billing_consumptions_customer_type_customer_id_index').on(
+      table.customerType,
+      table.customerId,
+    ),
+    index('billing_consumptions_operation_key_index').on(table.operationKey),
+  ],
+)
+
+export const billing_payments = pgTable(
+  'billing_payments',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    currency: text('currency').notNull(),
+    decidedAt: timestamp('decided_at', { precision: 3 }),
+    id: text('id').primaryKey(),
+    payerId: text('payer_id').notNull(),
+    payerType: text('payer_type').notNull(),
+    status: text('status').notNull(),
+    targetId: text('target_id').notNull(),
+    targetType: text('target_type').notNull(),
+  },
+  (table) => [
+    index('billing_payments_status_index').on(table.status),
+    index('billing_payments_target_type_target_id_index').on(table.targetType, table.targetId),
+    index('billing_payments_payer_type_payer_id_index').on(table.payerType, table.payerId),
+  ],
+)
+
+export const billing_payment_attempts = pgTable(
+  'billing_payment_attempts',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    decidedAt: timestamp('decided_at', { precision: 3 }),
+    id: text('id').primaryKey(),
+    method: text('method'),
+    note: text('note'),
+    position: integer('position').notNull(),
+    paymentId: text('payment_id')
+      .notNull()
+      .references(() => billing_payments.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerStatus: text('provider_status').notNull(),
+    reference: text('reference'),
+    status: text('status').notNull(),
+  },
+  (table) => [
+    index('billing_payment_attempts_payment_id_index').on(table.paymentId),
+    index('billing_payment_attempts_provider_index').on(table.provider),
+  ],
+)
+
+export const billing_payment_transitions = pgTable(
+  'billing_payment_transitions',
+  {
+    at: timestamp('at', { precision: 3 }).notNull(),
+    attemptId: text('attempt_id').notNull(),
+    fromStatus: text('from_status'),
+    id: text('id').primaryKey(),
+    note: text('note'),
+    position: integer('position').notNull(),
+    status: text('status').notNull(),
+    toStatus: text('to_status').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_payment_transitions_attempt_id_billing_paym_a46bd8cc_fk',
+      columns: [table.attemptId],
+      foreignColumns: [billing_payment_attempts.id],
+    }).onDelete('cascade'),
+    index('billing_payment_transitions_attempt_id_index').on(table.attemptId),
+  ],
+)
+
+export const billing_plans = pgTable(
+  'billing_plans',
+  {
+    archivedAt: timestamp('archived_at', { precision: 3 }),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    status: text('status').notNull(),
+    visibility: text('visibility').notNull(),
+  },
+  (table) => [
+    index('billing_plans_created_at_index').on(table.createdAt),
+    index('billing_plans_status_index').on(table.status),
+    index('billing_plans_visibility_index').on(table.visibility),
+  ],
+)
+
+export const billing_plan_versions = pgTable(
+  'billing_plan_versions',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    assignment: text('assignment').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    currency: text('currency').notNull(),
+    everyCount: integer('every_count').notNull(),
+    everyUnit: text('every_unit').notNull(),
+    existingSubscribers: text('existing_subscribers').notNull(),
+    id: text('id').primaryKey(),
+    number: integer('number').notNull(),
+    per: text('per'),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => billing_plans.id, { onDelete: 'restrict' }),
+    reassignment: text('reassignment').notNull(),
+  },
+  (table) => [
+    index('billing_plan_versions_plan_id_index').on(table.planId),
+    uniqueIndex('billing_plan_versions_plan_id_number_unique').on(table.planId, table.number),
+  ],
+)
+
+export const billing_plan_version_products = pgTable(
+  'billing_plan_version_products',
+  {
+    id: text('id').primaryKey(),
+    planVersionId: text('plan_version_id').notNull(),
+    productKey: text('product_key').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_plan_version_products_plan_version_id_billi_5a383f95_fk',
+      columns: [table.planVersionId],
+      foreignColumns: [billing_plan_versions.id],
+    }).onDelete('restrict'),
+    index('billing_plan_version_products_plan_version_id_index').on(table.planVersionId),
+    uniqueIndex('billing_plan_version_products_plan_version_id_p_4ca5be4d_unique').on(
+      table.planVersionId,
+      table.productKey,
+    ),
+  ],
+)
+
+export const billing_plan_version_features = pgTable(
+  'billing_plan_version_features',
+  {
+    allocation: text('allocation').notNull(),
+    featureKey: text('feature_key').notNull(),
+    id: text('id').primaryKey(),
+    planVersionId: text('plan_version_id').notNull(),
+    productKey: text('product_key').notNull(),
+    reset: text('reset'),
+    type: text('type').notNull(),
+    value: text('value').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_plan_version_features_plan_version_id_billi_54d9d764_fk',
+      columns: [table.planVersionId],
+      foreignColumns: [billing_plan_versions.id],
+    }).onDelete('restrict'),
+    index('billing_plan_version_features_plan_version_id_index').on(table.planVersionId),
+    uniqueIndex('billing_plan_version_features_plan_version_id_p_50cca28f_unique').on(
+      table.planVersionId,
+      table.productKey,
+      table.featureKey,
+    ),
+  ],
+)
+
+export const billing_subscriptions = pgTable(
+  'billing_subscriptions',
+  {
+    anchorDay: integer('anchor_day'),
+    cancelledAt: timestamp('cancelled_at', { precision: 3 }),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    nextQuantity: integer('next_quantity'),
+    paidUntil: timestamp('paid_until', { precision: 3 }),
+    planVersionId: text('plan_version_id').notNull(),
+    quantity: integer('quantity').notNull(),
+    subscriberType: text('subscriber_type').notNull(),
+    subscriberId: text('subscriber_id').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_subscriptions_plan_version_id_billing_plan__920cb94c_fk',
+      columns: [table.planVersionId],
+      foreignColumns: [billing_plan_versions.id],
+    }).onDelete('restrict'),
+    index('billing_subscriptions_created_at_index').on(table.createdAt),
+    index('billing_subscriptions_paid_until_index').on(table.paidUntil),
+    index('billing_subscriptions_plan_version_id_index').on(table.planVersionId),
+    index('billing_subscriptions_subscriber_type_subscriber_id_index').on(
+      table.subscriberType,
+      table.subscriberId,
+    ),
+  ],
+)
+
+export const billing_periods = pgTable(
+  'billing_periods',
+  {
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    creditMinor: bigint('credit_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull(),
+    dueKey: text('due_key').unique(),
+    endsAt: timestamp('ends_at', { precision: 3 }),
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    paymentReference: text('payment_reference'),
+    planVersionId: text('plan_version_id')
+      .notNull()
+      .references(() => billing_plan_versions.id, { onDelete: 'restrict' }),
+    quantity: integer('quantity').notNull(),
+    startsAt: timestamp('starts_at', { precision: 3 }),
+    status: text('status').notNull(),
+    subscriptionId: text('subscription_id')
+      .notNull()
+      .references(() => billing_subscriptions.id, { onDelete: 'restrict' }),
+  },
+  (table) => [
+    index('billing_periods_plan_version_id_index').on(table.planVersionId),
+    index('billing_periods_subscription_id_index').on(table.subscriptionId),
+  ],
+)
+
+export const billing_offers = pgTable(
+  'billing_offers',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    id: text('id').primaryKey(),
+    planVersionId: text('plan_version_id')
+      .notNull()
+      .references(() => billing_plan_versions.id, { onDelete: 'restrict' }),
+    status: text('status').notNull(),
+    subscriberType: text('subscriber_type').notNull(),
+    subscriberId: text('subscriber_id').notNull(),
+    subscriptionId: text('subscription_id'),
+    validUntil: timestamp('valid_until', { precision: 3 }).notNull(),
+  },
+  (table) => [
+    index('billing_offers_created_at_index').on(table.createdAt),
+    index('billing_offers_plan_version_id_index').on(table.planVersionId),
+    index('billing_offers_subscriber_type_subscriber_id_index').on(
+      table.subscriberType,
+      table.subscriberId,
+    ),
+  ],
+)
+
+export const billing_turns = pgTable('billing_turns', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+export const billing_event_counters = pgTable('billing_event_counters', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  value: integer('value').notNull(),
+})
+
+export const billing_events = pgTable(
+  'billing_events',
+  {
+    authId: text('auth_id'),
+    authType: text('auth_type'),
+    causationId: text('causation_id'),
+    data: text('data').notNull(),
+    id: text('id').primaryKey(),
+    position: integer('position').notNull().unique(),
+    source: text('source').notNull(),
+    subject: text('subject'),
+    time: text('time').notNull(),
+    type: text('type').notNull(),
+  },
+  (table) => [index('billing_events_type_index').on(table.type)],
+)
+
+export const billing_event_cursors = pgTable('billing_event_cursors', {
+  consumer: text('consumer').notNull().unique(),
+  id: text('id').primaryKey(),
+  lockedUntil: text('locked_until').notNull(),
+  position: integer('position').notNull(),
+})
+
+export const billing_event_failures = pgTable(
+  'billing_event_failures',
+  {
+    attempts: integer('attempts').notNull(),
+    consumer: text('consumer').notNull(),
+    error: text('error').notNull(),
+    eventId: text('event_id').notNull(),
+    id: text('id').primaryKey(),
+    position: integer('position').notNull(),
+    retryAt: text('retry_at').notNull(),
+    subject: text('subject'),
+  },
+  (table) => [
+    uniqueIndex('billing_event_failures_consumer_event_id_unique').on(
+      table.consumer,
+      table.eventId,
+    ),
+  ],
+)
