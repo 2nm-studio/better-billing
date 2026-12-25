@@ -2724,4 +2724,3 @@ invoicing.listRefunds({ limit, offset?, recipient? })
 ```
 
 Refus : `INVOICE_HAS_SETTLEMENT` (annuler sans `releaseMoney`), `REFUND_TOO_LARGE`, `NOTHING_TO_REFUND`.
-
