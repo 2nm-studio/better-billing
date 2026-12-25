@@ -4,9 +4,9 @@ title: 'Admin Portal : spécification, design puis plugin'
 status: Shaping
 assignee: []
 created_date: '2026-12-25T06:00:39Z'
-updated_date: '2026-12-25T07:42:32Z'
+updated_date: '2026-12-25T07:48:28Z'
 field_updated_at:
-  content: '2026-12-25T07:42:32.445Z'
+  content: '2026-12-25T07:48:28.671Z'
 labels: []
 dependencies: []
 ordinal: 52000
@@ -25,4 +25,6 @@ Spécification fonctionnelle : design/admin-portal.md. À décider avant le code
 
 <!-- SECTION:NOTES:BEGIN -->
 Spécification et annexe déplacées dans design/admin-portal/.
+
+Dossier de travail : design/better-billing-admin-portal/ (spécification dans spec/).
 <!-- SECTION:NOTES:END -->
