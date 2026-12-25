@@ -153,6 +153,8 @@ export interface Plugin<
   readonly tasks: Readonly<Record<string, TaskDefinition<never>>>
   /** Ce qui reçoit les appels entrants adressés à ce plugin. */
   readonly webhook?: WebhookHandler<never> | undefined
+  /** Les noms reçus après l'identifiant du plugin ; absents : l'adresse du plugin seule. */
+  readonly webhookNames?: readonly string[] | undefined
 }
 
 type Access<X, Reading> = X extends Operation ? AccessRule<Reading, InferOutput<X['input']>> : never
@@ -246,6 +248,8 @@ export const definePlugin = <
     readonly webhook?:
       | WebhookHandler<Context<Required[number], Optional[number], CallsOf<Pieces>>>
       | undefined
+    /** Pour le registre : les adresses à déclarer chez les services externes. */
+    readonly webhookNames?: readonly string[] | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
       'lends',
@@ -293,5 +297,6 @@ export const definePlugin = <
   tables: definition.tables ?? [],
   tasks: definition.tasks ?? {},
   webhook: definition.webhook,
+  webhookNames: definition.webhookNames,
   slots: definition.slots ?? {},
 })

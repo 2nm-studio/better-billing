@@ -259,12 +259,12 @@ bankTransfer({
 | En `html`, les valeurs remplacées sont échappées | le gabarit, lui, est rendu tel quel |
 
 ### Encaisser au guichet
-La caissière note l'argent reçu : le payeur ne déclare rien et rien n'est à vérifier. **C'est déjà codé**, avec une seconde instance du prestataire manuel, sans bouton sur la page de paiement.
+La caissière note l'argent reçu : le payeur ne déclare rien et rien n'est à vérifier. **C'est déjà codé** : l'action `record` du prestataire manuel.
 
 ```ts
-payments({ providers: [manualProvider(), manualProvider({ id: 'counter', checkout: false })] });
+payments({ providers: [manualProvider()] });
 
-await billing.payments.counter.record({
+await billing.payments.manual.record({
   payer: { type: 'patient', id: 'awa' },
   target: { type: 'invoice', id: invoiceId },
   amountMinor: 25_000,

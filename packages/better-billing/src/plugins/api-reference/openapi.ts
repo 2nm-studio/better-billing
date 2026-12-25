@@ -1,5 +1,5 @@
 /** Le document OpenAPI des fonctions ouvertes en HTTP, calculé depuis le registre. */
-import type { MountOptions, PublishedRoute, Registry } from '../../core/index.js'
+import type { MountOptions, PublishedRoute, PublishedWebhook, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
 import { embedded, infoOf, jsonPage, TARGET, tagName, tagTree } from './shared.js'
@@ -41,20 +41,9 @@ interface ObjectSchema {
   readonly required?: readonly string[]
 }
 
-/** Deux prestataires ont les mêmes fonctions : chacun a alors son sous-groupe. */
-const grouped = (routes: readonly PublishedRoute[]): readonly PublishedRoute[] => {
-  const instances = new Map<string, Set<string>>()
-  for (const { instance, plugin } of routes) {
-    if (instance) {
-      instances.set(plugin, (instances.get(plugin) ?? new Set()).add(instance))
-    }
-  }
-  return routes.map((route) =>
-    route.instance && (instances.get(route.plugin)?.size ?? 0) > 1
-      ? { ...route, tag: route.instance }
-      : route,
-  )
-}
+/** Chaque prestataire a son sous-groupe, même seul : ses fonctions ne sont pas celles du plugin. */
+const grouped = (routes: readonly PublishedRoute[]): readonly PublishedRoute[] =>
+  routes.map((route) => (route.instance ? { ...route, tag: route.instance } : route))
 
 const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): Json => {
   const { description, input, method, operation, output, path, plugin, tag, title } = route
@@ -98,6 +87,24 @@ const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): J
   }
 }
 
+/** Appelée par le service : pas d'appelant, c'est la signature qui fait foi. */
+const webhookOf = ({ name, plugin }: PublishedWebhook): Record<string, Json> => ({
+  post: {
+    description:
+      "Adresse à déclarer chez le service externe. Sans appelant : la signature de l'appel est vérifiée.",
+    operationId: name ? `${plugin}.webhook.${name}` : `${plugin}.webhook`,
+    responses: {
+      '200': { description: 'Reçu' },
+      '401': { description: 'Signature refusée' },
+      '404': { description: 'Adresse inconnue' },
+      '500': { description: 'Erreur interne' },
+    },
+    security: [],
+    summary: name ? `Webhook ${name}` : 'Webhook',
+    tags: [tagName(plugin, 'webhooks')],
+  },
+})
+
 const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
   const { include = () => true, security } = options
   const routes = grouped(registry.routes.filter(include))
@@ -115,6 +122,9 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
       [route.method.toLowerCase()]: operationOf(route, schemas),
     }
   }
+  for (const received of registry.webhooks) {
+    paths[received.path] = webhookOf(received)
+  }
   return {
     components: { schemas, securitySchemes: security },
     info: infoOf(options),
@@ -122,7 +132,10 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
     openapi: '3.2.0',
     paths,
     security: security && Object.keys(security).map((name) => ({ [name]: [] })),
-    tags: tagTree(registry.contracts, routes),
+    tags: tagTree(registry.contracts, [
+      ...routes,
+      ...registry.webhooks.map(({ plugin }) => ({ plugin, tag: 'webhooks' })),
+    ]),
   }
 }
 

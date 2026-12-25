@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- `$registry.webhooks` : les adresses reçues, listées dans le document OpenAPI sous « Webhooks ».
+
 - **Rupture :** Notch Pay quitte le paquet principal pour `@2nm-studio/better-billing-notchpay`.
 
 - **Rupture :** l'option `recipient` de `invoicing()` est remplacée par le plugin `directory`.

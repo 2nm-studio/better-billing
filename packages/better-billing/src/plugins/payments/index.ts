@@ -86,6 +86,7 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       },
     },
     slots: { provider: providers },
+    webhookNames: offering().flatMap(({ details, id }) => (details.webhook ? [id] : [])),
     // Sans webhook, c'est en demandant qu'on apprend le sort d'un paiement à distance.
     tasks: {
       verify: {

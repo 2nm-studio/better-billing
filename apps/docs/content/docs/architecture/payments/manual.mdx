@@ -76,7 +76,7 @@ const { paymentId, attemptId } = await billing.payments.manual.declare({
 await billing.payments.manual.confirm({ attemptId });
 ```
 
-`manual` est l'identifiant par défaut. Deux caisses : `manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.
+`manual` est l'identifiant par défaut. Une seconde instance ne sert que pour une caisse distincte : `manualProvider({ id: 'cfa' })` s'appelle `billing.payments.cfa`. Le guichet n'en demande pas : `record` existe sur `manual`.
 
 | Fonction | Ce qu'elle fait | Action d'accès |
 | --- | --- | --- |

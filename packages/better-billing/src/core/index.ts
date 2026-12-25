@@ -31,6 +31,7 @@ export type {
   Policies,
   PublishedAction,
   PublishedRoute,
+  PublishedWebhook,
   Registry,
 } from './create-billing.js'
 export { createBilling } from './create-billing.js'

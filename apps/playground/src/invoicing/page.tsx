@@ -144,7 +144,7 @@ const Invoices = ({ data, pending, run }: Calls) =>
                   disabled={pending || status !== 'open'}
                   onClick={() =>
                     run(async () => {
-                      const { paymentId } = await billing.payments.counter.record({
+                      const { paymentId } = await billing.payments.manual.record({
                         amountMinor: 20_000,
                         currency,
                         payer: patient.ref,
@@ -301,7 +301,7 @@ export const InvoicingPage = () => {
           disabled={pending}
           onClick={() =>
             run(async () => {
-              const { paymentId } = await billing.payments.counter.record({
+              const { paymentId } = await billing.payments.manual.record({
                 amountMinor: 20_000,
                 currency: 'XAF',
                 payer: patient.ref,

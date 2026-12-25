@@ -1,6 +1,7 @@
 /** Les documents OpenAPI et AsyncAPI, et la page qui les affiche (BB-15). */
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { notchPayProvider } from '../../notchpay/src/index.js'
 import type { Plugin, Policy } from '../src/core/index.js'
 import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
@@ -191,9 +192,9 @@ describe('with the official plugins', () => {
     const events = await (await ask(billing, 'asyncapi/document')).json()
     const api = await (await ask(billing, 'openapi/document')).json()
 
-    // Un seul prestataire : ses fonctions sont directement sous « Paiements ».
+    // Même seul, un prestataire a son sous-groupe.
     const record = api.paths['/api/billing/payments/counter/record'].post
-    expect(record).toMatchObject({ summary: 'Noter un paiement reçu', tags: ['payments'] })
+    expect(record).toMatchObject({ summary: 'Noter un paiement reçu', tags: ['payments.counter'] })
     expect(Object.keys(events.operations)).toContain('payments.PaymentSucceeded')
     expect(Object.keys(events.operations).some((id) => id.startsWith('invoicing.'))).toBe(true)
     for (const document of [events, api]) {
@@ -208,7 +209,7 @@ describe('with the official plugins', () => {
     }
   })
 
-  it('gives each provider its own group when there are several', async () => {
+  it('gives each of several providers its own group', async () => {
     const providers = [manualProvider(), manualProvider({ id: 'counter' })]
     const billing = await compose([payments({ providers }), openapi()], allowed)
     const api = await (await ask(billing, 'openapi/document')).json()
@@ -244,5 +245,50 @@ describe('official titles', () => {
       ...[...contracts].filter(([, { title }]) => !title).map(([id]) => id),
     ]
     expect(untitled).toStrictEqual([])
+  })
+})
+
+describe('the webhooks of the providers', () => {
+  const providers = [
+    manualProvider(),
+    notchPayProvider({ publicKey: 'pk_test', webhookHashKey: 'hash' }),
+    // Sans clé, rien n'est reçu : il n'a pas d'adresse.
+    notchPayProvider({ id: 'silent', publicKey: 'pk_test' }),
+  ]
+
+  it('are published by the registry, one address per provider that receives', async () => {
+    const billing = await compose([payments({ providers })])
+
+    expect(billing.$registry.webhooks).toStrictEqual([
+      { name: 'notchpay', path: '/api/billing/webhooks/payments/notchpay', plugin: 'payments' },
+    ])
+  })
+
+  it('are listed in the OpenAPI document under payments, without a caller', async () => {
+    const billing = await compose([payments({ providers }), openapi()], allowed)
+    const document = (await (await ask(billing, 'openapi/document')).json()) as {
+      paths: Partial<Record<string, { post?: { security?: unknown; tags: string[] } }>>
+      tags: { name: string; parent?: string }[]
+    }
+
+    const received = document.paths['/api/billing/webhooks/payments/notchpay']?.post
+    expect(received?.tags).toStrictEqual(['payments.webhooks'])
+    expect(received?.security).toStrictEqual([])
+    expect(document.tags).toContainEqual(
+      expect.objectContaining({ name: 'payments.webhooks', parent: 'payments' }),
+    )
+  })
+})
+
+describe('the group of a provider', () => {
+  it('is there even when it is the only one', async () => {
+    const billing = await compose([payments({ providers: [manualProvider()] }), openapi()], allowed)
+    const document = (await (await ask(billing, 'openapi/document')).json()) as {
+      tags: { name: string; parent?: string }[]
+    }
+
+    expect(document.tags).toContainEqual(
+      expect.objectContaining({ name: 'payments.manual', parent: 'payments' }),
+    )
   })
 })

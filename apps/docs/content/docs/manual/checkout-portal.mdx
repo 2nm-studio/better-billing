@@ -19,8 +19,6 @@ const billing = createBilling({
         manualProvider({
           instructions: () => ({ format: 'text', value: 'Virez sur le compte CM21 …' }),
         }),
-        // Le guichet : encaisse, sans bouton sur la page.
-        manualProvider({ checkout: false, id: 'counter' }),
       ],
     }),
     checkout({ url: 'https://clinique.example/payer' }),

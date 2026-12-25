@@ -104,7 +104,6 @@ export const billing = createBilling({
           ],
         }),
         notchPayDemo,
-        manualProvider({ checkout: false, id: 'counter' }),
       ],
     }),
     branding({

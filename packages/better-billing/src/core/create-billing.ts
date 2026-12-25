@@ -95,6 +95,8 @@ export interface Registry {
   readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
   readonly tables: ReadonlyMap<string, TableDescription>
+  /** Les adresses que des services externes appellent : sans appelant, signées. */
+  readonly webhooks: readonly PublishedWebhook[]
 }
 
 type PiecesOf<P> = P extends Plugin<string, number, infer Pieces> ? Pieces : never
@@ -210,6 +212,29 @@ export interface PublishedPage {
   readonly path: string
   readonly plugin: string
 }
+
+export interface PublishedWebhook {
+  /** Ce qui suit l'identifiant du plugin : un prestataire, par exemple. */
+  readonly name: string
+  readonly path: string
+  readonly plugin: string
+}
+
+const webhookAddresses = (
+  plugins: readonly Plugin[],
+  basePath: string,
+): readonly PublishedWebhook[] =>
+  plugins.flatMap(({ contract: { id }, webhook, webhookNames }) =>
+    webhook
+      ? (webhookNames ?? ['']).map((name) =>
+          Object.freeze({
+            name,
+            path: [basePath, 'webhooks', id, name].filter(Boolean).join('/'),
+            plugin: id,
+          }),
+        )
+      : [],
+  )
 
 /** Les pages des plugins : calculées à la demande, si la politique le permet. */
 const openedPages = (
@@ -1127,6 +1152,7 @@ export function createBilling(
     pages: Object.freeze(pages),
     routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
+    webhooks: Object.freeze(webhookAddresses(plugins, basePath)),
   })
 
   finished = $registry

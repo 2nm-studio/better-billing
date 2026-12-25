@@ -132,3 +132,6 @@ Le plugin des paiements a **une** tâche planifiée : elle reprend les appels re
 | Appel reçu | `billing_webhooks` | une ligne par appel, authentique ou non | un événement publié (`billing_events`) |
 | Événement du prestataire | `eventId` | une annonce, parfois répétée | un changement d'état certain |
 | État | `status` | ce que le prestataire répond quand on demande | le corps du webhook |
+
+## Dans la référence de l'API
+Le registre publie les adresses reçues (`billing.$registry.webhooks`), et le document OpenAPI les liste sous leur plugin, dans un groupe « Webhooks » : une par prestataire qui a une clé, sans appelant. Un plugin déclare ses noms avec `webhookNames` dans `definePlugin`.
