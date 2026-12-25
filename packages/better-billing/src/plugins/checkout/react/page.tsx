@@ -4,23 +4,19 @@ import type { SessionView } from '../contract/index.js'
 import type { CheckoutClient, DocumentFile, DocumentRef } from './client.js'
 import { day, money } from './format.js'
 import { Icon, Options } from './options.js'
+import { Status } from './status.js'
 import { STYLES } from './styles.js'
 
 /** Tant qu'une personne vérifie, la page redemande. */
 const REFRESH_MS = 5000
 
 const HEADLINES: Record<SessionView['state'], string> = {
-  cancelled: 'Ce lien a été annulé.',
-  expired: 'Ce lien a expiré.',
+  cancelled: 'Montant dû',
+  expired: 'Montant dû',
   open: 'À payer',
-  paid: 'Tout est payé. Merci.',
+  paid: 'Réglé',
   partially_paid: 'Reste à payer',
-  processing: 'Paiement en cours de vérification.',
-}
-
-/** Ce que dit le volet de droite quand il n'y a plus rien à saisir. */
-const NEXT_STEP: Partial<Record<SessionView['state'], string>> = {
-  processing: 'Cette page se met à jour toute seule, vous pouvez la laisser ouverte.',
+  processing: 'Montant dû',
 }
 
 const save = ({ base64, contentType, fileName }: DocumentFile) => {
@@ -217,8 +213,8 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
               view={view}
             />
           ) : null}
-          {view && !payable ? (
-            <p className="bb-state">{NEXT_STEP[view.state] ?? HEADLINES[view.state]}</p>
+          {view && view.state !== 'open' && view.state !== 'partially_paid' ? (
+            <Status merchant={merchant} state={view.state} view={view} />
           ) : null}
         </div>
       </div>

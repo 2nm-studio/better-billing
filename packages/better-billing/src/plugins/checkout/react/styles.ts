@@ -54,7 +54,25 @@ export const STYLES = `
 .bb-pay .bb-group input[type=tel]{font-size:1.0625rem;font-weight:500;letter-spacing:.02em}
 .bb-pay .bb-submit{width:100%;margin-top:1.25rem;padding:.8125rem;border:0;border-radius:.625rem;background:var(--bb-accent);color:var(--bb-on-accent);font:inherit;font-weight:650;cursor:pointer}
 .bb-pay .bb-link{padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.875rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.bb-pay .bb-state{display:grid;place-items:center;min-height:12rem;text-align:center;font-weight:550}
+.bb-pay .bb-state{display:flex;flex-direction:column;justify-content:center;align-items:center;height:100%;min-height:18rem;text-align:center}
+.bb-pay .bb-badge{position:relative;display:grid;place-items:center;width:4.5rem;height:4.5rem;border-radius:50%;background:var(--bb-tint);color:var(--bb-accent)}
+.bb-pay .bb-badge svg{width:2rem;height:2rem}
+.bb-pay [data-state=processing] .bb-badge::after{content:'';position:absolute;inset:0;border:2px solid transparent;border-top-color:var(--bb-accent);border-radius:50%;animation:bb-turn 1.1s linear infinite}
+.bb-pay [data-state=paid] .bb-badge{background:var(--bb-accent);color:var(--bb-on-accent)}
+.bb-pay [data-state=cancelled] .bb-badge,.bb-pay [data-state=expired] .bb-badge{color:var(--bb-muted)}
+.bb-pay .bb-state h2{margin:1.25rem 0 .375rem;font-size:1.25rem;font-weight:650;text-wrap:balance}
+.bb-pay .bb-state p{margin:0;color:var(--bb-muted);text-wrap:balance}
+.bb-pay .bb-steps{width:min(100%,15rem);margin:1.75rem 0;padding:0;list-style:none;text-align:left}
+.bb-pay .bb-steps li{position:relative;display:flex;gap:.75rem;align-items:center;margin:0;padding:.5rem 0;font-size:.9375rem;font-weight:550}
+.bb-pay .bb-steps li+li::before{content:'';position:absolute;left:calc(.6875rem - 1px);bottom:calc(50% + .6875rem);width:2px;height:calc(100% - 1.375rem);background:var(--bb-line)}
+.bb-pay .bb-steps li>span{display:grid;flex:none;place-items:center;width:1.375rem;height:1.375rem;border:2px solid var(--bb-line);border-radius:50%}
+.bb-pay .bb-steps [data-progress=done]>span{border-color:var(--bb-accent);background:var(--bb-accent);color:var(--bb-on-accent)}
+.bb-pay .bb-steps svg{width:.875rem;height:.875rem;stroke-width:3}
+.bb-pay .bb-steps [data-progress=current]>span{border-color:var(--bb-accent);background:radial-gradient(circle,var(--bb-accent) 0 .25rem,transparent .3rem)}
+.bb-pay .bb-steps [data-progress=next]{color:var(--bb-muted);font-weight:400}
+.bb-pay .bb-state small{max-width:22rem;text-wrap:balance}
+@keyframes bb-turn{to{rotate:360deg}}
+@media (prefers-reduced-motion:reduce){.bb-pay .bb-badge::after{animation:none!important}}
 .bb-pay button:disabled{opacity:.55;cursor:wait}
 .bb-pay :focus-visible{outline:2px solid var(--bb-accent);outline-offset:2px}
 .bb-pay .bb-error{margin-bottom:1rem;color:var(--bb-error)}
