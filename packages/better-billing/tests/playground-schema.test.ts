@@ -47,7 +47,14 @@ const trials: Readonly<Record<string, readonly Plugin[]>> = {
     checkout({ url: 'http://127.0.0.1:6050/paiement' }),
   ],
   notifications: [notifications({ channels: [] }), listening],
-  subscriptions: [catalog(), money(), subscriptions(), entitlements()],
+  subscriptions: [
+    catalog(),
+    money(),
+    subscriptions(),
+    entitlements(),
+    notifications({ channels: [] }),
+    workflows([]),
+  ],
 }
 
 const TABLE = /pgTable\(\s*'(?<table>\w+)'/gu

@@ -12,8 +12,11 @@ export const JournalPage = () => {
   const billing = useBilling()
   const [entries, setEntries] = useState<readonly AuditEntry[]>()
 
+  const [readAt, setReadAt] = useState<string>()
+
   const read = useCallback(async () => {
     setEntries(await billing.auditor.list({ limit: SHOWN }))
+    setReadAt(new Date().toLocaleTimeString('fr-FR'))
   }, [billing])
 
   useEffect(() => {
@@ -24,14 +27,21 @@ export const JournalPage = () => {
     <>
       <h1>Journal</h1>
       <p>
-        Ce que le plugin <code>auditor</code> a enregistré des autres pages : qui, quoi, sur quel
-        objet, avec quel résultat. Les lectures réussies n'y sont pas.
+        Ce que le plugin <code>auditor</code> a enregistré des pages Composition à Événements : qui,
+        quoi, sur quel objet, avec quel résultat. Les lectures réussies n'y sont pas, ni les pages
+        qui ont leur propre base (factures, paiement, abonnements).
       </p>
       <section aria-labelledby="entries-title">
         <h2 id="entries-title">Les {SHOWN} dernières actions</h2>
         <button onClick={read} type="button">
           Relire
         </button>
+        {readAt ? (
+          <output className="muted">
+            {' '}
+            Relu à {readAt} : {entries?.length ?? 0} action(s).
+          </output>
+        ) : null}
         {entries?.length ? (
           <div className="events">
             <table>

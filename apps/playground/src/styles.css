@@ -126,6 +126,14 @@ pre {
   padding: 2rem 1.5rem 4rem;
 }
 
+.layout-alone {
+  grid-template-columns: minmax(0, 46rem);
+}
+
+aside[hidden] {
+  display: none;
+}
+
 aside {
   position: sticky;
   top: calc(var(--bar) + 1rem);

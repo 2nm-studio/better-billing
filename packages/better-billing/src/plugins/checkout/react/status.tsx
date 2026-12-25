@@ -44,7 +44,7 @@ export const Status = ({
   readonly view: SessionView
 }) => (
   <div aria-live="polite" className="bb-state" data-state={state}>
-    <span className="bb-badge">
+    <span className="bb-seal">
       <Icon path={SCREENS[state].icon} />
     </span>
     <h2>{SCREENS[state].title}</h2>

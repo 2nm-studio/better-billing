@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, ScrollRestoration, useOutletContext } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration, useLocation, useOutletContext } from 'react-router'
 import type { Billing } from './composition/compose.js'
 import { compose } from './composition/compose.js'
 import { RegistryPanel } from './composition/registry-panel.js'
@@ -18,6 +18,9 @@ const PAGES = [
   { label: 'Journal', to: '/journal' },
 ] as const
 
+/** Ces pages ont leur propre application et leur base : la colonne ne les décrit pas. */
+const ALONE: readonly string[] = ['/factures', '/paiement', '/notifications', '/abonnements']
+
 export const useBilling = () => useOutletContext<Billing>()
 
 export const Layout = () => {
@@ -25,6 +28,8 @@ export const Layout = () => {
     const nothing = { drizzle: false, notes: false }
     return { composition: compose(nothing), removed: nothing, run: 0 }
   })
+
+  const alone = ALONE.includes(useLocation().pathname)
 
   const recompose = (next: typeof removed) => {
     setState({ composition: compose(next), removed: next, run: run + 1 })
@@ -44,8 +49,8 @@ export const Layout = () => {
           <a href="/api/billing/reference">Référence API</a>
         </nav>
       </header>
-      <main className="layout">
-        <aside aria-label="Composition">
+      <main className={alone ? 'layout layout-alone' : 'layout'}>
+        <aside aria-label="Composition" hidden={alone}>
           <h2>Ce qui est composé</h2>
           <label className="switch">
             <input

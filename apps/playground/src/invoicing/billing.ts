@@ -23,7 +23,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
 import { ddl } from './ddl.js'
 import { memoryStorage, react, typst } from './documents.js'
-import { notchPayDemo } from './notchpay-demo.js'
+import { notchPayDemo, notchPaySandbox } from './notchpay-demo.js'
 import * as schema from './schema.js'
 
 const client = new PGlite()
@@ -104,6 +104,7 @@ export const billing = createBilling({
           ],
         }),
         notchPayDemo,
+        notchPaySandbox,
       ],
     }),
     branding({

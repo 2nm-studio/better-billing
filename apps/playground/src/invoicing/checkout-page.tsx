@@ -79,7 +79,7 @@ export const CheckoutDemoPage = () => {
     setOpened(demo.opened)
   }
   const confirm = async ({ attemptId, provider }: Waiting) => {
-    if (provider === 'notchpay') {
+    if (provider.startsWith('notchpay')) {
       confirmOnPhone()
       await billing.$runTask('payments.verify')
     } else {

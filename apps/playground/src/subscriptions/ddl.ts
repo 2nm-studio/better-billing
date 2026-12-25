@@ -132,6 +132,23 @@ CREATE TABLE "billing_consumptions" (
 );
 
 
+CREATE TABLE "billing_notifications" (
+	"attempts" integer NOT NULL,
+	"channel" text NOT NULL,
+	"created_at" timestamp (3) NOT NULL,
+	"error" text,
+	"id" text PRIMARY KEY NOT NULL,
+	"key" text NOT NULL,
+	"locked_until" timestamp (3),
+	"message" text NOT NULL,
+	"provider_id" text,
+	"sent_at" timestamp (3),
+	"status" text NOT NULL,
+	"to" text NOT NULL,
+	CONSTRAINT "billing_notifications_key_unique" UNIQUE("key")
+);
+
+
 CREATE TABLE "billing_payments" (
 	"amount_minor" bigint NOT NULL,
 	"created_at" timestamp (3) NOT NULL,
@@ -308,6 +325,31 @@ CREATE TABLE "billing_offers" (
 );
 
 
+CREATE TABLE "billing_workflow_runs" (
+	"anchor_on" date,
+	"created_at" timestamp (3) NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"input" jsonb NOT NULL,
+	"key" text NOT NULL,
+	"status" text NOT NULL,
+	"version" integer NOT NULL,
+	"workflow" text NOT NULL
+);
+
+
+CREATE TABLE "billing_workflow_steps" (
+	"attempts" integer NOT NULL,
+	"done_at" timestamp (3),
+	"due_at" timestamp (3) NOT NULL,
+	"error" text,
+	"id" text PRIMARY KEY NOT NULL,
+	"locked_until" timestamp (3),
+	"run_id" text NOT NULL,
+	"status" text NOT NULL,
+	"step" text NOT NULL
+);
+
+
 CREATE TABLE "billing_turns" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
@@ -420,6 +462,8 @@ CREATE INDEX "billing_consumptions_customer_type_customer_id_index" ON "billing_
 
 CREATE INDEX "billing_consumptions_operation_key_index" ON "billing_consumptions" USING btree ("operation_key");
 
+CREATE INDEX "billing_notifications_status_index" ON "billing_notifications" USING btree ("status");
+
 CREATE INDEX "billing_payments_status_index" ON "billing_payments" USING btree ("status");
 
 CREATE INDEX "billing_payments_target_type_target_id_index" ON "billing_payments" USING btree ("target_type","target_id");
@@ -475,6 +519,18 @@ CREATE INDEX "billing_offers_created_at_index" ON "billing_offers" USING btree (
 CREATE INDEX "billing_offers_plan_version_id_index" ON "billing_offers" USING btree ("plan_version_id");
 
 CREATE INDEX "billing_offers_subscriber_type_subscriber_id_index" ON "billing_offers" USING btree ("subscriber_type","subscriber_id");
+
+CREATE INDEX "billing_workflow_runs_status_index" ON "billing_workflow_runs" USING btree ("status");
+
+CREATE UNIQUE INDEX "billing_workflow_runs_workflow_key_unique" ON "billing_workflow_runs" USING btree ("workflow","key");
+
+CREATE INDEX "billing_workflow_steps_due_at_index" ON "billing_workflow_steps" USING btree ("due_at");
+
+CREATE INDEX "billing_workflow_steps_run_id_index" ON "billing_workflow_steps" USING btree ("run_id");
+
+CREATE INDEX "billing_workflow_steps_status_index" ON "billing_workflow_steps" USING btree ("status");
+
+CREATE UNIQUE INDEX "billing_workflow_steps_run_id_step_unique" ON "billing_workflow_steps" USING btree ("run_id","step");
 
 CREATE INDEX "billing_events_type_index" ON "billing_events" USING btree ("type");
 

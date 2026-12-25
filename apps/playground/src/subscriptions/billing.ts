@@ -3,9 +3,14 @@ import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { catalog } from '@2nm-studio/better-billing/catalog'
 import { entitlements } from '@2nm-studio/better-billing/entitlements'
+import { notifications } from '@2nm-studio/better-billing/notifications'
+import type { EngineMessage } from '@2nm-studio/better-billing/notifications/contract'
+import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
+import { trialRemindersWorkflow } from '@2nm-studio/better-billing/subscriptions/reminders'
+import { workflows } from '@2nm-studio/better-billing/workflows'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
@@ -15,6 +20,16 @@ import * as schema from './schema.js'
 const client = new PGlite()
 await client.exec(ddl)
 
+/** La boîte du cabinet, simulée : rien ne quitte la page. */
+export const outbox: EngineMessage[] = []
+
+const email = notificationChannel.fill('email', {
+  send: (message) => {
+    outbox.push(message)
+    return Promise.resolve({ outcome: 'sent' })
+  },
+})
+
 export const billing = createBilling({
   advanced: { clock },
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
@@ -23,6 +38,10 @@ export const billing = createBilling({
     payments({ providers: [manualProvider()] }),
     subscriptions(),
     entitlements(),
+    notifications({ channels: [email], from: 'facturation@studio.example' }),
+    workflows([
+      trialRemindersWorkflow({ offsetsDays: [-7, -3, 0], to: () => 'cabinet@example.com' }),
+    ]),
   ],
 })
 

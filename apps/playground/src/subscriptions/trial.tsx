@@ -1,5 +1,5 @@
 import { advanceClock } from '../composition/clock.js'
-import { billing, trialPlan } from './billing.js'
+import { billing, outbox, trialPlan } from './billing.js'
 
 export const cabinet = { id: 'bonanjo', type: 'company' }
 const dina = { id: 'dina', type: 'user' }
@@ -27,6 +27,7 @@ export const readTrial = async () => {
       limit: rights[index]?.limit,
       name: nameOf(key),
     })),
+    reminders: outbox.map(({ content, key }) => ({ key, text: content.text })),
     subscription: rows[0],
   }
 }
@@ -96,15 +97,17 @@ export const Trial = ({ data, pending, run }: TrialProps) => {
           disabled={pending || !subscription}
           onClick={() =>
             run(async () => {
-              advanceClock(31 * DAY)
+              advanceClock(4 * DAY)
+              await billing.$processEvents()
+              await billing.$runTask('workflows.advance')
               await billing.$runTask('subscriptions.endTerms')
               await billing.$processEvents()
-              return 'Un mois plus tard, la tâche des échéances est passée.'
+              return 'Quatre jours plus tard : les rappels et les échéances sont passés.'
             })
           }
           type="button"
         >
-          Avancer d'un mois
+          Avancer de 4 jours
         </button>
       </form>
       <ul>
@@ -114,6 +117,16 @@ export const Trial = ({ data, pending, run }: TrialProps) => {
           </li>
         ))}
       </ul>
+      <h3>Messages envoyés au cabinet</h3>
+      {data?.reminders.length ? (
+        <ul>
+          {data.reminders.map(({ key, text }) => (
+            <li key={key}>{text}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Aucun pour l'instant : le premier part 7 jours avant la fin.</p>
+      )}
     </section>
   )
 }

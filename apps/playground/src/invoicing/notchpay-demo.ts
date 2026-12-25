@@ -8,8 +8,8 @@ export const confirmOnPhone = () => {
   phone.set('status', 'complete')
 }
 
-export const notchPayDemo = notchPayProvider({
-  fetch: (_url, { method }) =>
+const options = {
+  fetch: (_url: string, { method }: RequestInit) =>
     Promise.resolve(
       Response.json({
         transaction:
@@ -19,4 +19,13 @@ export const notchPayDemo = notchPayProvider({
       }),
     ),
   publicKey: 'pk_test_demo',
+}
+
+export const notchPayDemo = notchPayProvider(options)
+
+/** Un second compte, à pastille : pour voir comment la page les distingue. */
+export const notchPaySandbox = notchPayProvider({
+  ...options,
+  badge: 'Démo',
+  id: 'notchpayDemo',
 })

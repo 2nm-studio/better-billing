@@ -33,7 +33,7 @@ export const STYLES = `
 .bb-pay .bb-choice:has(input:focus-visible){outline:2px solid var(--bb-accent);outline-offset:2px}
 .bb-pay .bb-mark{display:grid;flex:none;place-items:center;width:2.5rem;height:2.5rem;overflow:hidden;border-radius:.5rem;background:var(--bb-tint)}
 .bb-pay .bb-mark img{width:100%;height:100%;object-fit:contain}
-.bb-pay .bb-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid var(--bb-edge); border-radius: 999px; background: var(--bb-tint); font-size: 0.75em; font-style: normal; font-weight: 500; white-space: nowrap; }
+.bb-pay .bb-badge { position: absolute; top: -0.5rem; right: 0.625rem; padding: 1px 8px; border: 1px solid var(--bb-edge); border-radius: 999px; background: var(--bb-tint); font-size: 0.75em; font-style: normal; font-weight: 500; white-space: nowrap; }
 .bb-name{min-width:0;line-height:1.25}
 .bb-pay .bb-name small{display:flex;gap:.25rem;align-items:center;margin-top:.125rem}
 .bb-pay .bb-form{margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--bb-line)}
@@ -56,11 +56,11 @@ export const STYLES = `
 .bb-pay .bb-submit{width:100%;margin-top:1.25rem;padding:.8125rem;border:0;border-radius:.625rem;background:var(--bb-accent);color:var(--bb-on-accent);font:inherit;font-weight:650;cursor:pointer}
 .bb-pay .bb-link{padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.875rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .bb-pay .bb-state{display:flex;flex-direction:column;justify-content:center;align-items:center;height:100%;min-height:18rem;text-align:center}
-.bb-pay .bb-badge{position:relative;display:grid;place-items:center;width:4.5rem;height:4.5rem;border-radius:50%;background:var(--bb-tint);color:var(--bb-accent)}
-.bb-pay .bb-badge svg{width:2rem;height:2rem}
-.bb-pay [data-state=processing] .bb-badge::after{content:'';position:absolute;inset:0;border:2px solid transparent;border-top-color:var(--bb-accent);border-radius:50%;animation:bb-turn 1.1s linear infinite}
-.bb-pay [data-state=paid] .bb-badge{background:var(--bb-accent);color:var(--bb-on-accent)}
-.bb-pay [data-state=cancelled] .bb-badge,.bb-pay [data-state=expired] .bb-badge{color:var(--bb-muted)}
+.bb-pay .bb-seal{position:relative;display:grid;place-items:center;width:4.5rem;height:4.5rem;border-radius:50%;background:var(--bb-tint);color:var(--bb-accent)}
+.bb-pay .bb-seal svg{width:2rem;height:2rem}
+.bb-pay [data-state=processing] .bb-seal::after{content:'';position:absolute;inset:0;border:2px solid transparent;border-top-color:var(--bb-accent);border-radius:50%;animation:bb-turn 1.1s linear infinite}
+.bb-pay [data-state=paid] .bb-seal{background:var(--bb-accent);color:var(--bb-on-accent)}
+.bb-pay [data-state=cancelled] .bb-seal,.bb-pay [data-state=expired] .bb-seal{color:var(--bb-muted)}
 .bb-pay .bb-state h2{margin:1.25rem 0 .375rem;font-size:1.25rem;font-weight:650;text-wrap:balance}
 .bb-pay .bb-state p{margin:0;color:var(--bb-muted);text-wrap:balance}
 .bb-pay .bb-steps{width:min(100%,15rem);margin:1.75rem 0;padding:0;list-style:none;text-align:left}
@@ -73,7 +73,7 @@ export const STYLES = `
 .bb-pay .bb-steps [data-progress=next]{color:var(--bb-muted);font-weight:400}
 .bb-pay .bb-state small{max-width:22rem;text-wrap:balance}
 @keyframes bb-turn{to{rotate:360deg}}
-@media (prefers-reduced-motion:reduce){.bb-pay .bb-badge::after{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.bb-pay .bb-seal::after{animation:none!important}}
 .bb-pay button:disabled{opacity:.55;cursor:wait}
 .bb-pay :focus-visible{outline:2px solid var(--bb-accent);outline-offset:2px}
 .bb-pay .bb-error{margin-bottom:1rem;color:var(--bb-error)}

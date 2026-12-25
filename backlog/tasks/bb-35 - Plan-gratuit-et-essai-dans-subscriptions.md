@@ -1,13 +1,13 @@
 ---
 id: BB-35
 title: Plan gratuit et essai dans subscriptions
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-25T09:42:48Z'
-updated_date: '2026-12-25T10:12:26Z'
+updated_date: '2026-12-25T10:24:27Z'
 field_updated_at:
-  status: '2026-12-25T10:12:26.211Z'
-  content: '2026-12-25T10:12:26.211Z'
+  status: '2026-12-25T10:24:27.402Z'
+  content: '2026-12-25T10:24:27.402Z'
 labels: []
 dependencies: []
 priority: high
@@ -26,6 +26,10 @@ workflow_history:
     from: Done
     status: In Progress
     unchecked: {ac: [3]}
+  - at: '2026-12-25T10:24:27Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [3]}
 ---
 
 ## Description
@@ -38,6 +42,6 @@ Essai porté par la version du plan (durée, différences de droits, fin : charg
 <!-- AC:BEGIN -->
 - [x] #1 Page de documentation validée
 - [x] #2 Tests écrits avant le code
-- [ ] #3 Essai, fins d'essai et relances dans le playground
+- [x] #3 Essai, fins d'essai et relances dans le playground
 - [x] #4 Fin d'abonnement avec et sans plan de repli : essai, résiliation, impayé
 <!-- AC:END -->

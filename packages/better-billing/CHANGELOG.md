@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Page de paiement : la pastille d'un moyen de paiement (« Démo ») s'affichait comme un grand cercle.
+
 - `subscriptions` : essai gratuit, plan de repli, résiliation avec destination, plan par défaut, changement de plan à l'échéance, tâche `subscriptions.endTerms` et `trialRemindersWorkflow`. Nouvelles tables et colonnes : régénérez votre schéma.
 - `catalog` : un nom par langue pour les fonctionnalités, avec `fallbackLocale`.
 
