@@ -137,11 +137,13 @@ const useCheckout = (client: CheckoutClient) => {
 export interface CheckoutPageProps {
   /** Gardez le même d'un rendu à l'autre : la page relit quand il change. */
   readonly client: CheckoutClient
+  /** Le logo de qui encaisse. */
+  readonly logo?: string | undefined
   /** Qui encaisse, affiché en tête. */
   readonly merchant: string
 }
 
-export const CheckoutPage = ({ client, merchant }: CheckoutPageProps) => {
+export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
   const { failure, pending, run, view } = useCheckout(client)
   const actions: Documents = {
     open: (ref) => run(async () => save(await client.document(ref))),
@@ -153,7 +155,10 @@ export const CheckoutPage = ({ client, merchant }: CheckoutPageProps) => {
       <style href="bb-checkout" precedence="default">
         {STYLES}
       </style>
-      <h2>{merchant}</h2>
+      <header className="bb-merchant">
+        {logo ? <img alt="" height="40" src={logo} width="40" /> : null}
+        <h2>{merchant}</h2>
+      </header>
       {failure ? (
         <p className="bb-error" role="alert">
           {failure}

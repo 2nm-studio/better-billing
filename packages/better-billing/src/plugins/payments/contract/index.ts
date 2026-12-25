@@ -12,6 +12,7 @@ export type {
   Started,
 } from './checkout.js'
 export { paymentOption } from './checkout.js'
+export { categoryIcons } from './icons.js'
 
 export const paymentsApi = contract('payments', 1, {
   title: 'Paiements',

@@ -298,3 +298,12 @@ th {
     margin-left: 0;
   }
 }
+
+.payer {
+  max-width: 30rem;
+  padding: 1.5rem 1rem;
+  margin: 0 auto;
+}
+.payer .actions {
+  justify-content: space-between;
+}

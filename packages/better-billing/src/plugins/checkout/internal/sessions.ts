@@ -203,7 +203,15 @@ export const view = async (
       : null,
     nextMinor: next,
     options: PAYABLE.includes(state)
-      ? [...arrange(await ctx.use(listOptions)({ amountMinor: next, currency: found.currency }))]
+      ? [
+          ...arrange(
+            await ctx.use(listOptions)({
+              // Montant libre : la page propose tout le reste, les consignes disent la même somme.
+              amountMinor: partial?.mode === 'free' ? due : next,
+              currency: found.currency,
+            }),
+          ),
+        ]
       : [],
     paidMinor: paid,
     partial,

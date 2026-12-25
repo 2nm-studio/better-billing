@@ -16,6 +16,8 @@ export interface ManualMethod {
   readonly family: PaymentOption['family']
   readonly instructions: (asked: { amountMinor: number; currency: string }) => Instructions
   readonly label: string
+  /** L'adresse d'une image ; absente, la page montre l'icône de la catégorie. */
+  readonly logo?: string | undefined
   readonly method: string
 }
 
@@ -26,6 +28,8 @@ interface Declared {
   /** Remplace les consignes ; `{{…}}` désigne une valeur déclarée ou le montant. */
   readonly instructions?: Instructions | undefined
   readonly label?: string | undefined
+  /** Le logo de la banque ou de l'opérateur : une adresse que la page peut charger. */
+  readonly logo?: string | undefined
   /** L'identifiant du bouton : à donner si deux moyens se ressemblent. */
   readonly method?: string | undefined
 }
@@ -102,13 +106,14 @@ const declare = (
   name: string,
 ): ManualMethod => {
   checkNorms(declared)
-  const { country, currencies, instructions, label, method } = declared
+  const { country, currencies, instructions, label, logo, method } = declared
   return {
     country,
     currencies,
     family: kind.family,
     instructions: filling(instructions ?? { format: 'text', value: kind.template }, kind.values),
     label: label ?? kind.label,
+    logo,
     method: method ?? `${kind.prefix}_${slug(name)}_${country.toLowerCase()}`,
   }
 }

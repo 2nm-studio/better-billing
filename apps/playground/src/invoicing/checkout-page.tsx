@@ -3,7 +3,8 @@ import { sessionCaller } from '@2nm-studio/better-billing/checkout'
 import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
 import type { CheckoutClient } from '@2nm-studio/better-billing/checkout/react'
 import { CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router'
 import { billing } from './billing.js'
 
 const awa = { details: { email: 'awa@example.com', name: 'Awa Ndiaye' } }
@@ -43,14 +44,19 @@ const openSession = async (): Promise<Opened> => {
   })
 }
 
-export const CheckoutDemoPage = () => {
-  const [opened, setOpened] = useState<Opened>()
+/** La page qu'Awa ouvre : seule, comme chez vous, avec le bouton du guichet pour l'essai. */
+export const PayerPage = () => {
+  const { token = '' } = useParams()
+  const [sessionId, setSessionId] = useState<string | null>()
   const [attemptId, setAttemptId] = useState<string>()
   const [round, setRound] = useState(0)
+  useEffect(() => {
+    billing.checkout.resolve({ token }).then((found) => setSessionId(found?.sessionId ?? null))
+  }, [token])
   // `round` change après la confirmation : un client neuf fait relire la page.
   const client = useMemo(
-    () => (opened ? { ...clientOf(opened.sessionId, setAttemptId), round } : undefined),
-    [opened, round],
+    () => (sessionId ? { ...clientOf(sessionId, setAttemptId), round } : undefined),
+    [sessionId, round],
   )
   const confirm = async (id: string) => {
     await billing.payments.manual.confirm({ attemptId: id })
@@ -58,29 +64,43 @@ export const CheckoutDemoPage = () => {
     setRound(round + 1)
   }
   return (
-    <>
-      <h1>Portail de paiement</h1>
-      <p>
-        La clinique émet une facture et ouvre un lien. Awa paie par virement, en une ou plusieurs
-        fois. Aucun argent ne circule.
-      </p>
+    <main className="payer">
+      {client ? (
+        <CheckoutPage client={client} logo="/logos/clinique-akwa.svg" merchant="Clinique Akwa" />
+      ) : null}
+      {sessionId === null ? (
+        <p>Ce lien n'existe plus. La base d'essai repart à chaque rechargement.</p>
+      ) : null}
       <p className="actions">
-        <button onClick={async () => setOpened(await openSession())} type="button">
-          Créer un lien de paiement
-        </button>
+        <Link to="/paiement">Retour au playground</Link>
         {attemptId ? (
           <button onClick={async () => await confirm(attemptId)} type="button">
             Confirmer le virement (guichet)
           </button>
         ) : null}
       </p>
-      {opened && client ? (
-        <>
-          <p className="muted">
-            Lien envoyé à Awa : <code>{opened.url.slice(0, 48)}…</code>
-          </p>
-          <CheckoutPage client={client} key={opened.sessionId} merchant="Clinique Akwa" />
-        </>
+    </main>
+  )
+}
+
+export const CheckoutDemoPage = () => {
+  const [opened, setOpened] = useState<Opened>()
+  return (
+    <>
+      <h1>Portail de paiement</h1>
+      <p>
+        La clinique émet une facture et ouvre un lien. Awa paie, en une ou plusieurs fois. Aucun
+        argent ne circule.
+      </p>
+      <p className="actions">
+        <button onClick={async () => setOpened(await openSession())} type="button">
+          Créer un lien de paiement
+        </button>
+      </p>
+      {opened ? (
+        <p>
+          <Link to={new URL(opened.url).pathname}>Ouvrir la page de paiement d'Awa</Link>
+        </p>
       ) : null}
     </>
   )

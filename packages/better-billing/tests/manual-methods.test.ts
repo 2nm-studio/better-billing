@@ -1,6 +1,7 @@
 /** Les moyens déclarés du prestataire manuel : un bouton par moyen, des consignes à gabarit. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkout } from '../src/plugins/checkout/index.js'
+import { categoryIcons } from '../src/plugins/payments/contract/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import type { ManualMethod } from '../src/plugins/payments/manual/index.js'
 import {
@@ -16,6 +17,7 @@ const UNKNOWN_PLACEHOLDER = /compte/u
 const UNKNOWN_COUNTRY = /XY/u
 const UNKNOWN_CURRENCY = /XXY/u
 const SAME_METHOD = /bank_transfer_uba_cm/u
+const PROPOSED = /25\s000\sFCFA/u
 const closers: (() => Promise<void>)[] = []
 afterEach(async () => {
   await Promise.all(closers.splice(0).map(async (close) => await close()))
@@ -69,6 +71,32 @@ describe('declared manual methods', () => {
     ])
     expect(options[0]?.instructions?.value).toMatch(BANK_TEXT)
     expect(options[1]?.instructions?.value).toMatch(MOMO_TEXT)
+  })
+
+  it('carries the logo of a method to its button, and draws one icon per category', async () => {
+    const [option] = await optionsOf([bankTransfer({ ...uba, logo: '/uba.png' })])
+
+    expect(option?.logo).toBe('/uba.png')
+    expect(Object.keys(categoryIcons).toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
+      'bank',
+      'card',
+      'cash',
+      'mobile_money',
+    ])
+  })
+
+  it('writes the amount the page proposes, even when a smaller part is allowed', async () => {
+    const { billing } = await session([bankTransfer(uba)])
+    const { sessionId } = await billing.checkout.createSession({
+      amountMinor: 25_000,
+      currency: 'XAF',
+      partial: { minimumMinor: 10_000, mode: 'free' },
+      payer: { id: 'awa', type: 'patient' },
+      target: { id: 'order-8', type: 'order' },
+    })
+    const view = await billing.checkout.get({ sessionId })
+
+    expect(view.options[0]?.instructions?.value).toMatch(PROPOSED)
   })
 
   it('takes a payment on a declared method', async () => {

@@ -1,5 +1,6 @@
 /** Un bouton par moyen et par prestataire ; le choisi déplie ce qu'il demande. */
 import { useState } from 'react'
+import { categoryIcons } from '../../payments/contract/index.js'
 import type { SessionView } from '../contract/index.js'
 import type { Chosen } from './client.js'
 import { money, scaleOf } from './format.js'
@@ -12,6 +13,14 @@ const FAMILIES = {
   cash: 'Espèces',
   mobile_money: 'Argent mobile',
 } as const
+
+const Icon = ({ path }: { readonly path: string }) => (
+  <svg aria-hidden="true" className="bb-icon" viewBox="0 0 24 24">
+    <path d={path} />
+  </svg>
+)
+
+const CHEVRON = 'm9 6 6 6-6 6'
 
 interface Paying {
   readonly onPay: (chosen: Chosen) => void
@@ -83,18 +92,25 @@ export const Options = (props: Paying) => {
             {offered.map((option) => {
               const key = `${option.provider}/${option.method}`
               return (
-                <div key={key}>
+                <div className="bb-method" data-open={open === key} key={key}>
                   <button
                     aria-expanded={open === key}
                     className="bb-option"
                     onClick={() => setOpen(open === key ? undefined : key)}
                     type="button"
                   >
-                    {option.logo ? <img alt="" height="32" src={option.logo} width="32" /> : null}
-                    <span>
+                    <span className="bb-mark">
+                      {option.logo ? (
+                        <img alt="" height="44" src={option.logo} width="44" />
+                      ) : (
+                        <Icon path={categoryIcons[option.family]} />
+                      )}
+                    </span>
+                    <span className="bb-name">
                       {option.label}
                       {option.via ? <span className="bb-muted">{option.via}</span> : null}
                     </span>
+                    <Icon path={CHEVRON} />
                   </button>
                   {open === key ? <PayForm {...props} option={option} /> : null}
                 </div>

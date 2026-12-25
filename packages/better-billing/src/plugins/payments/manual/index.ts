@@ -62,6 +62,7 @@ const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
           fields: REFERENCE,
           instructions: methods || instructions ? method.instructions(asked) : null,
           label: method.label,
+          ...(method.logo ? { logo: method.logo } : {}),
           method: method.method,
         })),
     start: ({ fields, method }) => {

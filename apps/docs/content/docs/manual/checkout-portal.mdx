@@ -130,6 +130,8 @@ manualProvider({
 | `bankTransfer` | `bank` | `bank_transfer_uba_cm` | `amount`, `currency`, `bank`, `account`, `holder` |
 | `mobileMoneyTransfer` | `mobile_money` | `mobile_money_mtn_momo_cm` | `amount`, `currency`, `operator`, `phone`, `holder` |
 
+`logo` donne l'adresse d'une image pour le bouton ; sans lui, la page montre l'icône de la catégorie. Le logo de qui encaisse se passe à la page : `<CheckoutPage logo="/logo.svg" merchant="…" />`.
+
 `label` renomme le bouton, `method` change son identifiant (obligatoire pour deux comptes de la même banque). `instructions: { format, value }` remplace le texte :
 
 ```ts

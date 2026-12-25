@@ -9,6 +9,11 @@ import './styles.css'
 // Une route par famille d'essais, au fil des capacités livrées.
 const router = createBrowserRouter([
   {
+    // Hors du gabarit : la page de paiement seule.
+    lazy: async () => ({ Component: (await import('./invoicing/checkout-page.js')).PayerPage }),
+    path: '/paiement/:token',
+  },
+  {
     children: [
       { Component: CompositionPage, index: true },
       { Component: DataPage, path: 'donnees' },
