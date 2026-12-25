@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
+Page à valider, mise à jour d'après la maquette. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
 </Status>
 
 ## Ce que fait cette partie
@@ -19,7 +19,8 @@ createBilling({
     directory(people),
     branding({ brand }),
     adminPortal({
-      layout: 'classic', // nom provisoire : les dispositions viendront du design
+      layout: 'sidebar', // ou 'topbar'
+      modules: { quotes: false }, // retire une section
       locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
     }),
   ],
@@ -36,7 +37,10 @@ app.all('/api/billing/*', serveBilling);
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
 | Admin portal | `adminPortal` | l'interface de l'équipe qui exploite | le portail du client |
-| Disposition | `layout` | une structure complète d'écrans, avec son nom | un thème |
+| Disposition | `layout` | la forme de la navigation : volet à gauche (`sidebar`) ou bandeau en haut (`topbar`) | le thème clair ou sombre |
+| Section | `modules` | une entrée du menu et ses écrans | un plugin : un plugin peut en porter plusieurs |
+| Tableau de bord | | la vue d'ensemble, que chacun compose | un rapport comptable |
+| Mode IA | | la discussion qui agit à la demande, à venir | un passe-droit |
 | Langue demandée | `locale` | celle que votre application veut montrer | toujours disponible |
 | Langue de repli | `fallbackLocale` | la langue que la disposition sait toujours montrer | la même pour toutes les dispositions |
 | Appelant | `caller` | la personne que votre middleware reconnaît | un compte du portail |
@@ -65,6 +69,60 @@ app.all('/api/billing/*', serveBilling);
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
 
+## Les écrans
+| Groupe | Section | Plugin |
+| --- | --- | --- |
+| | Vue d'ensemble | portail |
+| | Annuaire | `directory` |
+| Facturation | Factures, Devis, Avoirs et débits, Encaissements, Remboursements | `invoicing` |
+| Paiements | Paiements, Messages prestataires | `payments` |
+| Paiements | Liens de paiement | `checkout` |
+| Offres et abonnements | Catalogue | `catalog` |
+| Offres et abonnements | Plans, Offres, Abonnements | `subscriptions` |
+| Accès | Droits, Places, Consommations | `entitlements` |
+| Suivi | Workflows, Exécutions | `workflows` |
+| Suivi | Journal | `auditor` |
+
+- **Une section, une liste, un détail.** La liste se cherche et se filtre ; le détail porte les actions permises.
+- **Une action, un formulaire** tiré du contrat de la fonction : ses champs sont ceux de la fonction.
+- **Facturation.** Le remboursement part d'un trop-perçu ou d'un encaissement, et donne sa pièce de caisse. Annuler ou remplacer une facture payée demande de libérer l'argent. Voir [invoicing](./invoicing).
+- **Annuaire.** La fiche montre les champs remplis et signale ceux qui manquent pour facturer. Voir [directory](./directory).
+- **Abonnements.** Un abonnement montre ses droits, son essai et ses bénéficiaires.
+
+## Ce qui se règle
+| Réglage | Qui | Effet |
+| --- | --- | --- |
+| `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous leurs politiques |
+| `layout`, `locale` | le développeur | la disposition et la langue de départ |
+| marque | le développeur, par `branding` | nom, logo, couleurs ; voir [branding](./branding) |
+| disposition, thème | la personne | un bouton dans la barre, pour elle seule |
+| tableau de bord | la personne | indicateurs et graphiques choisis, déplacés, redimensionnés |
+
+Les choix de la personne restent dans son navigateur.
+
+Le tableau de bord propose des compteurs (factures en retard, paiements à vérifier, abonnements à renouveler…) et des graphiques (encaissements, sommes dues, ancienneté des impayés…), sur la période choisie. Les montants ne se mélangent jamais d'une devise à l'autre. Un indicateur d'une section absente n'est pas proposé.
+
+## Mode IA
+À venir, sans date. Une barre latérale de discussion : la personne demande, le portail agit.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant P as Personne
+  participant A as Agent (serveur, dans le portail)
+  participant M as Plugin MCP
+  participant B as Better Billing
+  P->>A: demande
+  A->>M: appelle un outil
+  M->>B: politique, avec les droits de la personne
+  B-->>A: résultat ou refus
+  A-->>P: réponse en flux, écran à valider au besoin`}
+/>
+
+- **Il dépend entièrement du plugin MCP**, qui expose les fonctions de Better Billing comme outils, avec vérification des politiques. Plugin absent : pas de mode IA ; le reste du portail ne change pas.
+- L'agent est déclaré dans le code du portail et s'exécute côté serveur.
+- Pistes non tranchées : fournisseur (dans une liste), modèle et clé d'API réglés sur le plugin, éventuellement un par fournisseur.
+- Ouvert : les actions à valider, les données envoyées au fournisseur, la trace dans le journal.
+
 ## Langues
 
 Chaque disposition annonce les langues qu'elle connaît et sa langue de repli.
@@ -81,12 +139,12 @@ Les dates, les nombres et les montants suivent la langue montrée. Les libellés
 
 | Plugin | À ouvrir ou à ajouter |
 | --- | --- |
-| `invoicing` | en HTTP : brouillons, émission, annulation, remplacement, avoirs, débits, devis, règlements, avances, production de document |
+| `invoicing` | en HTTP : brouillons, émission, annulation, remplacement, avoirs, débits, devis, règlements, avances, remboursements, production de document ; la liste des avoirs et des notes de débit |
 | `checkout` | en HTTP : créer et annuler un lien ; une liste des liens |
-| `payments` | en HTTP : messages des prestataires |
+| `payments` | en HTTP : la liste des messages des prestataires |
 | `subscriptions` | la liste des plans et des offres, privés compris |
 | `workflows` | en HTTP : tout (aucune route aujourd'hui) ; les champs demandés au démarrage dans `describe` |
-| plusieurs | les références qui ont une activité, et les compteurs de la vue d'ensemble |
+| plusieurs | les références qui ont une activité ; les compteurs et les séries des graphiques |
 
 Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
 
@@ -143,7 +201,7 @@ Le portail cache une section ou un bouton sur `no`. Au clic, la politique est v�
 
 ## Modèle de données
 
-Aucune table propre. Les objets montrés sont ceux des plugins installés.
+Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mode IA pourra demander de garder les discussions : ce point n'est pas décidé.
 
 ## Choix d'architecture
 
@@ -152,4 +210,11 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés.
 | Livraison | interface pré-construite dans le paquet | des composants que vous assemblez | rien à compiler, quel que soit votre front | des écrans à mélanger avec les vôtres |
 | Routage | React Router, mode « data » | mode « framework » | l'adresse de montage se règle à l'exécution | un rendu côté serveur devenu nécessaire |
 | Accès aux données | HTTP, fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
+| Retirer une section | configuration du développeur | un réglage à l'écran | rien à stocker ni à protéger | des clients sans développeur disponible |
+| Choix de la personne | dans son navigateur | une table du portail | aucune donnée nouvelle | le même tableau de bord attendu sur plusieurs appareils |
+| Mode IA | outils du plugin MCP | des outils propres au portail | une seule liste d'outils et une seule règle d'accès | des actions d'écran que les outils ne savent pas faire |
 | Langues | déclarées par disposition | une liste commune | une disposition peut être moins traduite | des traductions toujours alignées |
+
+## À confirmer avec vous
+1. La maquette dessine ses graphiques avec des composants copiés (EvilCharts) sur Recharts, et sa grille avec `react-grid-layout` : ce sont de nouvelles dépendances.
+2. Les valeurs `sidebar` et `topbar` pour les dispositions « Volet » et « Bandeau » de la maquette.
