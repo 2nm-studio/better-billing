@@ -1,5 +1,5 @@
 /** Ce que les deux documents ont en commun. */
-import type { ContractSummary, Registry } from '../../core/index.js'
+import type { Registry } from '../../core/index.js'
 
 export interface DocumentOptions {
   /** En tête du document. */
@@ -16,64 +16,46 @@ export const infoOf = ({ title = 'Better Billing', version = '1.0.0' }: Document
   version,
 })
 
-const GENERAL = 'general'
-
-/** Le nom complet d'un tag : préfixé par son plugin, jamais mélangé. */
+/** Sans tag, la pièce reste directement sous son plugin ; sinon son tag est préfixé. */
 export const tagName = (plugin: string, tag: string | undefined): string =>
-  `${plugin}.${tag ?? GENERAL}`
-
-export interface TagGroup {
-  readonly name: string
-  readonly tags: readonly TagEntry[]
-}
+  tag ? `${plugin}.${tag}` : plugin
 
 export interface TagEntry {
   readonly description?: string | undefined
-  readonly displayName: string
   readonly name: string
+  readonly parent?: string | undefined
+  readonly summary: string
 }
 
-const entryOf = (
-  plugin: string,
-  tag: string,
-  about: ContractSummary,
-  nested: boolean,
-): TagEntry => {
-  if (tag === tagName(plugin, undefined)) {
-    // Sans groupes, le tag du plugin est le seul niveau : il porte son nom.
-    return nested
-      ? { displayName: 'Général', name: tag }
-      : { description: about.description, displayName: about.title ?? plugin, name: tag }
-  }
-  const declared = about.tags?.[tag.slice(plugin.length + 1)]
-  return { description: declared?.description, displayName: declared?.title ?? tag, name: tag }
+interface Grouped {
+  readonly plugin: string
+  readonly tag?: string | undefined
 }
 
-/** Vrai quand un tag déclaré sert : sinon le document reste à un seul niveau. */
-export const nests = (used: readonly { readonly tag?: string | undefined }[]): boolean =>
-  used.some(({ tag }) => tag)
-
-/** Un groupe par plugin, avec les seuls tags employés, « Général » en dernier. */
-export const tagGroups = (
+/** Chaque plugin employé, puis ses seuls sous-groupes employés. */
+export const tagTree = (
   contracts: Registry['contracts'],
-  used: readonly { readonly plugin: string; readonly tag?: string | undefined }[],
-): readonly TagGroup[] => {
-  const nested = nests(used)
-  return [...contracts].flatMap(([plugin, about]) => {
-    const names = new Set(
-      used.filter((piece) => piece.plugin === plugin).map(({ tag }) => tagName(plugin, tag)),
-    )
-    if (names.size === 0) {
+  used: readonly Grouped[],
+): readonly TagEntry[] =>
+  [...contracts].flatMap(([plugin, about]) => {
+    const tags = new Set(used.filter((piece) => piece.plugin === plugin).map(({ tag }) => tag))
+    if (tags.size === 0) {
       return []
     }
-    const general = tagName(plugin, undefined)
-    const declared = Object.keys(about.tags ?? {}).map((tag) => tagName(plugin, tag))
-    const tags = [...declared, general]
-      .filter((name) => names.has(name))
-      .map((name) => entryOf(plugin, name, about, nested))
-    return [{ name: about.title ?? plugin, tags }]
+    const root = { description: about.description, name: plugin, summary: about.title ?? plugin }
+    // L'ordre déclaré d'abord, puis les prestataires, qui n'ont rien déclaré.
+    const order = new Set([...Object.keys(about.tags ?? {}), ...tags])
+    const children = [...order].flatMap((tag) => {
+      if (!(tag && tags.has(tag))) {
+        return []
+      }
+      const declared = about.tags?.[tag]
+      const name = tagName(plugin, tag)
+      const summary = declared?.title ?? tag
+      return [{ description: declared?.description, name, parent: plugin, summary }]
+    })
+    return [root, ...children]
   })
-}
 
 const REFERENCE = /^#(?=\/|$)/u
 const DEFINITION = /^#\/\$defs\//u

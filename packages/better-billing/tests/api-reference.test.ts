@@ -83,7 +83,7 @@ describe('openapi', () => {
   it('describes the opened functions, grouped by plugin and tag', async () => {
     const document = await (await ask(await all(), 'openapi/document')).json()
 
-    expect(document.openapi).toBe('3.1.0')
+    expect(document.openapi).toBe('3.2.0')
     expect(document.info.title).toBe('Clinique')
     expect(Object.keys(document.paths)).toStrictEqual([
       '/api/billing/shop/orders/{orderId}',
@@ -96,7 +96,7 @@ describe('openapi', () => {
         { in: 'path', name: 'orderId', required: true },
       ],
       summary: 'Lire une commande',
-      tags: ['shop.general'],
+      tags: ['shop'],
     })
     const { post } = document.paths['/api/billing/shop/quote']
     expect(post).toMatchObject({ description: 'Un **devis**.', tags: ['shop.quotes'] })
@@ -111,11 +111,11 @@ describe('openapi', () => {
       '422',
       '500',
     ])
-    expect(document['x-tagGroups']).toStrictEqual([
-      { name: 'Boutique', tags: ['shop.quotes', 'shop.general'] },
+    // Sans tag, directement sous le plugin : aucun groupe « Général ».
+    expect(document.tags).toStrictEqual([
+      { name: 'shop', summary: 'Boutique' },
+      { name: 'shop.quotes', parent: 'shop', summary: 'Devis' },
     ])
-    expect(document.tags).toContainEqual({ name: 'shop.quotes', 'x-displayName': 'Devis' })
-    expect(document.tags).toContainEqual({ name: 'shop.general', 'x-displayName': 'Général' })
   })
 
   it('keeps only what include accepts, and declares the security given', async () => {
@@ -190,11 +190,9 @@ describe('with the official plugins', () => {
     const events = await (await ask(billing, 'asyncapi/document')).json()
     const api = await (await ask(billing, 'openapi/document')).json()
 
-    // Aucune fonction ouverte n'emploie ici un tag : un seul niveau.
-    expect(api['x-tagGroups']).toBeUndefined()
-    expect(api.tags).toContainEqual(expect.objectContaining({ 'x-displayName': 'Paiements' }))
+    // Un seul prestataire : ses fonctions sont directement sous « Paiements ».
     const record = api.paths['/api/billing/payments/counter/record'].post
-    expect(record.summary).toBe('Noter un paiement reçu (counter)')
+    expect(record).toMatchObject({ summary: 'Noter un paiement reçu', tags: ['payments'] })
     expect(Object.keys(events.operations)).toContain('payments.PaymentSucceeded')
     expect(Object.keys(events.operations).some((id) => id.startsWith('invoicing.'))).toBe(true)
     for (const document of [events, api]) {
@@ -207,6 +205,21 @@ describe('with the official plugins', () => {
         expect(found, at).toBeDefined()
       }
     }
+  })
+
+  it('gives each provider its own group when there are several', async () => {
+    const providers = [manualProvider(), manualProvider({ id: 'counter' })]
+    const billing = await compose([payments({ providers }), openapi()], allowed)
+    const api = await (await ask(billing, 'openapi/document')).json()
+
+    const record = api.paths['/api/billing/payments/counter/record'].post
+    expect(record).toMatchObject({ summary: 'Noter un paiement reçu', tags: ['payments.counter'] })
+    expect(api.paths['/api/billing/payments/get'].get.tags).toStrictEqual(['payments'])
+    expect(api.tags).toContainEqual({
+      name: 'payments.counter',
+      parent: 'payments',
+      summary: 'counter',
+    })
   })
 })
 

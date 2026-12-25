@@ -2,7 +2,7 @@
 import type { PublishedRoute, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
-import { embedded, infoOf, jsonPage, nests, TARGET, tagGroups, tagName } from './shared.js'
+import { embedded, infoOf, jsonPage, TARGET, tagName, tagTree } from './shared.js'
 
 export interface OpenApiOptions extends DocumentOptions {
   /** Choisit les fonctions décrites ; toutes par défaut. */
@@ -41,9 +41,23 @@ interface ObjectSchema {
   readonly required?: readonly string[]
 }
 
+/** Deux prestataires ont les mêmes fonctions : chacun a alors son sous-groupe. */
+const grouped = (routes: readonly PublishedRoute[]): readonly PublishedRoute[] => {
+  const instances = new Map<string, Set<string>>()
+  for (const { instance, plugin } of routes) {
+    if (instance) {
+      instances.set(plugin, (instances.get(plugin) ?? new Set()).add(instance))
+    }
+  }
+  return routes.map((route) =>
+    route.instance && (instances.get(route.plugin)?.size ?? 0) > 1
+      ? { ...route, tag: route.instance }
+      : route,
+  )
+}
+
 const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): Json => {
-  const { description, input, instance, method, operation, output, path, plugin, tag, title } =
-    route
+  const { description, input, method, operation, output, path, plugin, tag, title } = route
   const source = input['~standard'].jsonSchema.input(TARGET)
   const { properties = {}, required = [] } = source as ObjectSchema
   const inPath = new Set([...path.matchAll(PATH_PARAM)].map((found) => found.groups?.name))
@@ -79,15 +93,14 @@ const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): J
       },
       ...refusalsFor(method),
     },
-    // Deux prestataires du même code ont les mêmes titres.
-    summary: title && instance ? `${title} (${instance})` : (title ?? operation),
+    summary: title ?? operation,
     tags: [tagName(plugin, tag)],
   }
 }
 
 const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
   const { include = () => true, security } = options
-  const routes = registry.routes.filter(include)
+  const routes = grouped(registry.routes.filter(include))
   const schemas: Record<string, unknown> = {
     Error: {
       properties: { code: { type: 'string' }, message: { type: 'string' } },
@@ -102,24 +115,14 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
       [route.method.toLowerCase()]: operationOf(route, schemas),
     }
   }
-  const groups = tagGroups(registry.contracts, routes)
   return {
     components: { schemas, securitySchemes: security },
     info: infoOf(options),
-    openapi: '3.1.0',
+    // 3.2 : la hiérarchie des tags (`parent`) est dans la norme.
+    openapi: '3.2.0',
     paths,
     security: security && Object.keys(security).map((name) => ({ [name]: [] })),
-    tags: groups.flatMap(({ tags }) =>
-      tags.map(({ description, displayName, name }) => ({
-        description,
-        name,
-        'x-displayName': displayName,
-      })),
-    ),
-    // Un lecteur masque les tags hors groupe : tous sont groupés, ou aucun.
-    'x-tagGroups': nests(routes)
-      ? groups.map(({ name, tags }) => ({ name, tags: tags.map((tag) => tag.name) }))
-      : undefined,
+    tags: tagTree(registry.contracts, routes),
   }
 }
 

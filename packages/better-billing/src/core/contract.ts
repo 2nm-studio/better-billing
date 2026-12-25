@@ -19,7 +19,7 @@ export interface Described {
   readonly title?: string | undefined
 }
 
-/** Sans titre, le nom s'affiche ; sans tag, la pièce reste sous « Général ». */
+/** Sans titre, le nom s'affiche ; sans tag, la pièce reste directement sous son plugin. */
 export interface Tagged<Tag extends string = string> extends Described {
   readonly tag?: Tag | undefined
 }

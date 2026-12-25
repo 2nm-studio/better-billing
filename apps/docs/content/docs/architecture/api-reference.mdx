@@ -24,7 +24,7 @@ plugins: [payments({ providers }), checkout({ url }), openapi(), asyncapi(), ref
 
 | Adresse | Rend |
 | --- | --- |
-| `/api/billing/openapi/document` | le document OpenAPI 3.1 |
+| `/api/billing/openapi/document` | le document OpenAPI 3.2 |
 | `/api/billing/asyncapi/document` | le document AsyncAPI 3 |
 | `/api/billing/reference` | la page qui affiche l'un, l'autre ou les deux |
 
@@ -94,18 +94,19 @@ export const createQuote = invoicingApi.command('createQuote', { tag: 'quotes', 
 ```text
 Facturation
 ├── Devis      createQuote, …
-└── Général    issue, list, …
+├── issue
+└── list
 ```
 
 | Règle | Détail |
 | --- | --- |
 | Le cœur préfixe | `quotes` devient `invoicing.quotes` : deux plugins ne se mélangent jamais. La page affiche « Devis » |
 | Un tag par fonction ou événement | elle n'apparaît qu'à un endroit |
-| Sans tag | rangée sous « Général » |
-| Aucun tag employé | un seul niveau : les plugins. La page masque un tag hors groupe, donc tous sont groupés ou aucun |
+| Sans tag | directement sous le plugin, sans groupe ajouté |
+| Plusieurs prestataires de paiement | un sous-groupe par prestataire. Un seul : ses fonctions restent sous « Paiements » |
 | Tag non déclaré | le démarrage échoue, et TypeScript le signale avant |
 
-Dans le document OpenAPI 3.1, les deux niveaux passent par `x-tagGroups` (un groupe par plugin) et `x-displayName`, deux extensions que Scalar lit. OpenAPI 3.2 le fera sans extension. La page AsyncAPI ne les range pas : voir les [limites](#limites).
+Le document est en OpenAPI 3.2, qui sait imbriquer les tags (`parent`) : aucune extension propre à un outil. La page AsyncAPI ne les range pas : voir les [limites](#limites).
 
 Conseil aux auteurs de plugins, à écrire dans leur guide : **déclarez des tags dès que vous avez beaucoup de fonctions**. Rien n'oblige.
 
@@ -165,7 +166,7 @@ La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
 | --- | --- | --- | --- | --- |
 | Nombre de plugins | deux documents et une page | la page dans `openapi` | aucun document ne dépend de l'autre | jamais utilisés séparément |
 | Source | le registre | un fichier écrit à la main | ne se périme pas | rien de prévu |
-| Versions | OpenAPI 3.1, AsyncAPI 3 | OpenAPI 3.0 | même JSON Schema que le cœur | un outil client indispensable sans 3.1 |
+| Versions | OpenAPI 3.2, AsyncAPI 3 | OpenAPI 3.1 | tags imbriqués dans la norme, même JSON Schema que le cœur | un outil indispensable qui ne lit pas 3.2 |
 | Page | Scalar pour les deux | un outil par standard | une seule page à apprendre | un rendu AsyncAPI insuffisant |
 | Code de la page | CDN, remplaçable | dépendance du paquet | paquet principal léger | des applications sans accès internet en majorité |
 

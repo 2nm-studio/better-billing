@@ -20,7 +20,7 @@ createBilling({
 | Adresse | Rend |
 | --- | --- |
 | `/api/billing/reference` | la page |
-| `/api/billing/openapi/document` | les fonctions ouvertes en HTTP, en OpenAPI 3.1 |
+| `/api/billing/openapi/document` | les fonctions ouvertes en HTTP, en OpenAPI 3.2 |
 | `/api/billing/asyncapi/document` | les événements, en AsyncAPI 3 |
 
 Vous pouvez n'en installer qu'un des deux : la page montre ce qui est là.
@@ -76,7 +76,7 @@ const refund = api.command('refund', {
 | --- | --- | --- |
 | `title` | contrat, fonction, événement | le nom s'affiche |
 | `description` | contrat, fonction, événement | rien |
-| `tag` | fonction, événement | rangée sous « Général » |
+| `tag` | fonction, événement | directement sous le plugin |
 
 Un `tag` doit être déclaré dans `tags`, sinon le démarrage échoue. Déclarez des tags dès qu'un plugin a beaucoup de fonctions : la page les range par plugin, puis par tag.
 
