@@ -25,6 +25,7 @@
     "payments/manual",
     "payments/index",
     "checkout-portal",
+    "webhooks",
     "---Facturation---",
     "invoicing",
     "invoicing-documents",

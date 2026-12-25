@@ -15,6 +15,8 @@ export default defineConfig({
     tanstackStart({
       prerender: {
         enabled: true,
+        // Les textes pour les modèles sont servis à la demande, pas écrits à la construction.
+        filter: ({ path }) => !path.startsWith('/llms'),
       },
     }),
     react(),

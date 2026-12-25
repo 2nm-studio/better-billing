@@ -7,16 +7,36 @@ description: Appeler Better Billing depuis une autre application ou un navigateu
 
 Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
 
-```ts
-import type { billing } from './serveur.js';
+## Deux situations
+| Votre client | D'où viennent les types |
+| --- | --- |
+| Dans le même dépôt que le serveur | importés depuis `billing` |
+| Dans un autre projet | d'un fichier généré depuis l'adresse de votre serveur |
 
-const client = createBillingClient<typeof billing>({
+Un projet extérieur ne peut pas importer votre code serveur, et n'a pas à le faire.
+
+```ts
+// Même dépôt : rien à générer
+import type { billing } from './serveur.js';
+const client = createBillingClient<typeof billing>({ baseUrl });
+```
+```bash
+# Autre projet : à relancer quand votre API change
+pnpm exec better-billing-client https://compte.exemple.com/api/billing/openapi.json --out src/billing-api.ts
+```
+```ts
+import { createBillingClient } from '@2nm-studio/better-billing/client';
+import { api, type Api } from './billing-api.js';
+
+const client = createBillingClient<Api>({
+  api,
   baseUrl: 'https://compte.exemple.com/api/billing',
   headers: () => ({ authorization: `Bearer ${token}` }),
 });
 
 await client.invoicing.list({ recipient, limit: 20 });
 ```
+Le fichier généré contient les types, et `api` : la méthode et le chemin de chaque fonction. Il ne contient aucun code serveur. Le projet extérieur installe la bibliothèque pour `client` seulement.
 
 ```mermaid
 sequenceDiagram
@@ -30,18 +50,19 @@ sequenceDiagram
 ## Autorisations
 Rien de nouveau : le SDK passe par les mêmes adresses, donc par la même règle `authorize`. Il transporte le jeton ; votre application en déduit `caller`.
 
-## Trois façons de le construire
+## Les façons de le construire
 | Option | Bon | Moins bon |
 | --- | --- | --- |
-| A. Types déduits de votre `billing` (proposé) | toujours à jour, plugins maison compris, rien à générer | il faut partager les types |
-| B. Code généré depuis OpenAPI | marche sans partager de code, dans tous les langages | une étape de génération à relancer |
-| C. Client écrit à la main par plugin | simple à lire | à refaire à chaque plugin, rien pour les vôtres |
+| A. Types déduits de `billing` | rien à générer | même dépôt seulement |
+| B. Fichier généré depuis OpenAPI (proposé, avec A) | marche partout ; connaît `GET` et `POST` | à relancer quand l'API change |
+| C. Paquet de types que vous publiez | versionné comme une dépendance | un paquet à publier à chaque changement |
 
-A pour vos applications TypeScript. B reste possible dès aujourd'hui, avec un outil du marché, grâce au [document OpenAPI](./api-reference).
+Un autre langage que TypeScript prend le [document OpenAPI](./api-reference) avec un générateur du marché.
 
-## Deux points à régler avant de coder
-1. À l'exécution, les types ont disparu : le client ne sait pas si une fonction attend `GET` ou `POST`. Proposé : le serveur accepte aussi `POST` pour les lectures. **C'est une modification du cœur.**
-2. Le type ne doit montrer que les fonctions ouvertes en HTTP. À vérifier : les types actuels portent-ils cette information ? Sinon, autre modification du cœur.
+## À régler avant de coder
+1. Cas « même dépôt » : à l'exécution les types ont disparu, le client ne sait pas si une fonction attend `GET` ou `POST`. Soit on génère aussi le fichier dans ce cas, soit le serveur accepte `POST` pour les lectures, ce qui modifie le cœur.
+2. Le fichier généré n'est juste que si le document OpenAPI dit tout des entrées et des sorties. À vérifier sur les plugins actuels.
+3. Le document OpenAPI doit être lisible par le générateur : accès à décider (public, ou avec un jeton).
 
 ## Vocabulaire
 | Terme | Dans le code | Sens | Ne veut pas dire |

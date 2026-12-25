@@ -1,0 +1,82 @@
+---
+title: Webhooks et Notch Pay
+description: Recevoir l'appel d'un prestataire, et brancher Notch Pay sur les paiements.
+---
+
+<Callout title="Proposition, à valider">Rien de cette page n'est encore codé.</Callout>
+
+## Ce qui manque
+| Besoin de Notch Pay | Aujourd'hui |
+| --- | --- |
+| Lancer un paiement, lire son état | possible dans les commandes d'un prestataire |
+| Recevoir un webhook (sans appelant, corps brut, signature) | impossible : `$handler` répond 401 sans appelant |
+| Revérifier les paiements en attente | un plugin sait déclarer une tâche, pas un prestataire |
+
+Les deux dernières lignes modifient le cœur.
+
+## Ce que le cœur ajouterait
+Un prestataire déclare ce qu'il reçoit et ce qu'il fait tout seul :
+
+```ts
+paymentProvider.fill('notchpay', {
+  webhooks: {
+    events: async (ctx, request) => {
+      const body = await request.text();
+      // vérifier la signature avant de lire quoi que ce soit
+      return new Response(null, { status: 202 });
+    },
+  },
+  tasks: { reconcile: { every: '5 minutes', run: async (ctx) => {} } },
+});
+```
+Adresse : `POST <base>/webhooks/notchpay/events`.
+
+| Règle | Pourquoi |
+| --- | --- |
+| Ni appelant ni contrôle d'origine sur `/webhooks/…` | c'est un serveur qui appelle |
+| La fonction reçoit la requête telle quelle | la signature porte sur le corps brut |
+| La signature est la seule preuve, vérifiée par le prestataire | chaque prestataire a la sienne |
+| Corps limité à 1 Mo | l'adresse est publique |
+
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Webhooks dans le cœur (proposé) | une adresse toute prête pour chaque prestataire | une porte sans appelant à bien garder |
+| B. Une route écrite par votre application, qui appelle le plugin | rien à changer au cœur pour les webhooks | chaque application recopie la vérification |
+| C. Vérification planifiée seulement | pas d'adresse publique | le client attend plusieurs minutes |
+
+## Le parcours d'un paiement
+```mermaid
+sequenceDiagram
+  Payeur->>Better Billing: choisit Orange Money, donne son numéro
+  Better Billing->>Notch Pay: POST /payments
+  Better Billing->>Notch Pay: PUT /payments/référence (canal, numéro)
+  Notch Pay->>Payeur: demande de confirmation sur le téléphone
+  Notch Pay-->>Better Billing: webhook signé
+  Better Billing->>Notch Pay: GET /payments/référence
+  Better Billing->>Better Billing: la tentative change d'état
+```
+
+**Le webhook prévient, il ne décide pas.** À sa réception, le prestataire redemande l'état à Notch Pay et vérifie le montant et la devise. Un webhook perdu est rattrapé par la tâche planifiée.
+
+## États
+| Notch Pay | Better Billing |
+| --- | --- |
+| `pending`, `processing` | `processing` |
+| `complete` | `succeeded` |
+| `failed`, `canceled`, `expired` | `failed` |
+
+Un état inconnu ne change rien et se signale.
+
+## Sécurité et pannes
+| Cas | Réponse |
+| --- | --- |
+| Signature absente ou fausse (`X-Notch-Signature`, HMAC-SHA256 du corps) | 401, rien n'est lu |
+| Même webhook deux fois | la tentative ne change qu'une fois d'état |
+| Notch Pay ne répond pas | la tentative reste en cours, la tâche repasse |
+| Montant différent de celui demandé | pas de succès, à examiner |
+
+## Réglages
+```ts
+notchPayProvider({ publicKey, privateKey, webhookSecret });
+```
+Les clés viennent de votre environnement ; la bibliothèque ne les écrit ni dans la base ni dans les journaux. Le prestataire sera un paquet à part, `@2nm-studio/better-billing-notchpay-provider`.
