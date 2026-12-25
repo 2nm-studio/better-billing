@@ -227,7 +227,10 @@ describe('sending an invoice and its receipt', () => {
 })
 
 describe('the ready-made reminders', () => {
-  const reminding = async (recipient = contacts.recipient as () => { name: string }) => {
+  const reminding = async (
+    recipient = contacts.recipient as () => { name: string },
+    options: Partial<Parameters<typeof invoiceRemindersWorkflow>[0]> = {},
+  ) => {
     const clock = testClock(NOW)
     const mail = engine()
     const kit = await testBilling({
@@ -235,7 +238,7 @@ describe('the ready-made reminders', () => {
       plugins: [
         notifications({ channels: [mail.email], from: 'facturation@clinique.example' }),
         invoicing({ ...contacts, recipient }),
-        workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] })]),
+        workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7], ...options })]),
       ],
     })
     closers.push(kit.close)
@@ -261,6 +264,29 @@ describe('the ready-made reminders', () => {
     expect(new Set(received.map(({ key }) => key)).size).toBe(3)
     expect(received[0]?.content.text).toContain(number)
     expect(dueMinor).toBeGreaterThan(0)
+  })
+
+  it('lets the message say something else before and after the due date', async () => {
+    const message = defineMessage({
+      build: ({ number, offsetDays = 0 }: { number: string; offsetDays?: number | undefined }) => ({
+        subject: offsetDays < 0 ? 'Bientôt' : `Retard de ${offsetDays} j`,
+        text: number,
+      }),
+      channel: 'email',
+      id: 'invoicing.invoice-reminder',
+      input: invoiceMessageInput,
+    })
+    const { at, billing, received } = await reminding(undefined, { message })
+    await billing.invoicing.issue(issued)
+    await at('2027-01-28T10:00:00Z')
+    await at('2027-02-01T10:00:00Z')
+    await at('2027-02-07T10:00:00Z')
+
+    expect(received.map(({ content }) => content.subject)).toStrictEqual([
+      'Bientôt',
+      'Retard de 1 j',
+      'Retard de 7 j',
+    ])
   })
 
   it('stops when the invoice is paid', async () => {

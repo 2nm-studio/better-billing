@@ -62,4 +62,22 @@ invoicing({ delivery: { messages: { invoiceIssued: mine } } });
 ```
 Le reçu : `messages.receiptIssued`. Le rappel : `invoiceRemindersWorkflow({ offsetsDays, message })`.
 
+## Écrire vos rappels
+Un seul message sert à tous les rappels, mais il reçoit `offsetDays` : le jour du rappel, négatif avant l'échéance. Vous changez le texte selon le moment.
+
+```ts
+const reminder = defineMessage({
+  channel: 'email',
+  id: 'invoicing.invoice-reminder',
+  input: invoiceMessageInput,
+  build: ({ number, offsetDays = 0 }) =>
+    offsetDays < 0
+      ? { subject: `Facture ${number} : échéance proche`, text: `Pensez à régler ${number}.` }
+      : { subject: `Facture ${number} en retard`, text: `${number} a ${offsetDays} jour(s) de retard.` },
+});
+
+invoiceRemindersWorkflow({ offsetsDays: [-2, -1, 3], message: reminder });
+```
+Le montant restant (`dueMinor`) et l'échéance (`dueOn`) sont lus au moment de l'envoi. Ajoutez `html` à côté de `text` pour un e-mail mis en forme ; échappez alors vous-même les valeurs venues de vos clients.
+
 Deux tables s'ajoutent pour les relances et une pour les envois : générez et appliquez votre migration.
