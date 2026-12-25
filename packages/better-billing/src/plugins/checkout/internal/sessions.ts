@@ -1,17 +1,17 @@
 /** Créer, lire et payer une session. */
+
 import type { Context, QueryContext, Row } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
+import { getBrand } from '../../branding/contract/index.js'
 import type { getDocument, produceDocument } from '../../invoicing/contract/index.js'
 import { get as getInvoice, settlementOfPayment } from '../../invoicing/contract/index.js'
 import { listOptions, listPayments, startAttempt } from '../../payments/contract/index.js'
 import type {
-  Brand,
   PartialPayment,
   pay as payOperation,
   SessionView,
   sessionInput,
 } from '../contract/index.js'
-import { brand as brandSchema } from '../contract/index.js'
 import { sessions } from '../repository/tables.js'
 import { acceptsAmount, nextAmount } from './amounts.js'
 import { hashToken, newToken } from './token.js'
@@ -26,7 +26,11 @@ export type ArrangeOptions = (options: readonly Option[]) => readonly Option[]
 
 export type Needs = typeof listOptions | typeof listPayments | typeof startAttempt
 export type Uses =
-  typeof getInvoice | typeof getDocument | typeof produceDocument | typeof settlementOfPayment
+  | typeof getBrand
+  | typeof getDocument
+  | typeof getInvoice
+  | typeof produceDocument
+  | typeof settlementOfPayment
 
 export type Reading = QueryContext<Needs, Uses>
 type Writing = Context<Needs, Uses>
@@ -186,28 +190,23 @@ const shownPayments = async (ctx: Reading, listed: Awaited<ReturnType<typeof pay
       })),
   )
 
-/** La marque selon la session : une autre par clinique, par exemple. */
-export type BrandResolver = (asked: {
-  readonly payer: { readonly id: string; readonly type: string }
-  readonly target: { readonly id: string; readonly type: string }
-}) => Brand | Promise<Brand>
-
 export const view = async (
   ctx: Reading,
   sessionId: string,
-  {
-    arrange,
-    brand,
-  }: { readonly arrange: ArrangeOptions; readonly brand?: BrandResolver | undefined },
+  { arrange }: { readonly arrange: ArrangeOptions },
 ): Promise<SessionView> => {
   const found = await find(ctx, sessionId)
   const situation = await situationOf(ctx, found)
   const { due, invoice, next, paid, partial } = situation
   const state = stateOf(ctx.now(), found, situation)
-  const declared = await brand?.({ payer: payerOf(found), target: targetOf(found) })
+  const declared = await ctx.use(getBrand)?.({
+    payer: payerOf(found),
+    portal: 'checkout',
+    target: targetOf(found),
+  })
   return {
     amountMinor: found.amountMinor,
-    brand: brandSchema.nullable().parse(declared ?? null),
+    brand: declared ?? null,
     currency: found.currency,
     dueMinor: due,
     expiresAt: found.expiresAt,

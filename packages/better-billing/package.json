@@ -139,6 +139,14 @@
       "types": "./dist/plugins/directory/contract/index.d.ts",
       "import": "./dist/plugins/directory/contract/index.js"
     },
+    "./branding": {
+      "types": "./dist/plugins/branding/index.d.ts",
+      "import": "./dist/plugins/branding/index.js"
+    },
+    "./branding/contract": {
+      "types": "./dist/plugins/branding/contract/index.d.ts",
+      "import": "./dist/plugins/branding/contract/index.js"
+    },
     "./subscriptions": {
       "types": "./dist/plugins/subscriptions/index.d.ts",
       "import": "./dist/plugins/subscriptions/index.js"

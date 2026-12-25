@@ -2,6 +2,7 @@
 
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { branding } from '@2nm-studio/better-billing/branding'
 import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
@@ -106,12 +107,10 @@ export const billing = createBilling({
         manualProvider({ checkout: false, id: 'counter' }),
       ],
     }),
+    branding({
+      brand: { logo: '/logos/clinique-akwa.svg', name: 'Clinique Akwa', primary: '#4338ca' },
+    }),
     checkout({
-      brand: () => ({
-        logo: '/logos/clinique-akwa.svg',
-        name: 'Clinique Akwa',
-        primary: '#4338ca',
-      }),
       url: `${location.origin}/paiement`,
     }),
   ],

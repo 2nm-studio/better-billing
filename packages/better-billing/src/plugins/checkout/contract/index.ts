@@ -1,7 +1,11 @@
 /** Les pièces publiques du portail de paiement. */
+
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
+import { brand } from '../../branding/contract/index.js'
 import { paymentOption, paymentStatus, ref } from '../../payments/contract/index.js'
+
+export type { Brand } from '../../branding/contract/index.js'
 
 export const checkoutApi = contract('checkout', 1, {
   title: 'Portail de paiement',
@@ -42,19 +46,6 @@ export const sessionState = z.enum([
   'expired',
   'cancelled',
 ])
-
-/** `#rgb` ou `#rrggbb` : la couleur finit dans une feuille de style. */
-const colour = z.string().regex(/^#(?:[0-9a-f]{3}){1,2}$/iu, 'a hexadecimal colour')
-
-/** Qui encaisse, tel que la page le montre. */
-export const brand = z.object({
-  logo: z.string().optional(),
-  name: z.string().min(1),
-  primary: colour.optional(),
-  /** Déduite de `primary` quand elle manque. */
-  secondary: colour.optional(),
-})
-export type Brand = z.infer<typeof brand>
 
 export const sessionView = z.object({
   brand: brand.nullable(),

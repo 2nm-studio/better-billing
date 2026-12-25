@@ -1,12 +1,14 @@
 /** La marque de la page de paiement : résolue par l'application (BB-26). */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { CheckoutOptions } from '../src/plugins/checkout/index.js'
+import type { BrandingOptions } from '../src/plugins/branding/index.js'
+import { branding } from '../src/plugins/branding/index.js'
 import { checkout, checkoutPolicies, sessionCaller } from '../src/plugins/checkout/index.js'
 import { themeOf } from '../src/plugins/checkout/react/theme.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { testBilling } from './kit/index.js'
 
+const HEX = /^#[0-9a-f]{6}$/u
 const awa = { id: 'awa', type: 'patient' }
 const order = { id: 'order-7', type: 'order' }
 
@@ -15,12 +17,13 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map(async (close) => await close()))
 })
 
-const viewWith = async (brand?: CheckoutOptions['brand']) => {
+const viewWith = async (brand?: BrandingOptions['brand']) => {
   const kit = await testBilling({
     policies: checkoutPolicies(),
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ brand, url: 'https://clinique.example/pay' }),
+      checkout({ url: 'https://clinique.example/pay' }),
+      ...(brand ? [branding({ brand })] : []),
     ],
   })
   closers.push(kit.close)
@@ -38,11 +41,17 @@ const viewWith = async (brand?: CheckoutOptions['brand']) => {
 describe('the brand of the payment page', () => {
   it('is asked at run time, for this payer and this target', async () => {
     const view = await viewWith(async ({ payer, target }) => ({
-      name: `${target.id} pour ${payer.id}`,
+      name: `${target?.id} pour ${payer?.id}`,
       primary: '#4338ca',
     }))
 
-    expect(view.brand).toStrictEqual({ name: 'order-7 pour awa', primary: '#4338ca' })
+    expect(view.brand).toStrictEqual({
+      name: 'order-7 pour awa',
+      primary: '#4338ca',
+      // Calculée, toujours la même.
+      secondary: expect.stringMatching(HEX),
+    })
+    expect(view.brand?.secondary).not.toBe('#4338ca')
   })
 
   it('is absent when the application declares none', async () => {

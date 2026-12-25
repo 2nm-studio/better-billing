@@ -1,6 +1,8 @@
 /** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
+
 import type { MountOptions, Policy } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
+import { getBrand } from '../branding/contract/index.js'
 import {
   getDocument,
   get as getInvoice,
@@ -48,8 +50,6 @@ const own = (action: string) => ({
 })
 
 export interface CheckoutOptions extends MountOptions {
-  /** La marque de la page, demandée à chaque lecture : fixe ou selon la session. */
-  readonly brand?: sessions.BrandResolver | undefined
   /** Ordonne, renomme ou masque les boutons de la page. */
   readonly options?: sessions.ArrangeOptions
   /** L'adresse de la page de paiement : le jeton y est ajouté. */
@@ -58,7 +58,6 @@ export interface CheckoutOptions extends MountOptions {
 
 export const checkout = ({
   basePath,
-  brand,
   options: arrange = (offered) => offered,
   url,
 }: CheckoutOptions) =>
@@ -93,7 +92,7 @@ export const checkout = ({
         http: true,
       },
     },
-    optional: [getInvoice, settlementOfPayment, getDocument, produceDocument],
+    optional: [getInvoice, settlementOfPayment, getDocument, produceDocument, getBrand],
     queries: {
       document: {
         access: own('checkout.document'),
@@ -109,8 +108,7 @@ export const checkout = ({
       },
       get: {
         access: own('checkout.get'),
-        handler: async (ctx, { sessionId }) =>
-          await sessions.view(ctx, sessionId, { arrange, brand }),
+        handler: async (ctx, { sessionId }) => await sessions.view(ctx, sessionId, { arrange }),
         http: true,
       },
       resolve: {
