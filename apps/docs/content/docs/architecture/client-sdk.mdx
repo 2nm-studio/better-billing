@@ -7,21 +7,29 @@ description: Appeler Better Billing depuis une autre application ou un navigateu
 
 Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
 
-## Deux situations
-| Votre client | D'où viennent les types |
+Il sert quand le client est **déployé à part** du serveur (navigateur, application mobile, autre service). Il passe alors par HTTP, et donc **toujours** par l'autorisation, où que soit son code. Du code qui tourne dans le serveur appelle `billing` directement, sans SDK client.
+
+## D'où viennent les types
+La seule différence entre ces deux cas. L'appel et l'autorisation sont les mêmes.
+
+| Le code du client | Les types |
 | --- | --- |
-| Dans le même dépôt que le serveur | importés depuis `billing` |
-| Dans un autre projet | d'un fichier généré depuis l'adresse de votre serveur |
+| dans le même dépôt que le serveur | importés depuis `billing` (le type seul, aucun code serveur) |
+| dans un autre dépôt | dans un fichier généré depuis l'adresse de votre serveur |
 
 Un projet extérieur ne peut pas importer votre code serveur, et n'a pas à le faire.
 
 ```ts
 // Même dépôt : rien à générer
 import type { billing } from './serveur.js';
-const client = createBillingClient<typeof billing>({ baseUrl });
+
+const client = createBillingClient<typeof billing>({
+  baseUrl: 'https://compte.exemple.com/api/billing',
+  headers: () => ({ authorization: `Bearer ${token}` }),
+});
 ```
 ```bash
-# Autre projet : à relancer quand votre API change
+# Autre dépôt : à relancer quand votre API change
 pnpm exec better-billing-client https://compte.exemple.com/api/billing/openapi.json --out src/billing-api.ts
 ```
 ```ts
@@ -36,6 +44,8 @@ const client = createBillingClient<Api>({
 
 await client.invoicing.list({ recipient, limit: 20 });
 ```
+La commande `better-billing-client` sera livrée **dans le paquet** (champ `bin` de son `package.json`) : la publication du paquet la publie, et `pnpm exec` la lance là où il est installé. Elle fait partie du même lot que le SDK client.
+
 Le fichier généré contient les types, et `api` : la méthode et le chemin de chaque fonction. Il ne contient aucun code serveur. Le projet extérieur installe la bibliothèque pour `client` seulement.
 
 ```mermaid
