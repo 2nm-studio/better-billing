@@ -54,9 +54,9 @@ La facturation ne connaît d'un client qu'une **référence** : un genre et un i
 | Lire plusieurs références d'un coup | leurs fiches |
 | Chercher parmi un genre, par pages | des fiches, pour choisir un client dans une action |
 
-Une fiche : **nom** (obligatoire), complément (e-mail, ville…), image. Genres prévus : `user` et `organization` ; l'application peut en ajouter.
+Une fiche : **nom** (obligatoire), puis e-mail, téléphone, adresse, identifiant fiscal et image s'ils existent. Genres prévus : `user` (personne) et `organization` ; l'application peut ajouter les siens, chacun se comportant comme l'un des deux.
 
-Référence sans fiche (supprimée, ou annuaire absent) : on montre le genre et l'identifiant, et la saisie directe d'une référence reste possible.
+Référence sans fiche (supprimée, par exemple) : on montre le genre et l'identifiant, et la saisie directe d'une référence reste possible.
 
 ## 5. Ce qu'on peut faire
 
@@ -64,7 +64,7 @@ Référence sans fiche (supprimée, ou annuaire absent) : on montre le genre et 
 Voir ce qui demande une action : paiements déclarés à vérifier, sommes dues et factures en retard par devise, abonnements à renouveler ou impayés, messages de prestataires en échec.
 
 ### Clients
-Retrouver une organisation ou une personne et voir tout ce qui la concerne : abonnements, droits, factures, devis, sommes dues, avances disponibles, paiements.
+Le portail n'est pas l'annuaire de l'application : il ne liste que les organisations et personnes **qui ont une activité de facturation**. On cherche dans l'annuaire seulement pour choisir un nouveau client dans une action. Pour chacune, voir tout ce qui la concerne : abonnements, droits, factures, devis, sommes dues, avances disponibles, paiements.
 
 ### Catalogue (produits et services)
 - Créer un produit ou un service (nom, clé) ; le modifier.
