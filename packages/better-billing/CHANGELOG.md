@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Factures : `variables` peut être une fonction, pour écrire « Comment payer » selon les moyens disponibles.
 - Page de paiement : la pastille d'un moyen de paiement (« Démo ») s'affichait comme un grand cercle.
 
 - `subscriptions` : essai gratuit, plan de repli, résiliation avec destination, plan par défaut, changement de plan à l'échéance, tâche `subscriptions.endTerms` et `trialRemindersWorkflow`. Nouvelles tables et colonnes : régénérez votre schéma.

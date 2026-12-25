@@ -237,6 +237,29 @@ describe('sending an invoice and its receipt', () => {
   })
 })
 
+describe('the variables of a template', () => {
+  it('can be written for each document, from what is left to pay', async () => {
+    const asked: unknown[] = []
+    const { billing } = await start({
+      options: {
+        variables: (context) => {
+          asked.push(context)
+          return Promise.resolve({ payment: `Reste ${context.amountMinor} ${context.currency}` })
+        },
+      },
+    })
+    const { dueMinor, invoiceId } = await billing.invoicing.issue(issued)
+
+    const file = await billing.invoicing.getDocument({ id: invoiceId, type: 'invoice' })
+
+    expect(Buffer.from(file.base64 ?? '', 'base64').toString()).toContain(`Reste ${dueMinor} XAF`)
+    expect(asked[0]).toMatchObject({
+      documentType: 'invoice',
+      recipient: issued.recipient.ref,
+    })
+  })
+})
+
 describe('the ready-made reminders', () => {
   const reminding = async (
     profile: Parameters<typeof known>[0] = AWA,

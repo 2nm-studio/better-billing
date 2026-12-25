@@ -65,6 +65,7 @@ export type {
   Template,
   TemplateFormat,
 } from './contract/documents.js'
+export type { Variables, VariablesContext } from './internal/documents/settings.js'
 export type {
   DefaultTaxes,
   DocumentType,

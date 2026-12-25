@@ -28,8 +28,25 @@ export interface DocumentOptions {
   readonly renderers?: readonly DocumentRenderer[] | undefined
   readonly storage?: DocumentStorage | undefined
   readonly templates?: Readonly<Partial<Record<DocumentKind, Template>>> | undefined
-  readonly variables?: Readonly<Record<string, string>> | undefined
+  readonly variables?: Variables | undefined
 }
+
+/** Ce que sait une fonction de `variables` du document qu'elle habille. */
+export interface VariablesContext {
+  /** Ce qui reste à payer d'une facture ; sinon le montant du document. */
+  readonly amountMinor: number
+  readonly currency: string
+  readonly documentType: DocumentKind
+  readonly issuer: Ref
+  readonly recipient: Ref
+}
+
+/** Les textes libres des gabarits : fixes, ou écrits pour chaque document. */
+export type Variables =
+  | Readonly<Record<string, string>>
+  | ((
+      context: VariablesContext,
+    ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>)
 
 const EXTENSIONS: Readonly<Record<string, TemplateFormat>> = {
   js: 'jsx',

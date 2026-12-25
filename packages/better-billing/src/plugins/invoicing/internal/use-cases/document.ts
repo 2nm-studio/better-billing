@@ -74,7 +74,16 @@ const draw = async (options: InvoicingOptions, version: Version): Promise<Produc
       documentType === 'invoice' && content.state === 'open'
         ? await options.paymentUrl?.({ invoiceId: documentId })
         : undefined,
-    variables: options.variables ?? {},
+    variables:
+      typeof options.variables === 'function'
+        ? await options.variables({
+            amountMinor: content.invoice?.dueMinor ?? content.amountMinor ?? content.totalMinor,
+            currency: content.currency,
+            documentType,
+            issuer: content.issuer.ref,
+            recipient: content.recipient.ref,
+          })
+        : (options.variables ?? {}),
   }
   const bytes = await drawer.renderer.render(drawer.template, data)
   const fileHash = await sha256(bytes)

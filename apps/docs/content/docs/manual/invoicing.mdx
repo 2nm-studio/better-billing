@@ -230,6 +230,37 @@ invoicing({
 })
 ```
 
+### Un texte qui suit vos moyens de paiement
+« Comment payer » reprend `variables.payment`. Au lieu d'un texte fixe, donnez une fonction : elle est appelée à chaque document, avec ce qu'il reste à payer.
+
+```ts
+const families = {
+  mobile_money: 'Mobile Money',
+  card: 'carte bancaire',
+  bank: 'virement',
+  cash: 'à la caisse',
+};
+
+invoicing({
+  variables: async ({ amountMinor, currency, documentType }) => {
+    if (documentType !== 'invoice') {
+      return {};
+    }
+    const options = await billing.payments.listOptions({ amountMinor, currency });
+    const ways = new Set(options.map(({ family }) => families[family]));
+    return { payment: `Moyens acceptés : ${[...ways].join(', ')}.` };
+  },
+});
+```
+
+| Reçu par la fonction | Ce que c'est |
+| --- | --- |
+| `documentType` | `invoice`, `quote` ou `receipt` |
+| `amountMinor`, `currency` | le reste à payer d'une facture ; sinon le montant du document |
+| `issuer`, `recipient` | les références de l'émetteur et du destinataire |
+
+Le PDF produit est gardé : il porte les moyens disponibles **le jour où il a été fait**, pas ceux d'aujourd'hui.
+
 ```ts
 const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
 if (file.status === 'ready') {

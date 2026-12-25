@@ -246,3 +246,13 @@ Essayé dans les images `node:26-slim` (Debian) et `node:26-alpine` nues : les d
 - [Documentation de React PDF](https://react-pdf.org/)
 - [Documentation de Typst](https://typst.app/docs/)
 - [typst.ts](https://github.com/Myriad-Dreamin/typst.ts), qui fait tourner Typst depuis Node.js
+
+## Les textes libres suivent le document
+`variables` est un objet fixe, ou une fonction appelée à chaque production avec le type du document, le montant, la devise et les deux références.
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| Le plugin lit lui-même les moyens de paiement | rien à écrire | il dépendrait de `payments` et choisirait la phrase à votre place |
+| **Une fonction de l'application** (retenu) | votre langue, vos mots, sans dépendance | quelques lignes à écrire |
+
+Le texte est lu à la production, puis figé dans le fichier. On le reverrait si un moyen de paiement devait être montré autrement qu'en texte (logo, code QR par moyen).
