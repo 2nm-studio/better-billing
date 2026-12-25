@@ -85,6 +85,8 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
   return paymentProvider.fill(id, {
     commands: {
       confirm: {
+        target: ({ attemptId }) => ({ id: attemptId, type: 'payment-attempt' }),
+        effect: 'money',
         title: 'Confirmer un virement',
         access: { action: 'payments.validate', concerns: payerOfAttempt },
         handler: (ctx, { attemptId, note }) =>
@@ -94,6 +96,8 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       declare: {
+        target: ({ target }) => target,
+        effect: 'money',
         title: 'Déclarer un virement',
         access: { action: 'payments.declare', concerns: payerAsked },
         handler: (ctx, declared) =>
@@ -103,6 +107,8 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       record: {
+        target: ({ target }) => target,
+        effect: 'money',
         title: 'Noter un paiement reçu',
         access: { action: 'payments.record', concerns: payerAsked },
         handler: (ctx, recorded) =>
@@ -112,6 +118,8 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
         output: attemptRef,
       },
       reject: {
+        target: ({ attemptId }) => ({ id: attemptId, type: 'payment-attempt' }),
+        effect: 'money',
         title: 'Rejeter un virement',
         access: { action: 'payments.validate', concerns: payerOfAttempt },
         handler: (ctx, { attemptId, note }) =>

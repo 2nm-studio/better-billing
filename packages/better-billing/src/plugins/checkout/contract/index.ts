@@ -102,6 +102,7 @@ export const get = checkoutApi.query('get', {
   output: sessionView,
 })
 export const pay = checkoutApi.command('pay', {
+  effect: 'money',
   title: 'Payer',
   input: session.extend({
     amountMinor: amount,

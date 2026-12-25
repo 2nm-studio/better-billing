@@ -2,6 +2,7 @@
 import type { Ref } from '../access.js'
 import type { Clock, Publish } from '../events/publish.js'
 import { outboxOf } from '../events/publish.js'
+import type { Running } from '../hooks.js'
 import type { Plugin } from '../plugin.js'
 import type { ResolvedRepository } from '../repository.js'
 import { repositoryCalls } from '../repository.js'
@@ -233,6 +234,8 @@ export interface Listening {
 export interface Origin {
   readonly author?: Ref | undefined
   readonly listening?: Listening | undefined
+  /** L'action à laquelle les hooks sont attachés. */
+  readonly running?: Running | undefined
 }
 
 interface ScopeOptions {
@@ -267,6 +270,21 @@ interface Held {
   readonly writer: Promise<Writer>
 }
 
+/** Un plugin ne nomme que ses propres tables. */
+const modelOf = (owner: Plugin): Model => {
+  const tables = new Set<Declared>(owner.tables)
+  return (table) => {
+    if (!tables.has(table)) {
+      throw new DatabaseError('TABLE_UNDECLARED', `${owner.contract.id} uses ${table.name}`)
+    }
+    return table.kind === 'extension' ? table.base.name : table.name
+  }
+}
+
+/** La transaction d'un autre, vue par le plugin d'un hook : ses tables seulement. */
+export const hookWriterOf = (owner: Plugin, tx: StoreWriter): DbWriter =>
+  writerOf(modelOf(owner), tx, new Map())
+
 /**
  * La base vue par un appel. L'état est propre à l'appel : deux appels en même
  * temps ne se gênent pas, sans dépendre d'une fonction de Node.
@@ -276,19 +294,13 @@ export const databaseOf = (
   store: Store | undefined,
   pending: Pending,
   guard: Guard,
-  { author, listening }: Origin = {},
+  { author, listening, running: tracked }: Origin = {},
   resolved?: ResolvedRepository,
   { atomic = false, now = () => new Date() }: ScopeOptions = {},
 ): DatabaseScope => {
   const plugin = owner.contract.id
-  const tables = new Set<Declared>(owner.tables)
   let open = false
-  const model: Model = (table) => {
-    if (!tables.has(table)) {
-      throw new DatabaseError('TABLE_UNDECLARED', `${plugin} uses ${table.name}`)
-    }
-    return table.kind === 'extension' ? table.base.name : table.name
-  }
+  const model = modelOf(owner)
   const present = (): Store => {
     if (!store) {
       throw new DatabaseError('TABLE_UNDECLARED', `${plugin} has no table`)
@@ -321,9 +333,11 @@ export const databaseOf = (
           repository: repositoryOn(() => tx),
         }
         const value = await work(writer)
+        await tracked?.beforeCommit(tx, await outbox.announced())
         written = await outbox.flush(tx)
         return value
       })
+      tracked?.committed()
       if (listening) {
         listening.completed = true
       }

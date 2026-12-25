@@ -131,7 +131,9 @@ const build = <const Required extends readonly Dependency[]>(
   return definePlugin(invoicingContract, {
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
-      on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event)),
+      on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event), {
+        effect: 'money',
+      }),
       on(InvoiceIssued, async (ctx: Context<never, typeof sendNotification>, { data }) => {
         await producePending(options, ctx, 'invoice', data.invoiceId)
         if (!produces(options, 'invoice')) {
@@ -174,6 +176,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await createDraft(options, ctx, input),
       },
       discardDraft: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: {
           action: 'invoicing.discardDraft',
           concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),
@@ -181,6 +184,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await discardDraft(ctx, input),
       },
       issue: {
+        target: (input) => ('invoiceId' in input ? { id: input.invoiceId, type: 'invoice' } : null),
         access: {
           action: 'invoicing.issue',
           concerns: async (ctx, input) =>
@@ -189,14 +193,17 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await issue(options, ctx, input),
       },
       issueCreditNote: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.issueCreditNote'),
         handler: async (ctx, input) => await issueAdjustment(options, ctx, 'credit', input),
       },
       issueDebitNote: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.issueDebitNote'),
         handler: async (ctx, input) => await issueAdjustment(options, ctx, 'debit', input),
       },
       produceDocument: {
+        target: ({ id, type }) => ({ id, type }),
         access: {
           action: 'invoicing.produceDocument',
           concerns: async (ctx, { id, type }) => await concernedByDocument(ctx, type, id),
@@ -204,6 +211,7 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await produceDocument(options, ctx, input),
       },
       recordAdvance: {
+        target: ({ recipient }) => recipient,
         access: {
           action: 'invoicing.recordAdvance',
           concerns: (_ctx, { recipient }) => [{ as: 'recipient', ref: recipient }],
@@ -211,22 +219,27 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await recordAdvance(options, ctx, input),
       },
       recordPayment: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.recordPayment'),
         handler: async (ctx, input) => await recordPayment(options, ctx, input),
       },
       replace: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.replace'),
         handler: async (ctx, input) => await replace(options, ctx, input),
       },
       void: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: onInvoice('invoicing.void'),
         handler: async (ctx, input) => await voidInvoice(ctx, input),
       },
       cancelQuote: {
+        target: ({ quoteId }) => ({ id: quoteId, type: 'quote' }),
         access: onQuote('invoicing.cancelQuote'),
         handler: async (ctx, input) => await cancelQuote(ctx, input),
       },
       convertQuote: {
+        target: ({ quoteId }) => ({ id: quoteId, type: 'quote' }),
         access: onQuote('invoicing.convertQuote'),
         handler: async (ctx, input) => await convertQuote(options, ctx, input),
       },
@@ -235,10 +248,12 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await createQuoteDraft(options, ctx, input),
       },
       discardQuote: {
+        target: ({ quoteId }) => ({ id: quoteId, type: 'quote' }),
         access: onQuote('invoicing.discardQuote'),
         handler: async (ctx, input) => await discardQuote(ctx, input),
       },
       issueQuote: {
+        target: (input) => ('quoteId' in input ? { id: input.quoteId, type: 'quote' } : null),
         access: {
           action: 'invoicing.issueQuote',
           concerns: async (ctx, input) =>
@@ -249,10 +264,12 @@ const build = <const Required extends readonly Dependency[]>(
         handler: async (ctx, input) => await issueQuote(options, ctx, input),
       },
       updateQuoteDraft: {
+        target: ({ quoteId }) => ({ id: quoteId, type: 'quote' }),
         access: onQuote('invoicing.updateQuoteDraft'),
         handler: async (ctx, input) => await updateQuoteDraft(options, ctx, input),
       },
       updateDraft: {
+        target: ({ invoiceId }) => ({ id: invoiceId, type: 'invoice' }),
         access: {
           action: 'invoicing.updateDraft',
           concerns: async (ctx, { invoiceId }) => await concernedBy(ctx, invoiceId),

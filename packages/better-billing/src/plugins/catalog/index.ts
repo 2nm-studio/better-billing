@@ -37,11 +37,31 @@ const contract = catalogApi.define([
 export const catalog = () =>
   definePlugin(contract, {
     commands: {
-      addFeature: { ...manage, handler: use.addFeature },
-      archiveProduct: { ...manage, handler: use.archiveProduct },
-      createProduct: { ...manage, handler: use.createProduct },
-      publishProduct: { ...manage, handler: use.publishProduct },
-      updateProduct: { ...manage, handler: use.updateProduct },
+      addFeature: {
+        target: ({ productKey }) => ({ id: productKey, type: 'product' }),
+        ...manage,
+        handler: use.addFeature,
+      },
+      archiveProduct: {
+        target: ({ key }) => ({ id: key, type: 'product' }),
+        ...manage,
+        handler: use.archiveProduct,
+      },
+      createProduct: {
+        target: ({ key }) => ({ id: key, type: 'product' }),
+        ...manage,
+        handler: use.createProduct,
+      },
+      publishProduct: {
+        target: ({ key }) => ({ id: key, type: 'product' }),
+        ...manage,
+        handler: use.publishProduct,
+      },
+      updateProduct: {
+        target: ({ key }) => ({ id: key, type: 'product' }),
+        ...manage,
+        handler: use.updateProduct,
+      },
     },
     queries: {
       getProduct: { ...manage, handler: use.getProduct },

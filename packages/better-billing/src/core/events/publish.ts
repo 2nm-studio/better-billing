@@ -165,6 +165,8 @@ export const outboxOf = ({ contract }: Plugin, now: Clock, cause: Cause = {}) =>
   }
 
   return {
+    /** Ce que la transaction va annoncer. */
+    announced: async (): Promise<readonly Recorded[]> => await Promise.all(queued),
     close: () => {
       closed = true
     },

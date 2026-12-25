@@ -45,6 +45,7 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
     // Sans règle d'accès : seule l'application, ou un plugin, lance un essai ainsi.
     commands: {
       startAttempt: {
+        target: ({ target }) => target,
         handler: async (ctx, input) => await collect.start(offering(), ctx, input),
       },
     },

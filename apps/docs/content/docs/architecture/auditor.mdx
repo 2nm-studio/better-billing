@@ -1,0 +1,220 @@
+---
+title: Auditor
+description: Savoir qui a fait quoi, sur quel objet, et avec quel résultat.
+---
+
+<Status type="info">
+**Validé et codé le 25/12.** Voir le [guide](/docs/manual/auditor).
+</Status>
+
+## La question
+
+Comment enregistrer **toutes** les actions des plugins, y compris les vôtres ?
+
+Les événements ne suffisent pas : ils racontent des faits, ceux que les plugins choisissent de publier. Un refus, une lecture ou une commande qui ne publie rien ne laisse aucune trace. Et `on` nomme un événement précis : aucun plugin ne peut écouter « tout ».
+
+## Options
+
+| Option | Cœur modifié | Ce qu'on obtient | Ce qui manque |
+| --- | --- | --- | --- |
+| A. Écouter les événements | non | les faits publiés, sans perte, un peu après | refus, lectures, commandes muettes |
+| B. Envelopper `billing.$as` dans l'application | non | les appels venus de l'extérieur | `ctx.use`, écouteurs, tâches ; écriture séparée de l'action |
+| C. Chaque plugin appelle `auditor.record` | non | ce que chaque auteur pense à écrire | un oubli est invisible |
+| D. Déclencheurs de la base | non | les lignes modifiées | ni l'action ni l'acteur ; un code par base |
+| **E. Des hooks dans le cœur** | oui | toutes les actions, dans la transaction quand elles écrivent | un contrat de plus à maintenir |
+
+**Choix : E.** Le cœur voit déjà passer chaque action. Il offre deux hooks à tout plugin, et ne sait pas ce qu'est un audit.
+
+Il n'y a pas de hook « avant » qui modifierait ou bloquerait une action. Il demanderait de décider d'un ordre entre plugins et de ce qui arrive quand l'un échoue. **Ce qui ferait changer d'avis** : un besoin réel, par exemple un plafond ou un contrôle antifraude.
+
+## Langage omniprésent
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Action | `Action` | une commande, une requête, une tâche, un écouteur ou une page, exécutée une fois | un événement |
+| Hook | `hooks` | une fonction d'un plugin que le cœur appelle pendant une action | un écouteur d'événements |
+| Entrée | `AuditEntry` | une ligne du journal : un résultat d'une action | un journal technique |
+| Acteur | `actor` | qui a demandé : `{ type, id }` | le plugin qui exécute |
+| Sorte | `kind` | ce qu'est l'action : `command`, `query`, `task`, `listener`, `page` | ce qu'elle touche |
+| Effet | `effect` | ce qu'elle touche : `read`, `write`, `money` | sa sorte |
+| Origine | `origin` | par où elle est arrivée | l'acteur |
+| Cible | `target` | l'objet sur lequel on a agi | l'entrée envoyée |
+| Résultat | `outcome` | `done`, `refused` ou `failed` | le statut de l'objet |
+| Métadonnées | `metadata` | ce que votre application ajoute : adresse IP, identifiant de requête | les données de l'objet |
+
+## Les deux hooks
+
+```ts
+definePlugin(contract, {
+  hooks: {
+    // Dans la transaction de l'action, juste avant sa validation.
+    beforeCommit: async (tx, action) => {},
+    // Quand l'action est terminée, réussie ou non.
+    after: async (ctx, action) => {},
+  },
+});
+```
+
+| | `beforeCommit` | `after` |
+| --- | --- | --- |
+| Quand | avant chaque validation | une fois, à la fin |
+| Reçoit | `tx`, sur les tables de **votre** plugin | le contexte d'une commande de votre plugin |
+| Appelé si l'action est refusée | non | oui |
+| S'il échoue | la transaction est annulée | l'erreur est journalisée, l'action reste faite |
+| Si le serveur tombe | rien n'est perdu | peut ne jamais s'exécuter |
+
+Dans `beforeCommit`, pas d'e-mail ni d'appel réseau : la transaction attend.
+
+```mermaid
+flowchart TD
+  A["appel : billing, $as, HTTP, ctx.use, écouteur, tâche, page"] --> B{"entrée valide et accès accordé ?"}
+  B -- non --> R["after : refused ou failed"]
+  B -- oui --> C{"l'action ouvre une transaction ?"}
+  C -- oui --> D["beforeCommit : dans la transaction"]
+  C -- non --> E["after seul"]
+  D --> E
+```
+
+### Ce qui les déclenche
+
+| Notion du cœur | `beforeCommit` | `after` |
+| --- | --- | --- |
+| Commande, y compris d'un prestataire | oui | oui |
+| Requête | seulement si elle écrit | oui |
+| Tâche planifiée | à chaque transaction | oui |
+| Écouteur d'événement | oui | oui |
+| Page | non | oui |
+| Appel entre plugins, `ctx.use` | oui | oui |
+
+N'en déclenchent pas : la publication d'un événement (`on` existe), chaque ligne écrite, les fonctions internes d'un plugin, et une requête web rejetée avant d'atteindre une fonction (401, adresse inconnue, origine refusée).
+
+Une écriture qu'un prestataire demande à son plugin fait partie de la fonction du prestataire : elle n'est pas une action de plus.
+
+## Le plugin Auditor
+
+```ts
+createBilling({
+  plugins: [
+    invoicing(options),
+    auditor({ reads: false, ignore: ['notifications.*', 'catalog.listProducts'] }),
+  ],
+});
+
+await billing.$handler(request, { caller, metadata: { ip, requestId } });
+await billing.$as(caller, { metadata: { requestId } }).invoicing.void(input);
+```
+
+`reads` : enregistrer aussi les lectures, éteint par défaut. Les refus d'une lecture sont toujours enregistrés.
+
+| Motif de `ignore` | Ignore |
+| --- | --- |
+| `catalog.listProducts` | cette action |
+| `notifications.*` | toutes les actions du plugin |
+| `payments.manual.*` | toutes les fonctions de ce prestataire |
+
+L'étoile ne va qu'à la fin. Une action ignorée ne laisse aucune entrée, refus et échecs compris. Un motif mal écrit n'ignore rien.
+
+L'entrée envoyée par l'appelant **n'est pas enregistrée** : elle peut contenir des données personnelles.
+
+`auditor.list` et `auditor.get` relisent le journal. Leur action d'accès est `auditor.read`, sans personne concernée : votre règle décide qui lit. Aucune fonction ne modifie ni ne supprime une entrée.
+
+### La cible
+
+Elle vient, dans l'ordre :
+
+1. de ce que l'opération déclare : `target: (input) => ({ type: 'invoice', id: input.invoiceId })` ;
+2. sinon du `subject` du premier événement publié (`invoice/inv_12`) ;
+3. sinon elle reste vide.
+
+La cible déclarée est lue avant la règle d'accès : une action refusée la garde.
+
+Les plugins fournis la déclarent partout où l'entrée désigne l'objet :
+
+| Plugin | Cible |
+| --- | --- |
+| `catalog` | `product`, par sa clé |
+| `checkout` | `checkout-session` ; pour `createSession`, l'objet à payer |
+| `entitlements` | le client ; `operation`, `subscription`, `seat-pool` ou `grant` selon l'action |
+| `invoicing` | `invoice` ou `quote` ; pour `recordAdvance`, le destinataire ; pour `produceDocument`, le document |
+| `notifications` | `notification`, par sa clé |
+| `payments` | `startAttempt`, `declare`, `record` : l'objet payé ; `confirm`, `reject` : `payment-attempt` |
+| `subscriptions` | `subscription`, `plan`, `offer` ou `period` ; pour `createOffer`, l'abonné |
+| `workflows` | `workflow` (`nom/clé`) ou `workflow-step` |
+
+Quatre actions créent l'objet et n'ont rien à désigner en entrée : `invoicing.createDraft`, `invoicing.createQuoteDraft`, `subscriptions.createPlan` et `subscriptions.subscribe`. Seule `subscribe` en reçoit une de son événement, quand elle réussit.
+
+### L'effet
+
+Une commande a l'effet `write`, une requête `read`. `effect: 'money'` marque une action qui constate de l'argent reçu ou rendu, ou qui change ce qu'un client doit. Il se déclare sur une opération, une fonction de prestataire ou un écouteur, `on(Event, handler, { effect: 'money' })`.
+
+| Plugin | Actions `money` |
+| --- | --- |
+| `payments` | `startAttempt` ; `manual` : `declare`, `confirm`, `reject`, `record` |
+| `invoicing` | `issue`, `void`, `replace`, `issueCreditNote`, `issueDebitNote`, `recordPayment`, `recordAdvance`, `convertQuote`, écouteur de `PaymentSucceeded` |
+| `subscriptions` | `subscribe`, `acceptOffer`, `activatePeriod`, `renew`, `changePlan`, `cancel`, `addSeats`, `removeSeats`, écouteurs de `PaymentSucceeded`, `InvoiceSettled` et `OverageClaimed` |
+| `checkout` | `pay` |
+| `entitlements` | `claimOverage` |
+
+Ne le sont pas : les prix du catalogue et des offres, les brouillons et devis, la consommation (`consume`, `record`) et les droits accordés.
+
+## Ce qui est garanti
+
+| Cas | Garantie |
+| --- | --- |
+| Action qui écrit | l'entrée et les données sont validées ensemble, ou pas du tout |
+| L'entrée ne peut pas être écrite | l'action est annulée |
+| Refus, lecture, échec, action sans transaction | écrite à part : un échec d'écriture est signalé, sans faire échouer l'appel |
+| Le serveur tombe entre l'action et cette écriture à part | l'entrée est perdue |
+
+Une commande non atomique peut valider plusieurs transactions : elle laisse alors **une entrée par transaction**, avec le même `actionId`.
+
+La table ne porte aucun numéro global : les plugins ne font pas la queue pour elle.
+
+## Modèle de données
+
+```mermaid
+erDiagram
+  billing_audit_entries {
+    string id PK
+    string actionId
+    string operation
+    string kind
+    string effect
+    string origin
+    string actorType
+    string actorId
+    string targetType
+    string targetId
+    string outcome
+    string errorCode
+    json metadata
+    timestamp time
+  }
+```
+
+| Colonne | Contenu | Vide quand |
+| --- | --- | --- |
+| `actionId` | une demande : commun à ses entrées et à ses appels `ctx.use` | jamais |
+| `operation` | `entitlements.consume` | jamais |
+| `kind` | `command`, `query`, `task`, `listener`, `page` | jamais |
+| `effect` | `read`, `write`, `money` | jamais |
+| `origin` | `application`, `caller`, `plugin`, `event`, `task` | jamais |
+| `actorType`, `actorId` | l'auteur de la demande ; dans un écouteur, celui de l'événement | appel de l'application, tâche, événement sans auteur |
+| `targetType`, `targetId` | l'objet visé | cible inconnue |
+| `outcome` | `done`, `refused`, `failed` | jamais |
+| `errorCode` | code de l'erreur ; pour un refus : `closed`, `anonymous`, `not-found`, `refused` | résultat `done` |
+| `metadata` | objet libre de votre application | rien de transmis |
+| `time` | instant donné par l'horloge de l'application | jamais |
+
+Index : `targetId`, `actorId`, `operation`, `actionId`, `time`.
+
+L'entrée d'un écouteur et de ses appels `ctx.use` nomme l'auteur de l'événement : un patient paie, l'abonnement s'active, et l'entrée nomme le patient. Ce que l'écouteur publie reste sans auteur, comme avant : un écouteur plus loin dans la chaîne n'a donc plus d'acteur.
+
+## Hors de la première version
+
+| Sujet | Pourquoi plus tard |
+| --- | --- |
+| Durée de conservation et purge | une règle légale à choisir avec vous |
+| Chaînage des entrées par empreinte, contre la modification | impose un ordre global, donc une file d'attente |
+| Copie de l'entrée ou de la ligne avant et après | données personnelles, volume |
+| Envoi vers un outil extérieur | un écouteur ou une tâche suffira |

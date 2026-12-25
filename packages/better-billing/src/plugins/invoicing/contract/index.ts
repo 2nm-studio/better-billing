@@ -65,6 +65,7 @@ export const discardDraft = invoicingApi.command('discardDraft', {
 })
 /** Une facture neuve, ou le brouillon désigné par `invoiceId`. */
 export const issue = invoicingApi.command('issue', {
+  effect: 'money',
   title: 'Émettre une facture',
   tag: 'invoices',
   input: z.union([
@@ -75,6 +76,7 @@ export const issue = invoicingApi.command('issue', {
 })
 /** Annule une facture que personne n'a payée. */
 export const voidInvoice = invoicingApi.command('void', {
+  effect: 'money',
   title: 'Annuler une facture',
   tag: 'invoices',
   input: ById,
@@ -82,18 +84,21 @@ export const voidInvoice = invoicingApi.command('void', {
 })
 /** La nouvelle facture est émise et l'ancienne fermée, ensemble. */
 export const replace = invoicingApi.command('replace', {
+  effect: 'money',
   title: 'Remplacer une facture',
   tag: 'invoices',
   input: DocumentInput.extend({ idempotencyKey: Key, invoiceId: Text }),
   output: InvoiceView,
 })
 export const issueCreditNote = invoicingApi.command('issueCreditNote', {
+  effect: 'money',
   title: 'Émettre un avoir',
   tag: 'invoices',
   input: AdjustmentInput,
   output: AdjustmentView,
 })
 export const issueDebitNote = invoicingApi.command('issueDebitNote', {
+  effect: 'money',
   title: 'Émettre une note de débit',
   tag: 'invoices',
   input: AdjustmentInput,
@@ -165,6 +170,7 @@ export const cancelQuote = invoicingApi.command('cancelQuote', {
 })
 /** La facture est émise avec les lignes, les prix et les taux du devis. */
 export const convertQuote = invoicingApi.command('convertQuote', {
+  effect: 'money',
   title: 'Convertir un devis en facture',
   tag: 'quotes',
   input: z.object({ dueOn: z.iso.date().optional(), idempotencyKey: Key, quoteId: Text }),
@@ -212,12 +218,14 @@ export const QuoteConverted = invoicingApi.event('QuoteConverted', {
 })
 
 export const recordPayment = invoicingApi.command('recordPayment', {
+  effect: 'money',
   title: 'Imputer un paiement',
   tag: 'settlements',
   input: PaymentInput,
   output: SettlementView,
 })
 export const recordAdvance = invoicingApi.command('recordAdvance', {
+  effect: 'money',
   title: 'Enregistrer une avance',
   tag: 'settlements',
   input: AdvanceInput,

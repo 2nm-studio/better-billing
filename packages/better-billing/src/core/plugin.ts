@@ -1,4 +1,4 @@
-import type { AccessRule } from './access.js'
+import type { AccessRule, Ref } from './access.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
   Contract,
@@ -21,6 +21,7 @@ import type {
   WithAdded,
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
+import type { Effect, Hooks } from './hooks.js'
 import type { HttpRoute } from './http/routes.js'
 import type { Pages } from './pages.js'
 import type {
@@ -86,6 +87,8 @@ export type Dependency = Operation | EventDefinition
 export type Handler = (context: never, input: never) => unknown
 export type LentHandler = (context: never, input: never, instance: never) => unknown
 export interface Listener<Received = never> {
+  /** `write` sans rien dire. */
+  readonly effect?: Effect | undefined
   readonly event: EventDefinition
   readonly handler: (context: Received, event: never) => unknown
 }
@@ -97,7 +100,8 @@ export interface Listener<Received = never> {
 export const on = <E extends EventDefinition, Received = Context>(
   event: E,
   handler: (context: Received, event: CloudEvent<InferOutput<E['data']>>) => void | Promise<void>,
-): Listener<Received> => ({ event, handler })
+  options: { readonly effect?: Effect | undefined } = {},
+): Listener<Received> => ({ ...options, event, handler })
 
 export type Handlers = Readonly<
   Record<
@@ -106,6 +110,7 @@ export type Handlers = Readonly<
       readonly access?: AccessRule<never, never> | undefined
       readonly handler: Handler
       readonly http?: HttpRoute | undefined
+      readonly target?: ((input: never) => Ref | null | undefined) | undefined
     }
   >
 >
@@ -122,6 +127,8 @@ export interface Plugin<
   readonly additions?: Added
   readonly commands: Handlers
   readonly contract: Contract<Id, Version, Pieces>
+  /** Ce qu'il fait à chaque action, de ce plugin ou d'un autre. */
+  readonly hooks: Hooks
   /** Le code des opérations que chaque emplacement prête. */
   readonly lends: Readonly<Record<string, Readonly<Record<string, LentHandler>> | undefined>>
   /** Type seulement : ce que `createBilling` doit trouver dans la liste. */
@@ -152,6 +159,10 @@ type HandlersOf<Pieces, Kind extends Operation['kind'], Received, Reading> = {
     readonly handler: Handle<X, Received>
     /** Sans elle, la fonction n'a pas d'adresse. Demande une règle d'accès. */
     readonly http?: HttpRoute | undefined
+    /** L'objet sur lequel elle agit, lu dans son entrée. */
+    readonly target?: X extends Operation
+      ? ((input: InferOutput<X['input']>) => Ref | null | undefined) | undefined
+      : never
   }
 }
 
@@ -200,6 +211,7 @@ export const definePlugin = <
 >(
   contract: Contract<Id, Version, Pieces>,
   definition: {
+    readonly hooks?: Hooks<Context<Required[number], Optional[number], CallsOf<Pieces>>> | undefined
     readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
     readonly pages?: Pages | undefined
@@ -250,6 +262,7 @@ export const definePlugin = <
 > => ({
   commands: definition.commands ?? {},
   contract,
+  hooks: definition.hooks ?? {},
   lends: definition.lends ?? {},
   on: definition.on ?? [],
   optional: definition.optional ?? [],

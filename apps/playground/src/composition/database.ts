@@ -110,6 +110,23 @@ const billingWorkflowSteps = pgTable(
   (table) => [unique().on(table.runId, table.step)],
 )
 
+const billingAuditEntries = pgTable('billing_audit_entries', {
+  actionId: text('action_id').notNull(),
+  actorId: text('actor_id'),
+  actorType: text('actor_type'),
+  effect: text('effect').notNull(),
+  errorCode: text('error_code'),
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  metadata: jsonb('metadata'),
+  operation: text('operation').notNull(),
+  origin: text('origin').notNull(),
+  outcome: text('outcome').notNull(),
+  targetId: text('target_id'),
+  targetType: text('target_type'),
+  time: instant('time').notNull(),
+})
+
 const billingPayments = pgTable('billing_payments', {
   amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
   createdAt: instant('created_at').notNull(),
@@ -149,6 +166,7 @@ const billingPaymentTransitions = pgTable('billing_payment_transitions', {
 })
 
 const schema = {
+  billing_audit_entries: billingAuditEntries,
   billing_payment_attempts: billingPaymentAttempts,
   billing_payment_transitions: billingPaymentTransitions,
   billing_payments: billingPayments,
@@ -229,6 +247,22 @@ await client.exec(`
     retry_at text not null,
     subject text,
     unique (consumer, event_id)
+  );
+  create table billing_audit_entries (
+    action_id text not null,
+    actor_id text,
+    actor_type text,
+    effect text not null,
+    error_code text,
+    id text primary key,
+    kind text not null,
+    metadata jsonb,
+    operation text not null,
+    origin text not null,
+    outcome text not null,
+    target_id text,
+    target_type text,
+    time timestamp(3) not null
   );
   create table billing_payments (
     amount_minor bigint not null,

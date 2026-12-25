@@ -53,6 +53,16 @@ export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'
 export type { ProcessFailure, ProcessReport } from './events/process.js'
 export type { Publish, PublishOptions } from './events/publish.js'
+export type {
+  Action,
+  ActionKind,
+  ActionOrigin,
+  Effect,
+  EndedAction,
+  Hooks,
+  Metadata,
+  Outcome,
+} from './hooks.js'
 export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'

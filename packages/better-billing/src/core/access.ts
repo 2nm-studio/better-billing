@@ -44,6 +44,11 @@ export class AccessError extends Error {
 
 type Refusal = 'closed' | 'anonymous' | 'not-found' | 'refused'
 
+/** La raison d'un refus, gardée à part : l'erreur ne la montre pas. */
+const reasons = new WeakMap<AccessError, Refusal>()
+
+export const reasonOf = (error: AccessError): Refusal | undefined => reasons.get(error)
+
 const filled = (value: unknown): boolean => typeof value === 'string' && value !== ''
 
 /** Un identifiant vide ou absent ne désigne personne. */
@@ -72,7 +77,9 @@ export const admission =
   async (caller: Ref | null | undefined, input: unknown): Promise<void> => {
     const refuse = (reason: Refusal): AccessError => {
       console.warn('better-billing: access denied', { caller, operation, reason })
-      return new AccessError()
+      const error = new AccessError()
+      reasons.set(error, reason)
+      return error
     }
     if (!(rule && authorize)) {
       throw refuse('closed')

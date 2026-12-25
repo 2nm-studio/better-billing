@@ -34,6 +34,8 @@ import { processorOf, retryDelaysOf } from './events/process.js'
 import type { Clock } from './events/publish.js'
 import { counterFor } from './events/publish.js'
 import { publishes } from './events/tables.js'
+import type { ActionKind, ActionOrigin, Effect, Metadata, Running, Track } from './hooks.js'
+import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
 import { basePathOf, httpHandler } from './http/handler.js'
 import type { HttpMethod, HttpRoute } from './http/routes.js'
@@ -124,7 +126,10 @@ type Apis<Plugins extends readonly Plugin[]> = {
 
 export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   /** Les mêmes appels, au nom de quelqu'un : la règle d'accès est vérifiée. */
-  readonly $as: (caller: Ref | null | undefined) => Apis<Plugins>
+  readonly $as: (
+    caller: Ref | null | undefined,
+    options?: { readonly metadata?: Metadata | undefined },
+  ) => Apis<Plugins>
   /** Répond à une requête web, au nom de l'appelant donné. */
   readonly $handler: HttpHandler
   /** Exécute une tâche planifiée, par son nom. */
@@ -147,9 +152,18 @@ type Missing<Plugins extends readonly Plugin[]> = Exclude<
 
 /** Ce qu'un appel apporte avec son entrée. */
 interface Entry {
+  /** L'auteur d'origine, pour le journal quand l'appel n'a pas d'auteur. */
+  readonly actor?: Ref | undefined
   readonly author?: Ref | undefined
   /** Vérifie l'accès, une fois l'entrée validée. */
   readonly check?: ((value: unknown) => Promise<void>) | undefined
+  /** La demande qui appelle par `ctx.use`. */
+  readonly id?: string | undefined
+  readonly metadata?: Metadata | undefined
+  /** Sans précision, c'est l'application. */
+  readonly origin?: ActionOrigin | undefined
+  /** L'action dont fait partie une écriture prêtée. */
+  readonly running?: Running | undefined
 }
 
 type Invoke = (input: unknown, entry?: Entry) => Promise<unknown>
@@ -166,6 +180,7 @@ const openedPages = (
   plugins: readonly Plugin[],
   authorize: Authorize | undefined,
   request: () => PageRequest,
+  track: Track,
 ): readonly OpenedOperation[] =>
   plugins.flatMap((plugin) =>
     Object.entries(plugin.pages).map(([name, { action, path = name, respond }]) => {
@@ -178,13 +193,29 @@ const openedPages = (
       })
       return {
         route: pageRouteOf(id, name, path),
-        run: async (_input: unknown, caller: Ref | null | undefined, accepted: () => void) => {
-          accepted()
-          await check(caller, null)
-          const { body, contentType } = respond(request())
-          const headers = { 'cache-control': 'no-store', 'content-type': contentType }
-          return new Response(body, { headers })
-        },
+        run: async (
+          _input: unknown,
+          caller: Ref | null | undefined,
+          accepted: () => void,
+          metadata?: Metadata,
+        ) =>
+          await track(
+            {
+              actor: authorOf(caller),
+              effect: 'read',
+              kind: 'page',
+              metadata,
+              operation: `${id}.${name}`,
+              origin: 'caller',
+            },
+            async () => {
+              accepted()
+              await check(caller, null)
+              const { body, contentType } = respond(request())
+              const headers = { 'cache-control': 'no-store', 'content-type': contentType }
+              return new Response(body, { headers })
+            },
+          ),
       }
     }),
   )
@@ -211,9 +242,11 @@ const openedOperation = (
   return {
     listing: { description, input: inputSchema, instance, kind, output, plugin, tag, title },
     route: routeOf(plugin, operation, http, instance),
-    run: (input, caller, accepted) =>
+    run: (input, caller, accepted, metadata) =>
       call(input, {
         author: authorOf(caller),
+        metadata,
+        origin: 'caller',
         check: async (value) => {
           accepted()
           await check(caller, value)
@@ -235,24 +268,40 @@ interface Rows {
 const authorOf = (caller: Ref | null | undefined): Ref | undefined =>
   caller ? { id: caller.id, type: caller.type } : undefined
 
-const invoke =
-  (
-    name: string,
-    schemas: Schemas,
-    run:
-      | SlotHandler
-      | ((
-          input: unknown,
-          pending: Pending,
-          author?: Ref,
-          keep?: (settle: Settle) => void,
-        ) => unknown),
-    { returns, store, writes }: Rows = {},
-  ): Invoke =>
-  async (input, { author, check } = {}) => {
+/** Ce qu'il faut pour suivre une fonction comme une action. */
+interface Tracked {
+  readonly effect: Effect
+  readonly kind: ActionKind
+  readonly target?: ((input: never) => Ref | null | undefined) | undefined
+  readonly track: Track
+}
+
+const invoke = (
+  name: string,
+  schemas: Schemas,
+  run:
+    | SlotHandler
+    | ((
+        input: unknown,
+        pending: Pending,
+        author?: Ref,
+        keep?: (settle: Settle) => void,
+        running?: Running,
+      ) => unknown),
+  { returns, store, writes }: Rows = {},
+  tracked?: Tracked,
+): Invoke => {
+  const perform = async (
+    input: unknown,
+    { author, check }: Entry,
+    running: Running | undefined,
+  ) => {
     const taken = writes ? await takeAdded(name, writes, input) : undefined
     const value = await validate(schemas.input, taken ? taken.rest : input, 'INPUT_INVALID', name)
     const pending: Pending = new Map(writes && taken ? [[writes.name, taken.values]] : [])
+    if (tracked?.target) {
+      running?.aim(Reflect.apply(tracked.target, undefined, [value]))
+    }
     await check?.(value)
     let settle: Settle | undefined
     const keep = (kept: Settle) => {
@@ -262,7 +311,7 @@ const invoke =
     try {
       output = await validate(
         schemas.output,
-        await Reflect.apply(run, undefined, [value, pending, author, keep]),
+        await Reflect.apply(run, undefined, [value, pending, author, keep, running]),
         'OUTPUT_INVALID',
         name,
       )
@@ -274,6 +323,19 @@ const invoke =
     }
     return returns && store ? await withReturned(name, returns, output, store) : output
   }
+
+  return async (input, entry = {}) => {
+    if (!tracked) {
+      return await perform(input, entry, entry.running)
+    }
+    const { effect, kind, track } = tracked
+    const { actor, author = actor, id, metadata, origin = 'application' } = entry
+    return await track(
+      { actor: author, effect, id, kind, metadata, operation: name, origin },
+      async (running) => await perform(input, entry, running),
+    )
+  }
+}
 
 const operationsOf = (plugin: Plugin): readonly Operation[] =>
   plugin.contract.pieces.filter(
@@ -287,6 +349,7 @@ const definitionOf = (
   readonly access?: AccessRule<never, never> | undefined
   readonly handler: Handler
   readonly http?: HttpRoute | undefined
+  readonly target?: ((input: never) => Ref | null | undefined) | undefined
 } => {
   const section = operation.kind === 'command' ? plugin.commands : plugin.queries
   const entry = Object.hasOwn(section, operation.name) ? section[operation.name] : undefined
@@ -361,7 +424,7 @@ const detailsOf = (slot: ProviderShape, filler: Filler): unknown => {
 type Context = ReturnType<typeof contextFor>
 
 interface ProviderFunction {
-  readonly context: (author?: Ref) => unknown
+  readonly context: (author?: Ref, running?: Running) => unknown
   readonly definition: FillerOperation
   readonly instance: string
   readonly kind: OperationKind
@@ -390,20 +453,29 @@ const providerFunctions = (
           const call = invoke(
             `${plugin.contract.id}.${name}`,
             schemas,
-            (input: unknown, pending: Pending, author?: Ref, keep?: (settle: Settle) => void) => {
-              const scope = context(pending, { author }, true)
+            (
+              input: unknown,
+              pending: Pending,
+              author?: Ref,
+              keep?: (settle: Settle) => void,
+              running?: Running,
+            ) => {
+              const scope = context(pending, { author, running }, true)
               keep?.(scope.settle)
               return Reflect.apply(handler, undefined, [scope.command, input, instance])
             },
           )
           return [name, call] as const
         })
-        const received = (author?: Ref) =>
+        const received = (author?: Ref, running?: Running) =>
           Object.freeze({
             instance: filler.id,
             now,
             owner: Object.fromEntries(
-              lent.map(([name, call]) => [name, (input: unknown) => call(input, { author })]),
+              lent.map(([name, call]) => [
+                name,
+                (input: unknown) => call(input, { author, running }),
+              ]),
             ),
           })
         const provided = (kind: OperationKind, entries: Filler['commands']) =>
@@ -456,11 +528,18 @@ const contextFor = (
       }
       // Vérifié à l'entrée seulement ; l'auteur suit, c'est la même demande.
       return async (input) => {
+        const { author, running } = origin
         // L'autre plugin a sa propre transaction : une annulation ne la déferait pas.
         if (database.isOpen()) {
           throw new DatabaseError('CALL_IN_TRANSACTION', name)
         }
-        return await call(input, { author: origin.author })
+        return await call(input, {
+          actor: running?.actor,
+          author,
+          id: running?.id,
+          metadata: running?.metadata,
+          origin: 'plugin',
+        })
       }
     }
     const query = { db: database.db, now, repository: database.repository, slot, use }
@@ -545,11 +624,12 @@ const consumersOf = (
   plugins: readonly Plugin[],
   present: ReadonlyMap<string, Plugin>,
   contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
+  track: Track,
 ): readonly Consumer[] =>
   plugins.flatMap((plugin) => {
     const { id } = plugin.contract
     const reactions = new Map<string, Reaction>()
-    for (const { event, handler } of plugin.on) {
+    for (const { effect = 'write', event, handler } of plugin.on) {
       if (!present.has(event.plugin)) {
         continue
       }
@@ -560,8 +640,22 @@ const consumersOf = (
       reactions.set(type, {
         event,
         run: async (received, listening) => {
-          const context = contexts.get(id)?.(new Map(), { listening }).command
-          await Reflect.apply(handler, undefined, [context, received])
+          // L'acteur suit jusqu'au journal, pas jusqu'aux événements publiés.
+          const { authid, authtype } = received
+          const author = authid && authtype ? { id: authid, type: authtype } : undefined
+          await track(
+            {
+              actor: author,
+              effect,
+              kind: 'listener',
+              operation: `${id}.on.${event.name}`,
+              origin: 'event',
+            },
+            async (running) => {
+              const scope = contexts.get(id)?.(new Map(), { listening, running })
+              await Reflect.apply(handler, undefined, [scope?.command, received])
+            },
+          )
         },
       })
     }
@@ -603,14 +697,21 @@ const declaredTasks = (
   plugins: readonly Plugin[],
   contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
   follow: (call: Invoke) => Invoke,
+  track: Track,
 ): Runnable[] =>
   plugins.flatMap((plugin) => {
     const { id } = plugin.contract
     return Object.entries(plugin.tasks).map(([key, { cron, handler, timeZone = 'UTC' }]) => {
-      const call = follow(async () => {
-        const context = contexts.get(id)?.().command
-        return await Reflect.apply(handler, undefined, [context])
-      })
+      const call = follow(
+        async () =>
+          await track(
+            { effect: 'write', kind: 'task', operation: `${id}.${key}`, origin: 'task' },
+            async (running) => {
+              const context = contexts.get(id)?.(new Map(), { running }).command
+              return await Reflect.apply(handler, undefined, [context])
+            },
+          ),
+      )
       return { run: () => call(undefined), task: { cron, name: `${id}.${key}`, timeZone } }
     })
   })
@@ -638,6 +739,10 @@ export function createBilling(
   const opened: OpenedOperation[] = []
   const contexts = new Map<string, ReturnType<typeof contextFor>>()
   checkDocumentable(plugins)
+  const clock = options.advanced?.clock
+  // Une copie à chaque appel : un plugin qui la modifie ne change rien ailleurs.
+  const now: Clock = () => new Date(clock?.() ?? Date.now())
+  const track = trackerOf(plugins, (id) => contexts.get(id)?.().command, now)
   const described = describeTables(plugins, options.schema)
   const tables = [...described.values()]
   if (tables.length > 0 && !options.database) {
@@ -649,9 +754,6 @@ export function createBilling(
       : undefined
   const ensureCounter = store ? counterFor(store) : () => Promise.resolve()
   const turns = store ? turnsOf(store) : undefined
-  const clock = options.advanced?.clock
-  // Une copie à chaque appel : un plugin qui la modifie ne change rien ailleurs.
-  const now: Clock = () => new Date(clock?.() ?? Date.now())
   let publications = 0
   let processor = idle
   const runtime = turns && {
@@ -724,12 +826,18 @@ export function createBilling(
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation): readonly [string, Exposed] => {
       const name = `${id}.${operation.name}`
-      const { access, handler, http } = definitionOf(plugin, operation)
+      const { access, handler, http, target } = definitionOf(plugin, operation)
       const call = invoke(
         name,
         operation,
-        (input: unknown, pending: Pending, author?: Ref, keep?: (settle: Settle) => void) => {
-          const scope = context(pending, { author }, operation.atomic === true)
+        (
+          input: unknown,
+          pending: Pending,
+          author?: Ref,
+          keep?: (settle: Settle) => void,
+          running?: Running,
+        ) => {
+          const scope = context(pending, { author, running }, operation.atomic === true)
           keep?.(scope.settle)
           return Reflect.apply(handler, undefined, [scope[operation.kind], input])
         },
@@ -737,6 +845,12 @@ export function createBilling(
           returns: operation.returns && described.get(operation.returns),
           store,
           writes: operation.writes && described.get(operation.writes),
+        },
+        {
+          effect: operation.effect ?? (operation.kind === 'command' ? 'write' : 'read'),
+          kind: operation.kind,
+          target,
+          track,
         },
       )
       // `ctx.use` garde l'appel nu.
@@ -763,8 +877,21 @@ export function createBilling(
       const call = invoke(
         `${id}.${instance}.${name}`,
         definition,
-        (input: unknown, _pending: Pending, author?: Ref) =>
-          Reflect.apply(definition.handler, undefined, [provided.context(author), input]),
+        (
+          input: unknown,
+          _pending: Pending,
+          author?: Ref,
+          _keep?: (settle: Settle) => void,
+          running?: Running,
+        ) =>
+          Reflect.apply(definition.handler, undefined, [provided.context(author, running), input]),
+        {},
+        {
+          effect: definition.effect ?? (kind === 'command' ? 'write' : 'read'),
+          kind,
+          target: definition.target,
+          track,
+        },
       )
       const { access, http } = definition
       const api = open(plugin, context, operation, call, {
@@ -780,7 +907,7 @@ export function createBilling(
 
   const basePath = basePathOf(options)
   let finished: Registry
-  opened.push(...openedPages(plugins, authorize, () => ({ basePath, registry: finished })))
+  opened.push(...openedPages(plugins, authorize, () => ({ basePath, registry: finished }), track))
 
   /** L'API de tous les plugins, chaque opération ouverte comme `enter` le dit. */
   const facade = (enter: (operation: Exposed) => Invoke) => {
@@ -808,16 +935,21 @@ export function createBilling(
       (input) =>
         call(input),
   )
-  const $as = (caller: Ref | null | undefined) =>
+  const $as: Billing<[]>['$as'] = (caller, { metadata } = {}) =>
     Object.freeze(
       facade(
         ({ call, check }) =>
           (input) =>
-            call(input, { author: authorOf(caller), check: (value) => check(caller, value) }),
+            call(input, {
+              author: authorOf(caller),
+              check: (value) => check(caller, value),
+              metadata,
+              origin: 'caller',
+            }),
       ),
     )
 
-  const consumers = consumersOf(plugins, byId, contexts)
+  const consumers = consumersOf(plugins, byId, contexts, track)
   if (store && consumers.length > 0) {
     processor = processorOf(store, consumers, ensureCounter, retryDelays, now)
   }
@@ -848,8 +980,11 @@ export function createBilling(
 
   const $handler = httpHandler(opened, options)
 
-  const runnables = declaredTasks(plugins, contexts, (call) =>
-    followedBy(call, () => publications, process),
+  const runnables = declaredTasks(
+    plugins,
+    contexts,
+    (call) => followedBy(call, () => publications, process),
+    track,
   )
   if (consumers.length > 0) {
     runnables.push({ run: $processEvents, task: EVENTS_TASK })

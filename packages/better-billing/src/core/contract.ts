@@ -1,6 +1,7 @@
-import type { AccessRule } from './access.js'
+import type { AccessRule, Ref } from './access.js'
 import type { Extension, Field, Fields, Index, Table } from './database/table.js'
 import { field } from './database/table.js'
+import type { Effect } from './hooks.js'
 import type { HttpRoute } from './http/routes.js'
 import type {
   RepositoryDefinition,
@@ -45,6 +46,8 @@ export interface Operation<
 > extends Tagged {
   /** Commande dont les écritures ne sont validées qu'avec sa sortie. */
   readonly atomic?: boolean | undefined
+  /** Ce que l'opération touche ; `write` ou `read` selon sa sorte, sans rien dire. */
+  readonly effect?: Effect | undefined
   readonly input: Io['input']
   readonly kind: Kind
   readonly name: Name
@@ -91,10 +94,12 @@ export type OperationSchemas = Readonly<Record<string, Schemas>>
 /** Une fonction qu'un prestataire apporte, telle que le cœur la range. */
 export interface FillerOperation extends Described {
   readonly access?: AccessRule<never, never> | undefined
+  readonly effect?: Effect | undefined
   readonly handler: SlotHandler
   readonly http?: HttpRoute | undefined
   readonly input: Schemas['input']
   readonly output: Schemas['output']
+  readonly target?: ((input: never) => Ref | null | undefined) | undefined
 }
 
 export interface Filler<
@@ -134,12 +139,15 @@ export interface FillerDefinition<
 > extends Described {
   /** Sans règle, seule l'application peut appeler. */
   readonly access?: AccessRule<Received, InferOutput<Input>> | undefined
+  readonly effect?: Effect | undefined
   readonly handler: (
     context: Received,
     input: InferOutput<Input>,
   ) => InferInput<Output> | Promise<InferInput<Output>>
   readonly http?: HttpRoute | undefined
   readonly input: Input
+  /** L'objet sur lequel elle agit, lu dans son entrée. */
+  readonly target?: ((input: InferOutput<Input>) => Ref | null | undefined) | undefined
 }
 
 export type InputSchemas = Readonly<Record<string, Schemas['input']>>
@@ -248,6 +256,10 @@ export interface Atomic {
   readonly atomic?: boolean | undefined
 }
 
+export interface Affecting {
+  readonly effect?: Effect | undefined
+}
+
 export interface Returning<Returns extends string> {
   readonly returns?: Table<Returns> | undefined
 }
@@ -337,11 +349,17 @@ export const contract = <
       Returns extends string = never,
     >(
       name: Name,
-      schemas: Io & Returning<Returns> & Writing<Writes> & Atomic & Tagged<TagOf<About>>,
+      schemas: Io &
+        Returning<Returns> &
+        Writing<Writes> &
+        Atomic &
+        Affecting &
+        Tagged<TagOf<About>>,
     ): Operation<Id, Version, 'command', Name, Io, Writes, Returns> => ({
       ...owner,
       ...taggedOf(schemas),
       atomic: schemas.atomic,
+      effect: schemas.effect,
       input: schemas.input,
       kind: 'command',
       name,
@@ -388,10 +406,11 @@ export const contract = <
 
     query: <const Name extends string, Io extends Schemas, Returns extends string = never>(
       name: Name,
-      schemas: Io & Returning<Returns> & Tagged<TagOf<About>>,
+      schemas: Io & Returning<Returns> & Affecting & Tagged<TagOf<About>>,
     ): Operation<Id, Version, 'query', Name, Io, never, Returns> => ({
       ...owner,
       ...taggedOf(schemas),
+      effect: schemas.effect,
       input: schemas.input,
       kind: 'query',
       name,

@@ -55,17 +55,21 @@ export const checkout = ({ options: arrange = (offered) => offered, url }: Check
   definePlugin(contract, {
     commands: {
       cancelSession: {
+        target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         handler: async (ctx, { sessionId }) => await sessions.cancelSession(ctx, sessionId),
       },
       createSession: {
+        target: ({ target }) => target,
         handler: async (ctx, input) => await sessions.createSession(url, ctx, input),
       },
       pay: {
+        target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         access: own('checkout.pay'),
         handler: async (ctx, input) => await sessions.pay(ctx, input),
         http: true,
       },
       regenerateDocument: {
+        target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         access: own('checkout.document'),
         handler: async (ctx, input) => {
           const owned = await sessions.documentOfSession(ctx, input)

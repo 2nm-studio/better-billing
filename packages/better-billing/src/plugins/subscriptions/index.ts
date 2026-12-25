@@ -97,47 +97,81 @@ export const subscriptions = () =>
   definePlugin(contract, {
     // `payments` et `invoicing` sont facultatifs : sans eux, `activatePeriod` suffit.
     on: [
-      on(PaymentSucceeded, async (ctx, { data }) => await activation.paymentReceived(ctx, data)),
-      on(OverageClaimed, async (ctx, { data }) => {
-        const at = ctx.now().toISOString()
-        await ctx.transaction(async (tx) => await openOverage(tx, data, at))
+      on(PaymentSucceeded, async (ctx, { data }) => await activation.paymentReceived(ctx, data), {
+        effect: 'money',
       }),
-      on(InvoiceSettled, async (ctx, { data }) => await activation.invoiceSettled(ctx, data)),
+      on(
+        OverageClaimed,
+        async (ctx, { data }) => {
+          const at = ctx.now().toISOString()
+          await ctx.transaction(async (tx) => await openOverage(tx, data, at))
+        },
+        { effect: 'money' },
+      ),
+      on(InvoiceSettled, async (ctx, { data }) => await activation.invoiceSettled(ctx, data), {
+        effect: 'money',
+      }),
     ],
     optional: [PaymentSucceeded, InvoiceSettled, OverageClaimed],
     requires: [getProduct],
     commands: {
       acceptOffer: {
+        target: ({ offerId }) => ({ id: offerId, type: 'offer' }),
         access: onOffer('subscriptions.subscribe'),
         handler: offering.acceptOffer,
         http: true,
       },
-      activatePeriod: { access: manage, handler: activation.activatePeriod, http: true },
+      activatePeriod: {
+        target: ({ periodId }) => ({ id: periodId, type: 'period' }),
+        access: manage,
+        handler: activation.activatePeriod,
+        http: true,
+      },
       addSeats: {
+        target: ({ subscriptionId }) => ({ id: subscriptionId, type: 'subscription' }),
         access: onSubscription('subscriptions.change'),
         handler: lifecycle.addSeats,
         http: true,
       },
-      archivePlan: { access: manage, handler: planning.archivePlan, http: true },
+      archivePlan: {
+        target: ({ planId }) => ({ id: planId, type: 'plan' }),
+        access: manage,
+        handler: planning.archivePlan,
+        http: true,
+      },
       cancel: {
+        target: ({ subscriptionId }) => ({ id: subscriptionId, type: 'subscription' }),
         access: onSubscription('subscriptions.change'),
         handler: lifecycle.cancel,
         http: true,
       },
       changePlan: {
+        target: ({ subscriptionId }) => ({ id: subscriptionId, type: 'subscription' }),
         access: onSubscription('subscriptions.change'),
         handler: lifecycle.changePlan,
         http: true,
       },
-      createOffer: { access: manage, handler: offering.createOffer, http: true },
+      createOffer: {
+        target: ({ subscriber }) => subscriber,
+        access: manage,
+        handler: offering.createOffer,
+        http: true,
+      },
       createPlan: { access: manage, handler: planning.createPlan, http: true },
-      publishPlanVersion: { access: manage, handler: planning.publishPlanVersion, http: true },
+      publishPlanVersion: {
+        target: ({ planId }) => ({ id: planId, type: 'plan' }),
+        access: manage,
+        handler: planning.publishPlanVersion,
+        http: true,
+      },
       removeSeats: {
+        target: ({ subscriptionId }) => ({ id: subscriptionId, type: 'subscription' }),
         access: onSubscription('subscriptions.change'),
         handler: lifecycle.removeSeats,
         http: true,
       },
       renew: {
+        target: ({ subscriptionId }) => ({ id: subscriptionId, type: 'subscription' }),
         access: onSubscription('subscriptions.change'),
         handler: lifecycle.renew,
         http: true,
@@ -150,7 +184,12 @@ export const subscriptions = () =>
         handler: lifecycle.subscribe,
         http: true,
       },
-      withdrawOffer: { access: manage, handler: offering.withdrawOffer, http: true },
+      withdrawOffer: {
+        target: ({ offerId }) => ({ id: offerId, type: 'offer' }),
+        access: manage,
+        handler: offering.withdrawOffer,
+        http: true,
+      },
     },
     queries: {
       get: { access: onSubscription('subscriptions.read'), handler: lifecycle.get, http: true },

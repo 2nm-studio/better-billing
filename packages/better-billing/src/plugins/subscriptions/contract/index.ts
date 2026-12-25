@@ -65,6 +65,7 @@ export const listPublicPlans = subscriptionsApi.query('listPublicPlans', {
 })
 
 export const subscribe = subscriptionsApi.command('subscribe', {
+  effect: 'money',
   title: 'Souscrire',
   tag: 'contracts',
   input: z.object({ planVersionId: text, quantity: quantity.default(1), subscriber }),
@@ -83,36 +84,42 @@ export const list = subscriptionsApi.query('list', {
   output: subscriptions,
 })
 export const renew = subscriptionsApi.command('renew', {
+  effect: 'money',
   title: 'Renouveler',
   tag: 'contracts',
   input: bySubscription,
   output: period,
 })
 export const cancel = subscriptionsApi.command('cancel', {
+  effect: 'money',
   title: 'Résilier',
   tag: 'contracts',
   input: bySubscription,
   output: subscription,
 })
 export const changePlan = subscriptionsApi.command('changePlan', {
+  effect: 'money',
   title: 'Changer de plan',
   tag: 'contracts',
   input: z.object({ planVersionId: text, quantity: quantity.optional(), subscriptionId: text }),
   output: period,
 })
 export const addSeats = subscriptionsApi.command('addSeats', {
+  effect: 'money',
   title: 'Ajouter des places',
   tag: 'contracts',
   input: z.object({ quantity, subscriptionId: text }),
   output: period,
 })
 export const removeSeats = subscriptionsApi.command('removeSeats', {
+  effect: 'money',
   title: 'Retirer des places',
   tag: 'contracts',
   input: z.object({ quantity, subscriptionId: text }),
   output: subscription,
 })
 export const activatePeriod = subscriptionsApi.command('activatePeriod', {
+  effect: 'money',
   title: 'Activer une période',
   tag: 'contracts',
   input: z.object({ periodId: text, reference: text.optional() }),
@@ -132,6 +139,7 @@ export const getOffer = subscriptionsApi.query('getOffer', {
   output: offer.nullable(),
 })
 export const acceptOffer = subscriptionsApi.command('acceptOffer', {
+  effect: 'money',
   title: 'Accepter une offre',
   tag: 'offers',
   input: z.object({ offerId: text, quantity: quantity.default(1) }),
