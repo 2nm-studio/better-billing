@@ -34,14 +34,27 @@ await billing.entitlements.releaseSeat({ poolId: pool.id, beneficiary: bruno })
 ```
 
 - Un plan `reassignment: 'period-end'` refuse de libérer avant la fin de la période (`SEAT_LOCKED`).
-- Un plan `assignment: 'automatic'` demande à votre application qui installer :
+### Remplir les places toutes seules : `beneficiariesOf`
+Une **place** se donne à une **personne**, le bénéficiaire. La bibliothèque ne connaît pas vos employés. Avec un plan `assignment: 'automatic'`, elle vous les demande : « qui sont les gens d'Acme ? ».
 
 ```ts
 entitlements({
-  beneficiariesOf: async ({ customer, products }) => await membersOf(customer.id),
-})
+  // Vous répondez avec vos propres données.
+  beneficiariesOf: async ({ customer, products }) => {
+    const members = await db.members.of(customer.id);
+    return members.map((member) => ({ type: 'user', id: member.id }));
+  },
+});
 ```
-`autoAssignSeat({ customer, beneficiary })` installe une personne arrivée plus tard.
+
+| Quand elle appelle | Ce qui se passe |
+| --- | --- |
+| La période est réglée | les premières personnes de la liste prennent les places libres |
+| Des places ajoutées sont réglées | les personnes pas encore assises prennent les nouvelles |
+
+Acme paie 5 places et vous rendez 8 personnes : les 5 premières sont installées. Une personne arrivée plus tard se déclare avec `autoAssignSeat({ customer, beneficiary })`, s'il reste une place. Avec `assignment: 'manual'`, la fonction ne sert pas : vous appelez `assignSeat`.
+
+`products` liste les produits du plan ; il est vide quand des places sont ajoutées.
 
 Des places ajoutées arrivent quand leur supplément est réglé. Réglé en retard, il repousse l'échéance : les droits en cours sont prolongés, sans remettre les compteurs à zéro.
 
