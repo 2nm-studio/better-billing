@@ -2,6 +2,8 @@ import { BillingError } from '@2nm-studio/better-billing'
 import { useEffect, useState, useTransition } from 'react'
 import { advanceClock, clock } from '../composition/clock.js'
 import { billing, FEATURES, plan } from './billing.js'
+import type { TrialData } from './trial.js'
+import { readTrial, Trial } from './trial.js'
 
 const clinic = { id: 'akwa', type: 'company' }
 const PEOPLE = [
@@ -41,6 +43,7 @@ const read = async () => {
   ])
   return {
     journal: journal.rows,
+    trial: await readTrial(),
     pool: pools[0],
     rights: rights.map(({ rows }) => rows),
     subscription: subscribed.rows[0],
@@ -64,11 +67,12 @@ const pay = async (period: Due) => {
 
 /** Un appel, puis tout est relu : le refus métier s'affiche tel quel. */
 const useCalls = () => {
-  const [data, setData] = useState<Data>({
+  const [data, setData] = useState<Omit<Data, 'trial'> & { trial: TrialData | undefined }>({
     journal: [],
     pool: undefined,
     rights: [],
     subscription: undefined,
+    trial: undefined,
   })
   const [message, setMessage] = useState<{ failed: boolean; text: string }>()
   const [pending, start] = useTransition()
@@ -409,6 +413,7 @@ export const SubscriptionsPage = () => {
       <Seats {...calls} />
       <Rights {...calls} />
       <Journal {...calls} />
+      <Trial data={calls.data.trial} pending={calls.pending} run={calls.run} />
     </>
   )
 }

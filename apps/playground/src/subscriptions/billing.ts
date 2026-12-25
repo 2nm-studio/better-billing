@@ -19,7 +19,7 @@ export const billing = createBilling({
   advanced: { clock },
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
-    catalog(),
+    catalog({ fallbackLocale: 'fr' }),
     payments({ providers: [manualProvider()] }),
     subscriptions(),
     entitlements(),
@@ -37,7 +37,9 @@ export const FEATURES = [
 
 await billing.catalog.createProduct({ key: 'studio', kind: 'service', name: 'Studio' })
 await Promise.all(
-  FEATURES.map(({ key, type }) => billing.catalog.addFeature({ key, productKey: 'studio', type })),
+  FEATURES.map(({ key, label, type }) =>
+    billing.catalog.addFeature({ key, name: { fr: label }, productKey: 'studio', type }),
+  ),
 )
 await billing.catalog.publishProduct({ key: 'studio' })
 
@@ -59,5 +61,28 @@ export const plan = await billing.subscriptions.createPlan({
     },
   ],
   seats: { assignment: 'manual', reassignment: 'free' },
+  visibility: 'public',
+})
+
+/** Le plan gratuit où finit un essai non payé. */
+const freePlan = await billing.subscriptions.createPlan({
+  default: true,
+  every: { count: 1, unit: 'month' },
+  name: 'Découverte',
+  price: { amountMinor: 0, currency: 'XAF' },
+  products: [{ includes: { projects: { value: 1 } }, key: 'studio' }],
+  visibility: 'public',
+})
+
+export const trialPlan = await billing.subscriptions.createPlan({
+  every: { count: 1, unit: 'month' },
+  fallbackPlanId: freePlan.planId,
+  name: 'Studio Solo',
+  price: { amountMinor: 15_000, currency: 'XAF' },
+  products: [{ includes: { export: { value: true }, projects: { value: 5 } }, key: 'studio' }],
+  trial: {
+    every: { count: 14, unit: 'day' },
+    overrides: { studio: { export: { value: false }, projects: { value: 2 } } },
+  },
   visibility: 'public',
 })
