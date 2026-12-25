@@ -1,0 +1,19 @@
+---
+id: BB-29
+title: 'Admin Portal : spécification, design puis plugin'
+status: Shaping
+assignee: []
+created_date: '2026-12-25T06:00:39Z'
+labels: []
+dependencies: []
+ordinal: 52000
+workflow_history:
+  - at: '2026-12-25T06:00:39Z'
+    status: Shaping
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Spécification fonctionnelle : design/admin-portal.md. À décider avant le code : montage de l'interface, annuaire des références, marque. Préalable constaté : la facturation (brouillon, émission, annulation, règlement), la création de liens de paiement et les messages des prestataires n'ont pas d'adresse HTTP ; pas de liste des plans ni des offres.
+<!-- SECTION:DESCRIPTION:END -->
