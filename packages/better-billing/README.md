@@ -2,50 +2,91 @@
 
 Une bibliothèque TypeScript de facturation et d'abonnements : un cœur, et des plugins que vous composez dans **votre** application. Vos données restent dans **votre** base.
 
-> **En développement.** Le paquet n'est pas encore publié sur npm, et les interfaces peuvent changer.
+> **En développement.** Les interfaces peuvent changer avant la version 1. Le paquet n'est pas publié sur npm.
 
-## Ce qu'il y a dedans
+## Installer
 
-| Plugin                             | Ce qu'il fait                                                 |
-| ---------------------------------- | ------------------------------------------------------------- |
-| `catalog`                          | vos produits et ce qu'ils permettent                          |
-| `subscriptions`                    | plans versionnés, périodes, changements de plan, montants dus |
-| `entitlements`                     | droits, quotas, places et dépassements                        |
-| `payments`                         | paiements et prestataires, dont le paiement manuel            |
-| `invoicing`                        | factures, avoirs, numérotation, relances                      |
-| `checkout`                         | page de paiement, avec des composants React                   |
-| `notifications`, `workflows`       | messages et enchaînements                                     |
-| `openapi`, `asyncapi`, `reference` | la documentation de votre API, tirée des contrats             |
+```sh
+pnpm add @2nm-studio/better-billing zod
+```
 
-## L'idée
+Puis, selon votre application : `drizzle-orm` ou `@prisma/client` ; `react` et `react-international-phone` pour la page de paiement.
 
-- **Des contrats typés.** Chaque plugin déclare ses commandes, requêtes et événements ; `billing` les expose en TypeScript et, si vous le voulez, en HTTP.
-- **Vos règles d'accès.** La bibliothèque demande à votre application qui a le droit de faire quoi.
-- **Votre base.** Drizzle ou Prisma ; les tables s'ajoutent à votre schéma.
+## Composer
 
 ```ts
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
-import { catalog } from '@2nm-studio/better-billing/catalog'
-import { entitlements } from '@2nm-studio/better-billing/entitlements'
+import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout'
+import { payments } from '@2nm-studio/better-billing/payments'
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
+import { notchPayProvider } from '@2nm-studio/better-billing/payments/notchpay'
 
 export const billing = createBilling({
   database: drizzleAdapter(db, { provider: 'pg', schema }),
-  plugins: [catalog(), entitlements()],
-})
-
-await billing.entitlements.consume({
-  customer: { type: 'company', id: 'acme' },
-  product: 'messaging',
-  feature: 'sms',
-  amount: 100,
-  operationKey: 'campagne-7',
+  // Refus par défaut : votre règle dit qui a le droit de faire quoi.
+  authorize: (request) => isOwnSession(request) || request.caller.type === 'staff',
+  plugins: [
+    payments({
+      providers: [
+        manualProvider({ instructions: () => ({ format: 'text', value: 'IBAN …' }) }),
+        notchPayProvider({
+          publicKey: process.env.NOTCHPAY_PUBLIC_KEY!,
+          webhookHashKey: process.env.NOTCHPAY_HASH_KEY,
+        }),
+      ],
+    }),
+    checkout({
+      url: 'https://exemple.cm/payer',
+      brand: () => ({ name: 'Clinique Akwa', logo: '/logo.svg', primary: '#4338ca' }),
+    }),
+  ],
 })
 ```
 
-## Liens
+## Les tables
 
-- [Code et documentation](https://github.com/2nm-studio/better-billing)
+`drizzleSchema` (ou `prismaSchema`) écrit les tables des plugins choisis ; vos migrations restent les vôtres.
+
+```ts
+import { drizzleSchema } from '@2nm-studio/better-billing/adapters/drizzle'
+
+writeFileSync('billing-schema.ts', drizzleSchema({ plugins }, { provider: 'pg' }))
+```
+
+## HTTP et tâches
+
+```ts
+// Une seule route pour tous les plugins, sous /api/billing.
+billing.$handler(request, { caller }) // `null` sans session
+
+// Vos tâches planifiées (ici : vérifier les paiements en cours).
+await billing.$schedule(scheduler)
+```
+
+Notch Pay : déclarez chez eux `https://votre-serveur/api/billing/webhooks/payments/notchpay`. Cette adresse n'a pas d'appelant ; la signature est vérifiée.
+
+## Depuis une autre application
+
+```sh
+pnpm exec better-billing-client https://votre-serveur/api/billing/openapi/document --out src/billing-api.ts
+```
+
+`createBillingClient` (`@2nm-studio/better-billing/client`) donne alors les mêmes appels, typés.
+
+## Les plugins
+
+| Plugin                             | Ce qu'il fait                                   |
+| ---------------------------------- | ----------------------------------------------- |
+| `catalog`                          | vos produits et ce qu'ils permettent            |
+| `subscriptions`                    | plans versionnés, périodes, changements de plan |
+| `entitlements`                     | droits, quotas, places et dépassements          |
+| `payments`                         | paiements et prestataires : manuel, Notch Pay   |
+| `invoicing`                        | factures, avoirs, numérotation, relances        |
+| `checkout`                         | page de paiement, avec des composants React     |
+| `notifications`, `workflows`       | messages et enchaînements                       |
+| `auditor`                          | qui a fait quoi                                 |
+| `openapi`, `asyncapi`, `reference` | la documentation de votre API                   |
 
 ## Licence
 
