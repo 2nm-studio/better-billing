@@ -1,6 +1,8 @@
 # Changements
 
 ## Non publié
+- `subscriptions` : essai gratuit, plan de repli, résiliation avec destination, plan par défaut, changement de plan à l'échéance, tâche `subscriptions.endTerms` et `trialRemindersWorkflow`. Nouvelles tables et colonnes : régénérez votre schéma.
+- `catalog` : un nom par langue pour les fonctionnalités, avec `fallbackLocale`.
 
 - `$registry.webhooks` : les adresses reçues, listées dans le document OpenAPI sous « Webhooks ».
 

@@ -4,7 +4,7 @@ description: Créer un plan, faire souscrire, encaisser les périodes, renouvele
 ---
 
 <Callout type="warn">
-Better Billing **n'est pas encore publié**. Le plugin `subscriptions` gère les plans et leurs versions, les souscriptions, les périodes, les places et les offres privées. Il n'a ni période d'essai, ni suspension, ni prélèvement automatique.
+Better Billing **n'est pas encore publié**. Le plugin `subscriptions` gère les plans et leurs versions, les souscriptions, les périodes, les places et les offres privées. Il n'a ni suspension, ni délai de grâce, ni prélèvement automatique.
 </Callout>
 
 La [page d'architecture](/docs/architecture/products-and-access/subscriptions) explique les choix ; celle-ci montre comment s'en servir.
@@ -74,7 +74,7 @@ Avec un paiement ou une facture, la période s'active au traitement de l'événe
 **Rien ne s'active ni ne se calcule avant ce règlement**, et la période commence ce jour-là. Seule exception : un renouvellement réglé à l'avance commence à l'échéance.
 
 ## 4. Renouveler
-Rien ne se renouvelle tout seul : votre tâche planifiée appelle `renew`, qui ouvre la période suivante, à encaisser.
+Un plan payant ne se renouvelle pas tout seul : votre tâche planifiée appelle `renew`, qui ouvre la période suivante, à encaisser. Un plan à 0 est renouvelé par la tâche `subscriptions.endTerms`, qui doit être [planifiée](/docs/manual/scheduled-tasks).
 
 ```ts
 const next = await billing.subscriptions.renew({ subscriptionId: subscription.id })
@@ -125,6 +125,37 @@ const offer = await billing.subscriptions.createOffer({
 await billing.subscriptions.acceptOffer({ offerId: offer.offerId, quantity: 40 })
 ```
 
+## 8. Plan gratuit et essai
+```ts
+const free = await billing.subscriptions.createPlan({
+  name: 'Gratuit', default: true, visibility: 'public',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 0, currency: 'XAF' },
+  products: [{ key: 'studio', includes: { projects: { value: 1 } } }],
+})
+
+await billing.subscriptions.createPlan({
+  name: 'Solo', visibility: 'public',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 15_000, currency: 'XAF' },
+  products: [{ key: 'studio', includes: { projects: { value: 5 } } }],
+  trial: {
+    every: { count: 14, unit: 'day' },
+    atEnd: 'charge', // ou 'end'
+    overrides: { studio: { projects: { value: 2 } } }, // seulement ce qui change
+  },
+  fallbackPlanId: free.planId, // à la fin, quelle qu'en soit la cause
+})
+```
+| Vous voulez | Appel |
+| --- | --- |
+| le plan d'un nouveau client | `getDefaultPlan()` puis `subscribe` |
+| garder le client après l'essai | `renew`, puis réglez la période avant la fin |
+| descendre au gratuit sans perdre le temps payé | `changePlan({ subscriptionId, planVersionId, at: 'period-end' })` |
+| résilier vers un autre plan gratuit, ou vers rien | `cancel({ subscriptionId, fallbackPlanId })`, ou `fallbackPlanId: null` |
+
+`subscribe` donne l'essai une fois par souscripteur et par plan ; ensuite la souscription commence payante. Pour prévenir avant la fin, donnez `trialRemindersWorkflow({ offsetsDays: [-7, -3, 0], to })`, importé de `@2nm-studio/better-billing/subscriptions/reminders`, à `workflows`.
+
 ## Qui peut appeler quoi
 | Action | Appels | Concerne |
 | --- | --- | --- |
@@ -141,6 +172,9 @@ await billing.subscriptions.acceptOffer({ offerId: offer.offerId, quantity: 40 }
 | `QUANTITY_NOT_SUPPORTED` | une quantité sur un plan sans places |
 | `PERIOD_ALREADY_DUE` | une période attend déjà son règlement |
 | `SUBSCRIPTION_NOT_ACTIVE` | changer ce qui n'est pas payé |
+| `SUBSCRIPTION_IN_TRIAL` | ajouter une place pendant un essai |
+| `TRIAL_ENDS` | renouveler un essai qui se termine sans suite |
+| `FALLBACK_NOT_ALLOWED` | plan de repli payant, d'une autre monnaie, ou privé |
 | `OFFER_EXPIRED`, `OFFER_NOT_OPEN` | offre échue ou déjà traitée |
 | `ALLOCATION_REQUIRED`, `ALLOCATION_NOT_ALLOWED` | répartition oubliée ou impossible |
 | `VALUE_INVALID` | valeur qui ne correspond pas au type de la feature |

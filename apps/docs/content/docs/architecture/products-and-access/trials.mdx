@@ -3,8 +3,8 @@ title: Plan gratuit et essai
 description: Comment un plan gratuit et une période d'essai s'ajoutent aux abonnements.
 ---
 
-<Status type="warn">
-**Proposé, à valider.** Rien de l'essai n'est codé. Le plan à prix 0 existe déjà.
+<Status type="info">
+**Codé, pas encore publié.** Un écart avec la proposition : l'administration ne peut pas encore choisir un plan de repli privé à la résiliation.
 </Status>
 
 ## Deux choses différentes
@@ -77,21 +77,22 @@ cancel({ subscriptionId, fallbackPlanId: null }) // tout arrêter
 | Destination | rien, ou un plan à 0 | n'importe quel plan |
 | Quand | toujours à l'échéance | tout de suite, ou à l'échéance |
 
-Le client ne peut choisir qu'un plan gratuit public ; l'administration peut aussi en choisir un privé.
+`cancel` n'accepte qu'un plan gratuit public, ou celui que le plan déclare déjà. Laisser l'administration en choisir un privé demande que le plugin sache qui appelle : pas encore fait.
+
+Pendant un essai, `addSeats` est refusé (`SUBSCRIPTION_IN_TRIAL`), aucun dépassement n'est facturé et `renew` est refusé si l'essai se termine sans suite (`TRIAL_ENDS`).
 
 ## Fonctionnement
 
 <Mermaid
   chart={`stateDiagram-v2
   [*] --> trialing: subscribe (période trial, montant 0)
-  trialing --> pending: charge, période à payer
+  trialing --> expired: charge non réglée, sans repli
   trialing --> active: fin, plan de repli
   trialing --> expired: fin, sans repli
-  pending --> active: période réglée
-  pending --> active: non réglée, plan de repli
-  pending --> expired: non réglée, sans repli
+  trialing --> active: charge réglée avant la fin
+  expired --> active: période restée due, réglée
   active --> active: échéance, plan de repli
-  active --> cancelled: résiliation au terme, sans repli`}
+  active --> expired: résiliation ou impayé au terme, sans repli`}
 />
 
 <Mermaid
@@ -108,7 +109,7 @@ Le client ne peut choisir qu'un plan gratuit public ; l'administration peut auss
 
 `subscriptions` fusionne le plan et les différences **avant** de publier : `entitlements` reçoit des droits prêts, sans savoir qu'il s'agit d'un essai.
 
-Rien n'agit seul aujourd'hui : une tâche du plugin appliquera la règle à l'échéance.
+La tâche `subscriptions.endTerms`, chaque minute, applique la règle aux souscriptions arrivées au terme (100 par passage). Il n'y a **aucun délai de grâce** : à l'échéance, une période non réglée suffit.
 
 ## Modèle de données
 
@@ -123,7 +124,8 @@ Rien n'agit seul aujourd'hui : une tâche du plugin appliquera la règle à l'é
 | Table | Ajout |
 | --- | --- |
 | `billing_plan_versions` | `trialCount`, `trialUnit`, `trialAtEnd`, `fallbackPlanId` (facultatifs) |
-| `billing_subscriptions` | suite prévue : plan de repli, ou rien |
+| `billing_plans` | `isDefault` |
+| `billing_subscriptions` | `nextPlanId` (suite d'une résiliation), `endedAt` (règle appliquée, rien ne suit) |
 | `billing_plan_trial_features` | nouvelle : version, produit, fonctionnalité, valeur |
 | `billing_trials` | nouvelle : souscripteur et plan, uniques ensemble |
 | `billing_periods` | genre `trial` |
@@ -142,23 +144,26 @@ Rien n'agit seul aujourd'hui : une tâche du plugin appliquera la règle à l'é
 Un workflow prêt à l'emploi, comme les rappels de facture :
 
 ```ts
-trialRemindersWorkflow({ offsetsDays: [-7, -3, 0] })
+trialRemindersWorkflow({
+  offsetsDays: [-7, -3, 0],
+  to: (subscriber) => emailOf(subscriber), // votre code
+})
 ```
 
 Il s'arrête au paiement ou à la résiliation. Le message peut être choisi à l'exécution. Les jours, eux, sont fixés au démarrage : pour les varier selon le plan, on déclare tous les jours possibles et on saute les autres. Des jours libres demanderaient de faire évoluer `workflows`.
 
-## Plan gratuit : ce qui manque
+## Autour du plan gratuit
 
-| Manque | Proposition |
+| Besoin | Réponse |
 | --- | --- |
 | Descendre au gratuit sans perdre le temps payé | `changePlan` avec `at: 'period-end'` |
-| Plan d'un nouveau client | un plan marqué par défaut ; votre code déclenche toujours la souscription |
+| Plan d'un nouveau client | `createPlan({ default: true })`, lu par `getDefaultPlan` ; votre code déclenche toujours la souscription |
 | Renouvellement | une tâche du plugin renouvelle les plans à 0 |
 
 ## Ce que les tests devront prouver
 
 - Les droits d'essai sont la fusion du plan et des différences.
-- Un second essai du même plan est refusé, même demandé au même instant.
+- Un second essai du même plan n'est pas accordé, même demandé au même instant : la souscription commence payante.
 - Au passage au payant, les droits du plan s'appliquent et les compteurs repartent de zéro.
 - Les deux fins d'essai, et la résiliation pendant l'essai.
 - Avec et sans plan de repli, pour chacune des trois causes.
