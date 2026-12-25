@@ -1,0 +1,87 @@
+---
+title: Annuaire
+description: Décrire une fois vos personnes et organisations, pour que tous les plugins les reconnaissent.
+---
+
+<Status title="Proposé">
+Page à valider. Rien n'est codé.
+</Status>
+
+## Ce que fait cette partie
+
+La facturation ne connaît d'un client qu'une référence, `{ type: 'patient', id: 'p_7' }`. Elle ne sait ni son nom ni son adresse. Vos données, elles, les connaissent. Le plugin `directory` est le seul endroit où vous les lui donnez.
+
+```ts
+directory({
+  user: {
+    get: async (id) => toProfile(await db.users.find(id)),
+    search: async ({ query, cursor, limit }) => searchUsers(query, cursor, limit),
+  },
+  organization: { get, getMany, search },
+  patient: { kind: 'user', label: { fr: 'Patient', en: 'Patient' }, get, search },
+});
+```
+
+Chaque clé est un **type de référence**. La référence reste `patient` : rien n'est converti.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Annuaire | `directory` | vos fonctions qui décrivent les références | une base de clients tenue par la bibliothèque |
+| Type | `ref.type` | la clé de l'annuaire : `patient` | un rôle ou un droit |
+| Forme | `kind` | `user` (une personne) ou `organization` | un changement de type |
+| Libellé | `label` | le nom affiché du type, traduisible | le nom d'un client |
+| Fiche | `Profile` | ce qu'on sait afficher d'une référence | la ligne de votre table |
+
+## Contrat
+
+| Fonction | Entrée | Rend | Vous la fournissez |
+| --- | --- | --- | --- |
+| `get` | un identifiant | une fiche, ou `null` | toujours |
+| `getMany` | des identifiants | les fiches trouvées | si vous voulez ; sinon `get` est appelé un par un |
+| `search` | `query`, `cursor`, `limit` | une page de fiches et le curseur suivant | pour pouvoir choisir un client à l'écran |
+
+| Champ de la fiche | `user` | `organization` |
+| --- | --- | --- |
+| `name` | obligatoire | obligatoire |
+| `email`, `phone`, `address`, `imageUrl` | facultatifs | facultatifs |
+| `taxId` | facultatif | facultatif |
+
+`user` et `organization` n'ont pas besoin de `kind`. Tout autre type le déclare. Sans `label`, un écran montre le type tel quel.
+
+Le plugin publie `directory.get`, `directory.getMany`, `directory.search` et `directory.types`. En HTTP, ils sont fermés tant qu'aucune politique ne les ouvre (actions `directory.read` et `directory.search`) : ce sont des données personnelles.
+
+## Comment les autres l'utilisent
+
+<Mermaid
+  chart={`flowchart LR
+  A[Votre application] -- fonctions --> D[directory]
+  I[invoicing] -. facultatif .-> D
+  C[checkout] -. facultatif .-> D
+  P[admin portal] -- obligatoire --> D`}
+/>
+
+**Facturation.** Les coordonnées d'un destinataire viennent de l'appel, sinon de l'annuaire. L'option `recipient` disparaît. `issuer` reste : choisir qui émet est une règle de facturation. La facture **garde une copie** des coordonnées : un client renommé ne change pas ses anciennes factures.
+
+```ts
+await billing.invoicing.issue({
+  recipient: { ref: { type: 'organization', id: 'org_42' } },
+  lines,
+});
+```
+
+Sans coordonnées dans l'appel ni dans l'annuaire : refus `RECIPIENT_DETAILS_MISSING`, comme aujourd'hui.
+
+## Modèle de données
+
+Aucune table. La bibliothèque ne garde pas vos clients.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Où | un plugin | une option du cœur ; une option dans chaque plugin | le cœur ne change pas, et on déclare une seule fois | des besoins très différents d'un plugin à l'autre |
+| Forme | des fonctions par type | une seule fonction qui reçoit la référence | chaque type vient d'une table différente | un annuaire déjà unique chez la plupart |
+| Dépendance | facultative, sauf pour l'admin portal | obligatoire partout | les coordonnées peuvent être passées à l'appel | des oublis répétés |
+| Recherche dans les listes de facturation | par référence | par nom | la bibliothèque n'a pas les noms | un besoin réel de chercher par nom |

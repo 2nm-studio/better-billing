@@ -1,0 +1,110 @@
+---
+title: Admin portal
+description: L'interface d'exploitation, montée sur votre serveur, sans compte ni session à elle.
+---
+
+<Status title="Proposé">
+Page à valider. Rien n'est codé. Deux points touchent le cœur et restent ouverts.
+</Status>
+
+## Ce que fait cette partie
+
+Votre équipe vend, facture, encaisse et vérifie sans développer ces écrans. Le portail est servi par votre serveur ; votre application y renvoie depuis ses menus, sous le nom qu'elle veut.
+
+```ts
+createBilling({
+  database,
+  plugins: [
+    ...yourBillingPlugins,
+    directory(people),
+    branding({ brand }),
+    adminPortal({
+      layout: 'classic', // nom provisoire : les dispositions viendront du design
+      locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
+    }),
+  ],
+  policies,
+});
+
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+```
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Admin portal | `adminPortal` | l'interface de l'équipe qui exploite | le portail du client |
+| Disposition | `layout` | une structure complète d'écrans, avec son nom | un thème |
+| Langue demandée | `locale` | celle que votre application veut montrer | toujours disponible |
+| Langue de repli | `fallbackLocale` | la langue que la disposition sait toujours montrer | la même pour toutes les dispositions |
+| Appelant | `caller` | la personne que votre middleware reconnaît | un compte du portail |
+
+## Comment ça marche
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant N as Navigateur
+  participant A as Votre application
+  participant B as Better Billing
+  N->>A: ouvre le portail
+  A->>A: qui est connecté ?
+  A->>B: $handler(requête, caller)
+  B-->>N: la page, déjà construite
+  N->>A: invoicing.list
+  A->>B: $handler(requête, caller)
+  B->>B: politique invoicing.list
+  B-->>N: les factures`}
+/>
+
+- **Pré-construit.** L'interface (React, React Router, Vite) est construite à la publication. Votre application ne compile rien.
+- **Aucune session.** Chaque requête passe par votre middleware, qui dit qui appelle.
+- **Aucun passe-droit.** Le portail appelle les mêmes adresses HTTP que le SDK client, avec les mêmes politiques.
+- **Selon les plugins.** Un plugin absent n'apparaît pas.
+
+`directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
+
+## Langues
+
+Chaque disposition annonce les langues qu'elle connaît et sa langue de repli.
+
+| Langue demandée | La disposition connaît | Montré |
+| --- | --- | --- |
+| `en` | `fr`, `en` (repli `fr`) | `en` |
+| `fr-CM` | `fr`, `en` | `fr` |
+| `de` | `fr`, `en` (repli `fr`) | `fr` |
+
+Les dates, les nombres et les montants suivent la langue montrée. Les libellés de vos [types](./directory) aussi.
+
+## Ce qu'il manque aux plugins
+
+| Plugin | À ouvrir ou à ajouter |
+| --- | --- |
+| `invoicing` | en HTTP : brouillons, émission, annulation, remplacement, avoirs, débits, devis, règlements, avances, production de document |
+| `checkout` | en HTTP : créer et annuler un lien ; une liste des liens |
+| `payments` | en HTTP : messages des prestataires |
+| `subscriptions` | la liste des plans et des offres, privés compris |
+| plusieurs | les références qui ont une activité, et les compteurs de la vue d'ensemble |
+
+Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
+
+## Points ouverts dans le cœur
+
+| Besoin | Limite actuelle |
+| --- | --- |
+| Toute adresse sous le portail rend la même page, avec ses polices et ses images | une page a un chemin de longueur fixe et un corps texte |
+| Ne proposer que les actions permises | une politique n'est évaluée qu'au moment de l'appel |
+
+Aucun contournement n'est prévu : ces deux points se décident avant le code du portail.
+
+## Modèle de données
+
+Aucune table propre. Les objets montrés sont ceux des plugins installés.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Livraison | interface pré-construite dans le paquet | des composants que vous assemblez | rien à compiler, quel que soit votre front | des écrans à mélanger avec les vôtres |
+| Routage | React Router, mode « data » | mode « framework » | l'adresse de montage se règle à l'exécution | un rendu côté serveur devenu nécessaire |
+| Accès aux données | HTTP, fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
+| Langues | déclarées par disposition | une liste commune | une disposition peut être moins traduite | des traductions toujours alignées |

@@ -11,7 +11,7 @@ Better Billing est une bibliothèque de facturation qu'une application installe 
 - Il est utilisé par **l'équipe qui exploite l'application** (gestion, comptabilité, support), sur plusieurs organisations clientes.
 - Il n'est ni la page de paiement, ni le portail du client.
 
-Langue : français d'abord. Les montants sont dans plusieurs devises (XAF, EUR…), les moyens de paiement comprennent le mobile money, le virement et les espèces.
+**Internationalisé dès le premier jour** (voir section 3). Les montants sont dans plusieurs devises (XAF, EUR…), les moyens de paiement comprennent le mobile money, le virement et les espèces.
 
 ## 2. Règles valables partout
 
@@ -28,14 +28,14 @@ Langue : français d'abord. Les montants sont dans plusieurs devises (XAF, EUR�
 
 L'application hôte fournit :
 
-| Réglage | Obligatoire | Effet |
-| --- | --- | --- |
-| Nom de l'entreprise | oui | identifie le portail |
-| Logo | non | sinon, le nom seul |
-| Couleur principale | non | sinon, celle du thème |
-| Couleur secondaire | non | sinon, **calculée** à partir de la principale |
-| Thème | non | l'**apparence** : typographie et traitement des couleurs |
-| Disposition | non | la **structure** : comment l'application est organisée à l'écran |
+| Réglage             | Obligatoire | Effet                                                            |
+| ------------------- | ----------- | ---------------------------------------------------------------- |
+| Nom de l'entreprise | oui         | identifie le portail                                             |
+| Logo                | non         | sinon, le nom seul                                               |
+| Couleur principale  | non         | sinon, celle du thème                                            |
+| Couleur secondaire  | non         | sinon, **calculée** à partir de la principale                    |
+| Thème               | non         | l'**apparence** : typographie et traitement des couleurs         |
+| Disposition         | non         | la **structure** : comment l'application est organisée à l'écran |
 
 - La couleur calculée est **déterministe** : la même couleur principale donne toujours la même secondaire.
 - Le texte reste lisible quelle que soit la couleur choisie, très claire ou très foncée comprise.
@@ -44,57 +44,72 @@ L'application hôte fournit :
 - **Deux dispositions** sont attendues : deux organisations réellement différentes, pas deux habillages. Elles offrent les mêmes fonctions.
 - Les états (réussi, en attente, échec) se lisent sans dépendre de la couleur de la marque.
 
+### Langues
+
+- Aucun texte figé dans les écrans ; prévoir des textes plus longs ou plus courts selon la langue.
+- Chaque **disposition** porte un nom, annonce les langues qu'elle connaît et sa **langue de repli**. Elles peuvent différer d'une disposition à l'autre.
+- L'application fixe la langue, ou la choisit selon la personne connectée. Si la disposition ne la connaît pas, sa langue de repli est montrée.
+- Dates, nombres et montants suivent la langue montrée.
+
 ## 4. Les personnes et les organisations
 
 La facturation ne connaît d'un client qu'une **référence** : un genre et un identifiant (`organization` / `org_42`). Pour afficher des noms, l'application hôte fournit un **annuaire** :
 
-| Besoin | Il rend |
-| --- | --- |
-| Lire une référence | sa fiche |
-| Lire plusieurs références d'un coup | leurs fiches |
-| Chercher parmi un genre, par pages | des fiches, pour choisir un client dans une action |
+| Besoin                              | Il rend                                            |
+| ----------------------------------- | -------------------------------------------------- |
+| Lire une référence                  | sa fiche                                           |
+| Lire plusieurs références d'un coup | leurs fiches                                       |
+| Chercher parmi un genre, par pages  | des fiches, pour choisir un client dans une action |
 
-Une fiche : **nom** (obligatoire), puis e-mail, téléphone, adresse, identifiant fiscal et image s'ils existent. Genres prévus : `user` (personne) et `organization` ; l'application peut ajouter les siens, chacun se comportant comme l'un des deux.
+Une fiche : **nom** (obligatoire), puis e-mail, téléphone, adresse, identifiant fiscal et image s'ils existent. Genres prévus : `user` (personne) et `organization` ; l'application peut ajouter les siens, chacun se comportant comme l'un des deux et portant un **libellé** traduisible (« Patient »), affiché à côté du nom et dans les filtres.
 
 Référence sans fiche (supprimée, par exemple) : on montre le genre et l'identifiant, et la saisie directe d'une référence reste possible.
 
 ## 5. Ce qu'on peut faire
 
 ### Vue d'ensemble
+
 Voir ce qui demande une action : paiements déclarés à vérifier, sommes dues et factures en retard par devise, abonnements à renouveler ou impayés, messages de prestataires en échec.
 
 ### Clients
+
 Le portail n'est pas l'annuaire de l'application : il ne liste que les organisations et personnes **qui ont une activité de facturation**. On cherche dans l'annuaire seulement pour choisir un nouveau client dans une action. Pour chacune, voir tout ce qui la concerne : abonnements, droits, factures, devis, sommes dues, avances disponibles, paiements.
 
 ### Catalogue (produits et services)
+
 - Créer un produit ou un service (nom, clé) ; le modifier.
 - Lui ajouter des fonctionnalités : activée ou non, capacité (nombre de places…), consommable (avec unité), valeur.
 - Publier, puis archiver. États : brouillon, publié, archivé.
 
 ### Plans et offres
+
 - Créer un plan, public ou privé, qui réunit un ou plusieurs produits.
 - Publier une version : prix, devise, rythme (tous les n jours, semaines, mois, années), prix par place ou non, attribution des places (manuelle ou automatique), quand on peut réattribuer, valeur de chaque fonctionnalité, prix au dépassement, et sort des abonnés actuels (ils gardent leur version, ou passent à la nouvelle au renouvellement).
 - Une version publiée ne se modifie pas : on en publie une autre. Archiver un plan.
 - Faire une offre à un client précis, avec une date limite ; la retirer. États : ouverte, acceptée, remplacée, retirée.
 
 ### Abonnements
+
 - Souscrire pour un client, ou accepter une offre en son nom.
 - Voir la version suivie, la quantité, la date jusqu'à laquelle c'est payé et l'historique des périodes (première, renouvellement, places, changement, dépassement ; due, payée, annulée).
 - Renouveler, activer une période, changer de plan, ajouter ou retirer des places, résilier.
 
 ### Droits et consommation
+
 - Voir ce à quoi un client a droit et ce qu'il a consommé.
 - Accorder ou retirer un droit à la main.
 - Gérer les places : attribuer, libérer. Gérer les bénéficiaires d'un client.
 - Consulter les consommations (réservée, utilisée, libérée) et facturer un dépassement.
 
 ### Factures, avoirs et devis
+
 - Factures : créer un brouillon (lignes, quantités, prix, réductions, taxes, échéance), le modifier, l'abandonner, l'émettre, l'annuler, la remplacer, émettre un avoir ou une note de débit, enregistrer un règlement. États : brouillon, ouverte, réglée, annulée, remplacée, abandonnée. Une facture émise ne se modifie plus.
 - Devis : créer, modifier, émettre, annuler, abandonner, convertir en facture. États : brouillon, ouvert, converti, annulé, abandonné.
 - Enregistrer une avance ; voir les encaissements, leurs affectations et les reçus.
 - Voir, produire et télécharger le document d'une facture, d'un devis ou d'un reçu.
 
 ### Paiements
+
 - Voir les paiements et, pour chacun, ses tentatives et leur historique. États : initié, en cours, réussi, échoué.
 - **Valider ou rejeter** un paiement manuel déclaré, avec sa référence et un motif.
 - Enregistrer un paiement reçu au guichet ou par virement.
@@ -102,9 +117,11 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 - Voir les messages reçus des prestataires (reçu, rejeté, traité, échoué, doublon), pour comprendre un paiement resté bloqué.
 
 ### Liens de paiement
-Créer un lien pour une facture ou une somme (avec expiration, paiement partiel permis ou non), le copier, l'annuler.
+
+Créer un lien pour une facture ou une somme (avec expiration, paiement partiel permis ou non), le copier **à sa création** (il n'est plus affiché ensuite), voir les liens, en annuler un.
 
 ### Journal
+
 Voir qui a fait quoi, quand, sur quoi, avec quel résultat (fait, refusé, échoué) ; filtrer par auteur, action, objet et période. Lecture seule.
 
 ## 6. Modèle de données
@@ -133,29 +150,29 @@ erDiagram
 
 « Client », « bénéficiaire », « payeur », « destinataire », « émetteur » et « titulaire » sont des références (voir section 4).
 
-| Objet | Ce qu'on en montre |
-| --- | --- |
-| Produit | nom, clé, genre (bien ou service), état, dates |
-| Fonctionnalité | clé, genre (activation, capacité, consommable, valeur), unité |
-| Plan | nom, visibilité, état |
-| Version de plan | numéro, prix, devise, rythme, par place, attribution et réattribution des places, sort des abonnés actuels |
-| Valeur | produit, fonctionnalité, valeur, partage (par place, places mises en commun, par client), remise à zéro, prix au dépassement |
-| Offre | client, version proposée, date limite, état |
-| Abonnement | client, version, quantité, quantité à venir, payé jusqu'au, résiliation |
-| Période | genre, début, fin, quantité, montant, crédit, état |
-| Droit | client, bénéficiaire, source, places, début, fin, valeurs |
-| Groupe de places, place | client, attribution ; titulaire, dates |
-| Consommation | client, bénéficiaire, produit, fonctionnalité, quantité, dépassement, état |
-| Facture | numéro, émetteur, destinataire, devise, brut, remises, net, taxes, total, payé, avoirs, débits, reste dû, trop-perçu, échéance, état |
-| Ligne | description, quantité, prix unitaire, remise, taxes (code, libellé, taux), total |
-| Avoir, note de débit | numéro, motif, montants, date |
-| Devis | numéro, destinataire, montants, valable jusqu'au, état, facture issue |
-| Encaissement | genre (paiement ou avance), montant, disponible, reçu, date |
-| Paiement | payeur, objet visé, montant, devise, état, dates |
-| Tentative | prestataire, moyen, référence, état, note, dates |
-| Message de prestataire | prestataire, référence, date, état, essais, erreur |
-| Lien de paiement | payeur, objet visé, montant, expiration, annulation, adresse de retour |
-| Entrée du journal | date, auteur, action, objet, résultat, origine |
+| Objet                   | Ce qu'on en montre                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Produit                 | nom, clé, genre (bien ou service), état, dates                                                                                       |
+| Fonctionnalité          | clé, genre (activation, capacité, consommable, valeur), unité                                                                        |
+| Plan                    | nom, visibilité, état                                                                                                                |
+| Version de plan         | numéro, prix, devise, rythme, par place, attribution et réattribution des places, sort des abonnés actuels                           |
+| Valeur                  | produit, fonctionnalité, valeur, partage (par place, places mises en commun, par client), remise à zéro, prix au dépassement         |
+| Offre                   | client, version proposée, date limite, état                                                                                          |
+| Abonnement              | client, version, quantité, quantité à venir, payé jusqu'au, résiliation                                                              |
+| Période                 | genre, début, fin, quantité, montant, crédit, état                                                                                   |
+| Droit                   | client, bénéficiaire, source, places, début, fin, valeurs                                                                            |
+| Groupe de places, place | client, attribution ; titulaire, dates                                                                                               |
+| Consommation            | client, bénéficiaire, produit, fonctionnalité, quantité, dépassement, état                                                           |
+| Facture                 | numéro, émetteur, destinataire, devise, brut, remises, net, taxes, total, payé, avoirs, débits, reste dû, trop-perçu, échéance, état |
+| Ligne                   | description, quantité, prix unitaire, remise, taxes (code, libellé, taux), total                                                     |
+| Avoir, note de débit    | numéro, motif, montants, date                                                                                                        |
+| Devis                   | numéro, destinataire, montants, valable jusqu'au, état, facture issue                                                                |
+| Encaissement            | genre (paiement ou avance), montant, disponible, reçu, date                                                                          |
+| Paiement                | payeur, objet visé, montant, devise, état, dates                                                                                     |
+| Tentative               | prestataire, moyen, référence, état, note, dates                                                                                     |
+| Message de prestataire  | prestataire, référence, date, état, essais, erreur                                                                                   |
+| Lien de paiement        | payeur, objet visé, montant, expiration, annulation, adresse de retour                                                               |
+| Entrée du journal       | date, auteur, action, objet, résultat, origine                                                                                       |
 
 ## 7. Hors de cette version
 
