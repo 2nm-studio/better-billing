@@ -1,4 +1,4 @@
-import type { AccessRule, Authorize, Ref } from './access.js'
+import type { AccessRule, Authorize, Policy, Ref } from './access.js'
 import { admission } from './access.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
@@ -73,6 +73,8 @@ export interface ContractSummary {
 }
 
 export interface Registry {
+  /** Les actions à couvrir par une politique. */
+  readonly actions: readonly PublishedAction[]
   /** Par identifiant de plugin. */
   readonly contracts: ReadonlyMap<string, ContractSummary>
   readonly events: ReadonlyMap<string, EventDefinition>
@@ -176,22 +178,37 @@ interface Exposed {
 }
 
 /** La fonction ouverte par HTTP : la même entrée que `$as`. */
+/** Une fonction ouverte à `$as`, et l'action qu'elle demande. */
+export interface PublishedAction {
+  readonly action: string
+  readonly effect: Effect
+  readonly operation: string
+  readonly title: string | undefined
+}
+
+/** La vérification d'accès d'une opération, politiques comprises. */
+type Guard_ = (
+  operation: string,
+  context: () => unknown,
+  rule: (AccessRule<never, never> & { readonly action: string }) | undefined,
+) => ReturnType<typeof admission>
+
+/** Une règle par action ; le préfixe est celui d'un plugin composé. */
+export type Policies<Plugins extends readonly Plugin[] = readonly Plugin[]> = Readonly<
+  Partial<Record<`${Plugins[number]['contract']['id']}.${string}`, Policy>>
+>
+
 /** Les pages des plugins : calculées à la demande, après `authorize`. */
 const openedPages = (
   plugins: readonly Plugin[],
-  authorize: Authorize | undefined,
+  guard: Guard_,
   request: () => PageRequest,
   track: Track,
 ): readonly OpenedOperation[] =>
   plugins.flatMap((plugin) =>
     Object.entries(plugin.pages).map(([name, { action, path = name, respond }]) => {
       const { id } = plugin.contract
-      const check = admission({
-        authorize,
-        context: () => null,
-        operation: `${id}.${name}`,
-        rule: { action, concerns: () => [] },
-      })
+      const check = guard(`${id}.${name}`, () => null, { action, concerns: () => [] })
       return {
         route: pageRouteOf(id, name, path),
         run: async (
@@ -751,6 +768,9 @@ export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
     readonly authorize?: Authorize | undefined
+    /** Une règle par action ; `fallback` pour les autres. Absentes : refus. */
+    readonly policies?: Policies<Plugins> | undefined
+    readonly fallback?: Policy | undefined
     readonly basePath?: string | undefined
     readonly database?: DatabaseAdapter
     readonly plugins: Plugins
@@ -761,7 +781,12 @@ export function createBilling<const Plugins extends readonly Plugin[]>(
 export function createBilling(
   options: BillingOptions & HttpOptions & { readonly database?: DatabaseAdapter },
 ): object {
-  const { authorize } = options
+  const { authorize, fallback, policies = {} } = options
+  const actions: PublishedAction[] = []
+  const guard: Guard_ = (operation, context, rule) => {
+    const policy = rule && Object.hasOwn(policies, rule.action) ? policies[rule.action] : fallback
+    return admission({ authorize, context, operation, policy, rule })
+  }
   const byId = indexPlugins(options.plugins)
   const plugins = sortByDependencies(byId)
   const taken = new Set(byId.keys())
@@ -832,7 +857,12 @@ export function createBilling(
       throw new CompositionError('OPERATION_NAME_CONFLICT', name)
     }
     operations.set(name, operation)
-    const check = admission({ authorize, context: concerned, operation: name, rule: access })
+    const rule = access && { ...access, action: access.action ?? `${id}.${operation.name}` }
+    if (rule) {
+      const effect = operation.effect ?? (operation.kind === 'command' ? 'write' : 'read')
+      actions.push({ action: rule.action, effect, operation: name, title: operation.title })
+    }
+    const check = guard(name, concerned, rule)
     // Seul l'appel de l'application fait suivre ; une requête ne publie pas, sauf
     // celle d'un prestataire, qui passe par ce qu'on lui prête.
     const follows = operation.kind === 'command' || instance !== undefined
@@ -897,6 +927,7 @@ export function createBilling(
       }
       const operation: Operation = {
         description: definition.description,
+        effect: definition.effect,
         input: definition.input,
         kind,
         name,
@@ -938,7 +969,17 @@ export function createBilling(
 
   const basePath = basePathOf(options)
   let finished: Registry
-  opened.push(...openedPages(plugins, authorize, () => ({ basePath, registry: finished }), track))
+  opened.push(...openedPages(plugins, guard, () => ({ basePath, registry: finished }), track))
+  const known = new Set(actions.map(({ action }) => action))
+  for (const plugin of plugins) {
+    for (const { action } of Object.values(plugin.pages)) {
+      known.add(action)
+    }
+  }
+  const unknown = Object.keys(options.policies ?? {}).filter((action) => !known.has(action))
+  if (unknown.length > 0) {
+    throw new CompositionError('POLICY_UNKNOWN', unknown.join(', '))
+  }
 
   /** L'API de tous les plugins, chaque opération ouverte comme `enter` le dit. */
   const facade = (enter: (operation: Exposed) => Invoke) => {
@@ -1001,6 +1042,7 @@ export function createBilling(
     listeners: Object.freeze(registerListeners(plugins, byId, contexts)),
     operations,
     plugins: Object.freeze(plugins.map((plugin) => plugin.contract.id)),
+    actions: Object.freeze(actions),
     routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
   })

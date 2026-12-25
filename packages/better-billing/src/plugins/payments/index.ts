@@ -69,6 +69,7 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       get: {
         access: {
           action: READ,
+          resource: async (ctx, { paymentId }) => await read.getPayment(ctx, paymentId),
           concerns: async (ctx, { paymentId }) => {
             const found = await read.getPayment(ctx, paymentId)
             return found ? [{ as: 'payer', ref: found.payer }] : null

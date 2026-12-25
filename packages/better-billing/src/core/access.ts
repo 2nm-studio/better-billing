@@ -25,11 +25,27 @@ export type Authorize = (request: AccessRequest) => boolean | Promise<boolean>
 
 type Concerns = readonly Concerned[] | null
 
+/** Ce qu'une politique reçoit pour décider. */
+export interface PolicyRequest {
+  readonly action: string
+  readonly caller: Ref
+  readonly input: Readonly<Record<string, unknown>>
+  /** L'objet visé, chargé à la première demande. Son type est celui que vous annoncez. */
+  readonly resource: <Resource>() => Promise<Resource>
+}
+
+export type Policy = (request: PolicyRequest) => boolean | Promise<boolean>
+
 /** Ce qu'un plugin dit d'une commande ou d'une requête. */
 export interface AccessRule<Received, Input> {
-  readonly action: string
-  /** `null` : l'objet visé n'existe pas. */
-  readonly concerns: (context: Received, input: Input) => Concerns | Promise<Concerns>
+  /** Absent : le nom de la fonction, précédé du plugin. */
+  readonly action?: string | undefined
+  /** Pour `authorize`. `null` : l'objet visé n'existe pas. */
+  readonly concerns?:
+    | ((context: Received, input: Input) => Concerns | Promise<Concerns>)
+    | undefined
+  /** L'objet sur lequel on agit, pour les politiques. */
+  readonly resource?: ((context: Received, input: Input) => unknown) | undefined
 }
 
 /** Une seule réponse au refus : elle ne dit pas si l'objet existe. */
@@ -68,12 +84,45 @@ interface Guarded {
   /** Le contexte de lecture du plugin. */
   readonly context: () => unknown
   readonly operation: string
-  readonly rule: AccessRule<never, never> | undefined
+  /** La politique de l'action, ou celle par défaut. Elle passe avant `authorize`. */
+  readonly policy?: Policy | undefined
+  readonly rule: (AccessRule<never, never> & { readonly action: string }) | undefined
+}
+
+const MISSING = Symbol('missing resource')
+
+/** Chargé une fois, et seulement si la politique le demande. */
+const resourceOf = (load: () => unknown) => {
+  let loaded: Promise<unknown> | undefined
+  return async <Resource>(): Promise<Resource> => {
+    loaded ??= Promise.resolve(load())
+    const found = await loaded
+    if (found === null || found === undefined) {
+      throw MISSING
+    }
+    return found as Resource
+  }
+}
+
+const judged = async (
+  policy: Policy,
+  { input, ...asked }: { action: string; caller: Ref; input: unknown },
+  resource: PolicyRequest['resource'],
+): Promise<Refusal | undefined> => {
+  try {
+    const allowed = await policy({ ...asked, input: input as PolicyRequest['input'], resource })
+    return allowed === true ? undefined : 'refused'
+  } catch (error) {
+    if (error === MISSING) {
+      return 'not-found'
+    }
+    throw error
+  }
 }
 
 /** Laisse passer ou lève `AccessError` ; la raison reste dans les journaux. */
 export const admission =
-  ({ authorize, context, operation, rule }: Guarded) =>
+  ({ authorize, context, operation, policy, rule }: Guarded) =>
   async (caller: Ref | null | undefined, input: unknown): Promise<void> => {
     const refuse = (reason: Refusal): AccessError => {
       console.warn('better-billing: access denied', { caller, operation, reason })
@@ -81,17 +130,27 @@ export const admission =
       reasons.set(error, reason)
       return error
     }
-    if (!(rule && authorize)) {
+    if (!(rule && (policy || (authorize && rule.concerns)))) {
       throw refuse('closed')
     }
     if (!isRef(caller)) {
       throw refuse('anonymous')
     }
-    const concerned: unknown = await Reflect.apply(rule.concerns, undefined, [context(), input])
+    const { action, concerns, resource } = rule
+    if (policy) {
+      const load = () => resource && Reflect.apply(resource, undefined, [context(), input])
+      const refusal = await judged(policy, { action, caller, input }, resourceOf(load))
+      if (refusal) {
+        throw refuse(refusal)
+      }
+      return
+    }
+    const concerned: unknown =
+      concerns && (await Reflect.apply(concerns, undefined, [context(), input]))
     if (!isConcerned(concerned)) {
       throw refuse('not-found')
     }
-    if ((await authorize({ action: rule.action, caller, concerned })) !== true) {
+    if ((await authorize?.({ action, caller, concerned })) !== true) {
       throw refuse('refused')
     }
   }

@@ -1,4 +1,4 @@
-import type { Authorize } from '../access.js'
+import type { Authorize, Policy } from '../access.js'
 import type { Plugin } from '../plugin.js'
 import type { SchemaOptions } from './table.js'
 
@@ -43,7 +43,10 @@ export interface BillingOptions {
   readonly advanced?: AdvancedOptions | undefined
   /** Décide des appels faits par `billing.$as` ; sans elle, ils sont tous refusés. */
   readonly authorize?: Authorize | undefined
+  readonly fallback?: Policy | undefined
   readonly plugins: readonly Plugin[]
+  /** Une règle par action ; `fallback` pour les autres. */
+  readonly policies?: Readonly<Record<string, Policy | undefined>> | undefined
   /** Les noms des tables du cœur, comme le `schema` d'un plugin renomme les siennes. */
   readonly schema?: SchemaOptions | undefined
 }

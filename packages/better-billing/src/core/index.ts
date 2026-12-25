@@ -1,5 +1,13 @@
 export { isUniqueViolation } from '../adapters/unique.js'
-export type { AccessRequest, AccessRule, Authorize, Concerned, Ref } from './access.js'
+export type {
+  AccessRequest,
+  AccessRule,
+  Authorize,
+  Concerned,
+  Policy,
+  PolicyRequest,
+  Ref,
+} from './access.js'
 export { AccessError } from './access.js'
 export { BillingError } from './billing-error.js'
 export type { CloudEvent } from './cloud-event.js'
@@ -18,7 +26,14 @@ export type {
   Tagged,
 } from './contract.js'
 export { contract } from './contract.js'
-export type { Billing, ContractSummary, PublishedRoute, Registry } from './create-billing.js'
+export type {
+  Billing,
+  ContractSummary,
+  Policies,
+  PublishedAction,
+  PublishedRoute,
+  Registry,
+} from './create-billing.js'
 export { createBilling } from './create-billing.js'
 export type { DbReader, DbWriter, Transaction, TransactionWriter } from './database/access.js'
 export type { DatabaseCode } from './database/errors.js'
