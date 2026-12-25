@@ -18,10 +18,23 @@ const billsApi = contract('bills', 1)
 const nothing = z.object({})
 const oneBill = z.object({ billId: z.string() })
 
-const issueBill = billsApi.command('issue', { input: nothing, output: z.string() })
-const getBill = billsApi.query('get', { input: oneBill, output: z.string() })
-const voidBill = billsApi.command('void', { input: oneBill, output: z.string() })
+const issueBill = billsApi.command('issue', {
+  title: 'Émettre une facture',
+  input: nothing,
+  output: z.string(),
+})
+const getBill = billsApi.query('get', {
+  title: 'Lire une facture',
+  input: oneBill,
+  output: z.string(),
+})
+const voidBill = billsApi.command('void', {
+  title: 'Annuler une facture',
+  input: oneBill,
+  output: z.string(),
+})
 const BillVoided = billsApi.event('BillVoided', {
+  title: 'Facture annulée',
   data: oneBill,
   type: 'playground.bill.voided',
   version: 1,
@@ -136,8 +149,16 @@ const MONTH = [
   { amount: 900, client: 'Cabinet Roux', reference: 'DNS-005', status: 'open' },
 ] as const
 
-const billMonth = debtsApi.command('billMonth', { input: nothing, output: z.number() })
-const whoOwes = debtsApi.query('whoOwes', { input: nothing, output: totals })
+const billMonth = debtsApi.command('billMonth', {
+  title: 'Facturer le mois',
+  input: nothing,
+  output: z.number(),
+})
+const whoOwes = debtsApi.query('whoOwes', {
+  title: 'Qui doit combien',
+  input: nothing,
+  output: totals,
+})
 
 /** Ce qu'une liste publique ouvre : ses filtres, ses tris, et une limite bornée. */
 const invoicesAsked = z.object({
@@ -149,6 +170,7 @@ const invoicesAsked = z.object({
   status: z.enum(['open', 'paid']).optional(),
 })
 const listInvoices = debtsApi.query('list', {
+  title: 'Lister les factures',
   input: invoicesAsked,
   output: z.object({
     invoices: z.array(
@@ -223,6 +245,7 @@ const demoRenewals = renewalsApi.table('demo_renewals', {
 
 // Le contrat laisse passer le texte : c'est le type du champ qui refuse.
 const renew = renewalsApi.command('renew', {
+  title: 'Renouveler',
   input: z.object({ dueOn: z.string(), issuedAt: z.string() }),
   output: z.object({
     amount: z.number().int(),

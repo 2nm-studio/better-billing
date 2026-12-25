@@ -180,6 +180,15 @@ aside details ul {
   padding-left: 1rem;
 }
 
+aside details li {
+  display: grid;
+  margin-bottom: 0.375rem;
+}
+
+aside details small {
+  color: var(--muted);
+}
+
 section {
   margin-top: 2.5rem;
 }

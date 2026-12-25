@@ -1,5 +1,5 @@
-import type { Policy, RepositorySettings } from '@2nm-studio/better-billing'
-import { CompositionError, createBilling } from '@2nm-studio/better-billing'
+import type { Policy } from '@2nm-studio/better-billing'
+import { createBilling } from '@2nm-studio/better-billing'
 import { auditor } from '@2nm-studio/better-billing/auditor'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
@@ -10,7 +10,6 @@ import { notes } from '@2nm-studio/better-billing-notes'
 import { notchPayDemo } from '../invoicing/notchpay-demo.js'
 import { clock } from './clock.js'
 import { database } from './database.js'
-import type { debtsRepository } from './plugins.js'
 import { billFollowUp, bills, debts, drizzleDebts, outages, renewals } from './plugins.js'
 
 /** La politique de lecture : un client lit ses factures. */
@@ -34,7 +33,7 @@ const settled = () =>
     ],
   })
 
-const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle: drizzleDebts }) =>
+export const compose = () =>
   createBilling({
     advanced: { clock },
     // Claire fait tout ; le reste est refusé, sauf ce qu'une politique ouvre.
@@ -45,7 +44,7 @@ const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle
       summarised(),
       notes(),
       bills(),
-      debts(code),
+      debts({ drizzle: drizzleDebts }),
       renewals(),
       settled(),
       workflows([billFollowUp]),
@@ -53,31 +52,4 @@ const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle
     ],
   })
 
-const composeWithoutNotes = () =>
-  // @ts-expect-error TypeScript refuse déjà cette liste : `digest` a besoin de `notes`.
-  createBilling({ database, plugins: [summarised()] })
-
-export type Billing = ReturnType<typeof composeAll>
-
-export type Composition =
-  | { readonly billing: Billing; readonly refusal?: undefined }
-  | { readonly billing?: undefined; readonly refusal: string }
-
-export interface Removed {
-  readonly drizzle: boolean
-  readonly notes: boolean
-}
-
-export const compose = (removed: Removed): Composition => {
-  try {
-    if (removed.notes) {
-      composeWithoutNotes()
-    }
-    return { billing: composeAll(removed.drizzle ? {} : undefined) }
-  } catch (error) {
-    if (error instanceof CompositionError) {
-      return { refusal: error.message }
-    }
-    throw error
-  }
-}
+export type Billing = ReturnType<typeof compose>

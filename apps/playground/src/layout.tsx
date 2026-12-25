@@ -28,17 +28,8 @@ export interface Own {
 export const useBilling = () => useOutletContext<Billing>()
 
 export const Layout = () => {
-  const [{ composition, removed, run }, setState] = useState(() => {
-    const nothing = { drizzle: false, notes: false }
-    return { composition: compose(nothing), removed: nothing, run: 0 }
-  })
-
+  const [billing] = useState(compose)
   const own = useMatches().at(-1)?.handle as Own | undefined
-  const registry = own?.registry ?? composition.billing?.$registry
-
-  const recompose = (next: typeof removed) => {
-    setState({ composition: compose(next), removed: next, run: run + 1 })
-  }
 
   return (
     <>
@@ -60,42 +51,10 @@ export const Layout = () => {
           <p>
             {own ? `L'application de la page ${own.app}.` : "L'application partagée des essais."}
           </p>
-          {own ? null : (
-            <>
-              <label className="switch">
-                <input
-                  checked={removed.notes}
-                  onChange={(event) => recompose({ ...removed, notes: event.target.checked })}
-                  type="checkbox"
-                />
-                Retirer le plugin notes
-              </label>
-              <label className="switch">
-                <input
-                  checked={removed.drizzle}
-                  onChange={(event) => recompose({ ...removed, drizzle: event.target.checked })}
-                  type="checkbox"
-                />
-                Retirer le code Drizzle de debts
-              </label>
-              <output className={composition.billing ? 'result' : 'result result-error'}>
-                {composition.refusal ?? "Démarrage réussi : l'application est composée."}
-              </output>
-            </>
-          )}
-          {registry ? <RegistryPanel key={own?.app} registry={registry} /> : null}
+          <RegistryPanel key={own?.app} registry={own?.registry ?? billing.$registry} />
         </aside>
         <div>
-          {own || composition.billing ? (
-            <div key={run}>
-              <Outlet context={composition.billing} />
-            </div>
-          ) : (
-            <p>
-              L'application ne démarre pas : le refus est affiché sous « Ce qui est composé ».
-              Décochez la case pour continuer.
-            </p>
-          )}
+          <Outlet context={billing} />
         </div>
       </main>
       <ScrollRestoration />

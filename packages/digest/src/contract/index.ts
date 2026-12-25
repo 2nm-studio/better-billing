@@ -8,8 +8,16 @@ export const entries = digestApi.table('digest_entries', { id: field.id(), note:
 const nothing = z.object({})
 const noted = z.object({ note: z.string(), times: z.number().int() }).nullable()
 
-export const summary = digestApi.query('summary', { input: nothing, output: z.string() })
-export const mostNoted = digestApi.query('mostNoted', { input: nothing, output: noted })
+export const summary = digestApi.query('summary', {
+  title: 'Résumer les notes',
+  input: nothing,
+  output: z.string(),
+})
+export const mostNoted = digestApi.query('mostNoted', {
+  title: 'Les styles les plus employés',
+  input: nothing,
+  output: noted,
+})
 
 /** Ce que `ctx.db` ne sait pas faire : compter par texte. */
 export const digestRepository = digestApi.repository(
