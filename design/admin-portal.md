@@ -41,7 +41,7 @@ L'application hôte fournit :
 - Le texte reste lisible quelle que soit la couleur choisie, très claire ou très foncée comprise.
 - **Deux thèmes** sont attendus, avec exactement les mêmes fonctions.
 - Thème et disposition se choisissent **indépendamment** : toute disposition fonctionne avec tout thème.
-- **Deux dispositions** sont attendues : deux organisations réellement différentes, pas deux habillages. Elles offrent les mêmes fonctions.
+- **Deux dispositions** sont attendues : deux organisations réellement différentes, pas deux habillages. Elles offrent les mêmes fonctions. Le design propose un nom pour chacune, et pour chaque thème.
 - Les états (réussi, en attente, échec) se lisent sans dépendre de la couleur de la marque.
 
 ### Langues
@@ -146,12 +146,20 @@ erDiagram
   PAIEMENT ||--o{ TENTATIVE : essaie
   PAIEMENT |o--o| ENCAISSEMENT : produit
   LIEN_DE_PAIEMENT }o--o| FACTURE : vise
+  TYPE_DE_REFERENCE ||--o{ FICHE : decrit
+  FICHE ||--o{ ABONNEMENT : souscrit
+  FICHE ||--o{ FACTURE : recoit
+  FICHE ||--o{ PAIEMENT : paie
 ```
 
-« Client », « bénéficiaire », « payeur », « destinataire », « émetteur » et « titulaire » sont des références (voir section 4).
+« Client », « bénéficiaire », « payeur », « destinataire », « émetteur » et « titulaire » sont des références (voir section 4). Leurs fiches viennent de l'annuaire de l'application : la facturation n'en garde que la référence, sauf sur les factures et devis, qui conservent **une copie des coordonnées** du moment.
 
 | Objet                   | Ce qu'on en montre                                                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Type de référence       | genre (`user`, `organization` ou un type de l'application), forme (personne ou organisation), libellé traduisible                    |
+| Fiche (annuaire)        | référence, nom, e-mail, téléphone, adresse, identifiant fiscal (organisation), image                                                 |
+| Marque                  | nom de l'entreprise, logo, couleur principale, couleur secondaire, thème                                                             |
+| Disposition             | nom, langues connues, langue de repli                                                                                                |
 | Produit                 | nom, clé, genre (bien ou service), état, dates                                                                                       |
 | Fonctionnalité          | clé, genre (activation, capacité, consommable, valeur), unité                                                                        |
 | Plan                    | nom, visibilité, état                                                                                                                |
