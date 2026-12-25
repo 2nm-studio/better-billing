@@ -5,7 +5,10 @@ import { directory } from '../src/plugins/directory/index.js'
 
 const awa = { id: 'awa', type: 'user' }
 const rows = new Map([
-  ['p_1', { name: 'Awa', passwordHash: 'secret', phones: [{ number: '690000000' }] }],
+  [
+    'p_1',
+    { name: 'Awa', passwordHash: 'secret', phones: [{ countryCode: '+237', number: '690000000' }] },
+  ],
 ])
 const patient = {
   get: (id: string) => Promise.resolve(rows.get(id) ?? null),
@@ -28,7 +31,7 @@ describe('the directory', () => {
       id: 'p_1',
       kind: 'user',
       name: 'Awa',
-      phones: [{ number: '690000000' }],
+      phones: [{ countryCode: '+237', number: '690000000' }],
       type: 'patient',
     })
     await expect(billing.directory.get({ id: 'p_2', type: 'patient' })).resolves.toBeNull()

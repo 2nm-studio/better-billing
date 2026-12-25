@@ -1,6 +1,7 @@
 /** La fiche : la même forme pour une personne et une organisation, mise au propre ici. */
 import { z } from 'zod'
 
+const NOT_DIGIT = /\D/gu
 const Text = z.string().min(1)
 const Shown = z.string().optional()
 
@@ -8,7 +9,14 @@ export const KINDS = ['user', 'organization'] as const
 export type Kind = (typeof KINDS)[number]
 
 export const Email = z.object({ address: Text, label: Shown })
-export const Phone = z.object({ label: Shown, number: Text })
+export const Phone = z.object({
+  /** L'indicatif du pays : `+237`. */
+  countryCode: z.string().regex(/^\+\d{1,4}$/u),
+  /** Le poste, derrière un standard. */
+  extension: Shown,
+  label: Shown,
+  number: Text,
+})
 
 export const Address = z.object({
   city: Text,
@@ -31,7 +39,8 @@ export const profileFields = {
   lastName: Shown,
   legalForm: Shown,
   name: Shown,
-  phones: z.array(Phone).optional(),
+  /** Un téléphone sans `countryCode` ou sans `number` est tenu pour absent. */
+  phones: z.array(Phone.partial()).optional(),
   taxId: Shown,
 }
 export const ProfileInput = z.object(profileFields)
@@ -70,10 +79,17 @@ export const normalized = <Given extends ProfileInput>(kind: Kind, given: Given)
     emails: given.emails ?? [],
     fullName: fullNameOf(kind, given),
     kind,
-    phones: given.phones ?? [],
+    phones: (given.phones ?? []).flatMap((phone) => {
+      const whole = Phone.safeParse(phone)
+      return whole.success ? [whole.data] : []
+    }),
     ...(full.success && { address: full.data }),
   }
 }
+
+/** Le numéro à composer : l'indicatif puis les chiffres, sans le poste. */
+export const dialable = ({ countryCode, number }: z.output<typeof Phone>): string =>
+  `${countryCode}${number.replaceAll(NOT_DIGIT, '')}`
 
 /** La première adresse de la liste reçoit les envois. */
 export const mainEmail = (details: unknown): string | undefined => {

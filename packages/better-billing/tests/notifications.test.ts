@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createBilling } from '../src/core/index.js'
 import { directory } from '../src/plugins/directory/index.js'
 import type { SendResult } from '../src/plugins/notifications/contract/index.js'
+import { notificationChannel } from '../src/plugins/notifications/contract/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { noDatabase } from './fixtures.js'
 import { testBilling, testClock } from './kit/index.js'
@@ -38,7 +39,7 @@ const contacts = directory({
           ? {
               emails: [{ address: 'awa@exemple.cm' }],
               name: 'Awa',
-              phones: [{ number: '+237690000000' }],
+              phones: [{ countryCode: '+237', number: '6 90 00 00 00' }],
             }
           : { name: 'Sans adresse' },
       ),
@@ -47,13 +48,20 @@ const contacts = directory({
 })
 
 describe('sending to a reference', () => {
-  const sendingTo = async (id: string) => {
+  const sendingTo = async (id: string, channel = 'email') => {
     const mail = engine()
+    // Le même moteur factice, sous le nom d'un second canal.
+    const sms = notificationChannel.fill('sms', {
+      send: (message) => {
+        mail.received.push(message)
+        return Promise.resolve({ outcome: 'sent' as const, providerId: 's-1' })
+      },
+    })
     const kit = await testBilling({
-      plugins: [contacts, notifications({ channels: [mail.email], from: 'a@b.cm' }), bills()],
+      plugins: [contacts, notifications({ channels: [mail.email, sms], from: 'a@b.cm' }), bills()],
     })
     closers.push(kit.close)
-    const sent = kit.billing.notifications.send({ ...hello, to: { id, type: 'patient' } })
+    const sent = kit.billing.notifications.send({ ...hello, channel, to: { id, type: 'patient' } })
     return { received: mail.received, sent }
   }
 
@@ -62,6 +70,13 @@ describe('sending to a reference', () => {
 
     await expect(sent).resolves.toMatchObject({ status: 'sent' })
     expect(received[0]?.to).toBe('awa@exemple.cm')
+  })
+
+  it('dials the country code and the number for a text message', async () => {
+    const { received, sent } = await sendingTo('p-1', 'sms')
+
+    await sent
+    expect(received[0]?.to).toBe('+237690000000')
   })
 
   it('refuses when the profile has no address for the channel', async () => {

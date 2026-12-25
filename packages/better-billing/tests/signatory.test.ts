@@ -8,7 +8,7 @@ const details = {
   emails: [{ address: 'awa@exemple.cm' }],
   fullName: 'Awa Ndiaye',
   kind: 'user',
-  phones: [{ label: 'Mobile', number: '+237690000000' }],
+  phones: [{ countryCode: '+237', extension: '12', label: 'Mobile', number: '6 90 00 00 00' }],
 }
 
 describe('a party of a document', () => {
@@ -19,7 +19,7 @@ describe('a party of a document', () => {
       'Rue 1',
       '100 Yaoundé',
       'Cameroun',
-      'Mobile : +237690000000',
+      'Mobile : +237 6 90 00 00 00, poste 12',
       'awa@exemple.cm',
     ])
     expect(party).toMatchObject({ kind: 'user', legal: 'Awa Ndiaye', name: 'Awa Ndiaye' })

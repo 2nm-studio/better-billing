@@ -14,7 +14,7 @@ const rows: Record<string, Record<string, unknown>> = {
     firstName: 'Awa',
     lastName: 'Ndiaye',
     passwordHash: 'secret',
-    phones: [{ label: 'Mobile', number: '+237690000000' }],
+    phones: [{ countryCode: '+237', label: 'Mobile', number: '690000000' }],
   },
   'p-2': { address: { line1: 'Sans ville' }, firstName: 'Paul' },
 }
@@ -68,6 +68,12 @@ describe('a profile', () => {
   it('always computes the full name, with or without a legal form', () => {
     expect(normalized('organization', { name: 'Akwa' }).fullName).toBe('Akwa')
     expect(ProfileInput.parse({ fullName: 'Autre', name: 'Akwa' })).toEqual({ name: 'Akwa' })
+  })
+
+  it('takes a phone with no country code as absent', () => {
+    const phones = [{ number: '690000000' }, { countryCode: '+237', extension: '12', number: '6' }]
+
+    expect(normalized('user', { name: 'Awa', phones }).phones).toEqual([phones[1]])
   })
 
   it('takes an address with no city or country as absent', async () => {

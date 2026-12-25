@@ -1,7 +1,7 @@
 /** `notifications` : envoyer une fois ce qu'un autre module a écrit. */
 import type { Context, Filler, MountOptions } from '../../core/index.js'
 import { BillingError, definePlugin } from '../../core/index.js'
-import { getProfile } from '../directory/contract/index.js'
+import { dialable, getProfile } from '../directory/contract/index.js'
 import {
   getNotification,
   listNotifications,
@@ -30,7 +30,8 @@ const addressOf = async (
   channel: string,
 ): Promise<string> => {
   const profile = await ctx.use(getProfile)?.(ref)
-  const found = BY_PHONE.has(channel) ? profile?.phones[0]?.number : profile?.emails[0]?.address
+  const phone = profile?.phones[0]
+  const found = BY_PHONE.has(channel) ? phone && dialable(phone) : profile?.emails[0]?.address
   if (!found) {
     throw new BillingError('NOTIFICATION_NO_ADDRESS', `${ref.type}/${ref.id} on ${channel}`)
   }

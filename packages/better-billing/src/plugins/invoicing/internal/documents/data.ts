@@ -50,7 +50,10 @@ export const signatory = (
     legal: taxId ? `${name} · NIU ${taxId}` : name,
     lines: [
       ...addressLines(address, locale),
-      ...phones.map(({ label, number }) => labelled({ label, value: number })),
+      ...phones.map(({ countryCode, extension, label, number }) => {
+        const poste = extension ? `, poste ${extension}` : ''
+        return labelled({ label, value: `${countryCode} ${number}${poste}` })
+      }),
       ...emails.map(({ address: email, label }) => labelled({ label, value: email })),
     ],
     missing: missingFields(required, details),

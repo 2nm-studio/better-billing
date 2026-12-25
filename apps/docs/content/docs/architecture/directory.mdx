@@ -101,7 +101,7 @@ directory({
         { address: 'compta@clinique.example', label: 'Comptabilité' },
         { address: 'direction@clinique.example', label: 'Direction' },
       ],
-      phones: [{ number: '+237600000000', label: 'Accueil' }],
+      phones: [{ countryCode: '+237', number: '233000000', extension: '12', label: 'Accueil' }],
       address: { line1: 'Rue Joss', city: 'Douala', country: 'CM' },
     }),
   },
@@ -111,7 +111,7 @@ directory({
       firstName: 'Awa',
       lastName: 'Ndiaye',
       emails: [{ address: 'awa@exemple.cm' }],
-      phones: [{ number: '+237690000000', label: 'Mobile' }],
+      phones: [{ countryCode: '+237', number: '690000000', label: 'Mobile' }],
       address: { line1: 'Rue des Manguiers', city: 'Yaoundé', country: 'CM' },
     }),
   },
@@ -124,7 +124,7 @@ directory({
 | `fullName`, **calculé**, jamais à fournir | prénom et nom : « Awa Ndiaye » | nom, suivi de la forme juridique s'il y en a une : « Clinique Akwa SARL », ou « Clinique Akwa » |
 | `taxId` | facultatif | facultatif, souvent exigé |
 | `emails` | une liste, avec un libellé facultatif | la même |
-| `phones` | une liste, avec un libellé facultatif | la même |
+| `phones` | une liste : `countryCode` et `number` obligatoires, `extension` (poste) et `label` facultatifs | la même |
 | `address` | facultative ; voir ci-dessous | la même |
 | `imageUrl` | photo | logo |
 
@@ -144,6 +144,8 @@ Une personne et une organisation ont les **mêmes coordonnées** : `emails`, `ph
 Une adresse sans l'un des trois champs obligatoires compte comme **absente** : elle n'est pas imprimée à moitié, et `missing` la signale.
 
 La forme juridique est facultative. Une personne dont vous n'avez qu'un champ de nom : rendez `name`.
+
+Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis le numéro, sans le poste.
 
 ### Ce qu'une facture demanderait
 La référence seule. L'annuaire fait le reste, et la facture garde une copie de la fiche.
