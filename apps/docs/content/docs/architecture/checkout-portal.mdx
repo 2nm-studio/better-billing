@@ -181,7 +181,34 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 | une demande sur le téléphone | demande le numéro, puis attend |
 | une adresse | y envoie le payeur |
 
-Le premier prestataire est `manualProvider` (virement). Un prestataire déclare son bouton par `checkout: { options, start }` dans ses détails ; Notch Pay éprouvera cette forme.
+Le premier prestataire est `manualProvider` (virement). Aujourd'hui, un prestataire rend ses boutons par `checkout: { options, start }`.
+
+## Ce qu'un prestataire déclare
+<Callout title="Proposition, à valider">Aujourd'hui une option porte `method`, `family`, `label`, `logo`, `via`, `fields` et `instructions`. Le reste n'est pas codé.</Callout>
+
+Le prestataire **déclare** son identité et ses moyens ; les portails s'affichent à partir de cela, sans page à écrire.
+
+| Donnée | Sert à |
+| --- | --- |
+| `name`, `logo` du prestataire | la mention « via … », le portail d'administration |
+| `method` | l'identifiant du moyen, pays compris |
+| `category` | ranger : argent mobile, carte, virement |
+| `country` | filtrer quand le pays du payeur est connu |
+| `currencies`, `amount` | n'offrir que ce qui est possible |
+| `label`, `logo` du moyen | le bouton |
+| `fields`, `instructions` | ce que le payeur saisit ou lit |
+
+```ts
+interface Logo { readonly src: string; readonly alt: string }
+```
+
+| Règle | |
+| --- | --- |
+| Une option = un moyen, chez une instance, pour une devise et un pays | jamais le produit de deux listes |
+| `currencyPolicy` restreint ce que le moyen sait faire | elle n'ajoute rien |
+| Le logo est livré par le paquet du prestataire | vous pouvez le remplacer ; sans logo, le libellé suffit |
+| La présentation ne contient aucun secret et n'autorise rien | elle est publique |
+| Le pays ne se déduit pas de la devise | on le donne à la session, ou tous les moyens possibles s'affichent |
 
 Un prestataire à distance demande des changements, décrits dans [Notch Pay](./notchpay#ce-que-le-portail-doit-changer-dabord) (proposition, à valider) : enregistrer la tentative avant de l'appeler, et afficher un message pendant l'attente.
 

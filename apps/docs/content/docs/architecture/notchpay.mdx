@@ -30,9 +30,12 @@ const billing = createBilling({
           }),
         }),
         notchPayProvider({
+          id: 'notchpay-cm',
+          mode: 'test',
           publicKey: process.env.NOTCHPAY_PUBLIC_KEY,
-          webhookHash: process.env.NOTCHPAY_WEBHOOK_HASH,
-          channels: ['cm.orange', 'cm.mtn'],
+          webhookHashKey: process.env.NOTCHPAY_HASH_KEY,
+          currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
+          methods: ['orange_money_cm', 'mtn_momo_cm'],
         }),
       ],
     }),
@@ -42,6 +45,35 @@ const billing = createBilling({
 });
 ```
 Vous n'écrivez aucune liste de boutons : la page la tire des prestataires.
+
+`methods` parle votre langue. Les canaux (`cm.orange`, `cm.mtn`) sont propres à Notch Pay : vous ne les écrivez jamais.
+
+## Ce que Notch Pay déclare
+La forme est celle des [moyens de paiement du portail](./checkout-portal#ce-quun-prestataire-déclare).
+
+```ts
+presentation: {
+  name: 'Notch Pay',
+  logo: { src: notchPayLogo, alt: 'Notch Pay' },
+  methods: [
+    {
+      method: 'orange_money_cm',
+      category: 'mobile_money',
+      country: 'CM',
+      currencies: ['XAF'],
+      amount: { min: 100, max: 5_000_000 },
+      label: 'Orange Money Cameroun',
+      logo: { src: orangeMoneyLogo, alt: 'Orange Money' },
+      fields: [{ name: 'phone', label: 'Numéro Orange Money' }],
+    },
+    // mtn_momo_cm : pareil, avec son libellé et son logo
+  ],
+},
+```
+| Moyen | Canal Notch Pay | Pays | Devise |
+| --- | --- | --- | --- |
+| `orange_money_cm` | `cm.orange` | Cameroun | XAF |
+| `mtn_momo_cm` | `cm.mtn` | Cameroun | XAF |
 
 ## Les devises
 Chaque prestataire dit ce qu'il **sait** traiter ; `currencyPolicy` ne fait que **restreindre**. Les canaux camerounais de Notch Pay sont en XAF.
