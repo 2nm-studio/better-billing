@@ -1,6 +1,6 @@
 # Changements
 
-## Non publié
+## 0.5.0
 
 - **Rupture :** `authorize` et `concerns` sont remplacés par `policies`, `fallback` et `resource` ; `isOwnSession` par `checkoutPolicies()`.
 - Pastille `badge` pour distinguer deux comptes d'un même prestataire sur la page de paiement.
