@@ -1,0 +1,14 @@
+Les deux fichiers de specs/ ont changé. Relis surtout « À comprendre avant de dessiner » dans admin-portal.md, puis corrige la maquette.
+
+La règle :
+
+1. Le **catalogue** dit ce qui existe : un produit et ses fonctionnalités (nom, genre, unité). Aucune quantité ici.
+2. Le **plan** dit ce à quoi l'abonné a droit : son écran liste les fonctionnalités des produits choisis et, pour chacune, « incluse ? » puis sa valeur (oui, un nombre, un nombre avec remise à zéro, ou un texte).
+3. L'**essai** d'un plan hérite de tout le plan. On n'y saisit que les différences : par ligne « comme le plan » (défaut), « autre valeur » ou « retirée ».
+
+Une version de plan publiée ne se modifie pas. Un plan gratuit est un plan au prix 0.
+
+Données de maquette (fictives, inspirées d'Odoo) : le tableau « Exemple » de admin-portal.md. Utilise-le tel quel.
+
+Écrans à revoir : fiche produit (catalogue), création et détail d'un plan avec le tableau des droits, bloc « Essai », détail d'une souscription en essai.
+Ne demande pas de précisions : tout est dans les deux specs.

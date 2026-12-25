@@ -153,6 +153,22 @@ Ce qui ferait changer d'avis : `orders` et `subscriptions` devant partager les m
 ## Et la boutique en ligne ?
 Les variantes (bleu, blanc) s'ajouteront ici, comme une table de plus sous le produit. Les prix, le panier et les commandes seront dans `orders`. Rien de ce qui précède n'est à défaire.
 
+## Nom des fonctionnalités
+
+**Proposé et retenu sur le principe, pas encore codé.** Une fonctionnalité porte un `name` par langue, pour qu'aucune interface n'ait à traduire la clé.
+
+```ts
+await billing.catalog.addFeature({
+  productKey: 'studio',
+  key: 'storage',
+  type: 'capacity',
+  unit: 'GB',
+  name: { fr: 'Stockage', en: 'Storage' },
+})
+```
+
+La langue de repli est obligatoire. Un objet par langue, gardé avec la fonctionnalité, a été préféré à une table de traductions (inutile pour un libellé) et à une fonction appelée à l'affichage (rien à lire depuis une autre application).
+
 ## Pas dans cette étape
 Les variantes, le stock, les catégories, les images, les traductions, la suppression.
 

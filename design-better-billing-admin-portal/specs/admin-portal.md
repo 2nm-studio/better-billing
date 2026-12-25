@@ -77,10 +77,47 @@ Voir ce qui demande une action : paiements déclarés à vérifier, sommes dues 
 
 Le portail n'est pas l'annuaire de l'application : il ne liste que les organisations et personnes **qui ont une activité de facturation**. On cherche dans l'annuaire seulement pour choisir un nouveau client dans une action. Pour chacune, voir tout ce qui la concerne : abonnements, droits, factures, devis, sommes dues, avances disponibles, paiements.
 
+### À comprendre avant de dessiner : ce qui existe, puis ce qui est accordé
+
+Trois niveaux, trois écrans différents.
+
+| Niveau            | Où                                  | Ce qu'on y saisit                                 | Ce qu'on n'y saisit pas              |
+| ----------------- | ----------------------------------- | ------------------------------------------------- | ------------------------------------ |
+| Fonctionnalité    | Catalogue, fiche produit            | clé, nom par langue, genre, unité                 | **aucune quantité**                  |
+| Droits du plan    | Plans, version de plan              | pour chaque fonctionnalité incluse, **sa valeur** | on ne crée pas de fonctionnalité ici |
+| Droits de l'essai | Plans, bloc « Essai » de la version | **seulement les différences** avec le plan        | rien à ressaisir                     |
+
+L'écran d'un plan **liste les fonctionnalités des produits choisis** et demande, pour chacune : incluse ou non, puis sa valeur selon le genre (activation : oui ; capacité : un nombre ; consommable : un nombre et sa remise à zéro ; valeur : un texte).
+
+Exemple fictif inspiré d'Odoo (données de maquette, pas les tarifs réels) :
+
+Catalogue, produit « Odoo » :
+
+| Fonctionnalité | Genre       | Unité  |
+| -------------- | ----------- | ------ |
+| CRM            | activation  |        |
+| Comptabilité   | activation  |        |
+| Stockage       | capacité    | Go     |
+| Crédits IA     | consommable | crédit |
+| Support        | valeur      |        |
+
+Plans et essai, pour ce même produit (« — » : non incluse) :
+
+| Fonctionnalité | Plan Gratuit | Plan Standard (par place) | Essai de Standard, 14 jours |
+| -------------- | ------------ | ------------------------- | --------------------------- |
+| CRM            | oui          | oui                       | _comme le plan_             |
+| Comptabilité   | —            | oui                       | _comme le plan_             |
+| Stockage       | 1            | 50                        | _comme le plan_             |
+| Crédits IA     | —            | 10 000 par mois           | **1 000**                   |
+| Support        | « e-mail »   | « prioritaire »           | **retiré**                  |
+
+Dans le bloc « Essai », chaque ligne affiche par défaut « comme le plan », avec trois choix : garder, remplacer la valeur, retirer. Une fonctionnalité du produit absente du plan peut être ajoutée pour l'essai seul.
+
 ### Catalogue (produits et services)
 
 - Créer un produit ou un service (nom, clé) ; le modifier.
 - Lui ajouter des fonctionnalités : activée ou non, capacité (nombre de places…), consommable (avec unité), valeur.
+- Donner à chaque fonctionnalité un **nom dans chaque langue**, avec la langue de repli obligatoire _(à créer)_. La clé reste l'identifiant ; le nom est ce que les écrans montrent.
 - Publier, puis archiver. États : brouillon, publié, archivé.
 
 ### Plans et offres
@@ -88,6 +125,8 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 - Créer un plan, public ou privé, qui réunit un ou plusieurs produits.
 - Publier une version : prix, devise, rythme (tous les n jours, semaines, mois, années), prix par place ou non, attribution des places (manuelle ou automatique), quand on peut réattribuer, valeur de chaque fonctionnalité, prix au dépassement, et sort des abonnés actuels (ils gardent leur version, ou passent à la nouvelle au renouvellement).
 - Une version publiée ne se modifie pas : on en publie une autre. Archiver un plan.
+- Déclarer un **essai gratuit** sur une version _(à créer)_ : durée (jours, semaines, mois), différences de droits, et ce qui se passe à la fin (passer au payant, retomber sur un plan gratuit, ou s'arrêter). Un seul essai par client et par plan.
+- Un **plan gratuit** est un plan ordinaire au prix 0.
 - Faire une offre à un client précis, avec une date limite ; la retirer. États : ouverte, acceptée, remplacée, retirée, expirée.
 
 ### Abonnements
@@ -95,6 +134,7 @@ Le portail n'est pas l'annuaire de l'application : il ne liste que les organisat
 - Souscrire pour un client, ou accepter une offre en son nom.
 - Voir la version suivie, la quantité, la date jusqu'à laquelle c'est payé et l'historique des périodes (première, renouvellement, places, changement, dépassement ; due, payée, annulée).
 - Renouveler, activer une période, changer de plan, ajouter ou retirer des places, résilier.
+- Une souscription **en essai** _(à créer)_ se distingue : date de fin d'essai, ce qui suivra, et les droits réduits ou différents de l'essai.
 
 ### Droits et consommation
 
@@ -175,9 +215,10 @@ erDiagram
 | Marque                  | nom de l'entreprise, logo, couleur principale, couleur secondaire, thème                                                             |
 | Disposition             | nom, langues connues, langue de repli                                                                                                |
 | Produit                 | nom, clé, genre (bien ou service), état, dates                                                                                       |
-| Fonctionnalité          | clé, genre (activation, capacité, consommable, valeur), unité                                                                        |
+| Fonctionnalité          | clé, nom par langue, genre (activation, capacité, consommable, valeur), unité                                                        |
 | Plan                    | nom, visibilité, état                                                                                                                |
 | Version de plan         | numéro, prix, devise, rythme, par place, attribution et réattribution des places, sort des abonnés actuels                           |
+| Essai (à créer)         | durée, fin (payant, plan gratuit, arrêt), différences de droits                                                                      |
 | Valeur                  | produit, fonctionnalité, valeur, partage (par place, places mises en commun, par client), remise à zéro, prix au dépassement         |
 | Offre                   | client, version proposée, date limite, état                                                                                          |
 | Abonnement              | client, version, quantité, quantité à venir, payé jusqu'au, résiliation                                                              |

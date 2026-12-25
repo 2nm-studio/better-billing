@@ -46,6 +46,7 @@ sortie : {
     key: string
     type: "boolean" | "capacity" | "consumable" | "value"
     unit: string | null
+    name: Record<langue, string>   (à créer)
   })[]
   id: string
   key: string
@@ -73,6 +74,7 @@ entrée : {
   productKey: string
   type: "boolean" | "capacity" | "consumable" | "value"
   unit?: string
+  name: Record<langue, string>   (à créer ; la langue de repli est obligatoire)
 }
 sortie : même forme que la sortie de `catalog.createProduct`
 ```
@@ -106,6 +108,7 @@ sortie : {
       key: string
       type: "boolean" | "capacity" | "consumable" | "value"
       unit: string | null
+      name: Record<langue, string>   (à créer)
     })[]
     id: string
     key: string
@@ -134,6 +137,7 @@ sortie : {
       key: string
       type: "boolean" | "capacity" | "consumable" | "value"
       unit: string | null
+      name: Record<langue, string>   (à créer)
     })[]
     id: string
     key: string
@@ -146,6 +150,22 @@ sortie : {
 ```
 
 ### Plans, offres et abonnements
+
+`includes` associe **la clé d'une fonctionnalité du catalogue** à ce que le plan accorde : c'est là que vivent les quantités.
+
+#### Essai gratuit (à créer)
+
+Champ facultatif de `subscriptions.createPlan` et `publishPlanVersion`, renvoyé avec la version :
+
+```text
+trial?: {
+  every: { count: integer, unit: "day" | "week" | "month" }
+  then: "charge" | "fallback" | "stop"
+  fallbackPlanId?: string          (avec "fallback" : un plan au prix 0)
+  overrides?: Record<clé produit, Record<clé fonctionnalité, { value: boolean | integer | string }>>
+}
+```
+`overrides` ne contient que les différences. `value: false` retire la fonctionnalité pendant l'essai. Une souscription en essai a une période de genre `trial`, au montant 0.
 
 #### Créer un plan (`subscriptions.createPlan`, action)
 
