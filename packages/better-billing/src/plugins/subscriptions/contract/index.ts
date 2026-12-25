@@ -18,6 +18,7 @@ import {
 
 export { subscriptionsApi } from './api.js'
 export * from './events.js'
+export * from './messages.js'
 export * from './schemas.js'
 
 const text = z.string().min(1)

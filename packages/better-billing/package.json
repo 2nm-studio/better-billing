@@ -151,6 +151,10 @@
       "types": "./dist/plugins/subscriptions/contract/index.d.ts",
       "import": "./dist/plugins/subscriptions/contract/index.js"
     },
+    "./subscriptions/reminders": {
+      "types": "./dist/plugins/subscriptions/reminders/index.d.ts",
+      "import": "./dist/plugins/subscriptions/reminders/index.js"
+    },
     "./entitlements": {
       "types": "./dist/plugins/entitlements/index.d.ts",
       "import": "./dist/plugins/entitlements/index.js"

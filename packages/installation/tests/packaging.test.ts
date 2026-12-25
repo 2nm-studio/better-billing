@@ -209,6 +209,7 @@ describe('les paquets installés dans un projet à part', () => {
       './branding/contract',
       './subscriptions',
       './subscriptions/contract',
+      './subscriptions/reminders',
       './entitlements',
       './entitlements/contract',
     ])

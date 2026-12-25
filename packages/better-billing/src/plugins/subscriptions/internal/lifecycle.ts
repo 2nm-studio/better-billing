@@ -1,12 +1,12 @@
 /** Souscrire, renouveler, changer, résilier. */
 
-import { inOrder } from '../../../core/in-order.js'
 import type { Context, QueryContext, Ref, TransactionWriter } from '../../../core/index.js'
 import { SubscriptionCancelled } from '../contract/events.js'
 import { periods, subscriptionRows, trials, versions } from '../repository/tables.js'
 import { periodAt, priceOf, supplementFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
+import { inOrder } from './in-order.js'
 import {
   creditOf,
   openPeriod,
