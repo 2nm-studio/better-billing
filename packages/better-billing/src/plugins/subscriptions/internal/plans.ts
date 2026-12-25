@@ -1,9 +1,19 @@
 /** Les plans et leurs versions : une version publiée ne change jamais. */
 import type { Context, QueryContext, TransactionWriter } from '../../../core/index.js'
-import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
+import type {
+  IncludedFeature,
+  IncludedProduct,
+  ProductInclusion,
+} from '../../catalog/contract/index.js'
 import { getProduct, includeProduct } from '../../catalog/contract/index.js'
-import type { Every, Money } from '../contract/schemas.js'
-import { plans, versionFeatures, versionProducts, versions } from '../repository/tables.js'
+import type { Every, Money, Trial } from '../contract/schemas.js'
+import {
+  plans,
+  trialFeatures,
+  versionFeatures,
+  versionProducts,
+  versions,
+} from '../repository/tables.js'
 import { refusal } from './errors.js'
 import type { PlanRow, VersionRow } from './views.js'
 import { latestVersion, requireVersion, versionView } from './views.js'
@@ -13,11 +23,20 @@ export type Catalog = Context<typeof getProduct>
 export interface Terms {
   readonly every: Every
   readonly existingSubscribers: VersionRow['existingSubscribers']
+  readonly fallbackPlanId?: string | null | undefined
   readonly per: VersionRow['per']
   readonly price: Money
   readonly products: readonly IncludedProduct[]
   readonly seats: Pick<VersionRow, 'assignment' | 'reassignment'>
+  readonly trial?: ResolvedTrial | null | undefined
 }
+
+interface TrialFeature extends Omit<IncludedFeature, 'beyond'> {
+  readonly featureKey: string
+  readonly productKey: string
+}
+
+type ResolvedTrial = Pick<Trial, 'atEnd' | 'every'> & { readonly features: readonly TrialFeature[] }
 
 export const checkCurrency = ({ currency }: Money): void => {
   if (!Intl.supportedValuesOf('currency').includes(currency)) {
@@ -40,11 +59,83 @@ export const include = async (
   )
 }
 
+interface Change {
+  readonly change: Trial['overrides'][string][string]
+  readonly featureKey: string
+  readonly found: Parameters<typeof includeProduct>[0]
+  readonly perSeat: boolean
+  readonly sold: IncludedProduct
+}
+
+/** Retirer ne demande que la feature ; le reste passe par la règle des inclus. */
+const resolveChange = ({ change, featureKey, found, perSeat, sold }: Change): TrialFeature => {
+  const productKey = sold.key
+  const held = sold.includes[featureKey]
+  const type = found?.features.find(({ key }) => key === featureKey)?.type
+  if (change.value === false && type) {
+    const allocation = held?.allocation ?? 'per-customer'
+    return { allocation, featureKey, productKey, reset: null, type, value: false }
+  }
+  const asked = {
+    allocation: change.allocation ?? held?.allocation,
+    reset: change.reset ?? held?.reset ?? undefined,
+    value: change.value,
+  }
+  const { includes } = includeProduct(
+    found,
+    { includes: { [featureKey]: asked }, key: productKey },
+    perSeat,
+  )
+  const kept = includes[featureKey]
+  if (!kept) {
+    throw refusal('VALUE_INVALID', `${productKey}.${featureKey}`)
+  }
+  const { allocation, reset, type: kind, value } = kept
+  return { allocation, featureKey, productKey, reset, type: kind, value }
+}
+
+/** Une différence se vérifie comme un inclus ; la répartition du plan reste. */
+const resolveTrial = async (
+  ctx: Catalog,
+  trial: Trial | undefined,
+  products: readonly IncludedProduct[],
+  perSeat: boolean,
+): Promise<ResolvedTrial | null> => {
+  if (!trial) {
+    return null
+  }
+  const read = ctx.use(getProduct)
+  const resolved = await Promise.all(
+    Object.entries(trial.overrides).map(async ([productKey, changes]) => {
+      const sold = products.find(({ key }) => key === productKey)
+      if (!sold) {
+        throw refusal('VALUE_INVALID', `${productKey} is not sold by the plan`)
+      }
+      const found = await read({ key: productKey })
+      return Object.entries(changes).map(([featureKey, change]) =>
+        resolveChange({ change, featureKey, found, perSeat, sold }),
+      )
+    }),
+  )
+  return { atEnd: trial.atEnd, every: trial.every, features: resolved.flat() }
+}
+
+/** Un plan de repli est gratuit, sans essai et dans la même monnaie. */
+export const requireFallback = async (db: QueryContext['db'], planId: string, currency: string) => {
+  const plan = await db.find(plans, { id: planId })
+  const version = plan ? await latestVersion(db, planId) : null
+  const free = version?.amountMinor === 0 && version.currency === currency && !version.trialCount
+  if (!(plan && version && free && plan.status === 'active')) {
+    throw refusal('FALLBACK_NOT_ALLOWED', planId)
+  }
+  return { plan, version }
+}
+
 export const writeVersion = async (
   tx: TransactionWriter,
   plan: PlanRow,
   number: number,
-  { every, existingSubscribers, per, price, products, seats }: Terms,
+  { every, existingSubscribers, fallbackPlanId, per, price, products, seats, trial }: Terms,
   at: string,
 ): Promise<VersionRow> => {
   const foreign = products
@@ -61,10 +152,24 @@ export const writeVersion = async (
     everyCount: every.count,
     everyUnit: every.unit,
     existingSubscribers,
+    fallbackPlanId: fallbackPlanId ?? null,
     number,
     per,
     planId: plan.id,
+    trialCount: trial?.every.count ?? null,
+    trialAtEnd: trial?.atEnd ?? null,
+    trialUnit: trial?.every.unit ?? null,
   })
+  if (trial && trial.features.length > 0) {
+    await tx.createMany(
+      trialFeatures,
+      trial.features.map(({ value, ...feature }) => ({
+        ...feature,
+        planVersionId: version.id,
+        value: JSON.stringify(value),
+      })),
+    )
+  }
   await tx.createMany(
     versionProducts,
     products.map(({ key }) => ({ planVersionId: version.id, productKey: key })),
@@ -90,24 +195,35 @@ export const writeVersion = async (
 export const createPlan = async (
   ctx: Catalog,
   input: {
+    readonly default?: boolean | undefined
     readonly every: Every
+    readonly fallbackPlanId?: string | undefined
     readonly name: string
     readonly per?: 'seat' | undefined
     readonly price: Money
     readonly products: readonly ProductInclusion[]
     readonly seats?: Terms['seats'] | undefined
+    readonly trial?: Trial | undefined
     readonly visibility: PlanRow['visibility']
   },
 ) => {
-  const { every, name, price, seats, visibility } = input
+  const { every, fallbackPlanId, name, price, seats, visibility } = input
   checkCurrency(price)
   const per = input.per ?? null
   const products = await include(ctx, input.products, per === 'seat')
+  const trial = await resolveTrial(ctx, input.trial, products, per === 'seat')
   const at = ctx.now().toISOString()
   return await ctx.transaction(async (tx) => {
+    if (fallbackPlanId) {
+      await requireFallback(tx, fallbackPlanId, price.currency)
+    }
+    if (input.default) {
+      await tx.updateMany(plans, { set: { isDefault: false }, where: { isDefault: true } })
+    }
     const plan = await tx.create(plans, {
       archivedAt: null,
       createdAt: at,
+      isDefault: input.default ?? false,
       name,
       status: 'active',
       visibility,
@@ -115,10 +231,12 @@ export const createPlan = async (
     const terms: Terms = {
       every,
       existingSubscribers: 'keep',
+      fallbackPlanId,
       per,
       price,
       products,
       seats: seats ?? { assignment: 'manual', reassignment: 'free' },
+      trial,
     }
     return await versionView(tx, plan, await writeVersion(tx, plan, 1, terms, at))
   })
@@ -139,29 +257,38 @@ export const publishPlanVersion = async (
   input: {
     readonly every: Every
     readonly existingSubscribers: VersionRow['existingSubscribers']
+    readonly fallbackPlanId?: string | undefined
     readonly planId: string
     readonly price: Money
     readonly products: readonly ProductInclusion[]
+    readonly trial?: Trial | undefined
   },
 ) => {
-  const { every, existingSubscribers, planId, price } = input
+  const { every, existingSubscribers, fallbackPlanId, planId, price } = input
   checkCurrency(price)
   const known = await requirePlan(ctx.db, planId)
   if (known.version.currency !== price.currency) {
     throw refusal('CURRENCY_MISMATCH', `${price.currency} on ${known.version.currency}`)
   }
-  const products = await include(ctx, input.products, known.version.per === 'seat')
+  const perSeat = known.version.per === 'seat'
+  const products = await include(ctx, input.products, perSeat)
+  const trial = await resolveTrial(ctx, input.trial, products, perSeat)
   const at = ctx.now().toISOString()
   return await ctx.transaction(async (tx) => {
     const { plan, version } = await requirePlan(tx, planId)
     const { assignment, per, reassignment } = version
+    if (fallbackPlanId) {
+      await requireFallback(tx, fallbackPlanId, price.currency)
+    }
     const terms: Terms = {
       every,
       existingSubscribers,
+      fallbackPlanId,
       per,
       price,
       products,
       seats: { assignment, reassignment },
+      trial,
     }
     const next = await writeVersion(tx, plan, version.number + 1, terms, at)
     return await versionView(tx, plan, next)
@@ -192,6 +319,12 @@ export const getPlanVersion = async (
   }
   const { plan, version } = await requireVersion(ctx.db, planVersionId)
   return await versionView(ctx.db, plan, version)
+}
+
+export const getDefaultPlan = async (ctx: QueryContext) => {
+  const plan = await ctx.db.find(plans, { isDefault: true, status: 'active' })
+  const version = plan ? await latestVersion(ctx.db, plan.id) : null
+  return plan && version ? await versionView(ctx.db, plan, version) : null
 }
 
 const onSale = { status: 'active', visibility: 'public' } as const

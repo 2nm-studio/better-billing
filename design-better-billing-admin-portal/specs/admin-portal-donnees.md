@@ -160,7 +160,7 @@ Champ facultatif de `subscriptions.createPlan` et `publishPlanVersion`, renvoyé
 ```text
 trial?: {
   every: { count: integer, unit: "day" | "week" | "month" }
-  then: "charge" | "end"
+  atEnd: "charge" | "end"
   overrides?: Record<clé produit, Record<clé fonctionnalité, { value: boolean | integer | string }>>
 }
 ```

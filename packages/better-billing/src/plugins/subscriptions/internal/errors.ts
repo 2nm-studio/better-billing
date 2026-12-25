@@ -3,6 +3,7 @@ import { BillingError } from '../../../core/index.js'
 export type SubscriptionCode =
   | 'CURRENCY_MISMATCH'
   | 'CURRENCY_UNKNOWN'
+  | 'FALLBACK_NOT_ALLOWED'
   | 'OFFER_EXPIRED'
   | 'OFFER_NOT_FOUND'
   | 'OFFER_NOT_OPEN'
@@ -13,8 +14,10 @@ export type SubscriptionCode =
   | 'PLAN_NOT_FOUND'
   | 'QUANTITY_NOT_SUPPORTED'
   | 'SUBSCRIPTION_CANCELLED'
+  | 'SUBSCRIPTION_IN_TRIAL'
   | 'SUBSCRIPTION_NOT_ACTIVE'
   | 'SUBSCRIPTION_NOT_FOUND'
+  | 'TRIAL_ENDS'
   | 'VALUE_INVALID'
 
 export const refusal = (code: SubscriptionCode, detail: string): BillingError =>

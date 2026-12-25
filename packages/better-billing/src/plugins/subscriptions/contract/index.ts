@@ -64,6 +64,13 @@ export const listPublicPlans = subscriptionsApi.query('listPublicPlans', {
   output: planVersions,
 })
 
+export const getDefaultPlan = subscriptionsApi.query('getDefaultPlan', {
+  title: 'Lire le plan d’un nouveau client',
+  tag: 'plans',
+  input: z.object({}),
+  output: planVersion.nullable(),
+})
+
 export const subscribe = subscriptionsApi.command('subscribe', {
   effect: 'money',
   title: 'Souscrire',
@@ -94,14 +101,19 @@ export const cancel = subscriptionsApi.command('cancel', {
   effect: 'money',
   title: 'Résilier',
   tag: 'contracts',
-  input: bySubscription,
+  input: z.object({ fallbackPlanId: text.nullable().optional(), subscriptionId: text }),
   output: subscription,
 })
 export const changePlan = subscriptionsApi.command('changePlan', {
   effect: 'money',
   title: 'Changer de plan',
   tag: 'contracts',
-  input: z.object({ planVersionId: text, quantity: quantity.optional(), subscriptionId: text }),
+  input: z.object({
+    at: z.enum(['now', 'period-end']).default('now'),
+    planVersionId: text,
+    quantity: quantity.optional(),
+    subscriptionId: text,
+  }),
   output: period,
 })
 export const addSeats = subscriptionsApi.command('addSeats', {

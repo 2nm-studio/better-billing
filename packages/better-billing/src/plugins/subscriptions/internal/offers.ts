@@ -60,6 +60,7 @@ const termsFrom = async (ctx: Catalog, input: OfferInput) => {
   const terms: Terms = {
     every: input.every ?? source.every,
     existingSubscribers: 'keep',
+    fallbackPlanId: version.fallbackPlanId,
     per: version.per,
     price,
     products: await include(ctx, sold, version.per === 'seat'),

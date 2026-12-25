@@ -215,6 +215,8 @@ model Billing_plans {
   visibility            String
   billing_plan_versions Billing_plan_versions[]
 
+  isDefault Boolean? @map("is_default")
+
   @@index([createdAt], map: "billing_plans_created_at_index")
   @@index([status], map: "billing_plans_status_index")
   @@index([visibility], map: "billing_plans_visibility_index")
@@ -240,6 +242,12 @@ model Billing_plan_versions {
   billing_subscriptions         Billing_subscriptions[]
   billing_periods               Billing_periods[]
   billing_offers                Billing_offers[]
+
+  fallbackPlanId              String?                       @db.Text @map("fallback_plan_id")
+  trialCount                  Int?                          @map("trial_count")
+  trialAtEnd                  String?                       @map("trial_at_end")
+  trialUnit                   String?                       @map("trial_unit")
+  billing_plan_trial_features Billing_plan_trial_features[]
 
   @@index([planId], map: "billing_plan_versions_plan_id_index")
   @@unique([planId, number], map: "billing_plan_versions_plan_id_number_unique")
@@ -288,6 +296,9 @@ model Billing_subscriptions {
   subscriberId    String                @db.VarChar(255) @map("subscriber_id")
   planVersion     Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
   billing_periods Billing_periods[]
+
+  endedAt    DateTime? @map("ended_at")
+  nextPlanId String?   @db.Text @map("next_plan_id")
 
   @@index([createdAt], map: "billing_subscriptions_created_at_index")
   @@index([paidUntil], map: "billing_subscriptions_paid_until_index")
@@ -422,4 +433,29 @@ model Billing_webhooks {
   @@index([status], map: "billing_webhooks_status_index")
   @@index([provider], map: "billing_webhooks_provider_index")
   @@map("billing_webhooks")
+}
+
+model Billing_plan_trial_features {
+  allocation    String
+  featureKey    String                @db.VarChar(255) @map("feature_key")
+  id            String                @id
+  planVersionId String                @map("plan_version_id")
+  productKey    String                @db.VarChar(255) @map("product_key")
+  reset         String?
+  type          String
+  value         String                @db.Text
+  planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([planVersionId], map: "billing_plan_trial_features_plan_version_id_index")
+  @@unique([planVersionId, productKey, featureKey], map: "billing_plan_trial_features_plan_version_id_pro_7176b9cb_unique")
+  @@map("billing_plan_trial_features")
+}
+
+model Billing_trials {
+  createdAt      DateTime @map("created_at")
+  id             String   @id
+  key            String   @unique(map: "billing_trials_key_unique") @db.VarChar(255)
+  subscriptionId String   @db.Text @map("subscription_id")
+
+  @@map("billing_trials")
 }

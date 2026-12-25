@@ -22,7 +22,7 @@ description: Comment un plan gratuit et une période d'essai s'ajoutent aux abon
 | Essai | `trial` | la première période, au montant 0, d'un plan payant | un plan à part |
 | En essai | `trialing` | état d'une souscription tant que l'essai court | une souscription non réglée (`pending`) |
 | Différences | `overrides` | les seuls droits qui changent pendant l'essai | la liste complète des droits |
-| Fin d'essai | `then` | `charge` (passer au payant) ou `end` (l'abonnement se termine) | une résiliation |
+| Fin d'essai | `atEnd` | `charge` (passer au payant) ou `end` (l'abonnement se termine) | une résiliation |
 | Fin d'abonnement | | essai terminé sans suite, résiliation arrivée au terme ou impayé | un changement de plan |
 | Plan de repli | `fallbackPlanId` | plan gratuit pris à la fin d'un abonnement | le plan par défaut d'un nouveau client |
 
@@ -31,7 +31,7 @@ description: Comment un plan gratuit et une période d'essai s'ajoutent aux abon
 ```ts
 trial: {
   every: { count: 14, unit: 'day' },
-  then: 'charge',
+  atEnd: 'charge',
   overrides: { studio: { actions: { value: 1_000 }, download: { value: false } } },
 }
 ```
@@ -122,7 +122,7 @@ Rien n'agit seul aujourd'hui : une tâche du plugin appliquera la règle à l'é
 
 | Table | Ajout |
 | --- | --- |
-| `billing_plan_versions` | `trialCount`, `trialUnit`, `trialThen`, `fallbackPlanId` (facultatifs) |
+| `billing_plan_versions` | `trialCount`, `trialUnit`, `trialAtEnd`, `fallbackPlanId` (facultatifs) |
 | `billing_subscriptions` | suite prévue : plan de repli, ou rien |
 | `billing_plan_trial_features` | nouvelle : version, produit, fonctionnalité, valeur |
 | `billing_trials` | nouvelle : souscripteur et plan, uniques ensemble |

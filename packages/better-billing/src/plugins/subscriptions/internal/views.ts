@@ -4,7 +4,14 @@ import type { IncludedFeature, IncludedProduct } from '../../catalog/contract/in
 import { includedValue } from '../../catalog/contract/index.js'
 import type { Offer, Period, PlanVersion, Subscription } from '../contract/schemas.js'
 import type { offers, subscriptionRows } from '../repository/tables.js'
-import { periods, plans, versionFeatures, versionProducts, versions } from '../repository/tables.js'
+import {
+  periods,
+  plans,
+  trialFeatures,
+  versionFeatures,
+  versionProducts,
+  versions,
+} from '../repository/tables.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
 
@@ -61,6 +68,61 @@ const productsOf = async (db: Db, planVersionId: string): Promise<IncludedProduc
   })
 }
 
+const overridesOf = async (db: Db, planVersionId: string) => {
+  const rows = await db.list(trialFeatures, { limit: INCLUDED, where: { planVersionId } })
+  const overrides: NonNullable<PlanVersion['trial']>['overrides'] = {}
+  for (const row of rows) {
+    const product = overrides[row.productKey] ?? {}
+    product[row.featureKey] = { value: includedValue.parse(JSON.parse(row.value)) }
+    overrides[row.productKey] = product
+  }
+  return overrides
+}
+
+const trialOf = async (db: Db, version: VersionRow): Promise<PlanVersion['trial']> => {
+  const { id, trialAtEnd, trialCount, trialUnit } = version
+  return trialCount && trialAtEnd && trialUnit
+    ? {
+        atEnd: trialAtEnd,
+        every: { count: trialCount, unit: trialUnit },
+        overrides: await overridesOf(db, id),
+      }
+    : null
+}
+
+/** Les inclus du plan, corrigés par l'essai ; un essai ne facture aucun dépassement. */
+export const trialProducts = async (
+  db: Db,
+  planVersionId: string,
+  products: readonly IncludedProduct[],
+): Promise<IncludedProduct[]> => {
+  const rows = await db.list(trialFeatures, { limit: INCLUDED, where: { planVersionId } })
+  return products.map(({ includes, key }) => {
+    const merged = new Map(
+      Object.entries(includes).map(([name, feature]) => [name, { ...feature, beyond: null }]),
+    )
+    for (const row of rows.filter(({ productKey }) => productKey === key)) {
+      const value = includedValue.parse(JSON.parse(row.value))
+      if (value === false) {
+        merged.delete(row.featureKey)
+      } else {
+        const { allocation, reset, type } = row
+        merged.set(row.featureKey, { allocation, beyond: null, reset, type, value })
+      }
+    }
+    return { includes: Object.fromEntries(merged), key }
+  })
+}
+
+/** La période d'essai qui court à cet instant. */
+export const runningTrial = async (db: Db, subscriptionId: string, at: string) => {
+  const found = await db.list(periods, {
+    limit: 1,
+    where: { endsAt: { gt: at }, kind: 'trial', startsAt: { lte: at }, subscriptionId },
+  })
+  return found[0] ?? null
+}
+
 export const versionView = async (
   db: Db,
   plan: PlanRow,
@@ -68,6 +130,7 @@ export const versionView = async (
 ): Promise<PlanVersion> => ({
   every: { count: version.everyCount, unit: version.everyUnit },
   existingSubscribers: version.existingSubscribers,
+  fallbackPlanId: version.fallbackPlanId,
   name: plan.name,
   number: version.number,
   per: version.per,
@@ -79,6 +142,7 @@ export const versionView = async (
   seats: version.per
     ? { assignment: version.assignment, reassignment: version.reassignment }
     : null,
+  trial: await trialOf(db, version),
   visibility: plan.visibility,
 })
 
@@ -105,6 +169,7 @@ export const subscriptionView = async (
     cancelledAt: row.cancelledAt,
     duePeriod: due ? periodView(due) : null,
     id: row.id,
+    nextPlanId: row.nextPlanId,
     nextQuantity: row.nextQuantity,
     overagesDue: (
       await db.list(periods, {
@@ -116,7 +181,9 @@ export const subscriptionView = async (
     paidUntil: row.paidUntil,
     planVersionId: row.planVersionId,
     quantity: row.quantity,
-    status: statusAt(row.paidUntil, at),
+    status: (await runningTrial(db, row.id, at.toISOString()))
+      ? 'trialing'
+      : statusAt(row.paidUntil, at),
     subscriber: row.subscriber,
   }
 }

@@ -14,7 +14,12 @@ const TAKES = [
   { amount: 800, feature: 'storage', label: 'Stocker 800 Mo' },
   { amount: 1, feature: 'projects', label: 'Créer un projet' },
 ] as const
-const STATUS = { active: 'active', expired: 'expirée', pending: 'en attente du paiement' }
+const STATUS = {
+  active: 'active',
+  expired: 'expirée',
+  pending: 'en attente du paiement',
+  trialing: 'en essai',
+}
 const TAKEN = { released: 'rendu', reserved: 'réservé', used: 'pris' }
 
 /** Le temps qu'un paiement met ici à être confirmé. */

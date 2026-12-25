@@ -1,6 +1,12 @@
 /** Les formes d'entrée et de sortie des abonnements. */
 import { z } from 'zod'
-import { includedProduct, productInclusion, resetUnit } from '../../catalog/contract/index.js'
+import {
+  allocation,
+  includedProduct,
+  includedValue,
+  productInclusion,
+  resetUnit,
+} from '../../catalog/contract/index.js'
 
 const text = z.string().min(1)
 
@@ -20,7 +26,7 @@ export const planStatus = z.enum(['active', 'archived'])
 export const assignment = z.enum(['manual', 'automatic'])
 export const reassignment = z.enum(['free', 'period-end'])
 export const existingSubscribers = z.enum(['keep', 'move-at-renewal'])
-export const periodKind = z.enum(['first', 'renewal', 'seats', 'change', 'overage'])
+export const periodKind = z.enum(['trial', 'first', 'renewal', 'seats', 'change', 'overage'])
 export const periodStatus = z.enum(['due', 'paid', 'void'])
 export const offerStatus = z.enum(['open', 'accepted', 'replaced', 'withdrawn', 'expired'])
 
@@ -29,14 +35,36 @@ export const seatRules = z.object({
   reassignment: reassignment.default('free'),
 })
 
+export const trialUnit = z.enum(['day', 'week', 'month'])
+export const trialEnd = z.enum(['charge', 'end'])
+
+/** Seulement ce qui change pendant l'essai ; `value: false` retire la feature. */
+export const trialOverride = z.object({
+  allocation: allocation.optional(),
+  reset: resetUnit.optional(),
+  value: includedValue,
+})
+const overrides = z.record(text, z.record(text, trialOverride))
+
+export const trial = z.object({
+  every: z.object({ count: z.number().int().min(1), unit: trialUnit }),
+  overrides: overrides.default({}),
+  atEnd: trialEnd.default('charge'),
+})
+export type Trial = z.infer<typeof trial>
+
 const terms = {
   every,
+  /** Le plan gratuit pris quand l'abonnement se termine. */
+  fallbackPlanId: text.optional(),
   price: money,
   products: z.array(productInclusion).min(1),
+  trial: trial.optional(),
 }
 
 export const planInput = z.object({
   ...terms,
+  default: z.boolean().optional(),
   name: text,
   per: z.literal('seat').optional(),
   seats: seatRules.optional(),
@@ -52,6 +80,7 @@ export const versionInput = z.object({
 export const planVersion = z.object({
   every,
   existingSubscribers,
+  fallbackPlanId: z.string().nullable(),
   name: text,
   number: z.number(),
   per: z.literal('seat').nullable(),
@@ -61,6 +90,7 @@ export const planVersion = z.object({
   price: money,
   products: z.array(includedProduct),
   seats: z.object({ assignment, reassignment }).nullable(),
+  trial: trial.nullable(),
   visibility,
 })
 export type PlanVersion = z.infer<typeof planVersion>
@@ -83,13 +113,15 @@ export const subscription = z.object({
   cancelledAt: z.string().nullable(),
   duePeriod: period.nullable(),
   id: text,
+  /** Le plan qui suivra une résiliation. */
+  nextPlanId: z.string().nullable(),
   nextQuantity: z.number().nullable(),
   /** Les dépassements à régler : ils ne bloquent ni ne prolongent rien. */
   overagesDue: z.array(period),
   paidUntil: z.string().nullable(),
   planVersionId: text,
   quantity: z.number(),
-  status: z.enum(['pending', 'active', 'expired']),
+  status: z.enum(['pending', 'trialing', 'active', 'expired']),
   subscriber: ref,
 })
 export type Subscription = z.infer<typeof subscription>

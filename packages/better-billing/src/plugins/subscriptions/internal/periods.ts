@@ -10,7 +10,7 @@ import { endFor, priceOf, prorate, pushedEnd } from './domain/money.js'
 import { nextEnd } from './domain/period.js'
 import { refusal } from './errors.js'
 import type { PeriodRow, SubscriptionRow, VersionRow } from './views.js'
-import { requireVersion, versionView } from './views.js'
+import { requireVersion, trialProducts, versionView } from './views.js'
 
 /** Les périodes réglées qui courent encore : bien moins en pratique. */
 const RUNNING = 100
@@ -155,7 +155,14 @@ const datesOf = (
   at: string,
 ) => {
   const { anchorDay, paidUntil } = subscription
-  const continuing = period.kind === 'renewal' && paidUntil !== null && paidUntil > at
+  if (period.kind === 'trial') {
+    const unit = version.trialUnit ?? 'day'
+    const every = { count: version.trialCount ?? 1, unit }
+    const endsAt = nextEnd(at, every, new Date(at).getUTCDate())
+    // La suite reprend le jour où l'essai finit, pas celui où il a commencé.
+    return { anchorDay: new Date(endsAt).getUTCDate(), endsAt, startsAt: at }
+  }
+  const continuing = period.kind === 'renewal' && paidUntil !== null && paidUntil >= at
   const startsAt = continuing ? paidUntil : at
   const day = (continuing && anchorDay) || new Date(startsAt).getUTCDate()
   const every = { count: version.everyCount, unit: version.everyUnit }
@@ -195,6 +202,8 @@ const settleTerm = async (
   await tx.updateMany(subscriptionRows, {
     set: {
       anchorDay,
+      endedAt: null,
+      nextPlanId: null,
       nextQuantity: null,
       paidUntil: endsAt,
       planVersionId: version.id,
@@ -212,7 +221,7 @@ const settleTerm = async (
       periodId: period.id,
       perSeat: version.per === 'seat',
       planVersionId: version.id,
-      products,
+      products: period.kind === 'trial' ? await trialProducts(tx, version.id, products) : products,
       quantity: period.quantity,
       reassignment: version.reassignment,
       replacesPeriodId,

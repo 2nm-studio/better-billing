@@ -190,6 +190,7 @@ CREATE TABLE "billing_plans" (
 	"archived_at" timestamp (3),
 	"created_at" timestamp (3) NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
+	"is_default" boolean,
 	"name" text NOT NULL,
 	"status" text NOT NULL,
 	"visibility" text NOT NULL
@@ -204,11 +205,15 @@ CREATE TABLE "billing_plan_versions" (
 	"every_count" integer NOT NULL,
 	"every_unit" text NOT NULL,
 	"existing_subscribers" text NOT NULL,
+	"fallback_plan_id" text,
 	"id" text PRIMARY KEY NOT NULL,
 	"number" integer NOT NULL,
 	"per" text,
 	"plan_id" text NOT NULL,
-	"reassignment" text NOT NULL
+	"reassignment" text NOT NULL,
+	"trial_count" integer,
+	"trial_at_end" text,
+	"trial_unit" text
 );
 
 
@@ -232,11 +237,34 @@ CREATE TABLE "billing_plan_version_features" (
 );
 
 
+CREATE TABLE "billing_plan_trial_features" (
+	"allocation" text NOT NULL,
+	"feature_key" text NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"plan_version_id" text NOT NULL,
+	"product_key" text NOT NULL,
+	"reset" text,
+	"type" text NOT NULL,
+	"value" text NOT NULL
+);
+
+
+CREATE TABLE "billing_trials" (
+	"created_at" timestamp (3) NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"key" text NOT NULL,
+	"subscription_id" text NOT NULL,
+	CONSTRAINT "billing_trials_key_unique" UNIQUE("key")
+);
+
+
 CREATE TABLE "billing_subscriptions" (
 	"anchor_day" integer,
 	"cancelled_at" timestamp (3),
 	"created_at" timestamp (3) NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
+	"ended_at" timestamp (3),
+	"next_plan_id" text,
 	"next_quantity" integer,
 	"paid_until" timestamp (3),
 	"plan_version_id" text NOT NULL,
@@ -347,6 +375,8 @@ ALTER TABLE "billing_plan_version_products" ADD CONSTRAINT "billing_plan_version
 
 ALTER TABLE "billing_plan_version_features" ADD CONSTRAINT "billing_plan_version_features_plan_version_id_billi_54d9d764_fk" FOREIGN KEY ("plan_version_id") REFERENCES "public"."billing_plan_versions"("id") ON DELETE restrict ON UPDATE no action;
 
+ALTER TABLE "billing_plan_trial_features" ADD CONSTRAINT "billing_plan_trial_features_plan_version_id_billing_b85029a8_fk" FOREIGN KEY ("plan_version_id") REFERENCES "public"."billing_plan_versions"("id") ON DELETE restrict ON UPDATE no action;
+
 ALTER TABLE "billing_subscriptions" ADD CONSTRAINT "billing_subscriptions_plan_version_id_billing_plan__920cb94c_fk" FOREIGN KEY ("plan_version_id") REFERENCES "public"."billing_plan_versions"("id") ON DELETE restrict ON UPDATE no action;
 
 ALTER TABLE "billing_periods" ADD CONSTRAINT "billing_periods_plan_version_id_billing_plan_versions_id_fk" FOREIGN KEY ("plan_version_id") REFERENCES "public"."billing_plan_versions"("id") ON DELETE restrict ON UPDATE no action;
@@ -422,6 +452,10 @@ CREATE UNIQUE INDEX "billing_plan_version_products_plan_version_id_p_4ca5be4d_un
 CREATE INDEX "billing_plan_version_features_plan_version_id_index" ON "billing_plan_version_features" USING btree ("plan_version_id");
 
 CREATE UNIQUE INDEX "billing_plan_version_features_plan_version_id_p_50cca28f_unique" ON "billing_plan_version_features" USING btree ("plan_version_id","product_key","feature_key");
+
+CREATE INDEX "billing_plan_trial_features_plan_version_id_index" ON "billing_plan_trial_features" USING btree ("plan_version_id");
+
+CREATE UNIQUE INDEX "billing_plan_trial_features_plan_version_id_pro_7176b9cb_unique" ON "billing_plan_trial_features" USING btree ("plan_version_id","product_key","feature_key");
 
 CREATE INDEX "billing_subscriptions_created_at_index" ON "billing_subscriptions" USING btree ("created_at");
 

@@ -14,6 +14,8 @@ export const plans = subscriptionsApi.table('billing_plans', {
   archivedAt: field.timestamp().optional(),
   createdAt: field.timestamp({ index: true }),
   id: field.id(),
+  /** Le plan d'un nouveau client : un seul à la fois. */
+  isDefault: field.boolean().optional(),
   name: field.string(),
   status: field.enum(['active', 'archived'], { index: true }),
   visibility: field.enum(['public', 'private'], { index: true }),
@@ -29,6 +31,7 @@ export const versions = subscriptionsApi.table(
     everyCount: field.integer(),
     everyUnit: field.enum(UNITS),
     existingSubscribers: field.enum(['keep', 'move-at-renewal']),
+    fallbackPlanId: field.string().optional(),
     id: field.id(),
     number: field.integer(),
     per: field.enum(['seat']).optional(),
@@ -37,6 +40,9 @@ export const versions = subscriptionsApi.table(
       references: { field: 'id', model: 'billing_plans', onDelete: 'restrict' },
     }),
     reassignment: field.enum(['free', 'period-end']),
+    trialCount: field.integer().optional(),
+    trialAtEnd: field.enum(['charge', 'end']).optional(),
+    trialUnit: field.enum(['day', 'week', 'month']).optional(),
   },
   { indexes: [{ fields: ['planId', 'number'], unique: true }] },
 )
@@ -65,12 +71,39 @@ export const versionFeatures = subscriptionsApi.table(
   { indexes: [{ fields: ['planVersionId', 'productKey', 'featureKey'], unique: true }] },
 )
 
+/** Les différences de l'essai ; `value` à `false` retire la feature. */
+export const trialFeatures = subscriptionsApi.table(
+  'billing_plan_trial_features',
+  {
+    allocation: field.enum(['per-seat', 'per-seat-pooled', 'per-customer']),
+    featureKey: field.string(),
+    id: field.id(),
+    planVersionId: versionId(),
+    productKey: field.string(),
+    reset: field.enum(UNITS).optional(),
+    type: field.enum(['boolean', 'capacity', 'consumable', 'value']),
+    value: field.string(),
+  },
+  { indexes: [{ fields: ['planVersionId', 'productKey', 'featureKey'], unique: true }] },
+)
+
+/** Un essai par souscripteur et par plan. */
+export const trials = subscriptionsApi.table('billing_trials', {
+  createdAt: field.timestamp(),
+  id: field.id(),
+  key: field.string({ unique: true }),
+  subscriptionId: field.string(),
+})
+
 export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', {
   /** Le jour du mois que les périodes reprennent : 31 janvier, 28 février, 31 mars. */
   anchorDay: field.integer().optional(),
   cancelledAt: field.timestamp().optional(),
   createdAt: field.timestamp({ index: true }),
   id: field.id(),
+  /** La règle de fin a été appliquée et rien n'a suivi. */
+  endedAt: field.timestamp().optional(),
+  nextPlanId: field.string().optional(),
   nextQuantity: field.integer().optional(),
   paidUntil: field.timestamp({ index: true }).optional(),
   planVersionId: versionId(),
@@ -89,7 +122,7 @@ export const periods = subscriptionsApi.table('billing_periods', {
   dueKey: field.string({ unique: true }).optional(),
   endsAt: field.timestamp().optional(),
   id: field.id(),
-  kind: field.enum(['first', 'renewal', 'seats', 'change', 'overage']),
+  kind: field.enum(['trial', 'first', 'renewal', 'seats', 'change', 'overage']),
   paymentReference: field.string().optional(),
   planVersionId: versionId(),
   quantity: field.integer(),

@@ -15,6 +15,7 @@ import {
   createOffer,
   createPlan,
   get,
+  getDefaultPlan,
   getOffer,
   getPlanVersion,
   getPublicPlan,
@@ -43,6 +44,8 @@ import {
   periods,
   plans,
   subscriptionRows,
+  trialFeatures,
+  trials,
   versionFeatures,
   versionProducts,
   versions,
@@ -71,6 +74,7 @@ const contract = subscriptionsApi.define([
   archivePlan,
   getPlanVersion,
   getPublicPlan,
+  getDefaultPlan,
   listPublicPlans,
   subscribe,
   get,
@@ -193,6 +197,7 @@ export const subscriptions = (options: MountOptions = {}) =>
     },
     queries: {
       get: { access: onSubscription('subscriptions.read'), handler: lifecycle.get, http: true },
+      getDefaultPlan: { access: browse, handler: planning.getDefaultPlan, http: true },
       getOffer: { access: onOffer('subscriptions.read'), handler: offering.getOffer, http: true },
       getPlanVersion: { access: manage, handler: planning.getPlanVersion, http: true },
       getPublicPlan: { access: browse, handler: planning.getPublicPlan, http: true },
@@ -206,5 +211,19 @@ export const subscriptions = (options: MountOptions = {}) =>
       },
       listPublicPlans: { access: browse, handler: planning.listPublicPlans, http: true },
     },
-    tables: [plans, versions, versionProducts, versionFeatures, subscriptionRows, periods, offers],
+    tasks: {
+      // Rien d'autre n'agit à l'échéance.
+      endTerms: { cron: '* * * * *', handler: lifecycle.endTerms },
+    },
+    tables: [
+      plans,
+      versions,
+      versionProducts,
+      versionFeatures,
+      trialFeatures,
+      trials,
+      subscriptionRows,
+      periods,
+      offers,
+    ],
   })

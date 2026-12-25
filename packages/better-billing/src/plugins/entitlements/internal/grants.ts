@@ -103,7 +103,7 @@ export const revoke = async (ctx: Context, { grantId }: { readonly grantId: stri
 interface Activated {
   readonly assignment: 'automatic' | 'manual'
   readonly endsAt: string
-  readonly kind: 'change' | 'first' | 'overage' | 'renewal' | 'seats'
+  readonly kind: 'change' | 'first' | 'overage' | 'renewal' | 'seats' | 'trial'
   readonly periodId: string
   readonly perSeat: boolean
   readonly products: readonly IncludedProduct[]
