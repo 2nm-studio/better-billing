@@ -176,6 +176,8 @@ const build = <const Required extends readonly Dependency[]>(
         await producePending(options, ctx, 'credit-note', data.adjustmentId)
       }),
       on(DebitNoteIssued, async (ctx, { data }) => {
+        // Elle rouvre une facture soldée : sa nouvelle version attend aussi son fichier.
+        await producePending(options, ctx, 'invoice', data.invoiceId)
         await producePending(options, ctx, 'debit-note', data.adjustmentId)
       }),
       on(RefundRecorded, async (ctx, { data }) => {

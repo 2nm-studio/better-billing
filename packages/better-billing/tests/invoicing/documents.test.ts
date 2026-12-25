@@ -107,6 +107,32 @@ describe('the documents that correct or give back', () => {
 })
 
 describe('the document of an invoice', () => {
+  it('has its file again when a debit note reopens it', async () => {
+    const { billing, kit } = await compose()
+    const { invoiceId } = await billing.issue({ ...stay, idempotencyKey: 'a' })
+    await billing.recordPayment({
+      amountMinor: 41_917,
+      currency: 'XAF',
+      idempotencyKey: 'p',
+      invoiceId,
+      paymentId: 'MP-1',
+    })
+    await kit.billing.$processEvents()
+    await billing.issueDebitNote({
+      idempotencyKey: 'd',
+      invoiceId,
+      lines: [{ description: 'Supplément', quantity: 1, unitAmountMinor: 5000 }],
+      reason: 'Prestation ajoutée',
+    })
+    await kit.billing.$processEvents()
+
+    await expect(billing.getDocument({ id: invoiceId, type: 'invoice' })).resolves.toMatchObject({
+      state: 'open',
+      status: 'ready',
+      version: 3,
+    })
+  })
+
   it('is frozen at issue, then produced by the listener with both fingerprints', async () => {
     const { billing, kit, storage } = await compose({
       colors: { primary: '#4338CA' },
