@@ -1,0 +1,96 @@
+---
+title: Les adresses et le serveur
+description: Changer l'adresse d'un plugin, brancher Hono, TanStack Start ou Express.
+---
+
+## Les adresses par défaut
+
+Une fonction ouverte en HTTP répond à `basePath/plugin/…`, et `basePath` vaut `/api/billing`.
+
+```text
+invoicing.get  →  GET /api/billing/invoicing/get
+```
+
+## Déplacer un plugin
+
+Chaque plugin de la bibliothèque accepte `basePath` : c'est **son adresse complète**, qui remplace `/api/billing/invoicing`.
+
+```ts
+invoicing({ basePath: '/facturation' });
+// invoicing.get  →  GET /facturation/get
+```
+
+Le SDK client et le document OpenAPI suivent : régénérez le SDK. Les **webhooks** ne bougent pas, ils restent sous `/api/billing/webhooks/…`. Deux plugins à la même adresse sont refusés au démarrage (`HTTP_ADDRESS_CONFLICT`).
+
+## Dans votre propre plugin
+
+L'auteur d'un plugin donne l'adresse par défaut à `definePlugin`, et laisse l'application la remplacer :
+
+```ts
+export const loyalty = (options: MountOptions = {}) =>
+  definePlugin(contract, {
+    basePath: options.basePath ?? '/fidelite', // sans cette ligne : /api/billing/loyalty
+    queries: { balance: { access, handler, http: true } },
+  });
+```
+
+`pagesPath` fait de même pour ses pages, quand elles doivent vivre ailleurs que ses fonctions.
+
+## Brancher le serveur
+
+`billing.$handler` reçoit une requête web (`Request`) et rend une réponse (`Response`). Il trouve le plugin d'après l'adresse, mais c'est **votre serveur** qui décide quelles requêtes lui arrivent. La liste des préfixes à lui confier est dans le registre :
+
+```ts
+billing.$registry.mounts; // ['/api/billing', '/facturation']
+```
+
+Un préfixe oublié répond par le « introuvable » de votre serveur, et la bibliothèque ne peut pas le voir.
+
+### Hono
+
+```ts
+for (const prefix of billing.$registry.mounts) {
+  app.all(`${prefix}/*`, (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+}
+```
+
+### TanStack Start
+
+Le nom du fichier est l'adresse : il en faut un par préfixe. `$` veut dire « tout ce qui suit ».
+
+```ts
+// routes/api/billing/$.ts
+const forward = async ({ request }) =>
+  billing.$handler(request, { caller: await callerOf(request) });
+
+export const Route = createFileRoute('/api/billing/$')({
+  server: {
+    handlers: { GET: forward, POST: forward, PUT: forward, PATCH: forward, DELETE: forward },
+  },
+});
+```
+
+### Express, et tout serveur HTTP de Node
+
+```ts
+import { toNodeHandler } from '@2nm-studio/better-billing/node';
+
+const serveBilling = toNodeHandler(billing, { caller: (request) => request.user });
+
+app.use(billing.$registry.mounts, serveBilling);
+app.use(express.json()); // après : le handler lit lui-même le corps
+```
+
+Placé après `express.json()`, le corps est déjà lu : la signature des webhooks ne peut plus être vérifiée.
+
+## Savoir ce que l'on a le droit de faire
+
+```ts
+await billing.$as(awa).can([
+  { action: 'catalog.manage' }, // 'yes'
+  { action: 'invoicing.void', input: { invoiceId: 'inv_12' } }, // 'no'
+  { action: 'invoicing.get' }, // 'depends'
+]);
+```
+
+Vos politiques sont exécutées, pas l'action. `depends` : la politique a besoin de l'entrée pour répondre. Cela sert à cacher un bouton ; au clic, la politique est vérifiée de nouveau.

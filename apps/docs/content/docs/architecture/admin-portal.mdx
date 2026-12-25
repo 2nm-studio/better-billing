@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont acceptés.
+Page à valider. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
 </Status>
 
 ## Ce que fait cette partie
@@ -94,7 +94,7 @@ Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
 
 | Quoi | Adresse | Réglage |
 | --- | --- | --- |
-| Admin portal | `/billing/admin` | `pagesPath` (`/billing`), puis `path` sur le portail |
+| Admin portal | `/billing/admin` | `path` sur le portail |
 | Checkout portal | `/billing/checkout` | de même |
 | Fonctions appelées par les écrans | `/api/billing/…` | `basePath`, inchangé |
 
@@ -106,6 +106,8 @@ app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller }
 ```
 
 ## Deux ajouts au cœur
+
+Construits ; [comment les utiliser](../manual/addresses).
 
 **Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
 

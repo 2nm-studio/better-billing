@@ -1,0 +1,52 @@
+---
+title: Annuaire et marque
+description: Dire qui se cache derrière une référence, et à quoi ressemble votre entreprise.
+---
+
+## L'annuaire
+
+La bibliothèque ne garde que des références, `{ type: 'patient', id: 'p-42' }`. `directory` reçoit vos fonctions, qui disent qui c'est. Aucune table.
+
+```ts
+import { directory } from '@2nm-studio/better-billing/directory';
+
+directory({
+  user: { get: (id) => db.users.find(id) },
+  organization: { get, getMany, search },
+  patient: { kind: 'user', label: { fr: 'Patient' }, get, search },
+});
+```
+
+| Fonction | Reçoit | Rend |
+| --- | --- | --- |
+| `get` | un identifiant | votre ligne, ou `null` |
+| `getMany` (facultative) | des identifiants | des lignes, avec leur `id` |
+| `search` (facultative) | `{ query, cursor, limit }` | `{ items, nextCursor }` |
+
+Seuls `name`, `email`, `phone`, `address`, `taxId` et `imageUrl` sont gardés : le reste de votre ligne n'en sort pas. `user` et `organization` n'ont pas besoin de `kind`.
+
+`invoicing` lit l'annuaire quand un appel ne donne pas les coordonnées du destinataire ; la facture en garde une copie. En HTTP, tout est fermé tant que les politiques `directory.read` et `directory.search` ne l'ouvrent pas.
+
+**Depuis 0.5.0 :** l'option `recipient` de `invoicing()` n'existe plus, `directory` la remplace.
+
+## La marque
+
+```ts
+import { branding } from '@2nm-studio/better-billing/branding';
+
+branding({
+  brand: {
+    name: 'Clinique Akwa',
+    logo: 'https://clinique.example/logo.svg',
+    primary: '#4338ca',
+    secondary: '#0f766e', // facultative
+  },
+});
+
+// Ou selon l'appel
+branding({ brand: ({ portal, payer, target }) => brandFor(payer) });
+```
+
+Seul `name` est obligatoire. Sans `secondary`, elle est calculée depuis `primary` : même entrée, même résultat.
+
+**Depuis 0.5.0 :** l'option `brand` de `checkout()` n'existe plus, `branding` la remplace.

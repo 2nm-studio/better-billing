@@ -345,6 +345,6 @@ Un champ nommé `phone` s'affiche avec son indicatif. Le formatage et la détect
 
 ## La marque appartient au portail
 
-Le nom, le logo et les couleurs ne concernent que la page de paiement : ils se déclarent dans `checkout({ brand })`, pas dans l'instance ni dans la facturation, car un paiement n'a pas toujours de facture. `brand` est une fonction appelée à chaque lecture, avec le payeur et la cible : une application à plusieurs enseignes rend la bonne. Les couleurs sont hexadécimales et validées, puisqu'elles finissent dans une feuille de style.
+Le nom, le logo et les couleurs ne concernent que la page de paiement : ils se déclarent dans le plugin [`branding`](./branding), pas dans l'instance ni dans la facturation, car un paiement n'a pas toujours de facture. Sa fonction est appelée à chaque lecture, avec le payeur et la cible : une application à plusieurs enseignes rend la bonne. Les couleurs sont hexadécimales et validées, puisqu'elles finissent dans une feuille de style.
 
 Écarté : les passer seulement à `<CheckoutPage>` — chaque application cliente devrait les connaître. Ces propriétés restent possibles pour remplacer.

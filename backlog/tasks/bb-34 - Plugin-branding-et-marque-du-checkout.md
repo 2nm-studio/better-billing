@@ -1,15 +1,21 @@
 ---
 id: BB-34
 title: Plugin branding et marque du checkout
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-25T07:05:52Z'
+updated_date: '2026-12-25T07:42:33Z'
+field_updated_at:
+  status: '2026-12-25T07:42:33.806Z'
 labels: []
 dependencies: []
 ordinal: 57000
 workflow_history:
   - at: '2026-12-25T07:05:52Z'
     status: Backlog
+  - at: '2026-12-25T07:42:33Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description

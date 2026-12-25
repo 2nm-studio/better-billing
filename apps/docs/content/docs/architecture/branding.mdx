@@ -3,8 +3,8 @@ title: Marque
 description: Un nom, un logo, des couleurs et un thème, déclarés une fois pour tous les portails.
 ---
 
-<Status title="Proposé">
-Page à valider. Rien n'est codé : la marque se déclare encore dans `checkout()`.
+<Status title="Construit">
+Construit, sauf le thème, qui viendra avec les portails.
 </Status>
 
 ## Ce que fait cette partie
@@ -50,7 +50,7 @@ branding({ brand: ({ portal, payer, target }) => brandFor(payer) });
   P[admin portal] -- obligatoire --> B`}
 />
 
-`checkout` perd son option `brand`. Le calcul des couleurs, aujourd'hui dans ses composants, passe dans ce plugin.
+`checkout` perd son option `brand`. La couleur secondaire est calculée par ce plugin : la première, sa teinte tournée de 60° dans l'espace OKLCH.
 
 ## Modèle de données
 
@@ -64,4 +64,4 @@ Aucune table : la marque est de la configuration.
 | Disposition | réglée sur chaque portail | dans la marque | chaque portail a ses propres structures | des dispositions communes |
 | Couleur secondaire | un calcul dans un espace de couleurs perceptuel | une table de paires ; le hasard | prévisible et lisible | des résultats jugés laids |
 
-Le calcul exact, et la bibliothèque qui le fera, seront choisis avec le premier test.
+Le calcul tient en quelques lignes, sans dépendance.

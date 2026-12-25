@@ -129,7 +129,6 @@ invoicing({
 
   // ou résolues à l'exécution
   issuer: ({ issuer }) => db.company.details(issuer?.id),
-  recipient: ({ recipient }) => db.customer.details(recipient),
   taxes: ({ issuer }) => db.taxSettings.for(issuer),
   defaultTaxes: { lines: ['vat'], document: [] },
   numbering: ({ documentType, year }) => ({ /* voir plus bas */ }),

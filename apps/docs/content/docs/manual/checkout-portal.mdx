@@ -162,19 +162,10 @@ providers: [
 Le bouton choisi porte l'identifiant de son instance : le paiement, la vérification et le webhook restent chez elle. `currencyPolicy` masque un compte qui ne prend pas la devise ; `options` de `checkout()` ordonne ou masque selon `provider`.
 
 ## La marque
-
-Déclarez-la dans `checkout()`. La fonction est appelée à chaque lecture de la page : rendez des valeurs fixes, ou cherchez-les selon la session.
+Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de paiement lit à chaque affichage.
 
 ```ts
-checkout({
-  url,
-  brand: async ({ payer, target }) => ({
-    name: 'Clinique Akwa',
-    logo: 'https://clinique.example/logo.svg',
-    primary: '#4338ca',
-    secondary: '#0f766e', // facultative : déduite de `primary`
-  }),
-});
+plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ url })]
 ```
 
 Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée. `logo` et `merchant` de `<CheckoutPage>` remplacent ceux de la marque.

@@ -1,5 +1,13 @@
 # Changements
 
+## Non publié
+
+- **Rupture :** l'option `recipient` de `invoicing()` est remplacée par le plugin `directory`.
+- **Rupture :** l'option `brand` de `checkout()` est remplacée par le plugin `branding`.
+- `basePath` sur chaque plugin, `$registry.mounts`, pages à chemin libre, `billing.$as(x).can`.
+- `@2nm-studio/better-billing/node` : Express et serveurs HTTP de Node.
+- `auditor({ publish })` : événement `AuditRecorded`, avec les tables d'événements.
+
 ## 0.5.0
 
 - **Rupture :** `authorize` et `concerns` sont remplacés par `policies`, `fallback` et `resource` ; `isOwnSession` par `checkoutPolicies()`.

@@ -30,6 +30,16 @@ Aucun autre plugin n'est à modifier, les vôtres compris.
 auditor({ reads: true, ignore: ['notifications.*', 'payments.manual.*'] });
 ```
 
+## Réagir au journal
+Rien n'est publié tant que vous ne le demandez pas.
+
+```ts
+auditor({ publish: { outcomes: ['refused', 'failed'], effects: ['money'] } })
+
+on(AuditRecorded, async (ctx, { data }) => alerter(data))
+```
+`AuditRecorded` vient de `@2nm-studio/better-billing/auditor/contract`. `{}` publie tout ce qui est noté. Les deux filtres se cumulent. **Seules les actions d'une personne, de l'application ou d'un prestataire sont publiées** : ce que la bibliothèque déclenche elle-même (réactions, tâches, appels entre plugins) est noté mais non publié, pour ne jamais boucler. Le plugin ajoute les tables d'événements : régénérez votre schéma.
+
 ## Dire qui appelle
 
 L'acteur vient de `$as` et de `$handler`. Un appel direct, `billing.payments…`, est celui de l'application : son entrée n'a pas d'acteur.

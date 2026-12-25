@@ -1,15 +1,21 @@
 ---
 id: BB-30
 title: 'Cœur : basePath par plugin, mounts, pages libres et binaires, can'
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-25T07:05:51Z'
+updated_date: '2026-12-25T07:42:33Z'
+field_updated_at:
+  status: '2026-12-25T07:42:33.184Z'
 labels: []
 dependencies: []
 ordinal: 53000
 workflow_history:
   - at: '2026-12-25T07:05:51Z'
     status: Backlog
+  - at: '2026-12-25T07:42:33Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description
