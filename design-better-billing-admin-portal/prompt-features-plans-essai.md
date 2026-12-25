@@ -7,8 +7,9 @@ La règle :
 3. L'**essai** d'un plan hérite de tout le plan. On n'y saisit que les différences : par ligne « comme le plan » (défaut), « autre valeur » ou « retirée ».
 
 Une version de plan publiée ne se modifie pas. Un plan gratuit est un plan au prix 0.
+Un plan peut désigner un **plan de repli** gratuit, pris quand l'abonnement se termine ; sans repli, il expire. À la résiliation, on peut garder cette règle, choisir un autre plan gratuit ou tout arrêter.
 
 Données de maquette (fictives, inspirées d'Odoo) : le tableau « Exemple » de admin-portal.md. Utilise-le tel quel.
 
-Écrans à revoir : fiche produit (catalogue), création et détail d'un plan avec le tableau des droits, bloc « Essai », détail d'une souscription en essai.
+Écrans à revoir : fiche produit (catalogue), création et détail d'un plan avec le tableau des droits, bloc « Essai », détail d'une souscription en essai, fenêtre de résiliation, abonnement expiré.
 Ne demande pas de précisions : tout est dans les deux specs.

@@ -160,12 +160,19 @@ Champ facultatif de `subscriptions.createPlan` et `publishPlanVersion`, renvoyé
 ```text
 trial?: {
   every: { count: integer, unit: "day" | "week" | "month" }
-  then: "charge" | "fallback" | "stop"
-  fallbackPlanId?: string          (avec "fallback" : un plan au prix 0)
+  then: "charge" | "end"
   overrides?: Record<clé produit, Record<clé fonctionnalité, { value: boolean | integer | string }>>
 }
 ```
 `overrides` ne contient que les différences. `value: false` retire la fonctionnalité pendant l'essai. Une souscription en essai a une période de genre `trial`, au montant 0.
+
+#### Plan de repli (à créer)
+
+Champ facultatif de `subscriptions.createPlan` et `publishPlanVersion`, renvoyé avec la version :
+
+```text
+fallbackPlanId?: string   (un plan au prix 0, même monnaie ; absent : l'abonnement expire)
+```
 
 #### Créer un plan (`subscriptions.createPlan`, action)
 
@@ -532,6 +539,7 @@ sortie : {
 ```text
 entrée : {
   subscriptionId: string
+  fallbackPlanId?: string | null   (à créer ; absent : la règle du plan ; null : tout arrêter)
 }
 sortie : {
   cancelledAt: string | null

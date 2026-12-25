@@ -22,16 +22,16 @@ description: Comment un plan gratuit et une période d'essai s'ajoutent aux abon
 | Essai | `trial` | la première période, au montant 0, d'un plan payant | un plan à part |
 | En essai | `trialing` | état d'une souscription tant que l'essai court | une souscription non réglée (`pending`) |
 | Différences | `overrides` | les seuls droits qui changent pendant l'essai | la liste complète des droits |
-| Fin d'essai | `then` | `charge`, `fallback` ou `stop` | une résiliation |
-| Plan de repli | `fallbackPlanId` | plan gratuit pris à la fin d'un essai non converti | le plan par défaut d'un nouveau client |
+| Fin d'essai | `then` | `charge` (passer au payant) ou `end` (l'abonnement se termine) | une résiliation |
+| Fin d'abonnement | | essai terminé sans suite, résiliation arrivée au terme ou impayé | un changement de plan |
+| Plan de repli | `fallbackPlanId` | plan gratuit pris à la fin d'un abonnement | le plan par défaut d'un nouveau client |
 
 ## Déclarer un essai
 
 ```ts
 trial: {
   every: { count: 14, unit: 'day' },
-  then: 'fallback',
-  fallbackPlanId: free.planId,
+  then: 'charge',
   overrides: { studio: { actions: { value: 1_000 }, download: { value: false } } },
 }
 ```
@@ -45,17 +45,53 @@ trial: {
 
 Les vérifications sont celles d'un plan : produit et fonctionnalité connus, valeur du bon genre. Les différences sont figées avec la version, comme le prix.
 
+## Fin d'abonnement
+
+**Une seule règle, déclarée par le plan**, quelle que soit la cause : essai terminé sans suite, résiliation arrivée au terme, impayé.
+
+```ts
+createPlan({ name: 'Pro', fallbackPlanId: free.planId }) // retombe seul sur le gratuit
+createPlan({ name: 'Pro' }) // s'arrête
+```
+
+| Le plan déclare | À l'échéance |
+| --- | --- |
+| un plan de repli | la même souscription passe sur ce plan ; son historique reste et rien n'est effacé |
+| rien | elle est expirée, les droits s'arrêtent ; le client choisit lui-même le plan gratuit avec `subscribe` |
+
+Le plan de repli est gratuit, dans la même monnaie ; sa dernière version s'applique. S'il a été archivé entre-temps, la souscription s'arrête. Better Billing ne supprime aucune donnée de votre application : si le plan gratuit accorde moins que ce qui est utilisé, c'est à vous de décider quoi faire.
+
+## Résiliation
+
+`cancel` arrête le paiement et laisse les droits jusqu'au terme. Il peut préciser la suite :
+
+```ts
+cancel({ subscriptionId }) // la règle du plan
+cancel({ subscriptionId, fallbackPlanId: freeLite.planId }) // un autre plan gratuit
+cancel({ subscriptionId, fallbackPlanId: null }) // tout arrêter
+```
+
+| | `cancel` | `changePlan` |
+| --- | --- | --- |
+| Intention | arrêter de payer | changer d'offre |
+| Destination | rien, ou un plan à 0 | n'importe quel plan |
+| Quand | toujours à l'échéance | tout de suite, ou à l'échéance |
+
+Le client ne peut choisir qu'un plan gratuit public ; l'administration peut aussi en choisir un privé.
+
 ## Fonctionnement
 
 <Mermaid
   chart={`stateDiagram-v2
   [*] --> trialing: subscribe (période trial, montant 0)
   trialing --> pending: charge, période à payer
-  trialing --> active: fallback, plan gratuit
-  trialing --> expired: stop
-  trialing --> cancelled: cancel
+  trialing --> active: fin, plan de repli
+  trialing --> expired: fin, sans repli
   pending --> active: période réglée
-  pending --> expired: non réglée`}
+  pending --> active: non réglée, plan de repli
+  pending --> expired: non réglée, sans repli
+  active --> active: échéance, plan de repli
+  active --> cancelled: résiliation au terme, sans repli`}
 />
 
 <Mermaid
@@ -67,10 +103,12 @@ Les vérifications sont celles d'un plan : produit et fonctionnalité connus, va
   S->>S: période trial, réglée à 0
   S-->>E: SubscriptionPeriodActivated (droits fusionnés)
   A->>S: renew, avant la fin
-  S->>S: période payante, ou plan de repli`}
+  S->>S: période payante, ou règle de fin`}
 />
 
 `subscriptions` fusionne le plan et les différences **avant** de publier : `entitlements` reçoit des droits prêts, sans savoir qu'il s'agit d'un essai.
+
+Rien n'agit seul aujourd'hui : une tâche du plugin appliquera la règle à l'échéance.
 
 ## Modèle de données
 
@@ -85,6 +123,7 @@ Les vérifications sont celles d'un plan : produit et fonctionnalité connus, va
 | Table | Ajout |
 | --- | --- |
 | `billing_plan_versions` | `trialCount`, `trialUnit`, `trialThen`, `fallbackPlanId` (facultatifs) |
+| `billing_subscriptions` | suite prévue : plan de repli, ou rien |
 | `billing_plan_trial_features` | nouvelle : version, produit, fonctionnalité, valeur |
 | `billing_trials` | nouvelle : souscripteur et plan, uniques ensemble |
 | `billing_periods` | genre `trial` |
@@ -96,6 +135,7 @@ Les vérifications sont celles d'un plan : produit et fonctionnalité connus, va
 | Où vit l'essai | sur la version du plan | un plan à part (droits recopiés, migration à la fin) | un essai partagé par plusieurs plans |
 | Droits d'essai | différences seulement | liste complète (oublis, double saisie) | des essais sans rapport avec le plan |
 | Un essai par | souscripteur et plan | par produit, ou illimité | un abus entre plans voisins |
+| Règle de fin | une seule, sur le plan, modifiable à la résiliation | une règle par cause | des destinations différentes entre impayé et résiliation |
 
 ## Relances
 
@@ -120,4 +160,6 @@ Il s'arrête au paiement ou à la résiliation. Le message peut être choisi à 
 - Les droits d'essai sont la fusion du plan et des différences.
 - Un second essai du même plan est refusé, même demandé au même instant.
 - Au passage au payant, les droits du plan s'appliquent et les compteurs repartent de zéro.
-- Les trois fins d'essai, et la résiliation pendant l'essai.
+- Les deux fins d'essai, et la résiliation pendant l'essai.
+- Avec et sans plan de repli, pour chacune des trois causes.
+- Un plan de repli payant, d'une autre monnaie, ou privé choisi par le client, est refusé.

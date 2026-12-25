@@ -125,7 +125,8 @@ Dans le bloc « Essai », chaque ligne affiche par défaut « comme le plan », 
 - Créer un plan, public ou privé, qui réunit un ou plusieurs produits.
 - Publier une version : prix, devise, rythme (tous les n jours, semaines, mois, années), prix par place ou non, attribution des places (manuelle ou automatique), quand on peut réattribuer, valeur de chaque fonctionnalité, prix au dépassement, et sort des abonnés actuels (ils gardent leur version, ou passent à la nouvelle au renouvellement).
 - Une version publiée ne se modifie pas : on en publie une autre. Archiver un plan.
-- Déclarer un **essai gratuit** sur une version _(à créer)_ : durée (jours, semaines, mois), différences de droits, et ce qui se passe à la fin (passer au payant, retomber sur un plan gratuit, ou s'arrêter). Un seul essai par client et par plan.
+- Déclarer un **essai gratuit** sur une version _(à créer)_ : durée (jours, semaines, mois), différences de droits, et ce qui se passe à la fin (passer au payant, ou terminer l'abonnement).
+- Choisir le **plan de repli** d'une version _(à créer)_ : le plan gratuit pris quand l'abonnement se termine (essai sans suite, résiliation, impayé). Sans repli, l'abonnement expire et le client doit choisir lui-même le plan gratuit. Un seul essai par client et par plan.
 - Un **plan gratuit** est un plan ordinaire au prix 0.
 - Faire une offre à un client précis, avec une date limite ; la retirer. États : ouverte, acceptée, remplacée, retirée, expirée.
 
@@ -134,6 +135,7 @@ Dans le bloc « Essai », chaque ligne affiche par défaut « comme le plan », 
 - Souscrire pour un client, ou accepter une offre en son nom.
 - Voir la version suivie, la quantité, la date jusqu'à laquelle c'est payé et l'historique des périodes (première, renouvellement, places, changement, dépassement ; due, payée, annulée).
 - Renouveler, activer une période, changer de plan, ajouter ou retirer des places, résilier.
+- En résiliant _(à créer)_, choisir la suite : la règle du plan (par défaut), un autre plan gratuit, ou tout arrêter. La résiliation prend effet au terme. L'écran montre ce qui suivra ; une souscription expirée se voit comme telle.
 - Une souscription **en essai** _(à créer)_ se distingue : date de fin d'essai, ce qui suivra, et les droits réduits ou différents de l'essai.
 
 ### Droits et consommation
@@ -218,7 +220,8 @@ erDiagram
 | Fonctionnalité          | clé, nom par langue, genre (activation, capacité, consommable, valeur), unité                                                        |
 | Plan                    | nom, visibilité, état                                                                                                                |
 | Version de plan         | numéro, prix, devise, rythme, par place, attribution et réattribution des places, sort des abonnés actuels                           |
-| Essai (à créer)         | durée, fin (payant, plan gratuit, arrêt), différences de droits                                                                      |
+| Essai (à créer)         | durée, fin (payant ou terme), différences de droits                                                                                  |
+| Plan de repli (à créer) | plan gratuit pris à la fin de l'abonnement, facultatif                                                                               |
 | Valeur                  | produit, fonctionnalité, valeur, partage (par place, places mises en commun, par client), remise à zéro, prix au dépassement         |
 | Offre                   | client, version proposée, date limite, état                                                                                          |
 | Abonnement              | client, version, quantité, quantité à venir, payé jusqu'au, résiliation                                                              |
