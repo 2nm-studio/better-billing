@@ -3,9 +3,9 @@ title: Modèle et adaptateurs
 description: La bibliothèque s'adapte à votre base. Elle décrit ses tables, vous gardez la main sur les noms et les colonnes.
 ---
 
-<Callout type="info">
+<Status type="info">
 Validé le 23/12. **Codé :** les tables, `ctx.db`, `ctx.transaction`, les renommages, les adaptateurs Drizzle et Prisma (PostgreSQL et MySQL éprouvés par les tests ; SQLite en partie) et le [choix des identifiants](#les-identifiants), la [vérification](#la-vérification-au-démarrage) la [génération du schéma](#génération-du-schéma) et les [colonnes ajoutées](#les-colonnes-ajoutées). Les [contraintes et liens](#les-contraintes-et-les-liens) aussi. Les [types de champs](/docs/architecture/field-types) `timestamp`, `date`, `bigint`, `json` et `ref` aussi. **Pas encore :** la commande `better-billing generate`.
-</Callout>
+</Status>
 
 ## Ce que fait cette partie
 
@@ -430,9 +430,9 @@ Quand employer chacune : [Lire et écrire les données](/docs/architecture/read-
 
 ## Un tour par plugin
 
-<Callout type="warn">
+<Status type="warn">
 Validé et codé le 23/12.
-</Callout>
+</Status>
 
 La facture `inv_12` vaut 50 000 XAF. Awa verse 30 000 puis 20 000, et les deux sont enregistrés au même moment. Chacun lit `paidMinor: '0'`, le dernier qui écrit gagne : la facture affiche 20 000.
 

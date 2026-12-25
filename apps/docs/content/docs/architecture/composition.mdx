@@ -3,9 +3,9 @@ title: Composition des plugins
 description: Comment le cœur assemble les plugins, ce qu'il garantit et ce qu'il refuse.
 ---
 
-<Callout type="info">
+<Status type="info">
 Validé le 23/12. **Codé** et testé, **non publié** : la composition, la base de données, la transaction, la livraison des événements et HTTP. **Pas encore :** le SDK client. La page le montre pour situer la composition ; OpenAPI et AsyncAPI ont [leur page](/docs/architecture/api-reference).
-</Callout>
+</Status>
 
 ## Ce que fait la composition
 
@@ -114,9 +114,9 @@ const invoice = await billing.invoicing.createInvoice(input);
 
 ## Les événements
 
-<Callout type="warn">
+<Status type="warn">
 Validé le 23/12. Le type `CloudEvent`, la signature de l'écouteur et [l'enregistrement des événements](/docs/architecture/events) sont codés. Le [traitement par les écouteurs](/docs/architecture/delivery) l'est aussi.
-</Callout>
+</Status>
 
 Un événement **est** un CloudEvent, au format [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md). `data` n'est que son contenu. Ce sont deux choses, avec deux noms :
 

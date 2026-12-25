@@ -19,8 +19,14 @@ export const source = loader(docs.toFumadocsSource(), {
   baseUrl: docsRoute,
 })
 
+/** Les encarts d'état ne sont publiés ni sur le site, ni dans les fichiers pour les IA. */
+const STATUS_BLOCK = /<Status\b[\s\S]*?<\/Status>\n?/gu
+
+const published = (text: string): string =>
+  process.env.NODE_ENV === 'production' ? text.replaceAll(STATUS_BLOCK, '') : text
+
 export const docsLlms = llms(source, {
   renderPage: async (page) => `# ${page.data.title} (${page.url})
 
-${await page.data.getText('processed')}`,
+${published(await page.data.getText('processed'))}`,
 })

@@ -184,7 +184,7 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 Le premier prestataire est `manualProvider` (virement). Aujourd'hui, un prestataire rend ses boutons par `checkout: { options, start }`.
 
 ## Ce qu'un prestataire déclare
-<Callout title="Proposition, à valider">Aujourd'hui une option porte `method`, `family`, `label`, `logo`, `via`, `fields` et `instructions`. Le reste n'est pas codé.</Callout>
+<Status title="Proposition, à valider">Aujourd'hui une option porte `method`, `family`, `label`, `logo`, `via`, `fields` et `instructions`. Le reste n'est pas codé.</Status>
 
 Le prestataire **déclare** son identité et ses moyens ; les portails s'affichent à partir de cela, sans page à écrire.
 
@@ -211,7 +211,7 @@ interface Logo { readonly src: string; readonly alt: string }
 | Le pays ne se déduit pas de la devise | on le donne à la session, ou tous les moyens possibles s'affichent |
 
 ## Les moyens du prestataire manuel
-<Callout title="Implémenté">Le manuel d'utilisation est dans [Portail de paiement](/docs/manual/checkout-portal#déclarer-vos-moyens).</Callout>
+<Status title="Implémenté">Le manuel d'utilisation est dans [Portail de paiement](/docs/manual/checkout-portal#déclarer-vos-moyens).</Status>
 
 Chaque prestataire nomme ses moyens : il n'y a pas de liste partagée. Seules les catégories sont fermées (`mobile_money`, `card`, `bank`, `cash`). La catégorie dit **par où passe l'argent**, pas qui confirme.
 
