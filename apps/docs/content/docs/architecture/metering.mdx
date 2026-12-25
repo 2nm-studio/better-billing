@@ -70,7 +70,7 @@ await billing.entitlements.consume({ customer, product: 'messaging', feature: 's
 // 3. L'envoi est déjà fait (rapport d'un opérateur) : jamais refusé
 await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' }); // nouveau
 
-// 4. La frais à l'usage, à installer
+// 4. Le plugin des frais à l'usage, à installer
 plugins: [entitlements(), invoicing(options), usageCharges()]; // usageCharges est nouveau
 ```
 
