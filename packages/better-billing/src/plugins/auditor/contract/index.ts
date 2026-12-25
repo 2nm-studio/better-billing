@@ -76,3 +76,24 @@ export const listAuditEntries = auditorApi.query('list', {
   }),
   output: z.array(entry),
 })
+
+/** Une action notée au journal. Publié seulement si `auditor` le demande. */
+export const AuditRecorded = auditorApi.event('AuditRecorded', {
+  title: 'Action notée',
+  data: z.object({
+    actionId: z.string(),
+    actorId: z.string().nullable(),
+    actorType: z.string().nullable(),
+    effect: z.enum(EFFECTS),
+    errorCode: z.string().nullable(),
+    kind: z.enum(KINDS),
+    operation: z.string(),
+    origin: z.enum(ORIGINS),
+    outcome: z.enum(OUTCOMES),
+    targetId: z.string().nullable(),
+    targetType: z.string().nullable(),
+    time: z.string(),
+  }),
+  type: 'billing.audit.recorded',
+  version: 1,
+})

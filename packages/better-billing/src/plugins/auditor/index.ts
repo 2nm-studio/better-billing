@@ -1,18 +1,38 @@
 /** `auditor` : le journal des actions de tous les plugins. */
 import type { Action, DbWriter, EndedAction, MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
-import { auditEntries, auditorApi, getAuditEntry, listAuditEntries } from './contract/index.js'
+import {
+  AuditRecorded,
+  auditEntries,
+  auditorApi,
+  getAuditEntry,
+  listAuditEntries,
+} from './contract/index.js'
 
 export type { AuditEntry } from './contract/index.js'
 
-const contract = auditorApi.define([getAuditEntry, listAuditEntries])
+const contract = auditorApi.define([getAuditEntry, listAuditEntries, AuditRecorded])
 
 export interface AuditorOptions extends MountOptions {
   /** Les actions à ne pas enregistrer : `plugin.fonction`, ou `plugin.*`. */
   readonly ignore?: readonly string[] | undefined
+  /**
+   * Publier `AuditRecorded`, pour y réagir. Absent : rien n'est publié.
+   * `{}` publie tout ce qui est noté et vient d'une personne, de l'application
+   * ou d'un prestataire.
+   */
+  readonly publish?:
+    | {
+        readonly effects?: readonly EndedAction['effect'][] | undefined
+        readonly outcomes?: readonly EndedAction['outcome'][] | undefined
+      }
+    | undefined
   /** Enregistrer aussi les lectures réussies. */
   readonly reads?: boolean | undefined
 }
+
+/** Ce que la bibliothèque déclenche elle-même n'est jamais publié : sinon, une boucle. */
+const OUTSIDE: ReadonlySet<EndedAction['origin']> = new Set(['application', 'caller', 'provider'])
 
 const matches = (pattern: string, operation: string): boolean =>
   pattern.endsWith('.*') ? operation.startsWith(pattern.slice(0, -1)) : operation === pattern
@@ -29,13 +49,30 @@ const entryOf = (action: Action) => ({
   ...(action.target && { targetId: action.target.id, targetType: action.target.type }),
 })
 
+const dataOf = (action: EndedAction) => ({
+  actionId: action.id,
+  actorId: action.actor?.id ?? null,
+  actorType: action.actor?.type ?? null,
+  effect: action.effect,
+  errorCode: action.errorCode ?? null,
+  kind: action.kind,
+  operation: action.operation,
+  origin: action.origin,
+  outcome: action.outcome,
+  targetId: action.target?.id ?? null,
+  targetType: action.target?.type ?? null,
+  time: action.time,
+})
+
+const subjectOf = ({ target }: EndedAction) => target && { subject: `${target.type}/${target.id}` }
+
 const write = async (tx: DbWriter, action: Action): Promise<void> => {
   await tx.create(auditEntries, { ...entryOf(action), outcome: 'done' })
 }
 
 const access = { action: 'auditor.read' }
 
-export const auditor = ({ basePath, ignore = [], reads = false }: AuditorOptions = {}) => {
+export const auditor = ({ basePath, ignore = [], publish, reads = false }: AuditorOptions = {}) => {
   const ignored = ({ operation }: Action): boolean =>
     ignore.some((pattern) => matches(pattern, operation))
 
@@ -50,19 +87,36 @@ export const auditor = ({ basePath, ignore = [], reads = false }: AuditorOptions
     return action.committed === 0 && (reads || action.effect !== 'read')
   }
 
+  const published = (action: EndedAction): boolean =>
+    publish !== undefined &&
+    !ignored(action) &&
+    OUTSIDE.has(action.origin) &&
+    (publish.outcomes?.includes(action.outcome) ?? true) &&
+    (publish.effects?.includes(action.effect) ?? true) &&
+    // Ce qui n'est pas noté n'est pas publié.
+    (action.outcome !== 'done' || action.committed > 0 || reads || action.effect !== 'read')
+
   return definePlugin(contract, {
     basePath,
     hooks: {
       after: async (ctx, action) => {
-        if (kept(action)) {
-          await ctx.transaction(async (tx) => {
+        const record = kept(action)
+        const tell = published(action)
+        if (!(record || tell)) {
+          return
+        }
+        await ctx.transaction(async (tx) => {
+          if (record) {
             await tx.create(auditEntries, {
               ...entryOf(action),
               outcome: action.outcome,
               ...(action.errorCode && { errorCode: action.errorCode }),
             })
-          })
-        }
+          }
+          if (tell) {
+            await tx.publish(AuditRecorded, dataOf(action), subjectOf(action))
+          }
+        })
       },
       beforeCommit: async (tx, action) => {
         if (!ignored(action)) {
