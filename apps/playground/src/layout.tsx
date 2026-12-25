@@ -1,5 +1,6 @@
+import type { Registry } from '@2nm-studio/better-billing'
 import { useState } from 'react'
-import { NavLink, Outlet, ScrollRestoration, useLocation, useOutletContext } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration, useMatches, useOutletContext } from 'react-router'
 import type { Billing } from './composition/compose.js'
 import { compose } from './composition/compose.js'
 import { RegistryPanel } from './composition/registry-panel.js'
@@ -18,8 +19,11 @@ const PAGES = [
   { label: 'Journal', to: '/journal' },
 ] as const
 
-/** Ces pages ont leur propre application et leur base : la colonne ne les décrit pas. */
-const ALONE: readonly string[] = ['/factures', '/paiement', '/notifications', '/abonnements']
+/** Ce qu'une page à part dit de son application ; les autres partagent la même. */
+export interface Own {
+  readonly app: string
+  readonly registry: Registry
+}
 
 export const useBilling = () => useOutletContext<Billing>()
 
@@ -29,7 +33,8 @@ export const Layout = () => {
     return { composition: compose(nothing), removed: nothing, run: 0 }
   })
 
-  const alone = ALONE.includes(useLocation().pathname)
+  const own = useMatches().at(-1)?.handle as Own | undefined
+  const registry = own?.registry ?? composition.billing?.$registry
 
   const recompose = (next: typeof removed) => {
     setState({ composition: compose(next), removed: next, run: run + 1 })
@@ -49,32 +54,39 @@ export const Layout = () => {
           <a href="/api/billing/reference">Référence API</a>
         </nav>
       </header>
-      <main className={alone ? 'layout layout-alone' : 'layout'}>
-        <aside aria-label="Composition" hidden={alone}>
+      <main className="layout">
+        <aside aria-label="Composition">
           <h2>Ce qui est composé</h2>
-          <label className="switch">
-            <input
-              checked={removed.notes}
-              onChange={(event) => recompose({ ...removed, notes: event.target.checked })}
-              type="checkbox"
-            />
-            Retirer le plugin notes
-          </label>
-          <label className="switch">
-            <input
-              checked={removed.drizzle}
-              onChange={(event) => recompose({ ...removed, drizzle: event.target.checked })}
-              type="checkbox"
-            />
-            Retirer le code Drizzle de debts
-          </label>
-          <output className={composition.billing ? 'result' : 'result result-error'}>
-            {composition.refusal ?? "Démarrage réussi : l'application est composée."}
-          </output>
-          {composition.billing ? <RegistryPanel registry={composition.billing.$registry} /> : null}
+          <p>
+            {own ? `L'application de la page ${own.app}.` : "L'application partagée des essais."}
+          </p>
+          {own ? null : (
+            <>
+              <label className="switch">
+                <input
+                  checked={removed.notes}
+                  onChange={(event) => recompose({ ...removed, notes: event.target.checked })}
+                  type="checkbox"
+                />
+                Retirer le plugin notes
+              </label>
+              <label className="switch">
+                <input
+                  checked={removed.drizzle}
+                  onChange={(event) => recompose({ ...removed, drizzle: event.target.checked })}
+                  type="checkbox"
+                />
+                Retirer le code Drizzle de debts
+              </label>
+              <output className={composition.billing ? 'result' : 'result result-error'}>
+                {composition.refusal ?? "Démarrage réussi : l'application est composée."}
+              </output>
+            </>
+          )}
+          {registry ? <RegistryPanel key={own?.app} registry={registry} /> : null}
         </aside>
         <div>
-          {composition.billing ? (
+          {own || composition.billing ? (
             <div key={run}>
               <Outlet context={composition.billing} />
             </div>

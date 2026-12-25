@@ -126,14 +126,6 @@ pre {
   padding: 2rem 1.5rem 4rem;
 }
 
-.layout-alone {
-  grid-template-columns: minmax(0, 46rem);
-}
-
-aside[hidden] {
-  display: none;
-}
-
 aside {
   position: sticky;
   top: calc(var(--bar) + 1rem);
@@ -151,6 +143,41 @@ aside ul {
   margin: 0;
   overflow-wrap: anywhere;
   list-style: none;
+}
+
+aside details {
+  border-bottom: 1px solid var(--line);
+}
+
+aside summary {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+
+aside summary > span {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+aside h4 {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+aside details ul,
+aside details p,
+aside details h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+}
+
+aside details ul {
+  padding-left: 1rem;
 }
 
 section {

@@ -3,9 +3,15 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { JournalPage } from './composition/journal.js'
+import type { Own } from './layout.js'
 import { Layout } from './layout.js'
 import { AccessPage, CompositionPage, DataPage, EventsPage, PaymentsPage } from './pages.js'
 import './styles.css'
+
+const own = (app: string, billing: { readonly $registry: Own['registry'] }): Own => ({
+  app,
+  registry: billing.$registry,
+})
 
 // Une route par famille d'essais, au fil des capacités livrées.
 const router = createBrowserRouter([
@@ -24,25 +30,43 @@ const router = createBrowserRouter([
       { Component: JournalPage, path: 'journal' },
       {
         // Chargée à la demande : la page a sa propre base.
-        lazy: async () => ({ Component: (await import('./invoicing/page.js')).InvoicingPage }),
+        lazy: async () => {
+          const [{ InvoicingPage }, { billing }] = await Promise.all([
+            import('./invoicing/page.js'),
+            import('./invoicing/billing.js'),
+          ])
+          return { Component: InvoicingPage, handle: own('Factures', billing) }
+        },
         path: 'factures',
       },
       {
-        lazy: async () => ({
-          Component: (await import('./invoicing/checkout-page.js')).CheckoutDemoPage,
-        }),
+        lazy: async () => {
+          const [{ CheckoutDemoPage }, { billing }] = await Promise.all([
+            import('./invoicing/checkout-page.js'),
+            import('./invoicing/billing.js'),
+          ])
+          return { Component: CheckoutDemoPage, handle: own('Portail de paiement', billing) }
+        },
         path: 'paiement',
       },
       {
-        lazy: async () => ({
-          Component: (await import('./notifications/page.js')).NotificationsPage,
-        }),
+        lazy: async () => {
+          const [{ NotificationsPage }, { billing }] = await Promise.all([
+            import('./notifications/page.js'),
+            import('./notifications/billing.js'),
+          ])
+          return { Component: NotificationsPage, handle: own('Notifications', billing) }
+        },
         path: 'notifications',
       },
       {
-        lazy: async () => ({
-          Component: (await import('./subscriptions/page.js')).SubscriptionsPage,
-        }),
+        lazy: async () => {
+          const [{ SubscriptionsPage }, { billing }] = await Promise.all([
+            import('./subscriptions/page.js'),
+            import('./subscriptions/billing.js'),
+          ])
+          return { Component: SubscriptionsPage, handle: own('Abonnements', billing) }
+        },
         path: 'abonnements',
       },
     ],
