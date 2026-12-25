@@ -38,6 +38,17 @@ export const currencyPolicy = z.discriminatedUnion('mode', [
 ])
 export type CurrencyPolicy = z.infer<typeof currencyPolicy>
 
+export interface ProviderState {
+  /** Comparés à la tentative avant de la dire réussie. */
+  readonly amountMinor?: number | undefined
+  readonly currency?: string | undefined
+  readonly providerStatus: string
+}
+
+export type StatusReader = (asked: {
+  readonly reference: string
+}) => Promise<ProviderState | undefined>
+
 /** Ce qu'un prestataire déclare, vérifié au démarrage. */
 export const providerDetails = z.object({
   /** Absent : le prestataire ne s'affiche pas sur le portail de paiement. */
@@ -46,6 +57,8 @@ export const providerDetails = z.object({
   currencies: z.union([z.literal('iso-4217'), z.array(currency).min(1)]),
   /** Ce que l'application restreint. */
   currencyPolicy: currencyPolicy.default({ mode: 'allow-all' }),
+  /** Demande au prestataire où en est une tentative : la tâche `payments.verify` l'appelle. */
+  status: z.custom<StatusReader>().optional(),
   /** Ses états, chacun rangé dans une catégorie. */
   states: z.record(z.string().min(1), paymentStatus),
 })

@@ -18,6 +18,7 @@ import * as collect from './internal/use-cases/collect.js'
 import { moveAttempt } from './internal/use-cases/move-attempt.js'
 import { openAttempt } from './internal/use-cases/open-attempt.js'
 import * as read from './internal/use-cases/read.js'
+import { verify } from './internal/use-cases/verify.js'
 import { attempts, payments as paymentsTable, transitions } from './repository/tables.js'
 
 const READ = 'payments.read'
@@ -85,6 +86,10 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       },
     },
     slots: { provider: providers },
+    // Sans webhook, c'est en demandant qu'on apprend le sort d'un paiement à distance.
+    tasks: {
+      verify: { cron: '* * * * *', handler: async (ctx) => await verify(ctx, offering()) },
+    },
     tables: [paymentsTable, attempts, transitions],
   })
 }

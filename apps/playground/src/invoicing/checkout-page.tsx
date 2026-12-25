@@ -6,6 +6,7 @@ import { CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { billing } from './billing.js'
+import { confirmOnPhone } from './notchpay-demo.js'
 
 const awa = { details: { email: 'awa@example.com', name: 'Awa Ndiaye' } }
 const stay = {
@@ -80,8 +81,12 @@ export const CheckoutDemoPage = () => {
     setOpened(demo.opened)
   }
   const confirm = async ({ attemptId, provider }: Waiting) => {
-    const owner = provider === 'notchpay' ? billing.payments.notchpay : billing.payments.manual
-    await owner.confirm({ attemptId })
+    if (provider === 'notchpay') {
+      confirmOnPhone()
+      await billing.$runTask('payments.verify')
+    } else {
+      await billing.payments.manual.confirm({ attemptId })
+    }
     demo.waiting = undefined
     setWaiting(undefined)
   }

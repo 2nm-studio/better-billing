@@ -188,6 +188,7 @@ describe('les paquets installés dans un projet à part', () => {
       './payments',
       './payments/contract',
       './payments/manual',
+      './payments/notchpay',
       './notifications',
       './notifications/contract',
       './workflows',

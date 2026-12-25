@@ -1,0 +1,190 @@
+/**
+ * Notch Pay : Orange Money et MTN MoMo au Cameroun, en paiement direct. Sans
+ * webhook pour l'instant : la tâche `payments.verify` demande l'état.
+ */
+import { BillingError } from '../../../core/index.js'
+import type { AskedStart, CurrencyPolicy, ProviderState } from '../contract/index.js'
+import { paymentProvider } from '../contract/index.js'
+import { mtnMomo, notchPay, orangeMoney } from './logos.js'
+
+const METHODS = {
+  mtn_momo_cm: { channel: 'cm.mtn', label: 'MTN MoMo', logo: mtnMomo },
+  orange_money_cm: { channel: 'cm.orange', label: 'Orange Money', logo: orangeMoney },
+} as const
+
+export type NotchPayMethod = keyof typeof METHODS
+
+const MIN = 100
+const MAX = 5_000_000
+
+export interface NotchPayOptions {
+  readonly apiUrl?: string | undefined
+  /** Où Notch Pay renvoie le payeur. */
+  readonly callbackUrl?: string | undefined
+  readonly currencyPolicy?: CurrencyPolicy | undefined
+  /** Ce que vous savez du payeur : Notch Pay peut exiger son adresse. */
+  readonly customer?: ((payer: AskedStart['payer']) => Customer | Promise<Customer>) | undefined
+  readonly fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined
+  readonly methods?: readonly NotchPayMethod[] | undefined
+  /** La clé privée (`X-Grant`), si votre compte la demande. */
+  readonly privateKey?: string | undefined
+  /** `pk_test_…` en bac à sable, `pk_live_…` ensuite. */
+  readonly publicKey: string
+}
+
+export interface Customer {
+  readonly email?: string | undefined
+  readonly name?: string | undefined
+}
+
+interface Transaction {
+  readonly amount?: number
+  readonly currency?: string
+  readonly reference?: string
+  readonly status?: string
+}
+
+const TIMEOUT_MS = 20_000
+
+/** Un refus `4xx` : Notch Pay n'a rien débité. */
+const refusalOf = (status: number, message: string): BillingError => {
+  if (status === 401 || status === 403) {
+    console.error('better-billing: Notch Pay refused the keys', { status })
+    return new BillingError('PROVIDER_MISCONFIGURED', 'PROVIDER_MISCONFIGURED: notchpay')
+  }
+  if (status === 429) {
+    return new BillingError('PROVIDER_BUSY', 'PROVIDER_BUSY: retry in a moment')
+  }
+  return new BillingError('PAYMENT_REFUSED', `PAYMENT_REFUSED: ${message}`)
+}
+
+const api =
+  ({
+    apiUrl = 'https://api.notchpay.co',
+    fetch: send = fetch,
+    privateKey,
+    publicKey,
+  }: NotchPayOptions) =>
+  async (method: 'GET' | 'POST' | 'PUT', path: string, body?: object) => {
+    const response = await send(`${apiUrl}/${path}`, {
+      body: body ? JSON.stringify(body) : null,
+      headers: {
+        accept: 'application/json',
+        authorization: publicKey,
+        'content-type': 'application/json',
+        ...(privateKey ? { 'x-grant': privateKey } : {}),
+      },
+      method,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    const answer = await response.json().catch(() => null)
+    if (response.status >= 400 && response.status < 500) {
+      throw refusalOf(response.status, answer?.message ?? `HTTP ${response.status}`)
+    }
+    if (!response.ok) {
+      throw new Error(`Notch Pay answered ${response.status}`)
+    }
+    return (answer?.transaction ?? {}) as Transaction
+  }
+
+const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
+  const {
+    callbackUrl,
+    currencyPolicy,
+    customer,
+    methods = ['orange_money_cm', 'mtn_momo_cm'],
+  } = options
+  const request = api(options)
+
+  const start = async ({ amountMinor, attemptId, currency, fields, method, payer }: AskedStart) => {
+    const { phone: typed = '' } = fields
+    const phone = typed.trim()
+    if (!phone) {
+      throw new BillingError('PHONE_REQUIRED', `PHONE_REQUIRED: ${method}`)
+    }
+    const { reference } = await request('POST', 'payments', {
+      amount: amountMinor,
+      currency,
+      customer: { ...(await customer?.(payer)), phone },
+      reference: attemptId,
+      ...(callbackUrl ? { callback: callbackUrl } : {}),
+    })
+    if (!reference) {
+      throw new Error('Notch Pay gave no reference')
+    }
+    try {
+      await request('PUT', `payments/${encodeURIComponent(reference)}`, {
+        channel: METHODS[method as NotchPayMethod].channel,
+        data: { phone },
+      })
+    } catch (error) {
+      if (error instanceof BillingError) {
+        throw error
+      }
+      // Pas de réponse : le débit a pu partir. La tentative reste ouverte.
+      console.error('better-billing: Notch Pay charge unanswered', { attemptId, error })
+    }
+    return { providerStatus: 'processing', reference }
+  }
+
+  const status = async ({ reference }: { reference: string }): Promise<ProviderState> => {
+    const found = await request('GET', `payments/${encodeURIComponent(reference)}`)
+    return {
+      amountMinor: found.amount,
+      currency: found.currency,
+      providerStatus: found.status ?? 'pending',
+    }
+  }
+
+  return paymentProvider.fill(id, {
+    details: {
+      checkout: {
+        attempt: { opening: 'created', refused: 'failed' },
+        options: ({ amountMinor }) =>
+          amountMinor < MIN || amountMinor > MAX
+            ? []
+            : methods.map((method) => ({
+                country: 'CM',
+                family: 'mobile_money' as const,
+                fields: [{ label: `Numéro ${METHODS[method].label}`, name: 'phone' }],
+                instructions: {
+                  format: 'text' as const,
+                  value:
+                    'Vous recevrez une demande sur votre téléphone. Validez-la avec votre code.',
+                },
+                label: METHODS[method].label,
+                logo: METHODS[method].logo,
+                method,
+                via: 'via Notch Pay',
+                viaLogo: notchPay,
+              })),
+        start,
+      },
+      currencies: ['XAF'],
+      currencyPolicy,
+      states: {
+        canceled: 'failed',
+        complete: 'succeeded',
+        created: 'initiated',
+        expired: 'failed',
+        failed: 'failed',
+        pending: 'processing',
+        processing: 'processing',
+      },
+      status,
+    },
+  })
+}
+
+/** `notchpay` par défaut ; un autre identifiant pour un second compte. */
+export function notchPayProvider(
+  options: NotchPayOptions & { readonly id?: undefined },
+): ReturnType<typeof build<'notchpay'>>
+export function notchPayProvider<const Id extends string>(
+  options: NotchPayOptions & { readonly id: Id },
+): ReturnType<typeof build<Id>>
+export function notchPayProvider(
+  options: NotchPayOptions & { readonly id?: string | undefined },
+): object {
+  return build(options.id ?? 'notchpay', options)
+}

@@ -67,6 +67,10 @@
       "types": "./dist/plugins/payments/manual/index.d.ts",
       "import": "./dist/plugins/payments/manual/index.js"
     },
+    "./payments/notchpay": {
+      "types": "./dist/plugins/payments/notchpay/index.d.ts",
+      "import": "./dist/plugins/payments/notchpay/index.js"
+    },
     "./notifications": {
       "types": "./dist/plugins/notifications/index.d.ts",
       "import": "./dist/plugins/notifications/index.js"

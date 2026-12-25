@@ -4,6 +4,7 @@ import { BillingError } from '../../../../core/index.js'
 import type { AskedOptions, ProviderDetails, startAttempt } from '../../contract/index.js'
 import { providerDetails } from '../../contract/index.js'
 import { assertCurrency } from '../domain/payment.js'
+import { moveAttempt } from './move-attempt.js'
 import { openAttempt } from './open-attempt.js'
 
 export interface Declared {
@@ -52,11 +53,22 @@ export const start = async (
   if (!(found?.details.checkout && offered)) {
     throw new BillingError('OPTION_UNKNOWN', `OPTION_UNKNOWN: ${provider}/${method}`)
   }
-  const { redirectUrl, ...begun } = await found.details.checkout.start({
-    ...money,
-    fields,
-    method,
-  })
-  const attempt = await openAttempt(ctx, { ...money, ...begun, method }, found)
-  return { ...attempt, redirectUrl }
+  const { attempt: remote, start: call } = found.details.checkout
+  const asked = { ...money, fields, method }
+  if (!remote) {
+    const { redirectUrl, ...begun } = await call(asked)
+    const attempt = await openAttempt(ctx, { ...money, ...begun, method }, found)
+    return { ...attempt, redirectUrl }
+  }
+  // Enregistrer avant d'appeler : aucun débit ne reste sans trace.
+  const opened = await openAttempt(ctx, { ...money, method, providerStatus: remote.opening }, found)
+  const { attemptId } = opened
+  try {
+    const { redirectUrl, ...begun } = await call({ ...asked, attemptId })
+    const attempt = await moveAttempt(ctx, { attemptId, ...begun }, found)
+    return { ...attempt, redirectUrl }
+  } catch (error) {
+    await moveAttempt(ctx, { attemptId, providerStatus: remote.refused }, found)
+    throw error
+  }
 }

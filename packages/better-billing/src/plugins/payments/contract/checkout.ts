@@ -27,10 +27,20 @@ export interface AskedOptions {
 }
 
 export interface AskedStart extends AskedOptions {
+  /** Présent quand le prestataire déclare `attempt` : notre référence chez lui. */
+  readonly attemptId?: string | undefined
   readonly fields: Readonly<Record<string, string>>
   readonly method: string
   readonly payer: { readonly id: string; readonly type: string }
   readonly target: { readonly id: string; readonly type: string }
+}
+
+/** Un prestataire à distance : la tentative est enregistrée avant qu'on l'appelle. */
+export interface Attempting {
+  /** L'état de la tentative pendant l'appel. */
+  readonly opening: string
+  /** L'état si `start` échoue : rien n'a été débité. */
+  readonly refused: string
 }
 
 export interface Started {
@@ -43,6 +53,7 @@ export interface Started {
 
 /** `start` peut appeler le prestataire : il est joué hors de toute transaction. */
 export interface ProviderCheckout {
+  readonly attempt?: Attempting | undefined
   readonly options: (asked: AskedOptions) => readonly PaymentOption[]
   readonly start: (asked: AskedStart) => Started | Promise<Started>
 }

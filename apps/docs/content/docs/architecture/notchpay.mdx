@@ -3,7 +3,7 @@ title: Notch Pay
 description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté du virement.
 ---
 
-<Status title="Proposition, à valider">Rien de cette page n'est encore codé.</Status>
+<Status title="Implémenté, sans webhook">Vérifié contre un faux réseau, pas encore en bac à sable.</Status>
 
 ## Les mots
 | Mot | Ici |
@@ -13,6 +13,11 @@ description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté
 | Option | un bouton de la page : un moyen chez un prestataire |
 
 Deux prestataires, ici trois options.
+
+## Comment on apprend le résultat
+La tâche `payments.verify`, chaque minute, demande l'état de chaque tentative en cours. Branchez votre planificateur (`billing.$schedule`). Le [webhook](./webhooks) donnera le résultat tout de suite, une fois le cœur capable de le recevoir.
+
+La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) la ferme ; une absence de réponse au débit la laisse ouverte, car l'argent a pu partir.
 
 ## Brancher les deux
 ```ts
@@ -31,9 +36,8 @@ const billing = createBilling({
         }),
         notchPayProvider({
           id: 'notchpay-cm',
-          mode: 'test',
           publicKey: process.env.NOTCHPAY_PUBLIC_KEY,
-          webhookHashKey: process.env.NOTCHPAY_HASH_KEY,
+          privateKey: process.env.NOTCHPAY_PRIVATE_KEY,
           currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
           methods: ['orange_money_cm', 'mtn_momo_cm'],
         }),
@@ -110,7 +114,7 @@ checkout({
 | Moment | Appel à Notch Pay |
 | --- | --- |
 | Clic | `POST /payments` (montant, devise, référence, numéro) |
-| Puis | `POST /payments/{référence}` avec `channel` et `data.phone` |
+| Puis | `PUT /payments/{référence}` avec `channel` et `data.phone` |
 | Vérification | `GET /payments/{référence}` |
 | Webhook | voir [les webhooks](./webhooks) : `x-notch-signature`, HMAC-SHA256 du corps brut |
 
