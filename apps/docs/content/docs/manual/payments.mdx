@@ -102,5 +102,15 @@ on(PaymentSucceeded, async (ctx, event) => {
 | `TRANSITION_REFUSED` | la tentative est déjà décidée |
 | `ATTEMPT_UNKNOWN` | pas de telle tentative pour cette instance |
 
-## Deux caisses
-`manualProvider({ id: 'counter' })` s'appelle `billing.payments.counter`.
+## Plusieurs prestataires manuels
+Un prestataire « manuel » ne parle à aucun service extérieur : c'est une personne qui confirme que l'argent est arrivé. Vous en déclarez un par façon d'être payé, avec son nom (`id`).
+
+```ts
+providers: [
+  // « manual », le nom par défaut : le client déclare un virement, vous le vérifiez.
+  manualProvider(),
+  // « counter » : encaissé au guichet par votre personnel, absent du portail de paiement.
+  manualProvider({ id: 'counter', checkout: false }),
+];
+```
+Le nom sert dans le code (`billing.payments.counter.record(...)`), dans l'adresse (`/api/billing/payments/counter/record`) et dans la référence de l'API (« Counter »). `manual` et `counter` ne sont pas des mots réservés : choisissez les vôtres.
