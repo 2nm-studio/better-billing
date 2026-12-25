@@ -159,10 +159,7 @@ export const invoicing = (options: InvoicingOptions = {}) =>
     repository: options.repository, // branché par l'application
     queries: {
       totalByCustomer: {
-        access: {
-          action: 'invoicing.totalByCustomer',
-          concerns: async () => [], // lister tout : personne en particulier
-        },
+        access: {}, // action `invoicing.totalByCustomer`, sans ressource
         handler: (ctx, input) => ctx.repository.sumByCustomer(input),
       },
     },

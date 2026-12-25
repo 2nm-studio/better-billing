@@ -7,12 +7,12 @@ Le plugin `checkout` ouvre une **session de paiement** et donne un lien. La pers
 
 ## Installer
 ```ts
-import { checkout, isOwnSession } from '@2nm-studio/better-billing/checkout';
+import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout';
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
 
 const billing = createBilling({
   database,
-  authorize: (request) => isOwnSession(request) || yourRules(request),
+  policies: { ...checkoutPolicies(), ...yourPolicies },
   plugins: [
     payments({
       providers: [
@@ -28,7 +28,7 @@ const billing = createBilling({
 });
 ```
 
-`isOwnSession` laisse le porteur d'un lien agir sur **sa** session, et rien d'autre. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
+`checkoutPolicies()` laisse le porteur d'un lien agir sur **sa** session, et rien d'autre. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
 ## Créer un lien
 Depuis votre serveur seulement : il n'y a pas d'adresse HTTP pour cela.

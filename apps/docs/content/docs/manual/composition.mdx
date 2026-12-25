@@ -300,38 +300,37 @@ await billing.$as(awa).payments.get({ paymentId });
 
 `{ type, id }` est une référence de chez vous : une personne, une entreprise, une application. La bibliothèque ne gère aucun compte.
 
-**Le plugin** dit quelle action est demandée et qui est concerné, à côté du traitement :
+**Le plugin** nomme l'action et charge l'objet visé, à côté du traitement :
 
 ```ts title="payments/plugin.ts"
 get: {
   access: {
     action: 'payments.read',
-    concerns: (_ctx, { paymentId }) => {
-      const orderId = saved.get(paymentId)
-      // `null` : le paiement n'existe pas.
-      return orderId ? [{ as: 'order', ref: { type: 'order', id: orderId } }] : null
-    },
+    // `null` : le paiement n'existe pas.
+    resource: (ctx, { paymentId }) => ctx.db.find(payments, { id: paymentId }),
   },
   handler: …
 },
 ```
 
-`concerns` reçoit le contexte de lecture du plugin, puis l'entrée déjà vérifiée. Avec une base, on y lit la ligne visée : `await ctx.db.find(payments, { id: paymentId })`. Rendez `[]` quand l'appel ne concerne personne en particulier.
+`action` peut manquer : le nom est alors `plugin.fonction`. `resource` peut manquer : l'appel ne vise aucun objet en particulier.
 
-**Votre application** décide, une seule fois pour tous les plugins :
+**Votre application** décide, une politique par action :
 
 ```ts title="billing.ts"
 export const billing = createBilling({
   database,
-  plugins: [orders(), payments({ providers: [manualProvider] })],
-  authorize: async ({ caller, action, concerned }) => {
-    const order = concerned.find(({ as }) => as === 'order');
-    return action === 'payments.read' && order !== undefined && (await isOrderOf(order.ref.id, caller));
+  plugins: [orders(), payments({ providers: [manualProvider()] })],
+  policies: {
+    'payments.read': async ({ caller, resource }) =>
+      isOrderOf((await resource<Payment>()).orderId, caller),
   },
+  // Facultatif : pour toute action sans politique. Absent : refus.
+  fallback: ({ caller }) => caller.type === 'staff',
 });
 ```
 
-Tout ce qui n'est pas autorisé est refusé : une fonction sans `access`, une application sans `authorize`, un appelant `null`, un objet qui n'existe pas. La réponse est toujours la même :
+Tout ce qui n'est pas autorisé est refusé : une fonction sans `access`, une action sans politique ni `fallback`, un appelant `null`, un objet qui n'existe pas. La réponse est toujours la même :
 
 ```ts
 import { AccessError } from '@2nm-studio/better-billing';
@@ -345,13 +344,13 @@ try {
 }
 ```
 
-La raison du refus est écrite dans la console du serveur : `closed` (pas de règle ou pas d'`authorize`), `anonymous`, `not-found` ou `refused`.
+La raison du refus est écrite dans la console du serveur : `closed` (pas de règle ou pas de politique), `anonymous`, `not-found` ou `refused`.
 
 Trois choses à savoir :
 
 - La vérification se fait **à l'entrée**. Ce qu'une commande appelle ensuite avec `ctx.use`, et ce que font les écouteurs, n'est pas revérifié.
 - Les événements publiés pendant un appel `$as` portent son auteur : `event.authtype` (le `type` de la référence) et `event.authid`. Utilisez des identifiants internes, jamais un e-mail.
-- Une liste annonce le concerné sur lequel elle **filtre**. Annoncer l'un et lire les autres ferait fuir des données : testez-le.
+- La politique d'une liste regarde le champ sur lequel elle **filtre** (`input`). Vérifier l'un et filtrer sur un autre ferait fuir des données : testez-le.
 
 Les choix derrière ces règles : [architecture de l'autorisation](/docs/architecture/authorization).
 
@@ -390,7 +389,7 @@ app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('ca
 ```
 Toute fonction qui reçoit une requête web standard convient. Ne lisez pas le corps avant elle : il ne se lit qu'une fois.
 
-Une requête HTTP suit les règles de `billing.$as` : votre `authorize` décide. Deux options de `createBilling` s'y ajoutent :
+Une requête HTTP suit les règles de `billing.$as` : vos politiques décident. Deux options de `createBilling` s'y ajoutent :
 
 | Option | Rôle | Sans elle |
 | --- | --- | --- |

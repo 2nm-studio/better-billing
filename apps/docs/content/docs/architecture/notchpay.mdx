@@ -23,7 +23,7 @@ La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) l
 ```ts
 const billing = createBilling({
   database,
-  authorize,
+  policies,
   plugins: [
     payments({
       providers: [
@@ -35,7 +35,7 @@ const billing = createBilling({
           }),
         }),
         notchPayProvider({
-          id: 'notchpay-cm',
+          id: 'notchpayCm',
           publicKey: process.env.NOTCHPAY_PUBLIC_KEY,
           privateKey: process.env.NOTCHPAY_PRIVATE_KEY,
           currencyPolicy: { mode: 'allow', currencies: ['XAF'] },

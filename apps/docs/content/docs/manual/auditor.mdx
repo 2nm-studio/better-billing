@@ -10,7 +10,7 @@ import { auditor } from '@2nm-studio/better-billing/auditor';
 
 const billing = createBilling({
   plugins: [payments({ providers }), auditor()],
-  authorize,
+  policies,
   database,
 });
 ```
@@ -51,11 +51,12 @@ await billing.auditor.get({ id });
 
 `list` filtre par `actionId`, `actorId`, `actorType`, `operation`, `outcome`, `targetId`, `targetType`, `from` (compris) et `to` (exclu), du plus récent au plus ancien.
 
-Pour les appels `$as` et HTTP, votre règle d'accès reçoit l'action `auditor.read` :
+Pour les appels `$as` et HTTP, la lecture demande l'action `auditor.read` :
 
 ```ts
-const authorize: Authorize = ({ action, caller }) =>
-  action === 'auditor.read' && isStaff(caller);
+const policies = {
+  'auditor.read': ({ caller }) => isStaff(caller),
+};
 ```
 
 ## Désigner la cible dans vos plugins

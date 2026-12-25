@@ -12,7 +12,7 @@ import { openapi } from '@2nm-studio/better-billing/openapi';
 import { reference } from '@2nm-studio/better-billing/reference';
 
 createBilling({
-  authorize,
+  policies,
   database,
   plugins: [payments({ providers }), openapi(), asyncapi(), reference()],
 });
@@ -26,12 +26,16 @@ createBilling({
 Vous pouvez n'en installer qu'un des deux : la page montre ce qui est là.
 
 ## Autoriser la lecture
-Sans règle de votre part, ces trois adresses répondent « introuvable ». Il faut un appelant et l'accord d'`authorize` :
+Sans politique de votre part, ces trois adresses répondent « introuvable ». Il faut un appelant et l'accord de la politique :
 
 ```ts
-const authorize: Authorize = ({ action, caller }) =>
-  caller.type === 'staff' &&
-  ['reference.page', 'openapi.document', 'asyncapi.document'].includes(action);
+const staff = ({ caller }) => caller.type === 'staff';
+
+const policies = {
+  'asyncapi.document': staff,
+  'openapi.document': staff,
+  'reference.page': staff,
+};
 ```
 
 ## Régler

@@ -17,7 +17,7 @@ import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
 
 export const billing = createBilling({
   database,
-  authorize,
+  policies,
   plugins: [
     payments({
       providers: [

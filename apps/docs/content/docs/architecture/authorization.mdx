@@ -3,8 +3,8 @@ title: Autorisation
 description: Qui a le droit d'appeler quoi, et sur quoi.
 ---
 
-<Status title="En cours d'implémentation">
-Le cœur accepte déjà `policies` et `fallback`. Les plugins ne déclarent pas encore tous leur `resource` (aujourd'hui : `payments.get`), et `authorize` avec `concerns` marche toujours, jusqu'à la fin de la migration. `resource` est typée par l'annotation que vous écrivez : `resource<Invoice>()`.
+<Status title="Implémenté">
+Sur la branche de développement ; pas encore dans la version publiée 0.1.0, qui attend toujours `authorize`. `resource` est typée par l'annotation que vous écrivez : `resource<Invoice>()`.
 </Status>
 
 ## Ce que fait cette partie
@@ -25,7 +25,7 @@ La bibliothèque ne sait pas qui est comptable chez vous. Le partage est donc le
 | | Le plugin, qui connaît ses données | L'application, qui connaît son métier |
 | --- | --- | --- |
 | Dit | le nom, le titre, la nature de l'action, l'objet visé | qui a le droit |
-| Ne dit jamais | qui est concerné | comment charger l'objet |
+| Ne dit jamais | qui a le droit | comment charger l'objet |
 
 ## Vocabulaire
 
@@ -48,7 +48,7 @@ export const billing = createBilling({
   database,
   plugins,
   policies: {
-    'invoicing.get': async ({ caller, resource }) => isOwner(caller, (await resource()).recipient),
+    'invoicing.get': async ({ caller, resource }) => isOwner(caller, (await resource<Invoice>()).recipient),
     'invoicing.list': ({ caller, input }) => isOwner(caller, input.recipient),
     'payments.validate': ({ caller }) => caller.type === 'staff',
   },
@@ -123,7 +123,7 @@ billing.invoice.cancelled.v1     user       claire
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
 | Qui décide | votre application | des rôles déclarés par les plugins ; un moteur de relations dans le cœur | vos rôles existent déjà, et un rôle ne dit pas à qui est la facture | chaque application réécrit les mêmes politiques |
-| Forme | une politique par action | un seul `authorize` avec `concerned` | la règle voit l'objet lui-même, et un nouveau plugin reste fermé | des politiques toutes identiques |
+| Forme | une politique par action | une seule fonction qui reçoit la liste des concernés | la règle voit l'objet lui-même, et un nouveau plugin reste fermé | des politiques toutes identiques |
 | Où l'on vérifie | dans le cœur | un middleware par route | aucune route ne peut l'oublier | rien de prévu |
 | Appels de votre serveur | de confiance, sauf `$as` | toujours vérifiés | une tâche de nuit n'a pas d'utilisateur | des oublis de `$as` constatés |
 | Réponse au refus | toujours « introuvable » | « interdit » quand l'objet existe | on ne peut pas deviner des numéros | un écran qui doit expliquer un refus |

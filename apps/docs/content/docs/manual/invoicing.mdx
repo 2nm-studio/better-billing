@@ -167,7 +167,7 @@ await fetch('/api/billing/invoicing/list', {
   body: JSON.stringify({ limit: 20, recipient: { type: 'patient', id: 'p-42' } }),
 });
 ```
-Votre règle reçoit le destinataire demandé : un client ne lit que ses factures. Sans `recipient`, personne n'est concerné, donc réservez cet appel à votre personnel. Émettre, annuler ou noter un règlement reste côté serveur.
+Votre politique lit le destinataire demandé dans `input.recipient` : un client ne lit que ses factures. Sans `recipient`, réservez cet appel à votre personnel. Émettre, annuler ou noter un règlement reste côté serveur.
 
 ## Documents PDF
 

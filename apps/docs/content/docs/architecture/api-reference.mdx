@@ -133,7 +133,7 @@ Seules les fonctions ouvertes en HTTP y sont. Une fonction réservée au serveur
 Le document le dit en tête : ces événements restent **dans** l'application. Les envoyer dehors viendra des webhooks sortants.
 
 ## Qui peut lire
-Ces adresses suivent la règle commune : il faut un appelant, et `authorize` doit dire oui. Sans règle de votre part, **tout est refusé**. Les actions : `openapi.document`, `asyncapi.document`, `reference.page`.
+Ces adresses suivent la règle commune : il faut un appelant, et une politique doit dire oui. Sans règle de votre part, **tout est refusé**. Les actions : `openapi.document`, `asyncapi.document`, `reference.page`.
 
 La liste d'une route dans le document ne donne aucun droit : l'accès est vérifié à l'appel.
 
@@ -158,7 +158,7 @@ La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
 | --- | --- |
 | `$registry.routes` | les fonctions ouvertes en HTTP : méthode, chemin complet, schémas |
 | `$registry.contracts` | titre, description et tags de chaque plugin |
-| `pages` | un plugin déclare un chemin en lecture et une fonction qui reçoit le registre ; `authorize` passe avant |
+| `pages` | un plugin déclare un chemin en lecture et une fonction qui reçoit le registre ; la politique passe avant |
 | `title`, `description`, `tag` | facultatifs sur le contrat, les fonctions, les événements et les fonctions d'un prestataire |
 
 ## Choix d'architecture
@@ -175,7 +175,7 @@ La page est [Scalar](https://scalar.com), libre, qui lit les deux standards.
 - Seules les fonctions ouvertes en HTTP sont dans le document OpenAPI.
 - Chaque référence d'un schéma, dans les deux documents, mène quelque part.
 - Les fonctions ouvertes et les événements des plugins officiels ont tous un titre.
-- Sans appelant ou sans accord d'`authorize`, rien n'est rendu.
+- Sans appelant ou sans accord d'une politique, rien n'est rendu.
 
 ## Limites
 | Limite | Détail |

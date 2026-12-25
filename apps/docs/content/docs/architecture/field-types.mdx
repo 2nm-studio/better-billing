@@ -109,10 +109,8 @@ await ctx.db.list(invoices, {
 });
 
 // La même référence sert à l'autorisation
-concerns: async (ctx, { invoiceId }) => {
-  const invoice = await ctx.db.find(invoices, { id: invoiceId });
-  return invoice && [{ as: 'recipient', ref: invoice.customer }];
-};
+// Le plugin charge la facture, la politique compare sa référence à l'appelant
+resource: (ctx, { invoiceId }) => ctx.db.find(invoices, { id: invoiceId });
 ```
 
 - `type` et `id` vont ensemble : deux textes non vides, ou aucun des deux.

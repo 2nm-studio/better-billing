@@ -17,7 +17,7 @@ Le navigateur d'Awa et le serveur de votre boutique en ligne ne tiennent pas `bi
 | Awa, connectée, lit sa facture `inv_12` | 200, la facture |
 | Bruno lit `inv_12` | 404, introuvable |
 | Personne n'est connecté | 401 |
-| Votre boutique en ligne, avec sa clé, vérifie qu'un client a payé | 200, si `authorize` l'accepte |
+| Votre boutique en ligne, avec sa clé, vérifie qu'un client a payé | 200, si votre politique l'accepte |
 | Un autre site fait poster le navigateur d'Awa | 403 |
 | Votre propre serveur | n'utilise pas HTTP : `billing.*` |
 
@@ -124,13 +124,13 @@ Aucun paquet à installer : les deux savent déjà manier une requête web stand
 
 ### Et les droits ?
 
-Votre middleware dit **qui**. Il ne peut pas dire **s'il a le droit** : pour `inv_12`, il faut d'abord lire à qui est la facture. La bibliothèque le lit, puis appelle votre fonction `authorize` avec ces informations :
+Votre middleware dit **qui**. Il ne peut pas dire **s'il a le droit** : pour `inv_12`, il faut d'abord lire à qui est la facture. Le plugin sait la charger, et la bibliothèque appelle votre [politique](/docs/architecture/authorization) avec :
 
 ```ts
-authorize: ({ caller, action, concerned }) => …
-// caller    { type: 'user', id: 'bruno' }
-// action    'invoicing.read'
-// concerned [{ as: 'recipient', ref: { type: 'user', id: 'awa' } }]
+policies: { 'invoicing.get': async ({ caller, input, resource }) => … }
+// caller     { type: 'user', id: 'bruno' }
+// input      { invoiceId: 'inv_12' }
+// resource() la facture inv_12, chargée si vous la demandez
 ```
 
 Elle est donnée une fois, à `createBilling`, et sert aussi à `billing.$as` : une fonction serveur et une requête HTTP suivent la même règle, et aucune route ne peut l'oublier.
@@ -183,7 +183,7 @@ La bibliothèque réunit les deux au démarrage, par le nom de la fonction.
 | 2. Assemblage | ajoute les paramètres (`GET`, `DELETE`) ou le corps JSON (`POST`, `PUT`, `PATCH`) | `{ customerId: "user_awa", status: "open", limit: "20" }` |
 | 3. Conversion | convertit le texte de l'adresse selon le type annoncé par le schéma | `{ customerId: "user_awa", status: ["open"], limit: 20 }` |
 | 4. Vérification | passe l'objet au schéma d'entrée | l'entrée, ou 400 qui nomme le champ |
-| 5. Accès | `concerns`, puis `authorize` | oui, ou 404 |
+| 5. Accès | votre politique, ou `fallback` | oui, ou 404 |
 | 6. Exécution | lance la fonction et vérifie sa sortie | la réponse JSON |
 
 Les étapes 4 à 6 sont celles de `billing.$as` : il n'y a qu'**une** vérification et qu'**une** règle d'accès, quel que soit le chemin d'arrivée. Une information manquante est donc toujours vue à l'étape 4.
@@ -215,8 +215,9 @@ La réponse est la sortie, telle que son schéma la décrit. Une fonction sans s
   Core->>Core: origine et adresse
   Core->>Core: assemble l'entrée et convertit
   Core->>Core: entrée vérifiée par son schéma
-  Core->>Plugin: concerns : à qui est inv_12 ?
-  Core->>App: authorize(awa, invoicing.read, ...)
+  Core->>App: politique invoicing.get(awa, ...)
+  App->>Plugin: resource() : la facture inv_12
+  Plugin-->>App: son destinataire
   App-->>Core: oui
   Core->>Plugin: traitement
   Plugin-->>Nav: 200, la facture`}
@@ -288,7 +289,7 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 | Chemin | le nom de la fonction, modifiable sous `/api/billing/<plugin>/` | un chemin entièrement libre | deux plugins ne se gênent jamais | une ancienne adresse à conserver |
 | Entrée en `GET` | des champs lisibles dans l'adresse | un seul paramètre contenant du JSON | n'importe quel outil sait l'écrire | beaucoup de requêtes avec des nombres ou des listes |
 | Qui appelle | votre middleware, qui donne `caller` | une fonction `identify` donnée à la bibliothèque | vous avez déjà vos middlewares, avec vos cookies et vos clés | des applications qui oublient de transmettre l'appelant |
-| Qui a le droit | `authorize`, une fois pour tout | une vérification dans chaque middleware | il faut lire l'objet avant de décider, et `$as` doit suivre la même règle | un droit qui ne dépend que de l'adresse |
+| Qui a le droit | les politiques, déclarées une fois | une vérification dans chaque middleware | il faut lire l'objet avant de décider, et `$as` doit suivre la même règle | un droit qui ne dépend que de l'adresse |
 | Appelant absent | 401, avant de chercher la fonction | le même 404 que les refus | un écran sait qu'il doit reconnecter, sans rien apprendre des objets | une page publique à servir sans connexion |
 | Clés des autres produits | vérifiées par votre middleware | gérées par la bibliothèque | vous les stockez et les révoquez comme vos autres secrets | chaque intégration réécrit la même chose |
 | Refus métier | un code libre, statut 422 | codes déclarés dans le contrat | le plus court pour commencer | le document OpenAPI doit les lister |
