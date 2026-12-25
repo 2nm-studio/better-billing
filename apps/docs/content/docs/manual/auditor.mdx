@@ -1,0 +1,99 @@
+---
+title: Journal des actions
+description: Enregistrer qui a fait quoi avec le plugin auditor, et écrire vos propres hooks.
+---
+
+## Installer
+
+```ts
+import { auditor } from '@2nm-studio/better-billing/auditor';
+
+const billing = createBilling({
+  plugins: [payments({ providers }), auditor()],
+  authorize,
+  database,
+});
+```
+
+Le plugin ajoute la table `billing_audit_entries` : régénérez votre schéma, puis migrez.
+
+Aucun autre plugin n'est à modifier, les vôtres compris.
+
+## Régler
+
+| Option | Par défaut | Effet |
+| --- | --- | --- |
+| `reads` | `false` | enregistrer aussi les lectures réussies |
+| `ignore` | `[]` | actions à ne pas enregistrer : `catalog.listProducts`, `notifications.*` |
+
+```ts
+auditor({ reads: true, ignore: ['notifications.*', 'payments.manual.*'] });
+```
+
+## Dire qui appelle
+
+L'acteur vient de `$as` et de `$handler`. Un appel direct, `billing.payments…`, est celui de l'application : son entrée n'a pas d'acteur.
+
+```ts
+await billing.$as(caller, { metadata: { requestId } }).invoicing.void({ id });
+
+await billing.$handler(request, { caller, metadata: { ip, requestId } });
+```
+
+`metadata` est gardé tel quel. N'y mettez pas de données dont vous n'avez pas besoin.
+
+## Lire
+
+```ts
+await billing.auditor.list({ targetType: 'payment', targetId, limit: 20 });
+await billing.auditor.get({ id });
+```
+
+`list` filtre par `actionId`, `actorId`, `actorType`, `operation`, `outcome`, `targetId`, `targetType`, `from` (compris) et `to` (exclu), du plus récent au plus ancien.
+
+Pour les appels `$as` et HTTP, votre règle d'accès reçoit l'action `auditor.read` :
+
+```ts
+const authorize: Authorize = ({ action, caller }) =>
+  action === 'auditor.read' && isStaff(caller);
+```
+
+## Désigner la cible dans vos plugins
+
+```ts
+commands: {
+  close: {
+    handler: close,
+    target: ({ caseId }) => ({ type: 'case', id: caseId }),
+  },
+},
+```
+
+Sans `target`, la cible vient du `subject` du premier événement publié, `case/c_12`. Une opération qui touche à l'argent le déclare dans son contrat :
+
+```ts
+api.command('collect', { effect: 'money', input, output });
+```
+
+## Écrire vos propres hooks
+
+Le journal n'a rien de spécial : tout plugin peut déclarer les mêmes hooks.
+
+```ts
+definePlugin(contract, {
+  hooks: {
+    beforeCommit: async (tx, action) => {
+      // Dans la transaction : vos tables seulement, pas d'appel réseau.
+      await tx.create(usage, { operation: action.operation });
+    },
+    after: async (ctx, action) => {
+      // Après l'action : `action.outcome` vaut `done`, `refused` ou `failed`.
+    },
+  },
+  tables: [usage],
+});
+```
+
+Une erreur dans `beforeCommit` annule l'action. Une erreur dans `after` est journalisée et l'action reste faite. `beforeCommit` s'exécute à chaque transaction : une commande non atomique peut donc l'appeler plusieurs fois, avec le même `action.id`.
+
+Voir [Auditor](/docs/architecture/auditor) pour les choix et les garanties.

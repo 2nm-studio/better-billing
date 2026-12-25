@@ -97,9 +97,16 @@ export const workflows = <const Definitions extends readonly Workflow[]>(
 
   return definePlugin(contract, {
     commands: {
-      runStep: { handler: async (ctx, { stepId }) => await wake(ctx, engine, stepId) },
-      start: { handler: async (ctx, input) => await start(ctx, engine, input) },
+      runStep: {
+        target: ({ stepId }) => ({ id: stepId, type: 'workflow-step' }),
+        handler: async (ctx, { stepId }) => await wake(ctx, engine, stepId),
+      },
+      start: {
+        target: ({ key, workflow }) => ({ id: `${workflow}/${key}`, type: 'workflow' }),
+        handler: async (ctx, input) => await start(ctx, engine, input),
+      },
       stop: {
+        target: ({ key, workflow }) => ({ id: `${workflow}/${key}`, type: 'workflow' }),
         handler: async (ctx, { key, workflow }) => ({
           stopped: await stop(ctx, key, workflow),
         }),

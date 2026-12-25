@@ -146,6 +146,7 @@ export const listOptions = paymentsApi.query('listOptions', {
 
 /** Lancer un essai depuis un bouton. */
 export const startAttempt = paymentsApi.command('startAttempt', {
+  effect: 'money',
   title: 'Lancer un essai de paiement',
   input: z.object({
     ...money,

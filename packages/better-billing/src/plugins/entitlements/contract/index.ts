@@ -126,6 +126,7 @@ export const record = entitlementsApi.command('record', {
 const money = z.object({ amountMinor: z.number(), currency: z.string() })
 
 export const claimOverage = entitlementsApi.command('claimOverage', {
+  effect: 'money',
   title: 'Réclamer les dépassements',
   tag: 'usage',
   input: z.object({ subscriptionId: text }),

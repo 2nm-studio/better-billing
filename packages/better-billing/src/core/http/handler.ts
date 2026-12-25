@@ -7,6 +7,7 @@ import { AccessError, isRef } from '../access.js'
 import { BillingError } from '../billing-error.js'
 import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
+import type { Metadata } from '../hooks.js'
 import { ValidationError } from '../validation.js'
 import { inputOf } from './input.js'
 import type { Route } from './routes.js'
@@ -15,7 +16,11 @@ import { BODY_METHODS, isRecord, ordered, paramsIn } from './routes.js'
 export type HttpHandler = (
   request: Request,
   /** Qui envoie la requête, tel que le middleware de l'application l'a reconnu. */
-  options: { readonly caller: Ref | null | undefined },
+  options: {
+    readonly caller: Ref | null | undefined
+    /** Gardé avec l'action, pour les hooks : adresse, identifiant de requête. */
+    readonly metadata?: Metadata | undefined
+  },
 ) => Promise<Response>
 
 export interface OpenedOperation {
@@ -23,7 +28,12 @@ export interface OpenedOperation {
   readonly listing?: Omit<PublishedRoute, 'method' | 'operation' | 'path'> | undefined
   readonly route: Route
   /** `accepted` est appelé quand l'entrée de l'appelant a passé son schéma. */
-  readonly run: (input: unknown, caller: Ref, accepted: () => void) => Promise<unknown>
+  readonly run: (
+    input: unknown,
+    caller: Ref,
+    accepted: () => void,
+    metadata?: Metadata,
+  ) => Promise<unknown>
 }
 
 export interface HttpOptions {
@@ -106,7 +116,7 @@ export const httpHandler = (
     }
   }
 
-  return async (request, { caller }) => {
+  return async (request, { caller, metadata }) => {
     const url = new URL(request.url)
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== url.origin && !trusted.has(origin)) {
@@ -126,9 +136,14 @@ export const httpHandler = (
     let accepted = false
     try {
       const input = await inputOf(request, url, route, params)
-      const result = await run(input, caller, () => {
-        accepted = true
-      })
+      const result = await run(
+        input,
+        caller,
+        () => {
+          accepted = true
+        },
+        metadata,
+      )
       return result instanceof Response ? result : reply(200, result)
     } catch (error) {
       return answerTo(error, accepted, route.operation)

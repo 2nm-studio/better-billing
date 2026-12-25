@@ -36,6 +36,7 @@ export const notifications = <
   definePlugin(contract, {
     commands: {
       send: {
+        target: ({ key }) => ({ id: key, type: 'notification' }),
         handler: async (ctx: Context, input) =>
           await send(ctx, ctx.slot(notificationChannel), { from, ...input }),
       },

@@ -22,6 +22,7 @@ export default defineConfig({
       'tests/concurrency.postgres.ts',
       'tests/invoicing-db/invoicing.test.ts',
       'tests/payments-db/payments.test.ts',
+      'tests/auditor-db/auditor.test.ts',
       'tests/notifications-db/notifications.test.ts',
       'tests/workflows-db/workflows.test.ts',
       'tests/products-db/products.test.ts',

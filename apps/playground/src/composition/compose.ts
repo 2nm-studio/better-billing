@@ -1,5 +1,6 @@
 import type { Authorize, RepositorySettings } from '@2nm-studio/better-billing'
 import { CompositionError, createBilling } from '@2nm-studio/better-billing'
+import { auditor } from '@2nm-studio/better-billing/auditor'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { workflows } from '@2nm-studio/better-billing/workflows'
@@ -46,6 +47,7 @@ const composeAll = (code: RepositorySettings<typeof debtsRepository> = { drizzle
       renewals(),
       settled(),
       workflows([billFollowUp]),
+      auditor(),
     ],
   })
 

@@ -39,6 +39,8 @@
     "metering",
     "---Automatiser et prévenir---",
     "workflows",
-    "notifications"
+    "notifications",
+    "---Tracer---",
+    "auditor"
   ]
 }
