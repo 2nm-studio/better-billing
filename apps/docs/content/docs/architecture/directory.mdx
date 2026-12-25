@@ -101,7 +101,10 @@ directory({
       name: 'Clinique Akwa',
       legalForm: 'SARL',
       taxId: 'M012345678901A',
-      email: 'compta@clinique.example',
+      emails: [
+        { address: 'compta@clinique.example', label: 'Comptabilité' },
+        { address: 'direction@clinique.example', label: 'Direction' },
+      ],
       phones: [{ number: '+237600000000', label: 'Accueil' }],
       address: { line1: 'Rue Joss', city: 'Douala', country: 'CM' },
     }),
@@ -118,10 +121,12 @@ directory({
 | Identité | `firstName`, `lastName` | `name`, `legalForm` (SARL, SAS, SASU…) |
 | `fullName`, **toujours rendu** | prénom et nom : « Awa Ndiaye » | nom et forme : « Clinique Akwa SARL » |
 | `taxId` | facultatif | facultatif, souvent exigé |
-| `email` | une seule | une seule |
+| `emails` | une liste, avec un libellé facultatif | la même |
 | `phones` | une liste, avec un libellé facultatif | la même |
 | `address` | `line1`, `line2`, `city`, `postalCode`, `country` | la même |
 | `imageUrl` | photo | logo |
+
+Le **premier** e-mail et le premier téléphone de chaque liste sont les principaux : ce sont eux qui reçoivent les envois et les relances. Les gabarits peuvent les imprimer tous.
 
 Si vos données n'ont qu'un champ, rendez `fullName` directement : le découpage n'est pas obligatoire.
 
@@ -156,7 +161,7 @@ invoicing({
 />
 
 ### Ce que recevraient les gabarits
-`issuer` et `recipient` : `kind`, `fullName`, `taxId`, `email`, `phones`, `address` et `missing`. Un champ absent n'est pas imprimé : ni ligne vide, ni « undefined ». `missing` permet de signaler un brouillon incomplet. Les gabarits React PDF et Typst fournis seraient adaptés.
+`issuer` et `recipient` : `kind`, `fullName`, `taxId`, `emails`, `phones`, `address` et `missing`. Un champ absent n'est pas imprimé : ni ligne vide, ni « undefined ». `missing` permet de signaler un brouillon incomplet. Les gabarits React PDF et Typst fournis seraient adaptés.
 
 ### Qui en profiterait
 | Plugin | Usage |
