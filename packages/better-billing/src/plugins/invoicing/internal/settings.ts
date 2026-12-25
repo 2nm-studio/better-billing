@@ -2,8 +2,9 @@
  * Les réglages : chacun est une valeur, ou une fonction appelée avant la
  * transaction. Ce qu'une fonction rend est vérifié comme le reste.
  */
+
 import { z } from 'zod'
-import type { Ref, RepositorySettings } from '../../../core/index.js'
+import type { MountOptions, Ref, RepositorySettings } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { invoicingRepository } from '../contract/index.js'
 import type { invoiceIssuedMessage, receiptIssuedMessage } from '../contract/messages.js'
@@ -57,7 +58,7 @@ export interface NumberingContext extends Day {
   readonly issuer: Ref
 }
 
-export interface InvoicingOptions extends DocumentOptions {
+export interface InvoicingOptions extends DocumentOptions, MountOptions {
   readonly currencies?: Setting<readonly string[], { readonly issuer: Ref }> | undefined
   readonly defaultCurrency?: Setting<string, { readonly issuer: Ref }> | undefined
   readonly defaultTaxes?: Setting<DefaultTaxes, TaxContext> | undefined

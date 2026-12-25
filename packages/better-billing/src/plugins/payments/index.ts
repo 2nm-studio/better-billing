@@ -1,5 +1,5 @@
 /** Le système de paiement : il garde la trace de l'argent, les prestataires l'encaissent. */
-import type { Filler } from '../../core/index.js'
+import type { Filler, MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   getPayment,
@@ -40,12 +40,14 @@ const contract = paymentsApi.define([
 ])
 
 export const payments = <const Providers extends readonly Filler<'payments', 'provider'>[]>({
+  basePath,
   providers,
-}: {
+}: MountOptions & {
   readonly providers: Providers
 }) => {
   const offering = () => collect.declared(providers)
   return definePlugin(contract, {
+    basePath,
     // Sans règle d'accès : seule l'application, ou un plugin, lance un essai ainsi.
     commands: {
       startAttempt: {

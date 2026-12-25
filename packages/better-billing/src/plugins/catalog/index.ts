@@ -1,4 +1,5 @@
 /** Le catalogue : des produits et ce qu'ils permettent. */
+import type { MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   addFeature,
@@ -34,8 +35,9 @@ const contract = catalogApi.define([
   ProductArchived,
 ])
 
-export const catalog = () =>
+export const catalog = (options: MountOptions = {}) =>
   definePlugin(contract, {
+    basePath: options.basePath,
     commands: {
       addFeature: {
         target: ({ productKey }) => ({ id: productKey, type: 'product' }),

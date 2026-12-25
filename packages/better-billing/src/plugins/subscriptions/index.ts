@@ -1,5 +1,5 @@
 /** Les abonnements : ce qu'on vend de façon répétée, et qui l'a pris. */
-import type { QueryContext, Ref } from '../../core/index.js'
+import type { MountOptions, QueryContext, Ref } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
 import { getProduct } from '../catalog/contract/index.js'
 import { OverageClaimed } from '../entitlements/contract/index.js'
@@ -93,8 +93,9 @@ const contract = subscriptionsApi.define([
   SubscriptionPaymentUnmatched,
 ])
 
-export const subscriptions = () =>
+export const subscriptions = (options: MountOptions = {}) =>
   definePlugin(contract, {
+    basePath: options.basePath,
     // `payments` et `invoicing` sont facultatifs : sans eux, `activatePeriod` suffit.
     on: [
       on(PaymentSucceeded, async (ctx, { data }) => await activation.paymentReceived(ctx, data), {

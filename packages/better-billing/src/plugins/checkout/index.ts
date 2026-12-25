@@ -1,5 +1,5 @@
 /** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
-import type { Policy } from '../../core/index.js'
+import type { MountOptions, Policy } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   getDocument,
@@ -47,7 +47,7 @@ const own = (action: string) => ({
     await sessions.find(ctx, sessionId),
 })
 
-export interface CheckoutOptions {
+export interface CheckoutOptions extends MountOptions {
   /** La marque de la page, demandée à chaque lecture : fixe ou selon la session. */
   readonly brand?: sessions.BrandResolver | undefined
   /** Ordonne, renomme ou masque les boutons de la page. */
@@ -57,11 +57,13 @@ export interface CheckoutOptions {
 }
 
 export const checkout = ({
+  basePath,
   brand,
   options: arrange = (offered) => offered,
   url,
 }: CheckoutOptions) =>
   definePlugin(contract, {
+    basePath,
     commands: {
       cancelSession: {
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),

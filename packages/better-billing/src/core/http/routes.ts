@@ -34,9 +34,35 @@ export interface Route {
   readonly method: HttpMethod
   /** `plugin.fonction`. */
   readonly operation: string
-  /** Le plugin, puis le chemin. */
+  /** Une page : son entrée ne se lit pas dans la requête. */
+  readonly page?: boolean | undefined
+  /** Le préfixe, puis le chemin. */
   readonly segments: readonly Segment[]
+  /** Accepte tout ce qui suit les morceaux. */
+  readonly wildcard?: boolean | undefined
 }
+
+/** Les morceaux fixes d'un préfixe écrit par l'application ou un plugin. */
+export const prefixOf = (path: string, name: string): readonly string[] => {
+  const trimmed = path.replace(TRAILING_SLASHES, '')
+  if (trimmed === '') {
+    return []
+  }
+  if (!trimmed.startsWith('/')) {
+    throw new CompositionError('HTTP_ROUTE_INVALID', `${name}: "${path}" must start with "/"`)
+  }
+  const pieces = trimmed.slice(1).split('/')
+  if (!pieces.every((piece) => FIXED.test(piece))) {
+    throw new CompositionError('HTTP_ROUTE_INVALID', `${name}: unreadable path "${path}"`)
+  }
+  return pieces
+}
+
+/** Remplace le nom du plugin, premier morceau, par son préfixe. */
+export const mountedAt = (route: Route, prefix: readonly string[]): Route => ({
+  ...route,
+  segments: [...prefix.map((text) => ({ param: false, text })), ...route.segments.slice(1)],
+})
 
 /** Les méthodes qui portent leur entrée dans un corps. */
 export const BODY_METHODS: ReadonlySet<string> = new Set(['PATCH', 'POST', 'PUT'])
@@ -45,6 +71,7 @@ const METHODS: ReadonlySet<string> = new Set(['DELETE', 'GET', ...BODY_METHODS])
 /** Gardé pour les prestataires de paiement. */
 const RESERVED = 'webhooks'
 
+const TRAILING_SLASHES = /\/+$/u
 const FIXED = /^[A-Za-z0-9_.~-]+$/u
 const PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/u
 const LEADING_SLASH = /^\//u
@@ -171,12 +198,16 @@ export const pageRouteOf = (plugin: string, name: string, path: string): Route =
     throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${operation}: "${RESERVED}" is reserved`)
   }
   const pieces = path === '' ? [] : path.replace(LEADING_SLASH, '').split('/')
+  const wildcard = pieces.at(-1) === '*'
+  if (wildcard) {
+    pieces.pop()
+  }
   const segments = [plugin, ...pieces].map((piece) => segmentOf(piece, operation))
-  return { fields: new Map(), method: 'GET', operation, segments }
+  return { fields: new Map(), method: 'GET', operation, page: true, segments, wildcard }
 }
 
-const shapeOf = ({ method, segments }: Route): string =>
-  `${method} ${segments.map(({ param, text }) => (param ? ':' : text)).join('/')}`
+const shapeOf = ({ method, segments, wildcard }: Route): string =>
+  `${method} ${segments.map(({ param, text }) => (param ? ':' : text)).join('/')}${wildcard ? '/*' : ''}`
 
 /** `0` pour un morceau fixe, `1` pour un variable : le fixe passe devant. */
 const rankOf = ({ segments }: Route): string =>
@@ -195,15 +226,21 @@ export const ordered = <Opened extends { readonly route: Route }>(
     }
     taken.set(shape, route.operation)
   }
-  return [...opened].sort((a, b) => rankOf(a.route).localeCompare(rankOf(b.route)))
+  // Un chemin libre passe en dernier, le plus long d'abord.
+  return [...opened].sort(
+    (a, b) =>
+      Number(a.route.wildcard ?? false) - Number(b.route.wildcard ?? false) ||
+      (a.route.wildcard ? b.route.segments.length - a.route.segments.length : 0) ||
+      rankOf(a.route).localeCompare(rankOf(b.route)),
+  )
 }
 
 /** Les morceaux variables, encore tels que l'adresse les écrit. */
 export const paramsIn = (
-  { segments }: Route,
+  { segments, wildcard }: Route,
   pieces: readonly string[],
 ): ReadonlyMap<string, string> | undefined => {
-  if (pieces.length !== segments.length) {
+  if (wildcard ? pieces.length < segments.length : pieces.length !== segments.length) {
     return
   }
   const params = new Map<string, string>()

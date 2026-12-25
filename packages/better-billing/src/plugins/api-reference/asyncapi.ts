@@ -1,10 +1,10 @@
 /** Le document AsyncAPI des événements, calculé depuis le registre. */
-import type { EventDefinition, Registry } from '../../core/index.js'
+import type { EventDefinition, MountOptions, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
 import { embedded, infoOf, jsonPage, TARGET, tagName } from './shared.js'
 
-export interface AsyncApiOptions extends DocumentOptions {
+export interface AsyncApiOptions extends DocumentOptions, MountOptions {
   /** Choisit les événements décrits ; tous par défaut. */
   readonly include?: ((event: EventDefinition) => boolean) | undefined
 }
@@ -88,6 +88,7 @@ const documentOf = (registry: Registry, options: AsyncApiOptions): Json => {
 
 export const asyncapi = (options: AsyncApiOptions = {}) =>
   definePlugin(contract('asyncapi', 1, { title: 'Document AsyncAPI' }).define([]), {
+    basePath: options.basePath,
     pages: {
       document: {
         action: 'asyncapi.document',

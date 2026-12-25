@@ -126,6 +126,8 @@ export interface Plugin<
 > {
   /** Type seulement : les champs que ce plugin ajoute à des tables. */
   readonly additions?: Added
+  /** L'adresse de ses fonctions ; `basePath/plugin` si absente. */
+  readonly basePath?: string | undefined
   readonly commands: Handlers
   readonly contract: Contract<Id, Version, Pieces>
   /** Ce qu'il fait à chaque action, de ce plugin ou d'un autre. */
@@ -138,6 +140,8 @@ export interface Plugin<
   readonly optional: readonly Dependency[]
   /** Ses pages en lecture, gardées par les politiques. */
   readonly pages: Pages
+  /** L'adresse de ses pages ; celle de ses fonctions si absente. */
+  readonly pagesPath?: string | undefined
   readonly queries: Handlers
   /** Le code du repository, par ORM. */
   readonly repository: Readonly<Record<string, BoundRepository | undefined>>
@@ -199,6 +203,12 @@ type CallsOf<Pieces> = [RepositoryOf<Pieces>] extends [never]
   ? unknown
   : RepositoryCalls<RepositoryOf<Pieces>['functions']>
 
+/** Ce que l'application peut déplacer, sur chaque plugin. */
+export interface MountOptions {
+  /** L'adresse des fonctions du plugin ; `basePath/plugin` si absente. */
+  readonly basePath?: string | undefined
+}
+
 export const definePlugin = <
   Id extends string,
   Version extends number,
@@ -213,7 +223,8 @@ export const definePlugin = <
   >,
 >(
   contract: Contract<Id, Version, Pieces>,
-  definition: {
+  definition: MountOptions & {
+    readonly pagesPath?: string | undefined
     readonly hooks?: Hooks<Context<Required[number], Optional[number], CallsOf<Pieces>>> | undefined
     readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
@@ -237,9 +248,9 @@ export const definePlugin = <
       | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
-    'lends',
-    LendsOf<Pieces, Context<Required[number], Optional[number], CallsOf<Pieces>>>
-  > &
+      'lends',
+      LendsOf<Pieces, Context<Required[number], Optional[number], CallsOf<Pieces>>>
+    > &
     Section<
       'commands',
       HandlersOf<
@@ -267,7 +278,9 @@ export const definePlugin = <
   NonNullable<Slots[keyof Slots]>[number]
 > => ({
   commands: definition.commands ?? {},
+  basePath: definition.basePath,
   contract,
+  pagesPath: definition.pagesPath,
   hooks: definition.hooks ?? {},
   lends: definition.lends ?? {},
   on: definition.on ?? [],

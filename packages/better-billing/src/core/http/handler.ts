@@ -104,24 +104,26 @@ export const httpHandler = (
   const { trustedOrigins = [] } = options
   const opened = ordered(operations)
   const trusted = new Set(trustedOrigins.map(originOf))
-  const prefix = `${basePathOf(options)}/`
+  const inbound = `${basePathOf(options)}/webhooks/`
 
-  const find = (method: string, pathname: string) => {
-    if (!pathname.startsWith(prefix)) {
-      return
-    }
-    const pieces = pathname.slice(prefix.length).split('/')
+  type Found = OpenedOperation & {
+    readonly params: ReadonlyMap<string, string>
+    readonly rest: string
+  }
+
+  const find = (method: string, pathname: string): Found | undefined => {
+    const pieces = pathname.slice(1).split('/')
     for (const operation of opened) {
       const params = operation.route.method === method && paramsIn(operation.route, pieces)
       if (params) {
-        return { ...operation, params }
+        const rest = pieces.slice(operation.route.segments.length).join('/')
+        return { ...operation, params, rest }
       }
     }
   }
 
   return async (request, { caller, metadata }) => {
     const url = new URL(request.url)
-    const inbound = `${prefix}webhooks/`
     if (url.pathname.startsWith(inbound)) {
       return await receiveWebhook(webhooks, url.pathname.slice(inbound.length), request)
     }
@@ -139,10 +141,10 @@ export const httpHandler = (
     if (BODY_METHODS.has(request.method) && !isJson(request)) {
       return failure(415, 'CONTENT_TYPE_UNSUPPORTED', 'CONTENT_TYPE_UNSUPPORTED: send JSON')
     }
-    const { params, route, run } = found
+    const { params, rest, route, run } = found
     let accepted = false
     try {
-      const input = await inputOf(request, url, route, params)
+      const input = route.page ? rest : await inputOf(request, url, route, params)
       const result = await run(
         input,
         caller,

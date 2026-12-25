@@ -1,10 +1,10 @@
 /** Le document OpenAPI des fonctions ouvertes en HTTP, calculé depuis le registre. */
-import type { PublishedRoute, Registry } from '../../core/index.js'
+import type { MountOptions, PublishedRoute, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
 import { embedded, infoOf, jsonPage, TARGET, tagName, tagTree } from './shared.js'
 
-export interface OpenApiOptions extends DocumentOptions {
+export interface OpenApiOptions extends DocumentOptions, MountOptions {
   /** Choisit les fonctions décrites ; toutes par défaut. */
   readonly include?: ((route: PublishedRoute) => boolean) | undefined
   /** Comment votre application reconnaît l'appelant (`securitySchemes`). */
@@ -128,6 +128,7 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
 
 export const openapi = (options: OpenApiOptions = {}) =>
   definePlugin(contract('openapi', 1, { title: 'Document OpenAPI' }).define([]), {
+    basePath: options.basePath,
     pages: {
       document: {
         action: 'openapi.document',

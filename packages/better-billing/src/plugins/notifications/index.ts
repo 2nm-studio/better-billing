@@ -1,5 +1,5 @@
 /** `notifications` : envoyer une fois ce qu'un autre module a écrit. */
-import type { Context, Filler } from '../../core/index.js'
+import type { Context, Filler, MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   getNotification,
@@ -20,7 +20,7 @@ const contract = notificationsApi.define([
   NotificationRejected,
 ])
 
-export interface NotificationsOptions<Channels> {
+export interface NotificationsOptions<Channels> extends MountOptions {
   /** Les moteurs d'envoi, un par canal. */
   readonly channels: Channels
   /** L'expéditeur quand l'appelant n'en donne pas. */
@@ -30,10 +30,12 @@ export interface NotificationsOptions<Channels> {
 export const notifications = <
   const Channels extends readonly Filler<'notifications', 'channel'>[],
 >({
+  basePath,
   channels,
   from,
 }: NotificationsOptions<Channels>) =>
   definePlugin(contract, {
+    basePath,
     commands: {
       send: {
         target: ({ key }) => ({ id: key, type: 'notification' }),

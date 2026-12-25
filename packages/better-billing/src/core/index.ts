@@ -1,8 +1,10 @@
 export { isUniqueViolation } from '../adapters/unique.js'
 export type {
   AccessRule,
+  Answer,
   Policy,
   PolicyRequest,
+  Question,
   Ref,
 } from './access.js'
 export { AccessError } from './access.js'
@@ -78,7 +80,7 @@ export type {
 export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'
-export type { Context, Instance, Listener, Plugin, QueryContext } from './plugin.js'
+export type { Context, Instance, Listener, MountOptions, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type {
   DrizzleContext,

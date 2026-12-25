@@ -1,11 +1,11 @@
 /** La page qui affiche les documents installés, rendue par Scalar. */
-import type { PageRequest } from '../../core/index.js'
+import type { MountOptions, PageRequest } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 
 /** Version fixée : la page ne change pas sans que la bibliothèque change. */
 const SCRIPT = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0'
 
-export interface ReferenceOptions {
+export interface ReferenceOptions extends MountOptions {
   /** Adresse du code de la page, pour le servir vous-même. */
   readonly script?: string | undefined
   readonly title?: string | undefined
@@ -30,11 +30,14 @@ const escaped = (value: string): string =>
   value.replaceAll(SPECIAL, (found) => ENTITIES[found] ?? found)
 
 const pageOf = (
-  { basePath, registry }: PageRequest,
+  { registry }: PageRequest,
   { script = SCRIPT, title = 'Référence de l’API' }: ReferenceOptions,
 ): string => {
   const sources = DOCUMENTS.filter(({ plugin }) => registry.plugins.includes(plugin)).map(
-    (document) => ({ title: document.title, url: `${basePath}/${document.plugin}/document` }),
+    (document) => ({
+      title: document.title,
+      url: registry.pages.find(({ plugin }) => plugin === document.plugin)?.path ?? '',
+    }),
   )
   // `<` échappé : aucune valeur ne peut fermer la balise.
   const configuration = JSON.stringify({ ...QUIET, sources }).replaceAll('<', '\\u003c')
@@ -55,6 +58,7 @@ const pageOf = (
 
 export const reference = (options: ReferenceOptions = {}) =>
   definePlugin(contract('reference', 1, { title: 'Page de référence' }).define([]), {
+    basePath: options.basePath,
     pages: {
       page: {
         action: 'reference.page',

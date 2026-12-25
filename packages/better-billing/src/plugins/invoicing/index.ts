@@ -109,6 +109,7 @@ const build = <const Required extends readonly Dependency[]>(
     resource: async (ctx: Reading, input: { quoteId: string }) => await quoteOf(ctx, input.quoteId),
   })
   return definePlugin(invoicingContract, {
+    basePath: options.basePath,
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
       on(PaymentSucceeded, async (ctx, event) => await paymentSucceeded(options, ctx, event), {

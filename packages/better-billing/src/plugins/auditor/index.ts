@@ -1,5 +1,5 @@
 /** `auditor` : le journal des actions de tous les plugins. */
-import type { Action, DbWriter, EndedAction } from '../../core/index.js'
+import type { Action, DbWriter, EndedAction, MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import { auditEntries, auditorApi, getAuditEntry, listAuditEntries } from './contract/index.js'
 
@@ -7,7 +7,7 @@ export type { AuditEntry } from './contract/index.js'
 
 const contract = auditorApi.define([getAuditEntry, listAuditEntries])
 
-export interface AuditorOptions {
+export interface AuditorOptions extends MountOptions {
   /** Les actions à ne pas enregistrer : `plugin.fonction`, ou `plugin.*`. */
   readonly ignore?: readonly string[] | undefined
   /** Enregistrer aussi les lectures réussies. */
@@ -35,7 +35,7 @@ const write = async (tx: DbWriter, action: Action): Promise<void> => {
 
 const access = { action: 'auditor.read' }
 
-export const auditor = ({ ignore = [], reads = false }: AuditorOptions = {}) => {
+export const auditor = ({ basePath, ignore = [], reads = false }: AuditorOptions = {}) => {
   const ignored = ({ operation }: Action): boolean =>
     ignore.some((pattern) => matches(pattern, operation))
 
@@ -51,6 +51,7 @@ export const auditor = ({ ignore = [], reads = false }: AuditorOptions = {}) => 
   }
 
   return definePlugin(contract, {
+    basePath,
     hooks: {
       after: async (ctx, action) => {
         if (kept(action)) {

@@ -119,3 +119,52 @@ export const admission =
       throw refuse(refusal)
     }
   }
+
+/** Ce que l'on aurait le droit de faire. `depends` : il faut l'entrée pour le dire. */
+export type Answer = 'depends' | 'no' | 'yes'
+
+export interface Question {
+  readonly action: string
+  readonly input?: Readonly<Record<string, unknown>> | undefined
+}
+
+const NEEDED = Symbol('input needed')
+
+/**
+ * La même politique qu'à l'appel, sans rien exécuter ni journaliser.
+ * `load` est absent quand l'entrée ne suffit pas à désigner un seul objet.
+ */
+export const foresee = async ({
+  action,
+  caller,
+  input,
+  load,
+  policy,
+}: Question & {
+  readonly caller: Ref
+  readonly load: (() => unknown) | 'unsure'
+  readonly policy: Policy
+}): Promise<Answer> => {
+  let needed = false
+  const need = (): never => {
+    needed = true
+    throw NEEDED
+  }
+  const unread = new Proxy({}, { get: need, has: need, ownKeys: need })
+  const resource =
+    input === undefined || load === 'unsure'
+      ? <Resource>(): Promise<Resource> => Promise.resolve().then(need)
+      : resourceOf(load)
+  try {
+    const refusal = await judged(policy, { action, caller, input: input ?? unread }, resource)
+    if (needed) {
+      return 'depends'
+    }
+    return refusal ? 'no' : 'yes'
+  } catch (error) {
+    if (needed) {
+      return 'depends'
+    }
+    throw error
+  }
+}

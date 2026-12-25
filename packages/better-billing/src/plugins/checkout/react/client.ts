@@ -30,6 +30,8 @@ export interface CheckoutClient {
 export interface HttpClientOptions {
   /** Celui de `billing.$handler`. */
   readonly basePath?: string
+  /** L'adresse du plugin, s'il a été déplacé. */
+  readonly checkoutPath?: string
   readonly sessionId: string
   /** Le jeton du lien : votre middleware en fait l'appelant. */
   readonly token: string
@@ -46,17 +48,18 @@ const answer = async <Value>(response: Response): Promise<Value> => {
 
 export const checkoutHttpClient = ({
   basePath = '/api/billing',
+  checkoutPath = `${basePath}/checkout`,
   sessionId,
   token,
 }: HttpClientOptions): CheckoutClient => {
   const headers = { 'x-checkout-token': token }
   const read = async <Value>(name: string, query: Record<string, string>): Promise<Value> =>
     await answer<Value>(
-      await fetch(`${basePath}/checkout/${name}?${new URLSearchParams(query)}`, { headers }),
+      await fetch(`${checkoutPath}/${name}?${new URLSearchParams(query)}`, { headers }),
     )
   const send = async <Value>(name: string, input: object): Promise<Value> =>
     await answer<Value>(
-      await fetch(`${basePath}/checkout/${name}`, {
+      await fetch(`${checkoutPath}/${name}`, {
         body: JSON.stringify({ ...input, sessionId }),
         headers: { ...headers, 'content-type': 'application/json' },
         method: 'POST',

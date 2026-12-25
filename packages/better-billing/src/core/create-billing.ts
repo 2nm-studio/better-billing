@@ -1,5 +1,5 @@
-import type { AccessRule, Policy, Ref } from './access.js'
-import { admission } from './access.js'
+import type { AccessRule, Answer, Policy, Question, Ref } from './access.js'
+import { admission, foresee, isRef } from './access.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
@@ -39,7 +39,7 @@ import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
 import { basePathOf, httpHandler } from './http/handler.js'
 import type { HttpMethod, HttpRoute } from './http/routes.js'
-import { pageRouteOf, routeOf } from './http/routes.js'
+import { mountedAt, pageRouteOf, prefixOf, routeOf } from './http/routes.js'
 import type { PageRequest } from './pages.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { resolveRepository } from './repository.js'
@@ -84,7 +84,11 @@ export interface Registry {
     readonly handler: (event: CloudEvent) => unknown
     readonly plugin: string
   }[]
+  /** Les préfixes que le serveur doit confier à `$handler`. */
+  readonly mounts: readonly string[]
   readonly operations: ReadonlyMap<string, Operation>
+  /** Les pages des plugins et leur adresse. */
+  readonly pages: readonly PublishedPage[]
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
   /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
@@ -132,7 +136,10 @@ export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   readonly $as: (
     caller: Ref | null | undefined,
     options?: { readonly metadata?: Metadata | undefined },
-  ) => Apis<Plugins>
+  ) => Apis<Plugins> & {
+    /** Ce que les politiques diraient, sans rien exécuter. */
+    readonly can: (questions: readonly Question[]) => Promise<readonly Answer[]>
+  }
   /** Répond à une requête web, au nom de l'appelant donné. */
   readonly $handler: HttpHandler
   /** Exécute une tâche planifiée, par son nom. */
@@ -198,11 +205,17 @@ export type Policies<Plugins extends readonly Plugin[] = readonly Plugin[]> = Re
   Partial<Record<`${Plugins[number]['contract']['id']}.${string}`, Policy>>
 >
 
+export interface PublishedPage {
+  readonly name: string
+  readonly path: string
+  readonly plugin: string
+}
+
 /** Les pages des plugins : calculées à la demande, si la politique le permet. */
 const openedPages = (
   plugins: readonly Plugin[],
   guard: Guard_,
-  request: () => PageRequest,
+  request: (rest: string) => PageRequest,
   track: Track,
 ): readonly OpenedOperation[] =>
   plugins.flatMap((plugin) =>
@@ -212,7 +225,7 @@ const openedPages = (
       return {
         route: pageRouteOf(id, name, path),
         run: async (
-          _input: unknown,
+          input: unknown,
           caller: Ref | null | undefined,
           accepted: () => void,
           metadata?: Metadata,
@@ -229,8 +242,12 @@ const openedPages = (
             async () => {
               accepted()
               await check(caller, null)
-              const { body, contentType } = respond(request())
-              const headers = { 'cache-control': 'no-store', 'content-type': contentType }
+              const { body, cache, contentType } = respond(request(String(input ?? '')))
+              const headers = {
+                'cache-control':
+                  cache === 'immutable' ? 'private, max-age=31536000, immutable' : 'no-store',
+                'content-type': contentType,
+              }
               return new Response(body, { headers })
             },
           ),
@@ -792,6 +809,10 @@ export function createBilling(
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
   const opened: OpenedOperation[] = []
+  const rules: {
+    readonly context: () => unknown
+    readonly rule: AccessRule<never, never> & { readonly action: string }
+  }[] = []
   const contexts = new Map<string, ReturnType<typeof contextFor>>()
   checkDocumentable(plugins)
   const clock = options.advanced?.clock
@@ -862,6 +883,9 @@ export function createBilling(
       actions.push({ action: rule.action, effect, operation: name, title: operation.title })
     }
     const check = guard(name, concerned, rule)
+    if (rule) {
+      rules.push({ context: concerned, rule })
+    }
     // Seul l'appel de l'application fait suivre ; une requête ne publie pas, sauf
     // celle d'un prestataire, qui passe par ce qu'on lui prête.
     const follows = operation.kind === 'command' || instance !== undefined
@@ -968,7 +992,32 @@ export function createBilling(
 
   const basePath = basePathOf(options)
   let finished: Registry
-  opened.push(...openedPages(plugins, guard, () => ({ basePath, registry: finished }), track))
+  opened.push(
+    ...openedPages(plugins, guard, (rest) => ({ basePath, registry: finished, rest }), track),
+  )
+  for (const plugin of plugins) {
+    for (const { action } of Object.values(plugin.pages)) {
+      rules.push({ context: () => null, rule: { action } })
+    }
+  }
+  const base = prefixOf(basePath, 'basePath')
+  const reserved = `/${[...base, 'webhooks'].join('/')}`
+  const prefixes = new Set([basePath])
+  const served = opened.map((operation) => {
+    const [plugin = ''] = operation.route.operation.split('.')
+    const { basePath: functions, pagesPath } = byId.get(plugin) as Plugin
+    const own = operation.route.page ? (pagesPath ?? functions) : functions
+    const prefix = own === undefined ? [...base, plugin] : prefixOf(own, plugin)
+    const written = `/${prefix.join('/')}`
+    if (own !== undefined && `${written}/`.startsWith(`${reserved}/`)) {
+      throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${plugin}: "${written}" is reserved`)
+    }
+    prefixes.add(own === undefined ? basePath : written)
+    return { ...operation, route: mountedAt(operation.route, prefix) }
+  })
+  const mounts = [...prefixes]
+    .filter((path) => ![...prefixes].some((other) => path.startsWith(`${other}/`)))
+    .sort((a, b) => a.localeCompare(b))
   const known = new Set(actions.map(({ action }) => action))
   for (const plugin of plugins) {
     for (const { action } of Object.values(plugin.pages)) {
@@ -1006,9 +1055,31 @@ export function createBilling(
       (input) =>
         call(input),
   )
+  if (byId.has('can')) {
+    throw new CompositionError('PLUGIN_ID_INVALID', 'can')
+  }
+  const answer = async (
+    caller: Ref | null | undefined,
+    { action, input }: Question,
+  ): Promise<Answer> => {
+    const found = rules.filter(({ rule }) => rule.action === action)
+    const policy = Object.hasOwn(policies, action) ? policies[action] : fallback
+    if (!(found.length > 0 && policy && isRef(caller))) {
+      return 'no'
+    }
+    const loaders = found.filter(({ rule }) => rule.resource)
+    const [loader] = loaders
+    const load =
+      loaders.length > 1
+        ? 'unsure'
+        : () =>
+            loader?.rule.resource &&
+            Reflect.apply(loader.rule.resource, undefined, [loader.context(), input])
+    return await foresee({ action, caller, input, load, policy })
+  }
   const $as: Billing<[]>['$as'] = (caller, { metadata } = {}) =>
-    Object.freeze(
-      facade(
+    Object.freeze({
+      ...facade(
         ({ call, check }) =>
           (input) =>
             call(input, {
@@ -1018,20 +1089,30 @@ export function createBilling(
               origin: 'caller',
             }),
       ),
-    )
+      can: async (questions: readonly Question[]) =>
+        await Promise.all(questions.map(async (question) => await answer(caller, question))),
+    }) as ReturnType<Billing<[]>['$as']>
 
   const consumers = consumersOf(plugins, byId, contexts, track)
   if (store && consumers.length > 0) {
     processor = processorOf(store, consumers, ensureCounter, retryDelays, now)
   }
 
-  const routes = opened.flatMap(({ listing, route }): readonly PublishedRoute[] => {
+  const pages = served.flatMap(({ listing, route }): readonly PublishedPage[] => {
+    if (listing) {
+      return []
+    }
+    const [plugin = '', name = ''] = route.operation.split('.')
+    const path = `/${route.segments.map(({ text }) => text).join('/')}`
+    return [Object.freeze({ name, path, plugin })]
+  })
+  const routes = served.flatMap(({ listing, route }): readonly PublishedRoute[] => {
     if (!listing) {
       return []
     }
     const path = route.segments.map(({ param, text }) => (param ? `{${text}}` : text)).join('/')
     const { method, operation } = route
-    return [Object.freeze({ ...listing, method, operation, path: `${basePath}/${path}` })]
+    return [Object.freeze({ ...listing, method, operation, path: `/${path}` })]
   })
   const $registry: Registry = Object.freeze({
     contracts: new Map(
@@ -1042,6 +1123,8 @@ export function createBilling(
     operations,
     plugins: Object.freeze(plugins.map((plugin) => plugin.contract.id)),
     actions: Object.freeze(actions),
+    mounts: Object.freeze(mounts),
+    pages: Object.freeze(pages),
     routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
   })
@@ -1056,7 +1139,7 @@ export function createBilling(
     (call) => followedBy(call, () => publications, process),
     track,
   )
-  const $handler = httpHandler(opened, options, webhooks)
+  const $handler = httpHandler(served, options, webhooks)
 
   const runnables = declaredTasks(
     plugins,
