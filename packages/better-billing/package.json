@@ -23,6 +23,10 @@
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
     },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js"
+    },
     "./adapters/drizzle": {
       "types": "./dist/adapters/drizzle.d.ts",
       "import": "./dist/adapters/drizzle.js"
