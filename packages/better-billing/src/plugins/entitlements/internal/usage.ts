@@ -1,5 +1,6 @@
 /** Prendre, réserver, confirmer, rendre : chaque opération laisse ses lignes. */
 import type { Context, QueryContext, Ref, Row, TransactionWriter } from '../../../core/index.js'
+import { OverageClaimed } from '../contract/index.js'
 import { consumptions, counters } from '../repository/tables.js'
 import { take } from './domain/allowance.js'
 import { refusal } from './errors.js'
@@ -85,7 +86,7 @@ const countedFor = async (tx: TransactionWriter, input: Taking, at: string) => {
   return { buckets: found.buckets, type: found.type }
 }
 
-const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used') => {
+const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used', always = false) => {
   const at = ctx.now().toISOString()
   const { amount, beneficiary, customer, feature, operationKey, product } = input
   return await ctx.transaction(async (tx) => {
@@ -94,7 +95,7 @@ const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used') =
       return replay(prior, input)
     }
     const { buckets, type } = await countedFor(tx, input, at)
-    const taken = take(buckets, amount)
+    const taken = take(buckets, amount, always)
     if (!taken) {
       throw refusal('LIMIT_REACHED', `${product}.${feature}`)
     }
@@ -110,15 +111,20 @@ const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used') =
           asked: amount,
           beneficiary: beneficiary ?? null,
           counterId,
+          claimId: null,
           createdAt: at,
+          currency: bucket.price?.currency ?? null,
           customer,
           featureKey: feature,
           lineKey: `${operationKey}|${counterId}`,
           operationKey,
+          over: line.over,
           position,
           productKey: product,
+          source: bucket.source,
           status,
           type,
+          unitMinor: bucket.price?.unitMinor ?? null,
         }
       }),
     )
@@ -130,6 +136,11 @@ const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used') =
 }
 
 export const consume = async (ctx: Context, input: Taking) => await write(ctx, input, 'used')
+/** Ce qui est fait est noté, même au-delà. */
+export const record = async (ctx: Context, input: Taking) => ({
+  ...(await write(ctx, input, 'used', true)),
+  status: 'used' as const,
+})
 export const reserve = async (ctx: Context, input: Taking) => await write(ctx, input, 'reserved')
 
 const known = async (tx: TransactionWriter, operationKey: string): Promise<readonly Line[]> => {
@@ -168,7 +179,12 @@ export const confirm = async (
       kept.map(async ({ line, used }) => {
         await giveBack(tx, line.counterId, line.amount - used)
         await tx.updateMany(consumptions, {
-          set: { amount: used, status: 'used' },
+          // Ce qui n'a pas servi est pris d'abord sur la part au-delà.
+          set: {
+            amount: used,
+            over: Math.max(0, (line.over ?? 0) - (line.amount - used)),
+            status: 'used',
+          },
           where: { id: line.id },
         })
       }),
@@ -197,3 +213,46 @@ export const release = async (ctx: Context, { operationKey }: { readonly operati
 export const customerOf = async (ctx: QueryContext, operationKey: string): Promise<Ref | null> =>
   (await ctx.db.find(consumptions, { lineKey: { starts_with: `${operationKey}|` } }))?.customer ??
   null
+
+/** Les lignes d'une réclamation : le reste attend la suivante. */
+const CLAIMED = 1000
+
+export const claimOverage = async (
+  ctx: Context,
+  { subscriptionId }: { readonly subscriptionId: string },
+) =>
+  await ctx.transaction(async (tx) => {
+    const lines = await tx.list(consumptions, {
+      limit: CLAIMED,
+      where: { claimId: null, over: { gt: 0 }, source: subscriptionId, status: 'used' },
+    })
+    let amountMinor = 0
+    let currency = ''
+    const billed: string[] = []
+    for (const line of lines) {
+      if (line.unitMinor && line.currency) {
+        amountMinor += (line.over ?? 0) * line.unitMinor
+        ;({ currency } = line)
+        billed.push(line.id)
+      }
+    }
+    if (billed.length === 0) {
+      return { amount: null }
+    }
+    const claimId = crypto.randomUUID()
+    const claimed = await tx.updateMany(consumptions, {
+      set: { claimId },
+      where: { claimId: null, id: { in: billed } },
+    })
+    // Une autre réclamation est passée entre la lecture et l'écriture : on annule.
+    if (claimed !== billed.length) {
+      throw refusal('OPERATION_CONFLICT', subscriptionId)
+    }
+    const amount = { amountMinor, currency }
+    await tx.publish(
+      OverageClaimed,
+      { amount, claimId, subscriptionId },
+      { subject: `subscription/${subscriptionId}` },
+    )
+    return { amount }
+  })

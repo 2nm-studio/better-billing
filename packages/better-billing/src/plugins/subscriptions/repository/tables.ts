@@ -51,6 +51,8 @@ export const versionFeatures = subscriptionsApi.table(
   'billing_plan_version_features',
   {
     allocation: field.enum(['per-seat', 'per-seat-pooled', 'per-customer']),
+    /** Le prix d'une unité au-delà, dans la devise du plan. */
+    beyondMinor: field.bigint().optional(),
     featureKey: field.string(),
     id: field.id(),
     planVersionId: versionId(),
@@ -78,6 +80,8 @@ export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', 
 
 export const periods = subscriptionsApi.table('billing_periods', {
   amountMinor: field.bigint(),
+  /** La réclamation de dépassement qui a ouvert la période : une seule fois. */
+  claimId: field.string({ unique: true }).optional(),
   createdAt: field.timestamp(),
   creditMinor: field.bigint(),
   currency: field.string(),
@@ -85,7 +89,7 @@ export const periods = subscriptionsApi.table('billing_periods', {
   dueKey: field.string({ unique: true }).optional(),
   endsAt: field.timestamp().optional(),
   id: field.id(),
-  kind: field.enum(['first', 'renewal', 'seats', 'change']),
+  kind: field.enum(['first', 'renewal', 'seats', 'change', 'overage']),
   paymentReference: field.string().optional(),
   planVersionId: versionId(),
   quantity: field.integer(),

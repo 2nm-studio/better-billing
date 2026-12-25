@@ -20,7 +20,7 @@ export const planStatus = z.enum(['active', 'archived'])
 export const assignment = z.enum(['manual', 'automatic'])
 export const reassignment = z.enum(['free', 'period-end'])
 export const existingSubscribers = z.enum(['keep', 'move-at-renewal'])
-export const periodKind = z.enum(['first', 'renewal', 'seats', 'change'])
+export const periodKind = z.enum(['first', 'renewal', 'seats', 'change', 'overage'])
 export const periodStatus = z.enum(['due', 'paid', 'void'])
 export const offerStatus = z.enum(['open', 'accepted', 'replaced', 'withdrawn', 'expired'])
 
@@ -84,6 +84,8 @@ export const subscription = z.object({
   duePeriod: period.nullable(),
   id: text,
   nextQuantity: z.number().nullable(),
+  /** Les dépassements à régler : ils ne bloquent ni ne prolongent rien. */
+  overagesDue: z.array(period),
   paidUntil: z.string().nullable(),
   planVersionId: text,
   quantity: z.number(),

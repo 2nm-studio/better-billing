@@ -31,7 +31,12 @@ CREATE TABLE "billing_consumptions" (
 	"asked" bigint NOT NULL,
 	"beneficiary_type" text,
 	"beneficiary_id" text,
+	"claim_id" text,
 	"counter_id" text NOT NULL,
+	"currency" text,
+	"over" bigint,
+	"source" text,
+	"unit_minor" bigint,
 	"created_at" timestamp (3) NOT NULL,
 	"customer_type" text NOT NULL,
 	"customer_id" text NOT NULL,
@@ -106,6 +111,8 @@ CREATE TABLE "billing_features" (
 
 CREATE TABLE "billing_grant_values" (
 	"allocation" text,
+	"beyond_currency" text,
+	"beyond_minor" bigint,
 	"feature_key" text,
 	"grant_id" text NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
@@ -184,6 +191,7 @@ CREATE TABLE "billing_payments" (
 
 CREATE TABLE "billing_periods" (
 	"amount_minor" bigint NOT NULL,
+	"claim_id" text,
 	"created_at" timestamp (3) NOT NULL,
 	"credit_minor" bigint NOT NULL,
 	"currency" text NOT NULL,
@@ -197,11 +205,13 @@ CREATE TABLE "billing_periods" (
 	"starts_at" timestamp (3),
 	"status" text NOT NULL,
 	"subscription_id" text NOT NULL,
+	CONSTRAINT "billing_periods_claim_id_unique" UNIQUE("claim_id"),
 	CONSTRAINT "billing_periods_due_key_unique" UNIQUE("due_key")
 );
 
 CREATE TABLE "billing_plan_version_features" (
 	"allocation" text NOT NULL,
+	"beyond_minor" bigint,
 	"feature_key" text NOT NULL,
 	"id" text PRIMARY KEY NOT NULL,
 	"plan_version_id" text NOT NULL,
@@ -297,6 +307,8 @@ ALTER TABLE "billing_plan_versions" ADD CONSTRAINT "billing_plan_versions_plan_i
 ALTER TABLE "billing_subscriptions" ADD CONSTRAINT "billing_subscriptions_plan_version_id_billing_plan__920cb94c_fk" FOREIGN KEY ("plan_version_id") REFERENCES "public"."billing_plan_versions"("id") ON DELETE restrict ON UPDATE no action;
 CREATE INDEX "billing_assignments_pool_id_index" ON "billing_assignments" USING btree ("pool_id");
 CREATE INDEX "billing_beneficiaries_customer_type_customer_id_index" ON "billing_beneficiaries" USING btree ("customer_type","customer_id");
+CREATE INDEX "billing_consumptions_claim_id_index" ON "billing_consumptions" USING btree ("claim_id");
+CREATE INDEX "billing_consumptions_source_index" ON "billing_consumptions" USING btree ("source");
 CREATE INDEX "billing_consumptions_created_at_index" ON "billing_consumptions" USING btree ("created_at");
 CREATE INDEX "billing_consumptions_customer_type_customer_id_index" ON "billing_consumptions" USING btree ("customer_type","customer_id");
 CREATE INDEX "billing_consumptions_operation_key_index" ON "billing_consumptions" USING btree ("operation_key");

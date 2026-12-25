@@ -57,6 +57,8 @@ export const grants = entitlementsApi.table('billing_grants', {
 
 export const grantValues = entitlementsApi.table('billing_grant_values', {
   allocation: field.enum(['per-seat', 'per-seat-pooled', 'per-customer']).optional(),
+  beyondCurrency: field.string().optional(),
+  beyondMinor: field.bigint().optional(),
   /** Absent : la ligne donne seulement accès au produit. */
   featureKey: field.string().optional(),
   grantId: field.string({
@@ -83,7 +85,15 @@ export const consumptions = entitlementsApi.table('billing_consumptions', {
   /** La quantité demandée : un rejeu doit redire la même. */
   asked: field.bigint(),
   beneficiary: field.ref().optional(),
+  /** La réclamation qui a facturé la part au-delà. */
+  claimId: field.string({ index: true }).optional(),
   counterId: field.string(),
+  currency: field.string().optional(),
+  /** La part au-delà du quota, à facturer au prix `unitMinor`. */
+  over: field.bigint().optional(),
+  /** La souscription qui a donné le droit. */
+  source: field.string({ index: true }).optional(),
+  unitMinor: field.bigint().optional(),
   createdAt: field.timestamp({ index: true }),
   customer: field.ref({ index: true }),
   featureKey: field.string(),

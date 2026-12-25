@@ -237,6 +237,15 @@ export const settlePeriod = async (
   if (period.status === 'void') {
     throw refusal('PERIOD_NOT_DUE', period.id)
   }
+  // Un dépassement réglé n'ouvre ni ne prolonge aucun droit.
+  if (period.kind === 'overage') {
+    const { at, reference } = settled
+    return await markPaid(tx, period, {
+      endsAt: at,
+      paymentReference: reference,
+      startsAt: at,
+    })
+  }
   const subscription = await requireSubscription(tx, period.subscriptionId)
   const settle = period.kind === 'seats' ? settleSeats : settleTerm
   return await settle(tx, subscription, period, settled)
@@ -259,6 +268,7 @@ export const openPeriod = async (
 ): Promise<PeriodRow> => {
   const row = await tx.create(periods, {
     amountMinor,
+    claimId: null,
     createdAt: at,
     creditMinor,
     currency: version.currency,
@@ -286,4 +296,50 @@ export const openPeriod = async (
     subjectOf(subscription.id),
   )
   return amountMinor === 0 ? await settlePeriod(tx, row, { at, reference: null }) : row
+}
+
+interface Overage {
+  readonly amount: { readonly amountMinor: number; readonly currency: string }
+  readonly claimId: string
+  readonly subscriptionId: string
+}
+
+/** Un montant dû de plus, une seule fois par réclamation. */
+export const openOverage = async (
+  tx: TransactionWriter,
+  { amount, claimId, subscriptionId }: Overage,
+  at: string,
+): Promise<void> => {
+  if (await tx.find(periods, { claimId })) {
+    return
+  }
+  const { planVersionId, quantity, subscriber } = await requireSubscription(tx, subscriptionId)
+  const row = await tx.create(periods, {
+    ...amount,
+    claimId,
+    createdAt: at,
+    creditMinor: 0,
+    dueKey: null,
+    endsAt: null,
+    kind: 'overage',
+    paymentReference: null,
+    planVersionId,
+    quantity,
+    startsAt: null,
+    status: 'due',
+    subscriptionId,
+  })
+  await tx.publish(
+    SubscriptionPeriodOpened,
+    {
+      amount,
+      kind: 'overage',
+      periodId: row.id,
+      planVersionId,
+      quantity,
+      subscriber,
+      subscriptionId,
+    },
+    subjectOf(subscriptionId),
+  )
 }

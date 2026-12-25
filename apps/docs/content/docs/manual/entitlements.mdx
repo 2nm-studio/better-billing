@@ -34,6 +34,16 @@ await billing.entitlements.releaseSeat({ poolId: pool.id, beneficiary: bruno })
 ```
 
 - Un plan `reassignment: 'period-end'` refuse de libérer avant la fin de la période (`SEAT_LOCKED`).
+### Laisser dépasser un quota
+Donnez au consommable un prix au-delà dans le plan : `{ value: 1000, beyond: { amountMinor: 25, currency: 'XAF' } }`.
+
+| Appel | Sans `beyond` | Avec `beyond` |
+| --- | --- | --- |
+| `consume`, `reserve` | refusé au quota | accepté, la part en plus est comptée |
+| `record` (c'est déjà fait) | noté, pas facturé | noté et compté |
+
+`claimOverage({ subscriptionId })` transforme ce qui dépasse en montant à régler, visible dans `subscriptions.get(...).overagesDue`. Il se lance seul au renouvellement et à la résiliation. Pour un autre rythme, appelez-le depuis votre tâche planifiée.
+
 ### Remplir les places toutes seules
 Avec un plan `assignment: 'automatic'`, donnez à la bibliothèque les personnes à installer. Elle fait le lien avec les places.
 

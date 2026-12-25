@@ -3,12 +3,15 @@ import type { QueryContext, Ref } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
 import { getProduct } from '../catalog/contract/index.js'
 import {
+  SubscriptionCancelled,
   SubscriptionPeriodActivated,
+  SubscriptionPeriodOpened,
   SubscriptionSeatsAdded,
 } from '../subscriptions/contract/index.js'
 import {
   assignSeat,
   check,
+  claimOverage,
   confirm,
   consume,
   entitlementsApi,
@@ -16,6 +19,8 @@ import {
   list,
   listConsumptions,
   listSeatPools,
+  OverageClaimed,
+  record,
   release,
   releaseSeat,
   removeBeneficiaries,
@@ -86,6 +91,8 @@ const contract = entitlementsApi.define([
   listConsumptions,
   listSeatPools,
   consume,
+  record,
+  claimOverage,
   reserve,
   confirm,
   release,
@@ -97,24 +104,41 @@ const contract = entitlementsApi.define([
   setBeneficiary,
   grant,
   revoke,
+  OverageClaimed,
 ])
 
 export const entitlements = () =>
   definePlugin(contract, {
     // `subscriptions` est facultatif : sans lui, les droits s'accordent à la main.
     on: [
+      // Les dépassements se réclament d'eux-mêmes au renouvellement et à la résiliation.
+      on(SubscriptionPeriodOpened, async (ctx, { data }) => {
+        if (data.kind === 'renewal') {
+          await usage.claimOverage(ctx, data)
+        }
+      }),
+      on(SubscriptionCancelled, async (ctx, { data }) => {
+        await usage.claimOverage(ctx, data)
+      }),
       on(
         SubscriptionPeriodActivated,
         async (ctx, { data }) => await granting.periodActivated(ctx, data),
       ),
       on(SubscriptionSeatsAdded, async (ctx, { data }) => await granting.seatsAdded(ctx, data)),
     ],
-    optional: [SubscriptionPeriodActivated, SubscriptionSeatsAdded],
+    optional: [
+      SubscriptionCancelled,
+      SubscriptionPeriodOpened,
+      SubscriptionPeriodActivated,
+      SubscriptionSeatsAdded,
+    ],
     requires: [getProduct],
     commands: {
       assignSeat: { access: seating, handler: seats.assignSeat, http: true },
+      claimOverage: { access: manage, handler: usage.claimOverage, http: true },
       confirm: { access: settling, handler: usage.confirm, http: true },
       consume: { access: taking, handler: usage.consume, http: true },
+      record: { access: taking, handler: usage.record, http: true },
       grant: { access: manage, handler: granting.grant, http: true },
       release: { access: settling, handler: usage.release, http: true },
       releaseSeat: { access: seating, handler: seats.releaseSeat, http: true },

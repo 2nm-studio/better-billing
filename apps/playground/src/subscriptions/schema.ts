@@ -132,6 +132,8 @@ export const billing_grant_values = pgTable(
   'billing_grant_values',
   {
     allocation: text('allocation'),
+    beyondCurrency: text('beyond_currency'),
+    beyondMinor: bigint('beyond_minor', { mode: 'bigint' }),
     featureKey: text('feature_key'),
     grantId: text('grant_id')
       .notNull()
@@ -164,7 +166,12 @@ export const billing_consumptions = pgTable(
     asked: bigint('asked', { mode: 'bigint' }).notNull(),
     beneficiaryType: text('beneficiary_type'),
     beneficiaryId: text('beneficiary_id'),
+    claimId: text('claim_id'),
     counterId: text('counter_id').notNull(),
+    currency: text('currency'),
+    over: bigint('over', { mode: 'bigint' }),
+    source: text('source'),
+    unitMinor: bigint('unit_minor', { mode: 'bigint' }),
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     customerType: text('customer_type').notNull(),
     customerId: text('customer_id').notNull(),
@@ -178,6 +185,8 @@ export const billing_consumptions = pgTable(
     type: text('type').notNull(),
   },
   (table) => [
+    index('billing_consumptions_claim_id_index').on(table.claimId),
+    index('billing_consumptions_source_index').on(table.source),
     index('billing_consumptions_created_at_index').on(table.createdAt),
     index('billing_consumptions_customer_type_customer_id_index').on(
       table.customerType,
@@ -319,6 +328,7 @@ export const billing_plan_version_features = pgTable(
   'billing_plan_version_features',
   {
     allocation: text('allocation').notNull(),
+    beyondMinor: bigint('beyond_minor', { mode: 'bigint' }),
     featureKey: text('feature_key').notNull(),
     id: text('id').primaryKey(),
     planVersionId: text('plan_version_id').notNull(),
@@ -376,6 +386,7 @@ export const billing_periods = pgTable(
   'billing_periods',
   {
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    claimId: text('claim_id').unique(),
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     creditMinor: bigint('credit_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),

@@ -47,6 +47,12 @@ export const writeVersion = async (
   { every, existingSubscribers, per, price, products, seats }: Terms,
   at: string,
 ): Promise<VersionRow> => {
+  const foreign = products
+    .flatMap(({ includes }) => Object.values(includes))
+    .some(({ beyond }) => beyond && beyond.currency !== price.currency)
+  if (foreign) {
+    throw refusal('VALUE_INVALID', 'a price beyond is in another currency than the plan')
+  }
   const version = await tx.create(versions, {
     ...seats,
     amountMinor: price.amountMinor,
@@ -64,8 +70,9 @@ export const writeVersion = async (
     products.map(({ key }) => ({ planVersionId: version.id, productKey: key })),
   )
   const features = products.flatMap(({ includes, key }) =>
-    Object.entries(includes).map(([featureKey, { allocation, reset, type, value }]) => ({
+    Object.entries(includes).map(([featureKey, { allocation, beyond, reset, type, value }]) => ({
       allocation,
+      beyondMinor: beyond?.amountMinor ?? null,
       featureKey,
       planVersionId: version.id,
       productKey: key,

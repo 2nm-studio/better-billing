@@ -2,6 +2,7 @@
 import type { QueryContext, Ref } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
 import { getProduct } from '../catalog/contract/index.js'
+import { OverageClaimed } from '../entitlements/contract/index.js'
 import { InvoiceSettled } from '../invoicing/contract/index.js'
 import { PaymentSucceeded } from '../payments/contract/index.js'
 import {
@@ -35,6 +36,7 @@ import {
 import * as activation from './internal/activation.js'
 import * as lifecycle from './internal/lifecycle.js'
 import * as offering from './internal/offers.js'
+import { openOverage } from './internal/periods.js'
 import * as planning from './internal/plans.js'
 import {
   offers,
@@ -96,9 +98,13 @@ export const subscriptions = () =>
     // `payments` et `invoicing` sont facultatifs : sans eux, `activatePeriod` suffit.
     on: [
       on(PaymentSucceeded, async (ctx, { data }) => await activation.paymentReceived(ctx, data)),
+      on(OverageClaimed, async (ctx, { data }) => {
+        const at = ctx.now().toISOString()
+        await ctx.transaction(async (tx) => await openOverage(tx, data, at))
+      }),
       on(InvoiceSettled, async (ctx, { data }) => await activation.invoiceSettled(ctx, data)),
     ],
-    optional: [PaymentSucceeded, InvoiceSettled],
+    optional: [PaymentSucceeded, InvoiceSettled, OverageClaimed],
     requires: [getProduct],
     commands: {
       acceptOffer: {

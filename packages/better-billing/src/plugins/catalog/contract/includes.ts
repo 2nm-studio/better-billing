@@ -12,6 +12,12 @@ export type Allocation = z.infer<typeof allocation>
 export const resetUnit = z.enum(['day', 'week', 'month', 'year'])
 export type ResetUnit = z.infer<typeof resetUnit>
 
+/** Le prix d'une unité au-delà de la quantité incluse : seulement pour un consommable. */
+export const unitPrice = z.object({
+  amountMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  currency: z.string().regex(/^[A-Z]{3}$/u, 'three uppercase letters'),
+})
+
 export const includedValue = z.union([z.boolean(), z.number().int().min(0), z.string().min(1)])
 
 /** Ce que l'appelant écrit. */
@@ -21,6 +27,7 @@ export const productInclusion = z.object({
       z.string().min(1),
       z.object({
         allocation: allocation.optional(),
+        beyond: unitPrice.optional(),
         reset: resetUnit.optional(),
         value: includedValue,
       }),
@@ -33,6 +40,7 @@ export type ProductInclusion = z.infer<typeof productInclusion>
 /** Ce qui est gardé : le type est recopié, le partage est toujours dit. */
 export const includedFeature = z.object({
   allocation,
+  beyond: unitPrice.nullable().default(null),
   reset: resetUnit.nullable(),
   type: featureType,
   value: includedValue,
@@ -97,18 +105,19 @@ export const includeProduct = (
   }
   const types = new Map(product.features.map((feature) => [feature.key, feature.type]))
   const included: Record<string, IncludedFeature> = {}
-  for (const [feature, { allocation: asked, reset, value }] of Object.entries(includes)) {
+  for (const [feature, { allocation: asked, beyond, reset, value }] of Object.entries(includes)) {
     const name = `${key}.${feature}`
     const type = types.get(feature)
     if (!type) {
       throw refusal('FEATURE_UNKNOWN', name)
     }
-    if (!VALUE_CHECKS[type](value) || (reset && type !== 'consumable')) {
+    if (!VALUE_CHECKS[type](value) || ((reset || beyond) && type !== 'consumable')) {
       throw refusal('VALUE_INVALID', name)
     }
     if (value !== false) {
       included[feature] = {
         allocation: allocationOf(asked, type, perSeat, name),
+        beyond: beyond ?? null,
         reset: reset ?? null,
         type,
         value,

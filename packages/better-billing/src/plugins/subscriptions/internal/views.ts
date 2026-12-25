@@ -44,10 +44,13 @@ const productsOf = async (db: Db, planVersionId: string): Promise<IncludedProduc
     where,
   })
   const features = await db.list(versionFeatures, { limit: INCLUDED, where })
+  const version = await db.find(versions, { id: planVersionId })
+  const currency = version?.currency ?? ''
   return sold.map(({ productKey }) => {
     const includes: Record<string, IncludedFeature> = {}
     for (const row of features.filter((feature) => feature.productKey === productKey)) {
       includes[row.featureKey] = {
+        beyond: row.beyondMinor === null ? null : { amountMinor: row.beyondMinor, currency },
         allocation: row.allocation,
         reset: row.reset,
         type: row.type,
@@ -103,6 +106,13 @@ export const subscriptionView = async (
     duePeriod: due ? periodView(due) : null,
     id: row.id,
     nextQuantity: row.nextQuantity,
+    overagesDue: (
+      await db.list(periods, {
+        limit: INCLUDED,
+        sortBy: { direction: 'asc', field: 'createdAt' },
+        where: { kind: 'overage', status: 'due', subscriptionId: row.id },
+      })
+    ).map(periodView),
     paidUntil: row.paidUntil,
     planVersionId: row.planVersionId,
     quantity: row.quantity,

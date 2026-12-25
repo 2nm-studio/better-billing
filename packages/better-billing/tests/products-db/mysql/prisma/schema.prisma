@@ -102,6 +102,9 @@ model Billing_grant_values {
   value      String?        @db.Text
   grant      Billing_grants @relation(fields: [grantId], references: [id], onDelete: Restrict)
 
+  beyondCurrency String? @db.Text @map("beyond_currency")
+  beyondMinor    BigInt? @map("beyond_minor")
+
   @@index([grantId], map: "billing_grant_values_grant_id_index")
   @@map("billing_grant_values")
 }
@@ -135,10 +138,18 @@ model Billing_consumptions {
   status          String
   type            String
 
+  claimId   String? @db.VarChar(255) @map("claim_id")
+  currency  String? @db.Text
+  over      BigInt?
+  source    String? @db.VarChar(255)
+  unitMinor BigInt? @map("unit_minor")
+
   @@index([createdAt], map: "billing_consumptions_created_at_index")
   @@index([customerType, customerId], map: "billing_consumptions_customer_type_customer_id_index")
   @@index([operationKey], map: "billing_consumptions_operation_key_index")
   @@map("billing_consumptions")
+  @@index([claimId], map: "billing_consumptions_claim_id_index")
+  @@index([source], map: "billing_consumptions_source_index")
 }
 
 model Billing_payments {
@@ -257,6 +268,8 @@ model Billing_plan_version_features {
   value         String                @db.Text
   planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
 
+  beyondMinor BigInt? @map("beyond_minor")
+
   @@index([planVersionId], map: "billing_plan_version_features_plan_version_id_index")
   @@unique([planVersionId, productKey, featureKey], map: "billing_plan_version_features_plan_version_id_p_50cca28f_unique")
   @@map("billing_plan_version_features")
@@ -300,6 +313,8 @@ model Billing_periods {
   subscriptionId   String                @map("subscription_id")
   planVersion      Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
   subscription     Billing_subscriptions @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  claimId String? @unique(map: "billing_periods_claim_id_unique") @db.VarChar(255) @map("claim_id")
 
   @@index([planVersionId], map: "billing_periods_plan_version_id_index")
   @@index([subscriptionId], map: "billing_periods_subscription_id_index")

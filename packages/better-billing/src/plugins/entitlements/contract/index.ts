@@ -110,6 +110,37 @@ export const consume = entitlementsApi.command('consume', {
   input: taking,
   output: operation,
 })
+export const record = entitlementsApi.command('record', {
+  title: 'Noter une consommation faite',
+  tag: 'usage',
+  input: z.object({
+    ...holder,
+    amount: z.number().int().min(1),
+    feature: text,
+    operationKey: text,
+    product: text,
+  }),
+  output: z.object({ amount: z.number(), operationKey: z.string(), status: z.literal('used') }),
+})
+
+const money = z.object({ amountMinor: z.number(), currency: z.string() })
+
+export const claimOverage = entitlementsApi.command('claimOverage', {
+  title: 'Réclamer les dépassements',
+  tag: 'usage',
+  input: z.object({ subscriptionId: text }),
+  /** `null` : rien à facturer. */
+  output: z.object({ amount: money.nullable() }),
+})
+
+export const OverageClaimed = entitlementsApi.event('OverageClaimed', {
+  title: 'Dépassement réclamé',
+  tag: 'usage',
+  data: z.object({ amount: money, claimId: text, subscriptionId: text }),
+  type: 'billing.entitlement.overage-claimed',
+  version: 1,
+})
+
 export const reserve = entitlementsApi.command('reserve', {
   title: 'Réserver',
   tag: 'usage',

@@ -16,6 +16,8 @@ const writeValues = async (
   const rows = products.flatMap(({ includes, key }) => [
     {
       allocation: null,
+      beyondCurrency: null,
+      beyondMinor: null,
       featureKey: null,
       grantId,
       productKey: key,
@@ -23,8 +25,10 @@ const writeValues = async (
       type: null,
       value: null,
     },
-    ...Object.entries(includes).map(([featureKey, { allocation, reset, type, value }]) => ({
+    ...Object.entries(includes).map(([featureKey, { allocation, beyond, reset, type, value }]) => ({
       allocation,
+      beyondCurrency: beyond?.currency ?? null,
+      beyondMinor: beyond?.amountMinor ?? null,
       featureKey,
       grantId,
       productKey: key,
@@ -99,7 +103,7 @@ export const revoke = async (ctx: Context, { grantId }: { readonly grantId: stri
 interface Activated {
   readonly assignment: 'automatic' | 'manual'
   readonly endsAt: string
-  readonly kind: 'change' | 'first' | 'renewal' | 'seats'
+  readonly kind: 'change' | 'first' | 'overage' | 'renewal' | 'seats'
   readonly periodId: string
   readonly perSeat: boolean
   readonly products: readonly IncludedProduct[]

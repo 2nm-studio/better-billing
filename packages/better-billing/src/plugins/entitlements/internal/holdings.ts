@@ -54,6 +54,8 @@ export interface Counted extends Bucket {
   /** Le pot par place additionne les compteurs de toutes les places. */
   readonly pooledScope: string | null
   readonly scope: string
+  /** La souscription qui a donné le droit. */
+  readonly source: string
 }
 
 interface Share {
@@ -99,7 +101,9 @@ const capacityBucket = (share: Share, feature: string): Counted => {
       value: amountOf(row),
     }),
     pooledScope: pooled ? scope : null,
+    price: null,
     scope,
+    source: grant.source,
     used: 0,
   }
 }
@@ -123,7 +127,12 @@ const consumableBucket = (share: Share, feature: string, at: string): Counted =>
       value: amountOf(row),
     }),
     pooledScope: null,
+    price:
+      row.beyondMinor === null || !row.beyondCurrency
+        ? null
+        : { currency: row.beyondCurrency, unitMinor: row.beyondMinor },
     scope: scopeOf(share),
+    source: grant.source,
     used: 0,
   }
 }
@@ -237,7 +246,7 @@ export const standing = async (
   return {
     ...none,
     allocation: first.allocation,
-    allowed: remaining > 0,
+    allowed: remaining > 0 || buckets.some(({ price }) => price !== null),
     buckets,
     limit: buckets.reduce((total, { limit }) => total + limit, 0),
     remaining,

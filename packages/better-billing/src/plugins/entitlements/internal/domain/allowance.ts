@@ -21,6 +21,8 @@ export interface Bucket {
   readonly expiresAt: string | null
   readonly key: string
   readonly limit: number
+  /** Ce que coûte une unité au-delà ; `null` : rien ne dépasse. */
+  readonly price: { readonly currency: string; readonly unitMinor: number } | null
   readonly used: number
 }
 
@@ -41,22 +43,33 @@ const order = (first: Bucket, second: Bucket): number =>
   (first.expiresAt ?? NEVER).localeCompare(second.expiresAt ?? NEVER) ||
   RANK[first.allocation] - RANK[second.allocation]
 
-/** `null` : il ne reste pas assez, et rien n'est pris. */
+export interface Taken {
+  readonly amount: number
+  readonly key: string
+  /** La part de `amount` au-delà du quota. */
+  readonly over: number
+}
+
+/**
+ * `null` : il ne reste pas assez, et rien n'est pris. Ce qui dépasse va sur un compteur
+ * à prix ; avec `always`, sur le premier compteur à défaut.
+ */
 export const take = (
   buckets: readonly Bucket[],
   amount: number,
-): { readonly amount: number; readonly key: string }[] | null => {
-  if (amount > remainingOf(buckets)) {
+  always = false,
+): Taken[] | null => {
+  const ordered = [...buckets].sort(order)
+  const excess = Math.max(0, amount - remainingOf(buckets))
+  const extra = ordered.find(({ price }) => price !== null) ?? (always ? ordered[0] : undefined)
+  if (excess > 0 && !extra) {
     return null
   }
-  const taken: { amount: number; key: string }[] = []
-  let wanted = amount
-  for (const bucket of [...buckets].sort(order)) {
+  let wanted = amount - excess
+  return ordered.flatMap((bucket) => {
     const share = Math.min(wanted, left(bucket))
-    if (share > 0) {
-      taken.push({ amount: share, key: bucket.key })
-      wanted -= share
-    }
-  }
-  return taken
+    wanted -= share
+    const over = bucket === extra ? excess : 0
+    return share + over > 0 ? [{ amount: share + over, key: bucket.key, over }] : []
+  })
 }

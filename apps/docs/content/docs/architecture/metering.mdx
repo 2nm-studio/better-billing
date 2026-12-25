@@ -3,17 +3,18 @@ title: Consommation et frais à l'usage
 description: Qui garde la consommation, et comment elle devient une facture.
 ---
 
-<Callout title="Proposition, à valider">« Aujourd'hui » décrit le code actuel. Le reste n'existe pas.</Callout>
+<Callout title="Implémenté">Le plugin `metering` n'existe pas : les droits tiennent le journal, les abonnements portent les montants dus.</Callout>
 
 ## Le metering disparaît
 | Ce qu'il devait faire | Qui le fait |
 | --- | --- |
 | Noter chaque consommation, une seule fois | `entitlements` : `consume`, `reserve` / `confirm`, `record` |
-| Additionner par période et appliquer le prix | `usageCharges`, nouveau plugin |
+| Additionner et appliquer le prix | `entitlements` : `claimOverage` |
+| Demander le paiement | `subscriptions` : une période `overage` à régler |
 | Dire ce qu'un dépassement coûte | le plan, dans `subscriptions` (`beyond`) |
 
 ## `consume` ou `record`
-| | `consume` | `record` (nouveau) |
+| | `consume` | `record` |
 | --- | --- | --- |
 | Sens | « puis-je ? si oui, notez-le » | « c'est fait, notez-le » |
 | Vérifie que le client a droit à la feature | oui | oui, pour savoir où l'écrire |
@@ -22,19 +23,8 @@ description: Qui garde la consommation, et comment elle devient une facture.
 | `beyond` obligatoire | non | non |
 | Au-delà sans `beyond` | refusé | noté, pas facturé ; il reste 0 |
 
-## Aujourd'hui
-| Besoin | Possible |
-| --- | --- |
-| Payer d'avance et bloquer au quota | oui : `consume`, puis `LIMIT_REACHED` |
-| Laisser dépasser le quota | non |
-| Facturer à l'usage sans quota | non |
-| Additionner la consommation d'un mois | non : la liste n'a pas de filtre par date |
-| Émettre une facture avec vos lignes | oui : `invoicing.issue` |
-
-Pour facturer à l'usage aujourd'hui, votre application compte elle-même.
-
 ## Un seul propriétaire de la consommation
-**Les droits (`entitlements`) gardent le journal de consommation.** Les frais à l'usage le lisent, sans rien recopier.
+**Les droits (`entitlements`) gardent le journal de consommation.** Les abonnements reçoivent un montant, sans rien recopier.
 
 | Option | Bon | Moins bon |
 | --- | --- | --- |
@@ -54,71 +44,54 @@ B est écartée pour une raison technique : deux plugins n'écrivent pas dans la
 ## Exemple complet : des SMS
 ```ts
 // 1. Le plan
-await billing.subscriptions.createPlan({
+const plan = await billing.subscriptions.createPlan({
   name: 'Clinique',
   every: { count: 1, unit: 'month' },
   price: { amountMinor: 20_000, currency: 'XAF' },
   visibility: 'public',
   products: [{ key: 'messaging', includes: {
-    sms: { value: 1000, reset: 'month', beyond: { amountMinor: 25, currency: 'XAF' } }, // nouveau
+    sms: { value: 1000, reset: 'month', beyond: { amountMinor: 25, currency: 'XAF' } },
   } }],
 });
 
-// 2. À chaque envoi, comme aujourd'hui
+// 2. Avant d'envoyer
 await billing.entitlements.consume({ customer, product: 'messaging', feature: 'sms', amount: 100, operationKey: 'campagne-7' });
 
 // 3. L'envoi est déjà fait (rapport d'un opérateur) : jamais refusé
-await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' }); // nouveau
+await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' });
 
-// 4. Le plugin des frais à l'usage, à installer
-plugins: [entitlements(), invoicing(options), usageCharges()]; // usageCharges est nouveau
+// 4. À la demande, ou par votre tâche planifiée
+await billing.entitlements.claimOverage({ subscriptionId });
+
+// 5. Ce qui est à régler
+const { overagesDue } = await billing.subscriptions.get({ subscriptionId });
 ```
-
-À la fin du mois, une tâche planifiée fait le reste :
+Au renouvellement et à la résiliation, l'étape 4 se fait toute seule. Un montant de `overagesDue` se paie comme une période (cible `subscription-period`) : il n'ouvre ni ne prolonge aucun droit.
 
 ```mermaid
 sequenceDiagram
-  Tâche->>Frais à l'usage: la période est finie
-  Frais à l'usage->>Droits: dépassements de la période
-  Droits-->>Frais à l'usage: SMS, 300 au-delà
-  Frais à l'usage->>Factures: issue(300 × 25 XAF, clé client + période)
-  Factures-->>Client: facture, puis paiement comme d'habitude
+  Application->>Droits: claimOverage
+  Droits->>Droits: marque les lignes et publie overage-claimed
+  Droits-->>Abonnements: overage-claimed
+  Abonnements->>Abonnements: période overage à régler
+  Application->>Paiements: paiement de la période
 ```
-
-La clé « client + période » empêche deux factures pour le même mois.
+Chaque ligne n'est réclamée qu'une fois, et une réclamation n'ouvre qu'un montant dû.
 
 ## Données
-```mermaid
-erDiagram
-  billing_consumptions }o--|| billing_usage_runs : "facturées par"
-  billing_consumptions {
-    string operationKey
-    string customer
-    string featureKey
-    bigint amount
-    bigint beyondAmount
-    timestamp acquiredAt
-  }
-  billing_usage_runs {
-    string customer
-    string period
-    string invoiceId
-  }
-```
-
-| Table | À qui | Change |
+| Table | À qui | Ce qui est ajouté |
 | --- | --- | --- |
-| `billing_consumptions` | droits | existe ; on ajoute la part au-delà et la date d'acquisition |
-| `billing_usage_runs` | frais à l'usage | nouvelle : ce qui a déjà été facturé |
+| `billing_consumptions` | droits | `source`, `over`, `unitMinor`, `currency`, `claimId` |
+| `billing_grant_values` | droits | `beyondMinor`, `beyondCurrency` |
+| `billing_plan_version_features` | abonnements | `beyondMinor` |
+| `billing_periods` | abonnements | `claimId`, et le genre `overage` |
 
-Le plugin `subscriptions` gagne `beyond` sur les features incluses dans un plan.
-
-Une réservation compte à sa confirmation, pour la quantité confirmée.
+`beyond` n'existe que sur un consommable, dans la devise du plan. Une réservation compte à sa confirmation, pour la quantité confirmée. Un droit accordé à la main n'a pas de prix au-delà.
 
 ## Vocabulaire
 | Terme | Dans le code | Sens | Ne veut pas dire |
 | --- | --- | --- | --- |
 | Consommation | `consume`, `record` | une quantité acquise | un paiement |
 | Réservation | `reserve` | une quantité mise de côté | une consommation |
-| Dépassement | `beyond` | la part au-delà du quota, à facturer | un refus |
-| Frais à l'usage | `usageCharges` | transformer les dépassements en facture | compter la consommation |
+| Dépassement | `over`, `beyond` | la part au-delà du quota, et son prix | un refus |
+| Réclamation | `claimOverage` | transformer les dépassements en montant dû | un paiement |

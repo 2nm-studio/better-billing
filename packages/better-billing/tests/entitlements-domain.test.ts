@@ -49,7 +49,7 @@ const bucket = (
   used: number,
   expiresAt: string | null,
   allocation: 'per-customer' | 'per-seat' | 'per-seat-pooled' = 'per-customer',
-) => ({ allocation, expiresAt, key, limit, used })
+) => ({ allocation, expiresAt, key, limit, price: null, used })
 
 describe('taking', () => {
   it('starts with what expires first, then the narrowest allocation', () => {
@@ -59,9 +59,9 @@ describe('taking', () => {
       bucket('own', 10, 4, '2027-02-01', 'per-seat'),
     ]
     expect(take(buckets, 20)).toEqual([
-      { amount: 6, key: 'own' },
-      { amount: 10, key: 'fixed' },
-      { amount: 4, key: 'top-up' },
+      { amount: 6, key: 'own', over: 0 },
+      { amount: 10, key: 'fixed', over: 0 },
+      { amount: 4, key: 'top-up', over: 0 },
     ])
   })
 
