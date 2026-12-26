@@ -134,7 +134,7 @@ await billing.entitlements.listConsumptions({ customer: acme });
 // { rows: [{ beneficiary: bruno, feature: 'ai-credits', amount: 350, status: 'used', at: '…' }], total: 1 }
 ```
 
-`used` porte sur la fenêtre en cours pour un consommable, sur ce qui est occupé pour une capacité. Le journal garde les périodes passées. Facturer à l'usage reste l'affaire de `metering`.
+`used` porte sur la fenêtre en cours pour un consommable, sur ce qui est occupé pour une capacité. Le journal garde les périodes passées. Facturer un dépassement passe par [`record` et `claimOverage`](/docs/architecture/metering).
 
 ## Accorder à la main
 ```ts
@@ -294,14 +294,6 @@ Le calcul vit dans des fonctions de domaine pures (limite, restant, prise, fenê
 
 ### 3. Vérifier une limite
 **Un compteur** tenu à jour dans la même transaction que le journal, plutôt que la somme d'un journal qui grossit sans fin.
-
-## Et la mesure de l'usage ?
-| Module | Question | Exemple |
-| --- | --- | --- |
-| `entitlements` | a-t-il encore le droit ? | bloquer le 11e examen |
-| `metering`, plus tard | combien a-t-il utilisé, pour le facturer ? | 1 240 SMS en janvier |
-
-Chacun a ses tables. `metering` n'écrit ni ne lit celles d'`entitlements`.
 
 ## Pas dans cette étape
 Plusieurs types de places dans un même abonnement (à décider), le report des unités non consommées, les quotas par équipe, les alertes de seuil.

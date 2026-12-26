@@ -65,7 +65,6 @@ Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés trav
   subscriptions
   entitlements
   orders["orders, plus tard<br/>prix à l'unité, panier, commandes"]
-  metering["metering, plus tard<br/>usage à facturer"]
   invoicing
   payments
   subscriptions -->|lit| catalog
@@ -75,7 +74,6 @@ Chaque cadre est un plugin avec ses propres tables. Un trait en pointillés trav
   subscriptions -.->|à facturer| invoicing
   orders -.->|à facturer| invoicing
   payments -.->|réglé| subscriptions
-  metering -.->|montant de l'usage| invoicing`}
 />
 
 ## Une phrase par module
