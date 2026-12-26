@@ -201,10 +201,10 @@ Un logo se déclare **une fois**, là où il sert.
 ```ts
 // billing.ts, serveur
 import { createBilling, staticFile } from '@2nm-studio/better-billing'
-import { readFile } from 'node:fs/promises'
+import { logoBase64, ubaBase64 } from './images'
 
-const logo = staticFile('logo.svg', await readFile('assets/logo.svg'))
-const uba = staticFile('uba.png', await readFile('assets/uba.png'))
+const logo = staticFile('logo.svg', logoBase64)
+const uba = staticFile('uba.png', ubaBase64)
 
 export const billing = createBilling({
   plugins: [
@@ -221,19 +221,23 @@ export const billing = createBilling({
 `staticFile` suffit : appeler la fonction déclare le fichier, et le cœur le sert. Ni liste, ni dossier public, ni adresse à écrire : `get` renvoie l'adresse complète.
 
 ### Le trajet d'un logo, de Notch Pay à l'écran
-**1. Le paquet Notch Pay déclare** ses images, des fichiers ordinaires (`packages/notchpay/src/images.ts`).
+**1. Le paquet Notch Pay déclare** ses images dans un module à part (`packages/notchpay/src/images.ts`), le contenu en base64.
 
 ```ts
 import { staticFile } from '@2nm-studio/better-billing/core'
 
-export const mtnMomo = staticFile(new URL('./images/mtn-momo.png', import.meta.url))
-export const orangeMoney = staticFile(new URL('./images/orange-money.png', import.meta.url))
-export const notchPay = staticFile(new URL('./images/notch-pay.png', import.meta.url))
+export const mtnMomo = staticFile('mtn-momo.png', 'iVBORw0KGgo…')
+export const orangeMoney = staticFile('orange-money.png', 'iVBORw0KGgo…')
+export const notchPay = staticFile('notch-pay.png', 'iVBORw0KGgo…')
 ```
 
-Son build copie le dossier : `"build": "tsc -p tsconfig.json && cp -R src/images dist/"`. Ni génération, ni commande.
+Le texte s'obtient une fois, depuis le fichier :
 
-**Une limite, vérifiée avec Vite 8.** Si le build serveur de l'application recopie le code du paquet dans le sien, l'image n'est pas emportée et le démarrage échoue (`ENOENT`). Vite laisse par défaut les paquets installés à part ; sinon, l'application ajoute `ssr: { external: ['@2nm-studio/better-billing-notchpay'] }`. Un serveur sans système de fichiers ne peut pas lire ces fichiers : `staticFile(nom, octets)` reste possible.
+```bash
+node -p "require('fs').readFileSync('mtn-momo.png').toString('base64')"
+```
+
+Aucun fichier à lire à l'exécution ni à copier au build : le paquet n'a pas besoin d'un système de fichiers. Les logos sont légers ; `get` renvoie toujours leur adresse, pas leur contenu.
 
 **2. Le fournisseur les emploie** (`packages/notchpay/src/index.ts`). Ce code existe déjà et ne change pas.
 
