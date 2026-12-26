@@ -58,11 +58,13 @@ export interface CheckoutOptions extends MountOptions {
 
 export const checkout = ({
   basePath,
+  relativePath,
   options: arrange = (offered) => offered,
   url,
 }: CheckoutOptions) =>
   definePlugin(contract, {
     basePath,
+    relativePath,
     commands: {
       cancelSession: {
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),

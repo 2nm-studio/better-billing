@@ -132,6 +132,7 @@ const build = <const Required extends readonly Dependency[]>(
   })
   return definePlugin(invoicingContract, {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
       on(

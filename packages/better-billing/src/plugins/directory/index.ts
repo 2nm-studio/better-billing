@@ -70,6 +70,7 @@ export const directory = (
 
   return definePlugin(directoryApi.define([getProfile, getProfiles, searchProfiles, listTypes]), {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     queries: {
       get: { ...read, handler: async (_ctx, { id, type }) => await one(type, id) },
       getMany: {

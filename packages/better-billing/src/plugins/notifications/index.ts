@@ -49,11 +49,13 @@ export const notifications = <
   const Channels extends readonly Filler<'notifications', 'channel'>[],
 >({
   basePath,
+  relativePath,
   channels,
   from,
 }: NotificationsOptions<Channels>) =>
   definePlugin(contract, {
     basePath,
+    relativePath,
     commands: {
       send: {
         target: ({ key }) => ({ id: key, type: 'notification' }),

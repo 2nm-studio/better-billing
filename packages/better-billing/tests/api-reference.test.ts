@@ -1,7 +1,7 @@
 /** Les documents OpenAPI et AsyncAPI, et la page qui les affiche (BB-15). */
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { notchPayProvider } from '../../notchpay/src/index.js'
+import { notchPayProvider, notchPayWebhook } from '../../notchpay/src/index.js'
 import type { Plugin, Policy } from '../src/core/index.js'
 import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
@@ -15,6 +15,7 @@ import { notifications } from '../src/plugins/notifications/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
+import { webhooks } from '../src/plugins/webhooks/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
 import { contacts, settings } from './invoicing/settings.js'
 import { testBilling } from './kit/index.js'
@@ -248,35 +249,23 @@ describe('official titles', () => {
   })
 })
 
-describe('the webhooks of the providers', () => {
-  const providers = [
-    manualProvider(),
-    notchPayProvider({ publicKey: 'pk_test', webhookHashKey: 'hash' }),
-    // Sans clé, rien n'est reçu : il n'a pas d'adresse.
-    notchPayProvider({ id: 'silent', publicKey: 'pk_test' }),
+describe('the webhooks', () => {
+  const plugins = [
+    webhooks({ receives: [notchPayWebhook()] }),
+    payments({ providers: [notchPayProvider({ publicKey: 'pk_test', webhookHashKey: 'hash' })] }),
   ]
 
-  it('are published by the registry, one address per provider that receives', async () => {
-    const billing = await compose([payments({ providers })])
-
-    expect(billing.$registry.raw).toMatchObject([
-      { path: '/api/billing/payments/notchpay', plugin: 'payments', title: 'Webhook notchpay' },
-    ])
-  })
-
-  it('are listed in the OpenAPI document under payments, without a caller', async () => {
-    const billing = await compose([payments({ providers }), openapi()], allowed)
+  it('are listed in the OpenAPI document in their own group, without a caller', async () => {
+    const billing = await compose([...plugins, openapi()], allowed)
     const document = (await (await ask(billing, 'openapi/document')).json()) as {
       paths: Partial<Record<string, { post?: { security?: unknown; tags: string[] } }>>
-      tags: { name: string; parent?: string }[]
+      tags: { name: string }[]
     }
 
-    const received = document.paths['/api/billing/payments/notchpay']?.post
-    expect(received?.tags).toStrictEqual(['payments.webhooks'])
+    const received = document.paths['/api/billing/webhooks/payments/notchpay']?.post
+    expect(received?.tags).toStrictEqual(['webhooks'])
     expect(received?.security).toStrictEqual([])
-    expect(document.tags).toContainEqual(
-      expect.objectContaining({ name: 'payments.webhooks', parent: 'payments' }),
-    )
+    expect(document.tags.map(({ name }) => name)).toContain('webhooks')
   })
 })
 

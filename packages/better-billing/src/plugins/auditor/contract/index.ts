@@ -7,7 +7,7 @@ export const auditorApi = contract('auditor', 1, {
   description: 'Qui a fait quoi, sur quel objet, avec quel résultat.',
 })
 
-const KINDS = ['command', 'query', 'task', 'listener', 'page', 'raw'] as const
+const KINDS = ['command', 'query', 'task', 'listener', 'page'] as const
 const EFFECTS = ['read', 'write', 'money'] as const
 const ORIGINS = ['application', 'caller', 'plugin', 'event', 'task', 'external'] as const
 const OUTCOMES = ['done', 'refused', 'failed'] as const

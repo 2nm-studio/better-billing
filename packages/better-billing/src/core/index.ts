@@ -8,6 +8,7 @@ export type {
   Ref,
 } from './access.js'
 export { AccessError } from './access.js'
+export type { PublishedAddress } from './addresses.js'
 export { BillingError } from './billing-error.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {
@@ -30,7 +31,6 @@ export type {
   ContractSummary,
   Policies,
   PublishedAction,
-  PublishedRaw,
   PublishedRoute,
   Registry,
 } from './create-billing.js'
@@ -78,8 +78,8 @@ export type {
   Metadata,
   Outcome,
 } from './hooks.js'
+export type { Accept, Accepted, PublicAddress, RawRequest } from './http/accept.js'
 export type { HttpHandler } from './http/handler.js'
-export type { RawHandler, RawRequest, RawRoute } from './http/raw.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'
 export type { Context, Instance, Listener, MountOptions, Plugin, QueryContext } from './plugin.js'

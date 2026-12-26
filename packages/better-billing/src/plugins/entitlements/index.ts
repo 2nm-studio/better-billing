@@ -101,6 +101,7 @@ const contract = entitlementsApi.define([
 export const entitlements = (options: MountOptions = {}) =>
   definePlugin(contract, {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     // `subscriptions` est facultatif : sans lui, les droits s'accordent à la main.
     on: [
       // Les dépassements se réclament d'eux-mêmes au renouvellement et à la résiliation.

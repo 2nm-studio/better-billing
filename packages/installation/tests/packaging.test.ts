@@ -212,6 +212,8 @@ describe('les paquets installés dans un projet à part', () => {
       './subscriptions/reminders',
       './entitlements',
       './entitlements/contract',
+      './webhooks',
+      './webhooks/contract',
     ])
   })
 

@@ -43,6 +43,7 @@ export interface CatalogOptions extends MountOptions {
 export const catalog = (options: CatalogOptions = {}) =>
   definePlugin(contract, {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     commands: {
       addFeature: {
         target: ({ productKey }) => ({ id: productKey, type: 'product' }),

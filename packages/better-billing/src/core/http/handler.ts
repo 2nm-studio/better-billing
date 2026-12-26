@@ -9,9 +9,9 @@ import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
 import type { Metadata } from '../hooks.js'
 import { ValidationError } from '../validation.js'
+import type { Accepting } from './accept.js'
+import { answer } from './accept.js'
 import { inputOf } from './input.js'
-import type { RawMount } from './raw.js'
-import { receiveRaw } from './raw.js'
 import type { Route } from './routes.js'
 import { BODY_METHODS, isRecord, ordered, paramsIn } from './routes.js'
 
@@ -99,13 +99,13 @@ const isJson = (request: Request): boolean => {
 export const httpHandler = (
   operations: readonly OpenedOperation[],
   options: HttpOptions,
-  raws: readonly RawMount[] = [],
+  accepting: readonly Accepting[] = [],
 ): HttpHandler => {
   const { trustedOrigins = [] } = options
   const opened = ordered(operations)
   const trusted = new Set(trustedOrigins.map(originOf))
   // Le préfixe le plus long d'abord : il est le plus précis.
-  const entries = [...raws].sort((a, b) => b.prefix.length - a.prefix.length)
+  const entries = [...accepting].sort((a, b) => b.prefix.length - a.prefix.length)
 
   type Found = OpenedOperation & {
     readonly params: ReadonlyMap<string, string>
@@ -126,7 +126,7 @@ export const httpHandler = (
   return async (request, { caller, metadata }) => {
     const url = new URL(request.url)
     const found = find(request.method, url.pathname)
-    // Une fonction passe avant ; sinon l'entrée brute du plugin qui tient l'adresse.
+    // Une fonction passe avant ; sinon la commande qui reconnaît son appelant.
     const entry =
       !found &&
       entries.find(
@@ -134,7 +134,8 @@ export const httpHandler = (
           url.pathname.startsWith(`${prefix}/`) && url.pathname.length > prefix.length + 1,
       )
     if (entry) {
-      return await receiveRaw(entry, url.pathname.slice(entry.prefix.length + 1), request)
+      const rest = url.pathname.slice(entry.prefix.length + 1)
+      return await answer(entry, rest, request, metadata)
     }
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== url.origin && !trusted.has(origin)) {

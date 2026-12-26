@@ -1,7 +1,10 @@
 /**
- * Les entrées brutes : des adresses sans appelant ni contrôle d'origine, sous
- * le préfixe d'un plugin. Il reçoit la requête telle quelle et la juge lui-même.
+ * Une commande peut reconnaître elle-même son appelant, à partir de la requête
+ * brute : une signature, par exemple. Elle reçoit alors tout ce qui suit le
+ * préfixe de son plugin, sans contrôle d'origine.
  */
+import type { Ref } from '../access.js'
+import type { Metadata } from '../hooks.js'
 
 export interface RawRequest {
   readonly body: string
@@ -13,10 +16,8 @@ export interface RawRequest {
   readonly url: string
 }
 
-export type RawHandler<Received> = (context: Received, request: RawRequest) => Promise<Response>
-
-/** Une adresse à faire connaître : au registre, et aux documents qui en sont tirés. */
-export interface RawRoute {
+/** Une adresse à faire connaître, sous le préfixe du plugin. */
+export interface PublicAddress {
   readonly description?: string | undefined
   /** Ce qui la rassemble avec d'autres, sous son plugin. */
   readonly group?: string | undefined
@@ -24,10 +25,22 @@ export interface RawRoute {
   readonly title: string
 }
 
-export interface RawMount {
+export interface Accepted {
+  readonly caller: Ref
+  readonly input: unknown
+}
+
+/** Rend l'appelant et l'entrée, ou la réponse qui refuse. */
+export type Accept<Received = never> = (
+  context: Received,
+  request: RawRequest,
+) => Accepted | Response | Promise<Accepted | Response>
+
+export interface Accepting {
+  readonly accept: (request: RawRequest) => Promise<Accepted | Response>
   /** Le préfixe du plugin, sans barre finale. */
   readonly prefix: string
-  readonly receive: (request: RawRequest) => Promise<Response>
+  readonly run: (accepted: Accepted, metadata?: Metadata) => Promise<unknown>
 }
 
 /** Au-delà, l'appel est refusé sans être lu : l'adresse est ouverte à tous. */
@@ -50,10 +63,11 @@ const bodyOf = async (request: Request): Promise<string | undefined> => {
   return text + decoder.decode()
 }
 
-export const receiveRaw = async (
-  { prefix, receive }: RawMount,
+export const answer = async (
+  { accept, prefix, run }: Accepting,
   path: string,
   request: Request,
+  metadata: Metadata | undefined,
 ): Promise<Response> => {
   try {
     const body = await bodyOf(request)
@@ -61,10 +75,21 @@ export const receiveRaw = async (
       return new Response(null, { status: 413 })
     }
     const headers = Object.fromEntries(request.headers)
-    return await receive({ body, headers, method: request.method, path, url: request.url })
+    const accepted = await accept({
+      body,
+      headers,
+      method: request.method,
+      path,
+      url: request.url,
+    })
+    if (accepted instanceof Response) {
+      return accepted
+    }
+    const result = await run(accepted, metadata)
+    return result instanceof Response ? result : Response.json(result ?? null)
   } catch (error) {
     // Celui qui appelle renverra.
-    console.error('better-billing: raw entry failed', { error, prefix })
+    console.error('better-billing: request could not be accepted', { error, prefix })
     return new Response(null, { status: 500 })
   }
 }

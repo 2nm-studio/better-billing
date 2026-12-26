@@ -89,6 +89,7 @@ const documentOf = (registry: Registry, options: AsyncApiOptions): Json => {
 export const asyncapi = (options: AsyncApiOptions = {}) =>
   definePlugin(contract('asyncapi', 1, { title: 'Document AsyncAPI' }).define([]), {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     pages: {
       document: {
         action: 'asyncapi.document',

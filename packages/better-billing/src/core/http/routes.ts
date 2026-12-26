@@ -2,15 +2,21 @@
  * Les adresses des fonctions ouvertes. Tout ce qui peut être refusé l'est au
  * démarrage, à partir de la déclaration et du schéma d'entrée.
  */
+
 import type { Operation } from '../contract.js'
 import { CompositionError } from '../errors.js'
+import type { Accept, PublicAddress } from './accept.js'
 
 export type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
 
 /** `true` : la méthode vient du genre de la fonction, le chemin de son nom. */
-export type HttpRoute =
+export type HttpRoute<Received = never> =
   | true
   | {
+      /** Elle reconnaît son appelant ; `method` et `path` sont alors ignorés. */
+      readonly accept?: Accept<Received> | undefined
+      /** Avec `accept` : les adresses à montrer dans la documentation. */
+      readonly addresses?: readonly PublicAddress[] | undefined
       readonly method?: HttpMethod | undefined
       /** Sous `basePath/plugin/` ; `:champ` remplit ce champ de l'entrée. */
       readonly path?: string | undefined

@@ -72,7 +72,13 @@ const write = async (tx: DbWriter, action: Action): Promise<void> => {
 
 const access = { action: 'auditor.read' }
 
-export const auditor = ({ basePath, ignore = [], publish, reads = false }: AuditorOptions = {}) => {
+export const auditor = ({
+  basePath,
+  relativePath,
+  ignore = [],
+  publish,
+  reads = false,
+}: AuditorOptions = {}) => {
   const ignored = ({ operation }: Action): boolean =>
     ignore.some((pattern) => matches(pattern, operation))
 
@@ -98,6 +104,7 @@ export const auditor = ({ basePath, ignore = [], publish, reads = false }: Audit
 
   return definePlugin(contract, {
     basePath,
+    relativePath,
     hooks: {
       after: async (ctx, action) => {
         const record = kept(action)

@@ -100,6 +100,7 @@ const contract = subscriptionsApi.define([
 export const subscriptions = (options: MountOptions = {}) =>
   definePlugin(contract, {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     // `payments` et `invoicing` sont facultatifs : sans eux, `activatePeriod` suffit.
     on: [
       on(PaymentSucceeded, async (ctx, { data }) => await activation.paymentReceived(ctx, data), {

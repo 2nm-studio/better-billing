@@ -1,5 +1,7 @@
 import type { AccessRule, Answer, Policy, Question, Ref } from './access.js'
 import { admission, foresee, isRef } from './access.js'
+import type { Mount, PublishedAddress, Receiver } from './addresses.js'
+import { acceptingOf, addressesOf, mountOf, segmentsOf } from './addresses.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
@@ -38,7 +40,6 @@ import type { ActionKind, ActionOrigin, Effect, Metadata, Running, Track } from 
 import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
 import { basePathOf, httpHandler } from './http/handler.js'
-import type { RawMount, RawRequest, RawRoute } from './http/raw.js'
 import type { HttpMethod, HttpRoute } from './http/routes.js'
 import { mountedAt, pageRouteOf, prefixOf, routeOf } from './http/routes.js'
 import type { PageRequest } from './pages.js'
@@ -75,6 +76,8 @@ export interface ContractSummary {
 export interface Registry {
   /** Les actions à couvrir par une politique. */
   readonly actions: readonly PublishedAction[]
+  /** Les adresses des commandes qui reconnaissent leur appelant. */
+  readonly addresses: readonly PublishedAddress[]
   /** Par identifiant de plugin. */
   readonly contracts: ReadonlyMap<string, ContractSummary>
   readonly events: ReadonlyMap<string, EventDefinition>
@@ -91,8 +94,6 @@ export interface Registry {
   readonly pages: readonly PublishedPage[]
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
-  /** Les entrées brutes annoncées par les plugins : sans appelant ni contrôle d'origine. */
-  readonly raw: readonly PublishedRaw[]
   /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
   readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
@@ -211,30 +212,6 @@ export interface PublishedPage {
   readonly name: string
   readonly path: string
   readonly plugin: string
-}
-
-export interface PublishedRaw extends RawRoute {
-  readonly plugin: string
-}
-
-/** Les plugins à entrée brute, chacun sous le préfixe de ses fonctions. */
-const rawPlugins = (plugins: readonly Plugin[], base: readonly string[]) => {
-  const taken = new Map<string, string>()
-  return plugins.flatMap((plugin) => {
-    if (!plugin.raw) {
-      return []
-    }
-    const { id } = plugin.contract
-    const own = plugin.basePath !== undefined
-    const segments = own ? prefixOf(plugin.basePath as string, id) : [...base, id]
-    const prefix = `/${segments.join('/')}`
-    const other = taken.get(prefix)
-    if (other) {
-      throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${other} and ${id} at "${prefix}"`)
-    }
-    taken.set(prefix, id)
-    return [{ mount: own ? [prefix] : [], plugin, prefix }]
-  })
 }
 
 /** Les pages des plugins : calculées à la demande, si la politique le permet. */
@@ -559,6 +536,7 @@ const contextFor = (
   store: Store | undefined,
   guard: Guard,
   now: Clock,
+  mount: Mount,
 ) => {
   const { id } = plugin.contract
   const repository = resolveRepository(plugin, store)
@@ -603,7 +581,7 @@ const contextFor = (
         })
       }
     }
-    const query = { db: database.db, now, repository: database.repository, slot, use }
+    const query = { db: database.db, mount, now, repository: database.repository, slot, use }
     return {
       command: { ...query, transaction: database.transaction },
       query,
@@ -777,33 +755,6 @@ const declaredTasks = (
     })
   })
 
-/** Un appel entrant travaille comme une tâche : le contexte d'une commande de son plugin. */
-const declaredRaws = (
-  raws: ReturnType<typeof rawPlugins>,
-  contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
-  follow: (call: Invoke) => Invoke,
-  track: Track,
-): readonly RawMount[] =>
-  raws.map(({ plugin, prefix }) => {
-    const { id } = plugin.contract
-    const call = follow(
-      async (request) =>
-        await track(
-          { effect: 'write', kind: 'raw', operation: `${id}.raw`, origin: 'external' },
-          async (running) => {
-            const context = contexts.get(id)?.(new Map(), { running }).command
-            return await Reflect.apply(plugin.raw?.handle as () => unknown, undefined, [
-              context,
-              request,
-            ])
-          },
-        ),
-    )
-    const receive = async (request: RawRequest): Promise<Response> =>
-      (await call(request)) as Response
-    return { prefix, receive }
-  })
-
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
@@ -813,12 +764,18 @@ export function createBilling<const Plugins extends readonly Plugin[]>(
     readonly basePath?: string | undefined
     readonly database?: DatabaseAdapter
     readonly plugins: Plugins
+    /** L'adresse publique de votre application, pour les adresses à donner aux services. */
+    readonly publicUrl?: string | undefined
     readonly schema?: SchemaOptions | undefined
     readonly trustedOrigins?: readonly string[] | undefined
   } & ([Missing<Plugins>] extends [never] ? unknown : { readonly missingPlugin: Missing<Plugins> }),
 ): Billing<Plugins>
 export function createBilling(
-  options: BillingOptions & HttpOptions & { readonly database?: DatabaseAdapter },
+  options: BillingOptions &
+    HttpOptions & {
+      readonly database?: DatabaseAdapter
+      readonly publicUrl?: string | undefined
+    },
 ): object {
   const { fallback, policies = {} } = options
   const actions: PublishedAction[] = []
@@ -832,6 +789,7 @@ export function createBilling(
   const calls = new Map<string, Invoke>()
   const operations = new Map<string, Operation>()
   const opened: OpenedOperation[] = []
+  const receivers: Receiver[] = []
   const rules: {
     readonly context: () => unknown
     readonly rule: AccessRule<never, never> & { readonly action: string }
@@ -914,7 +872,10 @@ export function createBilling(
     const follows = operation.kind === 'command' || instance !== undefined
     const entry = follows ? followedBy(call, () => publications, process) : call
     const api: Exposed = { call: entry, check }
-    if (http) {
+    if (typeof http === 'object' && http.accept) {
+      const { accept, addresses = [] } = http
+      receivers.push({ accept, addresses, call: api.call, context, plugin })
+    } else if (http) {
       opened.push(openedOperation(id, operation, api, { access, http, instance }))
     }
     return api
@@ -929,6 +890,7 @@ export function createBilling(
       store,
       runtime ? guardOf(plugin, runtime) : unguarded,
       now,
+      mountOf(plugin, options),
     )
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation): readonly [string, Exposed] => {
@@ -1024,16 +986,14 @@ export function createBilling(
     }
   }
   const base = prefixOf(basePath, 'basePath')
-  const raws = rawPlugins(plugins, base)
-  // Au préfixe par défaut, l'adresse de base suffit à brancher.
-  const prefixes = new Set([basePath, ...raws.flatMap(({ mount }) => mount)])
+  const accepting = acceptingOf(receivers, base)
+  const prefixes = new Set([basePath, ...accepting.map(({ prefix }) => prefix)])
   const served = opened.map((operation) => {
     const [plugin = ''] = operation.route.operation.split('.')
-    const { basePath: functions, pagesPath } = byId.get(plugin) as Plugin
-    const own = operation.route.page ? (pagesPath ?? functions) : functions
-    const prefix = own === undefined ? [...base, plugin] : prefixOf(own, plugin)
-    const written = `/${prefix.join('/')}`
-    prefixes.add(own === undefined ? basePath : written)
+    const owner = byId.get(plugin) as Plugin
+    const own = operation.route.page ? owner.pagesPath : undefined
+    const prefix = own === undefined ? segmentsOf(owner, base) : prefixOf(own, plugin)
+    prefixes.add(`/${prefix.join('/')}`)
     return { ...operation, route: mountedAt(operation.route, prefix) }
   })
   const mounts = [...prefixes]
@@ -1146,32 +1106,16 @@ export function createBilling(
     actions: Object.freeze(actions),
     mounts: Object.freeze(mounts),
     pages: Object.freeze(pages),
+    addresses: Object.freeze(addressesOf(receivers, base)),
     routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
-    raw: Object.freeze(
-      raws.flatMap(({ plugin, prefix }) =>
-        (plugin.raw?.routes ?? []).map((route) =>
-          Object.freeze({
-            ...route,
-            path: `${prefix}/${route.path}`,
-            plugin: plugin.contract.id,
-          }),
-        ),
-      ),
-    ),
   })
 
   finished = $registry
 
   const $processEvents = async () => await processor.run()
 
-  const entries = declaredRaws(
-    raws,
-    contexts,
-    (call) => followedBy(call, () => publications, process),
-    track,
-  )
-  const $handler = httpHandler(served, options, entries)
+  const $handler = httpHandler(served, options, accepting)
 
   const runnables = declaredTasks(
     plugins,

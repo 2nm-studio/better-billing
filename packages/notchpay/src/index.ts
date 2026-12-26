@@ -1,6 +1,6 @@
 /**
- * Notch Pay : Orange Money et MTN MoMo au Cameroun, en paiement direct. Sans
- * webhook pour l'instant : la tâche `payments.verify` demande l'état.
+ * Notch Pay : Orange Money et MTN MoMo au Cameroun, en paiement direct. Sans le
+ * plugin `webhooks`, la tâche `payments.verify` demande l'état.
  */
 import { BillingError } from '@2nm-studio/better-billing/core'
 import type {
@@ -9,7 +9,13 @@ import type {
   ProviderState,
   ProviderWebhook,
 } from '@2nm-studio/better-billing/payments/contract'
-import { paymentProvider } from '@2nm-studio/better-billing/payments/contract'
+import {
+  checkReference,
+  checkSignature,
+  paymentProvider,
+} from '@2nm-studio/better-billing/payments/contract'
+import type { Parsed, Webhook } from '@2nm-studio/better-billing/webhooks/contract'
+import { defineWebhook } from '@2nm-studio/better-billing/webhooks/contract'
 import { mtnMomo, notchPay, orangeMoney } from './logos.js'
 
 const METHODS = {
@@ -115,19 +121,6 @@ const webhookOf = (keys: readonly string[]): ProviderWebhook => {
     return await crypto.subtle.verify('HMAC', secret, signature, encoder.encode(body))
   }
   return {
-    read: async ({ body }) => {
-      const sent = JSON.parse(body)
-      const reference = (sent.data?.transaction ?? sent.data ?? sent.transaction)?.reference
-      if (typeof reference !== 'string') {
-        throw new TypeError('Notch Pay sent no reference')
-      }
-      // Sans identifiant d'événement, le corps lui-même en tient lieu.
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
-      const fallback = [...new Uint8Array(digest)]
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('')
-      return [{ eventId: String(sent.id ?? fallback), reference }]
-    },
     verify: async ({ body, headers }) => {
       const pairs = headers['x-notch-signature']?.match(HEX_PAIR) ?? []
       const signature = new Uint8Array(pairs.map((pair) => Number.parseInt(pair, 16)))
@@ -136,6 +129,46 @@ const webhookOf = (keys: readonly string[]): ProviderWebhook => {
     },
   }
 }
+
+const referenceOf = (body: string) => {
+  const sent = JSON.parse(body)
+  const reference = (sent.data?.transaction ?? sent.data ?? sent.transaction)?.reference
+  if (typeof reference !== 'string') {
+    throw new TypeError('Notch Pay sent no reference')
+  }
+  return { id: sent.id as unknown, reference }
+}
+
+/**
+ * Le point de réception d'un compte Notch Pay, à donner à `webhooks({ receives })`.
+ * `id` est celui du prestataire dans `payments`.
+ */
+export const notchPayWebhook = ({
+  id = 'notchpay',
+  path = `payments/${id}`,
+}: {
+  readonly id?: string | undefined
+  readonly path?: string | undefined
+} = {}): Webhook<readonly [typeof checkSignature, typeof checkReference]> =>
+  defineWebhook({
+    handle: async (ctx, { data }: Parsed<{ readonly reference: string }>) => {
+      await ctx.use(checkReference)({ provider: id, reference: data.reference })
+    },
+    id,
+    parse: async ({ body }) => {
+      const sent = referenceOf(body)
+      // Sans identifiant d'événement, le corps lui-même en tient lieu.
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
+      const fallback = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('')
+      return { data: { reference: sent.reference }, id: String(sent.id ?? fallback) }
+    },
+    path,
+    uses: [checkSignature, checkReference] as const,
+    verify: async (ctx, incoming) =>
+      (await ctx.use(checkSignature)({ ...incoming, provider: id })) === true,
+  })
 
 const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
   const {

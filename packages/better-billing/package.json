@@ -162,6 +162,14 @@
     "./entitlements/contract": {
       "types": "./dist/plugins/entitlements/contract/index.d.ts",
       "import": "./dist/plugins/entitlements/contract/index.js"
+    },
+    "./webhooks": {
+      "types": "./dist/plugins/webhooks/index.d.ts",
+      "import": "./dist/plugins/webhooks/index.js"
+    },
+    "./webhooks/contract": {
+      "types": "./dist/plugins/webhooks/contract/index.d.ts",
+      "import": "./dist/plugins/webhooks/contract/index.js"
     }
   },
   "bin": {

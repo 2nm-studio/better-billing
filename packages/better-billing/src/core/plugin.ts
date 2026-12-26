@@ -22,7 +22,6 @@ import type {
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
 import type { Effect, Hooks } from './hooks.js'
-import type { RawHandler, RawRoute } from './http/raw.js'
 import type { HttpRoute } from './http/routes.js'
 import type { Pages } from './pages.js'
 import type {
@@ -62,6 +61,8 @@ export type SlotCalls<S extends SlotDefinition> = {
 export interface QueryContext<in Required = never, in Optional = never, Repository = unknown> {
   /** Lecture des tables du plugin. */
   readonly db: DbReader
+  /** L'adresse du plugin ; `url` demande `publicUrl`. */
+  readonly mount: { readonly path: string; readonly url: string | null }
   /** L'instant présent, donné par l'horloge de l'application. */
   readonly now: () => Date
   /** Les fonctions du repository du plugin. */
@@ -143,10 +144,8 @@ export interface Plugin<
   /** L'adresse de ses pages ; celle de ses fonctions si absente. */
   readonly pagesPath?: string | undefined
   readonly queries: Handlers
-  /** Son entrée brute, sous son préfixe, et les adresses qu'il en annonce. */
-  readonly raw?:
-    | { readonly handle: RawHandler<never>; readonly routes: readonly RawRoute[] }
-    | undefined
+  /** Comme `basePath`, mais sous l'adresse de base. */
+  readonly relativePath?: string | undefined
   /** Le code du repository, par ORM. */
   readonly repository: Readonly<Record<string, BoundRepository | undefined>>
   readonly requires: readonly Dependency[]
@@ -166,8 +165,8 @@ type HandlersOf<Pieces, Kind extends Operation['kind'], Received, Reading> = {
     /** Sans règle, seule l'application peut appeler. */
     readonly access?: Access<X, Reading> | undefined
     readonly handler: Handle<X, Received>
-    /** Sans elle, la fonction n'a pas d'adresse. Demande une règle d'accès. */
-    readonly http?: HttpRoute | undefined
+    /** Sans elle, la fonction n'a pas d'adresse. Demande une règle d'accès ou `accept`. */
+    readonly http?: HttpRoute<Received> | undefined
     /** L'objet sur lequel elle agit, lu dans son entrée. */
     readonly target?: X extends Operation
       ? ((input: InferOutput<X['input']>) => Ref | null | undefined) | undefined
@@ -209,6 +208,8 @@ type CallsOf<Pieces> = [RepositoryOf<Pieces>] extends [never]
 export interface MountOptions {
   /** L'adresse des fonctions du plugin ; `basePath/plugin` si absente. */
   readonly basePath?: string | undefined
+  /** La même sous l'adresse de base ; `basePath` l'emporte. */
+  readonly relativePath?: string | undefined
 }
 
 export const definePlugin = <
@@ -245,12 +246,6 @@ export const definePlugin = <
           >
         >
       | undefined
-    readonly raw?:
-      | {
-          readonly handle: RawHandler<Context<Required[number], Optional[number], CallsOf<Pieces>>>
-          readonly routes: readonly RawRoute[]
-        }
-      | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
       'lends',
@@ -284,6 +279,7 @@ export const definePlugin = <
 > => ({
   commands: definition.commands ?? {},
   basePath: definition.basePath,
+  relativePath: definition.relativePath,
   contract,
   pagesPath: definition.pagesPath,
   hooks: definition.hooks ?? {},
@@ -297,6 +293,5 @@ export const definePlugin = <
   schema: definition.schema ?? {},
   tables: definition.tables ?? [],
   tasks: definition.tasks ?? {},
-  raw: definition.raw,
   slots: definition.slots ?? {},
 })

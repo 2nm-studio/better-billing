@@ -87,7 +87,11 @@ const usedBy = <const Definitions extends readonly Workflow[]>(
 
 export const workflows = <const Definitions extends readonly Workflow[]>(
   definitions: Definitions,
-  { basePath, driver }: MountOptions & { readonly driver?: WorkflowDriver | undefined } = {},
+  {
+    basePath,
+    driver,
+    relativePath,
+  }: MountOptions & { readonly driver?: WorkflowDriver | undefined } = {},
 ) => {
   const byId = new Map<string, Workflow>(definitions.map((one) => [one.id, one]))
   if (byId.size !== definitions.length) {
@@ -97,6 +101,7 @@ export const workflows = <const Definitions extends readonly Workflow[]>(
 
   return definePlugin(contract, {
     basePath,
+    relativePath,
     commands: {
       runStep: {
         target: ({ stepId }) => ({ id: stepId, type: 'workflow-step' }),

@@ -1,5 +1,5 @@
 /** Le document OpenAPI des fonctions ouvertes en HTTP, calculé depuis le registre. */
-import type { MountOptions, PublishedRaw, PublishedRoute, Registry } from '../../core/index.js'
+import type { MountOptions, PublishedAddress, PublishedRoute, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
 import { embedded, infoOf, jsonPage, TARGET, tagName, tagTree } from './shared.js'
@@ -88,16 +88,17 @@ const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): J
 }
 
 /** Appelée par le service : pas d'appelant, c'est la signature qui fait foi. */
-const rawOf = ({
+const addressOf = ({
   description,
-  group = 'entries',
+  group,
   path,
   plugin,
   title,
-}: PublishedRaw): Record<string, Json> => ({
+}: PublishedAddress): Record<string, Json> => ({
   post: {
     ...(description ? { description } : {}),
-    operationId: `${plugin}.${group}.${path.slice(path.lastIndexOf('/') + 1)}`,
+    // L'adresse entière : deux points peuvent finir par le même mot.
+    operationId: `${plugin}.receive${path.replaceAll('/', '.')}`,
     responses: {
       '200': { description: 'Reçu' },
       '401': { description: 'Appel refusé' },
@@ -127,8 +128,8 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
       [route.method.toLowerCase()]: operationOf(route, schemas),
     }
   }
-  for (const received of registry.raw) {
-    paths[received.path] = rawOf(received)
+  for (const received of registry.addresses) {
+    paths[received.path] = addressOf(received)
   }
   return {
     components: { schemas, securitySchemes: security },
@@ -139,7 +140,7 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
     security: security && Object.keys(security).map((name) => ({ [name]: [] })),
     tags: tagTree(registry.contracts, [
       ...routes,
-      ...registry.raw.map(({ group = 'entries', plugin }) => ({ plugin, tag: group })),
+      ...registry.addresses.map(({ group, plugin }) => ({ plugin, tag: group })),
     ]),
   }
 }
@@ -147,6 +148,7 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
 export const openapi = (options: OpenApiOptions = {}) =>
   definePlugin(contract('openapi', 1, { title: 'Document OpenAPI' }).define([]), {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     pages: {
       document: {
         action: 'openapi.document',

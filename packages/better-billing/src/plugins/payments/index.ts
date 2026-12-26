@@ -2,10 +2,11 @@
 import type { Filler, MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
+  checkReference,
+  checkSignature,
   getPayment,
   listOptions,
   listPayments,
-  listWebhooks,
   PaymentAttemptFailed,
   PaymentFailed,
   PaymentInitiated,
@@ -16,12 +17,12 @@ import {
   startAttempt,
 } from './contract/index.js'
 import * as collect from './internal/use-cases/collect.js'
+import * as inbound from './internal/use-cases/inbound.js'
 import { moveAttempt } from './internal/use-cases/move-attempt.js'
 import { openAttempt } from './internal/use-cases/open-attempt.js'
 import * as read from './internal/use-cases/read.js'
 import { verify } from './internal/use-cases/verify.js'
-import * as inbound from './internal/use-cases/webhooks.js'
-import { attempts, payments as paymentsTable, transitions, webhooks } from './repository/tables.js'
+import { attempts, payments as paymentsTable, transitions } from './repository/tables.js'
 
 const READ = 'payments.read'
 
@@ -29,7 +30,8 @@ const contract = paymentsApi.define([
   getPayment,
   listPayments,
   listOptions,
-  listWebhooks,
+  checkSignature,
+  checkReference,
   startAttempt,
   paymentProvider,
   PaymentInitiated,
@@ -39,8 +41,12 @@ const contract = paymentsApi.define([
   PaymentFailed,
 ])
 
+/** Ce que les paiements publient, à donner à `webhooks({ sends })`. */
+export const events = contract.pieces.filter((piece) => piece.kind === 'event')
+
 export const payments = <const Providers extends readonly Filler<'payments', 'provider'>[]>({
   basePath,
+  relativePath,
   providers,
 }: MountOptions & {
   readonly providers: Providers
@@ -48,8 +54,16 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
   const offering = () => collect.declared(providers)
   return definePlugin(contract, {
     basePath,
+    relativePath,
     // Sans règle d'accès : seule l'application, ou un plugin, lance un essai ainsi.
     commands: {
+      checkReference: {
+        target: ({ provider, reference }) => ({
+          id: `${provider}/${reference}`,
+          type: 'payment-reference',
+        }),
+        handler: async (ctx, input) => await inbound.check(ctx, offering(), input),
+      },
       startAttempt: {
         target: ({ target }) => target,
         handler: async (ctx, input) => await collect.start(offering(), ctx, input),
@@ -64,7 +78,7 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
     },
     queries: {
       // Sans adresse : les corps reçus portent des données de payeurs.
-      listWebhooks: { handler: inbound.list },
+      checkSignature: { handler: async (_ctx, input) => await inbound.signed(offering(), input) },
       listOptions: {
         handler: (_ctx, input) => collect.listOptions(offering(), input),
       },
@@ -91,27 +105,10 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       verify: {
         cron: '* * * * *',
         handler: async (ctx) => {
-          await inbound.retry(ctx, offering())
           await verify(ctx, offering())
         },
       },
     },
-    raw: {
-      handle: async (ctx, request) => await inbound.receive(ctx, offering(), request),
-      routes: offering().flatMap(({ details, id }) =>
-        details.webhook
-          ? [
-              {
-                description:
-                  "Adresse à déclarer chez le service externe. Sans appelant : la signature de l'appel est vérifiée.",
-                group: 'webhooks',
-                path: id,
-                title: `Webhook ${id}`,
-              },
-            ]
-          : [],
-      ),
-    },
-    tables: [paymentsTable, attempts, transitions, webhooks],
+    tables: [paymentsTable, attempts, transitions],
   })
 }

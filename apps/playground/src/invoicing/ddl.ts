@@ -58,20 +58,6 @@ CREATE TABLE "billing_payment_transitions" (
 );
 
 
-CREATE TABLE "billing_webhooks" (
-	"error" text,
-	"event_id" text,
-	"id" text PRIMARY KEY NOT NULL,
-	"processed_at" timestamp (3),
-	"provider" text NOT NULL,
-	"received_at" timestamp (3) NOT NULL,
-	"reference" text,
-	"request" jsonb NOT NULL,
-	"status" text NOT NULL,
-	"tries" integer NOT NULL
-);
-
-
 CREATE TABLE "billing_refunds" (
 	"amount_minor" bigint NOT NULL,
 	"currency" text NOT NULL,
@@ -373,10 +359,6 @@ CREATE INDEX "billing_payment_attempts_payment_id_index" ON "billing_payment_att
 CREATE INDEX "billing_payment_attempts_provider_index" ON "billing_payment_attempts" USING btree ("provider");
 
 CREATE INDEX "billing_payment_transitions_attempt_id_index" ON "billing_payment_transitions" USING btree ("attempt_id");
-
-CREATE INDEX "billing_webhooks_status_index" ON "billing_webhooks" USING btree ("status");
-
-CREATE INDEX "billing_webhooks_provider_index" ON "billing_webhooks" USING btree ("provider");
 
 CREATE INDEX "billing_refunds_invoice_id_index" ON "billing_refunds" USING btree ("invoice_id");
 

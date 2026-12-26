@@ -19,9 +19,10 @@ export interface BrandingOptions extends MountOptions {
   readonly brand: Brand | ((asked: Asked) => Brand | Promise<Brand>)
 }
 
-export const branding = ({ basePath, brand }: BrandingOptions) =>
+export const branding = ({ basePath, brand, relativePath }: BrandingOptions) =>
   definePlugin(brandingApi.define([getBrand]), {
     basePath,
+    relativePath,
     queries: {
       get: {
         handler: async (_ctx, asked) => {

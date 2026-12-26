@@ -59,6 +59,7 @@ const pageOf = (
 export const reference = (options: ReferenceOptions = {}) =>
   definePlugin(contract('reference', 1, { title: 'Page de référence' }).define([]), {
     basePath: options.basePath,
+    relativePath: options.relativePath,
     pages: {
       page: {
         action: 'reference.page',

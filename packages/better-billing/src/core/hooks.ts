@@ -11,7 +11,7 @@ import type { Clock } from './events/publish.js'
 import { inOrder } from './in-order.js'
 import type { Plugin } from './plugin.js'
 
-export type ActionKind = 'command' | 'listener' | 'page' | 'query' | 'raw' | 'task'
+export type ActionKind = 'command' | 'listener' | 'page' | 'query' | 'task'
 export type Effect = 'money' | 'read' | 'write'
 export type ActionOrigin = 'application' | 'caller' | 'event' | 'external' | 'plugin' | 'task'
 export type Outcome = 'done' | 'failed' | 'refused'

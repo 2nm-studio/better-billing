@@ -54,43 +54,26 @@ export type StatusReader = (asked: {
 export type ProviderDelivery = Omit<RawRequest, 'path'>
 
 export interface ProviderWebhook {
-  /** De quoi elle parle, après vérification. */
-  readonly read: (
-    delivery: ProviderDelivery,
-  ) =>
-    | readonly { readonly eventId: string; readonly reference: string }[]
-    | Promise<readonly { readonly eventId: string; readonly reference: string }[]>
   /** La requête n'est pas encore interprétée : authentique ou non. */
   readonly verify: (delivery: ProviderDelivery) => boolean | Promise<boolean>
 }
 
-export const webhookStatus = z.enum(['received', 'rejected', 'processed', 'failed', 'duplicate'])
-
-/** Ce qu'il faut d'un appel reçu pour l'examiner. */
-export const receivedWebhook = z.object({
-  error: z.string().nullable(),
-  id: z.string(),
-  provider: z.string(),
-  receivedAt: z.string(),
-  reference: z.string().nullable(),
-  status: webhookStatus,
-  tries: z.number(),
+export const checkSignature = paymentsApi.query('checkSignature', {
+  title: "Vérifier qu'un appel vient du prestataire",
+  input: z.object({
+    body: z.string(),
+    headers: z.record(z.string(), z.string()),
+    method: z.string(),
+    provider: z.string(),
+    url: z.string(),
+  }),
+  output: z.boolean(),
 })
 
-export interface ListWebhooksInput {
-  readonly limit: number
-  readonly offset: number
-  readonly status?: z.infer<typeof webhookStatus> | undefined
-}
-
-export const listWebhooks = paymentsApi.query('listWebhooks', {
-  title: 'Lister les appels reçus des prestataires',
-  input: z.object({
-    limit: z.number().int().min(1).max(100).default(50),
-    offset: z.number().int().min(0).default(0),
-    status: webhookStatus.optional(),
-  }),
-  output: z.array(receivedWebhook),
+export const checkReference = paymentsApi.command('checkReference', {
+  title: 'Demander au prestataire où en est une référence',
+  input: z.object({ provider: z.string(), reference: z.string().min(1) }),
+  output: z.object({ checked: z.boolean() }),
 })
 
 /** Ce qu'un prestataire déclare, vérifié au démarrage. */
