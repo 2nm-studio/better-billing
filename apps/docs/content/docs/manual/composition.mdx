@@ -80,7 +80,8 @@ import { paymentProvider, paymentsContract } from './contract.js'
 
 export const payments = (options: { providers: Filler<'payments', 'provider'>[] }) => {
   // En mémoire pour l'exemple ; les tables sont dans « Les données d'un plugin ».
-  const saved = new Map<string, string>()
+  // La clé est notre identifiant ; la référence du prestataire est gardée à côté.
+  const saved = new Map<string, { orderId: string; reference: string }>()
 
   return definePlugin(paymentsContract, {
     commands: {
@@ -91,19 +92,20 @@ export const payments = (options: { providers: Filler<'payments', 'provider'>[] 
             throw new Error(`unknown provider: ${input.provider}`)
           }
           const { reference } = await provider.collect(input)
-          saved.set(reference, input.orderId)
-          return { paymentId: reference }
+          const paymentId = crypto.randomUUID()
+          saved.set(paymentId, { orderId: input.orderId, reference })
+          return { paymentId }
         },
       },
     },
     queries: {
       get: {
         handler: (_ctx, { paymentId }) => {
-          const orderId = saved.get(paymentId)
-          if (!orderId) {
+          const payment = saved.get(paymentId)
+          if (!payment) {
             throw new Error(`unknown payment: ${paymentId}`)
           }
-          return { paymentId, orderId }
+          return { paymentId, orderId: payment.orderId }
         },
       },
     },
@@ -115,6 +117,7 @@ export const payments = (options: { providers: Filler<'payments', 'provider'>[] 
 - `input` est déjà vérifié et typé : une entrée invalide n'arrive jamais jusqu'à vous.
 - La réponse est vérifiée aussi : si elle ne respecte pas `output`, l'appel échoue.
 - `ctx.slot(…)` rend ce qui remplit l'emplacement, rangé par identifiant.
+- `paymentId` est **notre** identifiant ; `reference` est celle du **prestataire**. Ne prenez jamais l'une pour l'autre : deux prestataires peuvent donner la même référence.
 
 ### Tout ou rien : `atomic`
 
@@ -215,8 +218,8 @@ Un plugin publie ses propres événements, dans une transaction. Dans `create`, 
 await ctx.transaction(async (tx) => {
   await tx.publish(
     PaymentConfirmed,
-    { paymentId: reference, orderId: input.orderId },
-    { subject: `payment/${reference}` }
+    { paymentId, orderId: input.orderId },
+    { subject: `payment/${paymentId}` }
   );
 });
 ```
@@ -271,11 +274,11 @@ Un plugin qui déclare un événement a besoin d'une base. Les tables à ajouter
 L'ordre de la liste ne compte pas. Chaque fonction est rangée sous son plugin :
 
 ```ts
-await billing.orders.checkout({ orderId: 'order-1', amountMinor: '30000' });
-// { orderId: 'order-1', paymentId: 'manual-30000-XAF' }
+const { paymentId } = await billing.orders.checkout({ orderId: 'order-1', amountMinor: '30000' });
+// paymentId : un identifiant à nous, pas la référence du prestataire
 
-await billing.payments.get({ paymentId: 'manual-30000-XAF' });
-// { paymentId: 'manual-30000-XAF', orderId: 'order-1' }
+await billing.payments.get({ paymentId });
+// { paymentId, orderId: 'order-1' }
 ```
 
 `billing.$registry` dit ce qui a été composé :
