@@ -27,7 +27,6 @@ createBilling({
 });
 
 const serveBilling = (c) => billing.$handler(c.req.raw, { caller: c.get('caller') });
-app.all('/billing/*', serveBilling);
 app.all('/api/billing/*', serveBilling);
 ```
 
@@ -165,17 +164,14 @@ Les dates, les nombres et les montants suivent la langue montrée. Les libellés
 Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
 
 ## Les adresses
-
 | Quoi | Adresse | Réglage |
 | --- | --- | --- |
-| Admin portal | `/billing/admin` | `path` sur le portail |
-| Checkout portal | `/billing/checkout` | de même |
-| Fonctions appelées par les écrans | `/api/billing/…` | `basePath`, inchangé |
+| Admin portal | `/api/billing/admin` | `relativePath`, `basePath` |
+| Checkout | `/api/billing/checkout` | de même |
 
-L'adresse que la personne voit ne contient pas `api`. Par défaut, chaque portail prend le nom de son plugin sans « portal » ; `path` le monte où vous voulez.
+Un seul mécanisme d'adresses : les pages sont à côté des fonctions de leur plugin.
 
 ```ts
-app.all('/billing/*', serveBilling);
 app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller })
 ```
 
@@ -183,7 +179,7 @@ app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller }
 
 Construits ; [comment les utiliser](../manual/addresses).
 
-**Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
+**Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/api/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
 
 ```ts
 pages: {
