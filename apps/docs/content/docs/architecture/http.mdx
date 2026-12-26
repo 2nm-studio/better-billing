@@ -336,7 +336,7 @@ Deux plugins au même préfixe restent refusés au démarrage, et `billing.$regi
 - Une commande renvoyée après une coupure réseau s'exécute deux fois si le plugin ne l'empêche pas (par une [valeur unique](/docs/architecture/database)).
 - En `GET`, les identifiants comme `inv_12` apparaissent dans les journaux de votre serveur et des proxys.
 - La taille des corps et le nombre de requêtes par minute se limitent sur votre serveur.
-- Une page publique, sans connexion, n'est pas encore possible.
+- Une page `public: true` est servie à n'importe qui : elle ne doit rien contenir de privé. Ses appels, eux, vérifient un appelant ou un jeton.
 
 ## Ce que les tests prouvent
 

@@ -146,7 +146,7 @@ invoicing({
 | `colors.secondary` | le fond du bloc du montant | une teinte très claire de `primary` |
 | `paymentUrl` | sur la facture, un bouton « Payer en ligne » et l'adresse écrite en clair, pour l'impression | ni bouton ni adresse |
 
-`logo` accepte une adresse `https`, une image en `data:…;base64`, les octets d'un fichier que vous lisez (`await readFile('./logo.png')`), ou une fonction qui rend l'un des trois selon l'émetteur. La fonction et le téléchargement ont lieu **à la production du PDF**, pas à l'émission : un logo injoignable ne bloque jamais une facture, la production est retentée. `contentHash` couvre les données de la facture, `fileHash` couvre l'image telle qu'elle est dans le PDF.
+`logo` accepte une adresse `https`, un fichier déclaré par `staticFile`, une image en `data:…;base64`, les octets d'un fichier que vous lisez (`await readFile('./logo.png')`), ou une fonction qui rend l'un des trois selon l'émetteur. La fonction et le téléchargement ont lieu **à la production du PDF**, pas à l'émission : un logo injoignable ne bloque jamais une facture, la production est retentée. `contentHash` couvre les données de la facture, `fileHash` couvre l'image telle qu'elle est dans le PDF.
 
 `logo`, `colors`, `variables` et `paymentUrl` sont lus **à la production du PDF**, pas figés dans le contenu : le PDF les garde, et les changer ne réécrit aucun PDF déjà produit. Une production retardée ou un nouvel exemplaire prend les valeurs du moment. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
 

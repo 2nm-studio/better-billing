@@ -58,6 +58,8 @@ sequenceDiagram
 ## Autorisations
 Rien de nouveau : le SDK passe par les mêmes adresses, donc par la même fonction `authorize`. Il transporte le jeton ; votre application en déduit `caller`.
 
+Un jeton que Billing vérifie lui-même, comme celui d'un lien de paiement, se passe en second argument : `client.checkout.get({ sessionId }, { token })`. Il part dans l'en-tête que la fonction attend.
+
 ## Les façons de le construire
 | Option | Bon | Moins bon |
 | --- | --- | --- |

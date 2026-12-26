@@ -3,7 +3,7 @@ title: Notch Pay
 description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté du virement.
 ---
 
-<Status type="warn" title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable. L'expiration des tentatives est proposée, pas encore codée.</Status>
+<Status type="warn" title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable. L'expiration des tentatives est codée.</Status>
 
 ## Les mots
 | Mot | Ici |
@@ -56,24 +56,20 @@ Vous n'écrivez aucune liste de boutons : la page la tire des prestataires.
 ## Ce que Notch Pay déclare
 La forme est celle des [moyens de paiement du portail](./checkout-portal#ce-quun-prestataire-déclare).
 
+Chaque bouton est rendu par le prestataire, avec ses logos déclarés par `staticFile` :
+
 ```ts
-presentation: {
-  name: 'Notch Pay',
-  logo: { src: notchPayLogo, alt: 'Notch Pay' },
-  methods: [
-    {
-      method: 'orange_money_cm',
-      category: 'mobile_money',
-      country: 'CM',
-      currencies: ['XAF'],
-      amount: { min: 100, max: 5_000_000 },
-      label: 'Orange Money Cameroun',
-      logo: { src: orangeMoneyLogo, alt: 'Orange Money' },
-      fields: [{ name: 'phone', label: 'Numéro Orange Money' }],
-    },
-    // mtn_momo_cm : pareil, avec son libellé et son logo
-  ],
-},
+{
+  method: 'orange_money_cm',
+  category: 'mobile_money',
+  family: 'mobile_money',
+  country: 'CM',
+  label: 'Orange Money',
+  logo: orangeMoney, // référence rendue par staticFile
+  via: 'via Notch Pay',
+  viaLogo: notchPay,
+  fields: [{ name: 'phone', label: 'Numéro Orange Money' }],
+}
 ```
 | Moyen | Canal Notch Pay | Pays | Devise |
 | --- | --- | --- | --- |

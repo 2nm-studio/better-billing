@@ -141,7 +141,7 @@ manualProvider({
 | `bankTransfer` | `bank` | `bank_transfer_uba_cm` | `amount`, `currency`, `bank`, `account`, `holder` |
 | `mobileMoneyTransfer` | `mobile_money` | `mobile_money_mtn_momo_cm` | `amount`, `currency`, `operator`, `phone`, `holder` |
 
-`logo` donne l'adresse d'une image pour le bouton ; sans lui, la page montre l'icône de la catégorie. Le nom et le logo de qui encaisse viennent de la [marque](#la-marque).
+`logo` donne l'adresse d'une image pour le bouton, ou un fichier déclaré par `staticFile` (une image `data:` est refusée) ; sans lui, la page montre l'icône de la catégorie. Le nom et le logo de qui encaisse viennent de la [marque](#la-marque).
 
 `label` renomme le bouton, `method` change son identifiant (obligatoire pour deux comptes de la même banque). `instructions: { format, value }` remplace le texte :
 
@@ -169,6 +169,8 @@ Le bouton choisi porte l'identifiant de son instance : le paiement, la vérifica
 
 ## La marque
 Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de paiement lit à chaque affichage.
+
+Sans marque, la page n'affiche ni nom ni logo. Pour le logo, voir [la marque](./directory-branding).
 
 ```ts
 plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ page: '/payer' })]

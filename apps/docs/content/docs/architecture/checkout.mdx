@@ -215,7 +215,7 @@ checkout({
 | `PAYABLE_UNKNOWN` | le type n'est pas déclaré |
 | `TARGET_NOT_FOUND` | `get` ne trouve pas cet identifiant |
 
-TypeScript refuse déjà un type inconnu à la compilation. `invoiceTarget` disparaît : on écrit `{ type: 'invoice', id }`.
+TypeScript refuse déjà un type inconnu à la compilation. La cible s'écrit `{ type: 'invoice', id }`.
 
 ### Factures et reçus
 `invoice` ne demande rien : checkout interroge `invoicing` lui-même. Seuls vos types ont un `get`.
@@ -399,7 +399,7 @@ La page hosted et le mode headless lisent la même réponse.
 | --- | --- | --- | --- | --- |
 | Technique de la page de Billing | React et React Router, compilés à la publication | HTML écrit côté serveur, sans JavaScript | la page suit le paiement en direct, et le portail client emploiera la même technique | une page qui doit marcher sans JavaScript |
 | Design personnalisé | votre page, avec les fonctions du serveur | un composant donné au plugin puis compilé | pas d'étape de compilation à inventer | un moyen simple de charger un composant compilé |
-| Prix d'une cible | `payables.get` | montant passé à `createSession` | le prix est une règle métier | — |
+| Prix d'une cible | `payables.get` | montant passé par l'appelant | le prix est une règle métier | — |
 | Facture | émise par votre application | créée par checkout | elle connaît ses commandes ; certains paiements n'en ont pas | — |
 | Page de paiement | sous l'adresse du plugin, avec les fonctions | à la racine `/billing` | un seul mécanisme d'adresses | des applications qui ne peuvent pas laisser passer une adresse |
 | Composant de paiement | interne à la page de Billing | exporté pour le navigateur | hosted : Billing ou votre serveur dessine ; headless : vous | une demande réelle |

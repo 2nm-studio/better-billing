@@ -341,6 +341,40 @@ resource: (ctx, { paymentId }) =>
 const readPayment = { action: 'payments.read', resource: loadPayment } as const;
 ```
 
+## Fichiers, pages et jetons d'un plugin
+
+**Fichiers publics.** `staticFile(nom, base64)`, appelé en tête de module, déclare un fichier (image, `js`, `css`) que le cœur sert sans appelant. Il rend une référence ; `ctx.fileUrl(référence)` en donne l'adresse complète.
+
+```ts
+import { staticFile } from '@2nm-studio/better-billing/core';
+
+const badge = staticFile('badge.png', 'iVBORw0KGgo…');
+```
+
+**Pages.** Une page demande une `action`, ou `public: true` si n'importe qui peut la lire :
+
+```ts
+pages: {
+  help: {
+    public: true,
+    respond: () => ({ body: '<p>Aide</p>', contentType: 'text/html; charset=utf-8' }),
+  },
+}
+```
+
+**Jetons.** Une règle d'accès peut reconnaître un jeton porté par un en-tête, à la place d'un appelant. `verify` rend le porteur, ou `undefined` : `authorize` n'est pas consulté. C'est ainsi qu'un lien de paiement marche sans compte.
+
+```ts
+access: {
+  action: 'orders.track',
+  token: {
+    header: 'x-order-token',
+    verify: async (ctx, token, { orderId }) =>
+      (await isTokenOf(ctx, token, orderId)) ? { type: 'order-link', id: orderId } : undefined,
+  },
+}
+```
+
 **Votre application** décide, avec une seule fonction :
 
 ```ts title="billing.ts"
@@ -486,7 +520,6 @@ La liste complète est dans [Refus au démarrage](/docs/architecture/composition
 
 ## Ce qui n'est pas encore là
 
-- Le SDK client. Pour OpenAPI et AsyncAPI, voir la [référence de votre API](/docs/manual/api-reference).
 - La publication du paquet sur npm.
 
 Pour comprendre les choix derrière ces règles : [architecture de la composition](/docs/architecture/composition).

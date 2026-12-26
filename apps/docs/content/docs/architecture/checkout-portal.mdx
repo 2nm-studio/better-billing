@@ -4,12 +4,8 @@ description: Un lien, une page, un paiement. La facture et le reçu s'affichent 
 ---
 
 <Callout type="info">
-**Livré le 24/12.** Aucun changement du cœur. Mode d'emploi : [Portail de paiement](/docs/manual/checkout-portal).
+**Livré le 24/12**, complété le 27/12 : types payables, deux sortes de session et page servie par Billing, décrits dans [Checkout](./checkout). Mode d'emploi : [Portail de paiement](/docs/manual/checkout-portal).
 </Callout>
-
-## Adresse prévue
-
-Proposé avec l'[admin portal](./admin-portal) : la page de paiement servie par la bibliothèque à `/api/billing/checkout`, sans écran à monter vous-même. Pas encore codé.
 
 ## Ce que fait cette partie
 
@@ -49,7 +45,8 @@ Le [portail client](/docs/architecture/composition) (historique, factures, profi
   participant C as checkout
   participant P as payments
   participant I as invoicing
-  A->>C: createSession(montant, payeur, cible)
+  A->>C: createHostedSession(cible)
+  C->>I: montant, devise et payeur de la cible
   C-->>A: lien
   Note over C: Awa ouvre le lien
   C->>I: la cible est une facture ? la lire
@@ -79,7 +76,8 @@ L'état n'est pas recopié : il est **lu** dans `payments` à chaque affichage. 
 
 | Fonction | Qui l'appelle | Ce qu'elle fait |
 | --- | --- | --- |
-| `checkout.createSession` | le serveur seulement | crée la session, rend le lien |
+| `checkout.createHostedSession` | le serveur seulement | crée la session, rend le lien |
+| `checkout.createHeadlessSession` | le serveur ou le navigateur, sous `authorize` | crée la session, rend le jeton |
 | `checkout.cancelSession` | le serveur seulement | ferme le lien |
 | `checkout.resolve` | le serveur seulement | retrouve la session depuis le jeton |
 | `checkout.get` | le payeur | montant, moyens, état, facture, reçus |
@@ -87,7 +85,7 @@ L'état n'est pas recopié : il est **lu** dans `payments` à chaque affichage. 
 | `checkout.document` | le payeur | rend le PDF de la facture ou d'un reçu |
 | `checkout.regenerateDocument` | le payeur | refait ce PDF |
 
-`createSession` n'a pas d'adresse HTTP : un navigateur ne doit ni fixer un montant ni choisir une cible.
+Ni le navigateur ni le serveur ne passent de montant : il vient de la cible. `createHostedSession` n'a pas d'adresse HTTP.
 
 ```ts
 const billing = createBilling({
@@ -96,14 +94,11 @@ const billing = createBilling({
   plugins: [
     payments({ providers: [manualProvider()] }),
     invoicing(),
-    checkout({ page: '/payer' }),
+    checkout(),
   ],
 });
 
-const { url } = await billing.checkout.createSession({
-  amountMinor: 21_917,
-  currency: 'XAF',
-  payer: { id: 'awa', type: 'patient' },
+const { url } = await billing.checkout.createHostedSession({
   target: { id: invoiceId, type: 'invoice' },
   expiresInDays: 7,
 });
@@ -111,8 +106,8 @@ const { url } = await billing.checkout.createSession({
 
 ## La facture et le reçu
 
-- La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant. `invoiceTarget(invoiceId)` écrit la cible pour vous : le mot ne se tape pas à la main.
-- Pour une facture, le montant à payer est son **reste dû**, relu à chaque affichage. Sinon, c'est celui de la session.
+- La cible est de type `invoice` : le portail lit la facture. Sinon il n'affiche que le montant. Les autres types se déclarent dans [`payables`](./checkout).
+- Pour une facture, le montant à payer est son **reste dû**, relu à chaque affichage. Sinon, c'est celui que la cible a donné à la création.
 - Avant un essai, il revérifie le reste dû. Une facture déjà payée ferme la session ; un montant supérieur au reste dû est refusé.
 - Le reçu n'est cherché qu'**après** un paiement réussi, un reçu par paiement, trouvé par `invoicing.settlementOfPayment`.
 - Un document pas encore là : « en préparation ». Un bouton « Régénérer » existe pour la facture comme pour chaque reçu.
@@ -144,7 +139,7 @@ L'application cliente n'est pas le serveur de facturation. Il lui demande un lie
   participant B as Votre backend de facturation
   participant N as Navigateur
   F->>B: je veux un lien (route et clé à vous)
-  B->>B: billing.checkout.createSession
+  B->>B: billing.checkout.createHostedSession
   B-->>F: url
   F->>N: redirection vers url
   N-->>F: retour sur returnUrl
@@ -316,7 +311,7 @@ Les trois portails sont écrits en **React avec React Router v8**. Deux temps :
 | Facture | facultative | obligatoire | le portail sert aussi une boutique | rien de prévu |
 | Sans compte | jeton de session | compte obligatoire | un patient n'en a pas | une application où tous ont un compte le saute |
 | État | lu dans `payments` | recopié dans la session | une seule vérité | des pages très consultées |
-| Écran | React et React Router v8, à part | HTML envoyé par la bibliothèque | rien à changer dans le cœur | des applications sans React |
+| Écran | React et React Router v8, compilés et servis par Billing | HTML envoyé par la bibliothèque | l'application n'installe rien | une page qui doit marcher sans JavaScript |
 | Choix du payeur | un bouton par moyen et prestataire | un bouton par moyen | les parcours diffèrent d'un prestataire à l'autre | des parcours devenus identiques |
 
 ## Limites

@@ -79,6 +79,16 @@ branding({
 branding({ brand: ({ portal, payer, target }) => brandFor(payer) });
 ```
 
+`logo` accepte une adresse `https`, ou un fichier de votre application déclaré par `staticFile`, que Billing sert lui-même. Une image en `data:` est refusée au démarrage (`PUBLIC_FILE_INVALID`).
+
+```ts
+import { staticFile } from '@2nm-studio/better-billing';
+
+const logo = staticFile('logo.png', logoBase64);
+branding({ brand: { name: 'Clinique Akwa', logo } });
+```
+Sans marque déclarée, la page de paiement n'affiche ni nom ni logo.
+
 Seul `name` est obligatoire. Sans `secondary`, elle est calculée depuis `primary` : même entrée, même résultat.
 
 **Depuis 0.5.0 :** l'option `brand` de `checkout()` n'existe plus, `branding` la remplace.
