@@ -352,9 +352,18 @@ importers:
 
   packages/better-billing:
     dependencies:
+      '@clack/prompts':
+        specifier: 1.9.0
+        version: 1.9.0
       '@mrleebo/prisma-ast':
         specifier: 0.16.0
         version: 0.16.0
+      commander:
+        specifier: 15.1.0
+        version: 15.1.0
+      jiti:
+        specifier: 2.7.0
+        version: 2.7.0
       zod:
         specifier: 4.6.7
         version: 4.6.7

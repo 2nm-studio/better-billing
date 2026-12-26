@@ -265,6 +265,7 @@ describe('the webhooks', () => {
     const received = document.paths['/api/billing/webhooks/payments/notchpay']?.post
     expect(received?.tags).toStrictEqual(['webhooks'])
     expect(received?.security).toStrictEqual([])
+    expect(received).toMatchObject({ 'x-billing-incoming': true })
     expect(document.tags.map(({ name }) => name)).toContain('webhooks')
   })
 })

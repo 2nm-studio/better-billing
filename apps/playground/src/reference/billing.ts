@@ -13,8 +13,9 @@ import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { reference } from '@2nm-studio/better-billing/reference'
 import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
+import { webhooks } from '@2nm-studio/better-billing/webhooks'
 import { workflows } from '@2nm-studio/better-billing/workflows'
-import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
+import { notchPayProvider, notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import * as invoicingTables from '../invoicing/schema.js'
@@ -23,7 +24,7 @@ import * as productTables from '../subscriptions/schema.js'
 // Chaque essai du playground a son schéma : la référence réunit les deux.
 const schema = { ...productTables, ...invoicingTables }
 
-const billing = createBilling({
+export const billing = createBilling({
   // Sur le poste du développeur : la référence est ouverte à qui le lance.
   fallback: () => true,
   database: drizzleAdapter(drizzle(new PGlite(), { schema }), { provider: 'pg', schema }),
@@ -43,6 +44,7 @@ const billing = createBilling({
         notchPayProvider({ publicKey: 'pk_test_demo', webhookHashKey: 'demo' }),
       ],
     }),
+    webhooks({ receives: [notchPayWebhook()] }),
     checkout({ url: 'http://127.0.0.1:6050/paiement' }),
     catalog(),
     subscriptions(),

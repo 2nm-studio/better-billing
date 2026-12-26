@@ -43,7 +43,8 @@ const shop = () =>
     },
   })
 
-const BASE = 'https://shop.test/api/billing'
+const SERVER = 'https://shop.test'
+const BASE = `${SERVER}/api/billing`
 const kit = await testBilling({
   fallback: ({ caller }) => caller.id === 'awa',
   plugins: [shop(), openapi()],
@@ -61,7 +62,7 @@ const published = async () => await (await fetchAs(awa)(`${BASE}/openapi/documen
 const connect = async (caller: typeof awa | null = awa) =>
   createBillingClient<typeof kit.billing>({
     api: apiOf(await published()),
-    baseUrl: `${BASE}/`,
+    baseUrl: `${SERVER}/`,
     fetch: fetchAs(caller),
   })
 
@@ -104,11 +105,53 @@ describe('the client', () => {
   })
 })
 
+describe('a moved plugin', () => {
+  it.each([
+    [{ relativePath: '/boutique' }, '/api/billing/boutique/quote'],
+    [{ basePath: '/ailleurs' }, '/ailleurs/quote'],
+  ])('is still called where it is (%o)', async (mount, path) => {
+    const moved = await testBilling({
+      fallback: () => true,
+      plugins: [{ ...shop(), ...mount }, openapi()],
+    })
+    const send = async (url: string, init: RequestInit): Promise<Response> =>
+      await moved.billing.$handler(new Request(url, init), { caller: awa })
+    const document = await (await send(`${BASE}/openapi/document`, {})).json()
+    const api = apiOf(document)
+    const client = createBillingClient<typeof moved.billing>({ api, baseUrl: SERVER, fetch: send })
+
+    expect(api['shop.quote']).toStrictEqual({ method: 'POST', path })
+    await expect(client.shop.quote({ amount: 2 })).resolves.toStrictEqual({
+      state: 'open',
+      total: 4,
+    })
+    await moved.close()
+  })
+})
+
+describe('an address a provider calls', () => {
+  it('is documented but is not a function of the client', () => {
+    const post = (operationId: string, more: object = {}) => ({
+      post: { operationId, responses: {}, ...more },
+    })
+    const api = apiOf({
+      paths: {
+        '/api/billing/shop/quote': post('shop.quote'),
+        '/api/billing/webhooks/bank': post('webhooks.receive.bank', { 'x-billing-incoming': true }),
+      },
+    })
+
+    expect(Object.keys(api)).toStrictEqual(['shop.quote'])
+  })
+})
+
 describe('the generated file', () => {
   it('holds the address and the types of each function', async () => {
     const source = generate(await published())
 
-    expect(source).toContain('"shop.getOrder": { method: "GET", path: "shop/orders/{orderId}" }')
+    expect(source).toContain(
+      '"shop.getOrder": { method: "GET", path: "/api/billing/shop/orders/{orderId}" }',
+    )
     expect(source).toContain('export interface Api {')
     expect(source).toContain('quote(input: {')
     expect(source).toContain('"state": "open" | "paid"')

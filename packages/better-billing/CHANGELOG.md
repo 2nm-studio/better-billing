@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- **Rupture :** la commande `better-billing-client` devient `better-billing client` ; `better-billing routes` écrit les fichiers de routes de TanStack Start.
+- **Rupture :** `baseUrl` du client désigne le serveur, sans `/api/billing` : le fichier généré porte l'adresse entière. Régénérez-le. Un plugin déplacé par `basePath` ou `relativePath` était mal appelé.
+- Au démarrage, un avertissement liste les préfixes à servir quand un plugin quitte l'adresse principale ; `$registry.prefixes` les donne par plugin.
+
 - Factures : remboursements avec pièce de caisse (`recordRefund`), `releaseMoney` pour annuler ou remplacer une facture payée, PDF de l'avoir et de la note de débit.
 - Annuaire : fiche commune (`firstName`/`lastName`, `name`/`legalForm`, `emails`, `phones`, `address`). **Rupture** : `email`, `phone` et l'adresse en texte disparaissent.
 - Factures : `required`, les champs exigés ; refus `RECIPIENT_DETAILS_INCOMPLETE`.

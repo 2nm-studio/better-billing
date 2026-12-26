@@ -1,5 +1,5 @@
 /** Les adresses déplacées (base, plugin, point de réception) derrière chaque façon de brancher. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
@@ -10,6 +10,7 @@ import { Hono } from 'hono'
 import { createServer as createViteServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { run } from '../src/cli/run.js'
 import { contract, definePlugin } from '../src/core/index.js'
 import { toNodeHandler } from '../src/node/index.js'
 import { defineWebhook } from '../src/plugins/webhooks/contract/index.js'
@@ -192,6 +193,48 @@ describe('moved addresses', () => {
 
     await expect(answers(ask, host, 'express')).resolves.toStrictEqual(ADDRESSES)
   })
+
+  it('answer in TanStack Start through the files `better-billing routes` writes', async () => {
+    const root = writeStartApp({
+      ...SKELETON,
+      'src/billing.ts': `import { createBilling } from '@2nm-studio/better-billing'
+export const billing = globalThis.billingUnderTest ?? createBilling({ plugins: [] })
+`,
+    })
+    Reflect.set(globalThis, 'billingUnderTest', kit.billing)
+    const printed: string[] = []
+    const status = await run(['routes', '-f', 'src/billing.ts', '-d', 'src/routes'], {
+      cwd: root,
+      print: (line) => printed.push(line),
+    })
+    expect(printed.join('\n')).toContain('billing-route.ts')
+    expect(status).toBe(0)
+    // Le seul fichier à compléter : qui appelle.
+    const handlers = join(root, 'src/billing-route.ts')
+    writeFileSync(
+      handlers,
+      readFileSync(handlers, 'utf8').replace('=> null', "=> ({ id: 'awa', type: 'user' })"),
+    )
+    const server = await createViteServer({
+      configFile: false,
+      logLevel: 'error',
+      plugins: [tanstackStart()],
+      root,
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    servers.push({
+      close: async () => {
+        await server.close()
+        rmSync(root, { force: true, recursive: true })
+      },
+    })
+    await server.listen()
+    const address = server.httpServer?.address() as AddressInfo
+    const host = `http://127.0.0.1:${address.port}`
+    const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
+
+    await expect(answers(ask, host, 'generated')).resolves.toStrictEqual(ADDRESSES)
+  }, 60_000)
 
   it.each([
     ['one route file per prefix', START_APP, 'start', []],

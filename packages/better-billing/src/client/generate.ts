@@ -12,6 +12,8 @@ interface Operation {
   readonly parameters?: readonly { name: string; required?: boolean; schema: Schema }[]
   readonly requestBody?: Content
   readonly responses: { readonly '200'?: Content }
+  /** Appelée par un service extérieur, jamais par un client. */
+  readonly 'x-billing-incoming'?: boolean
 }
 
 export interface Description {
@@ -24,19 +26,17 @@ interface Found extends ClientRoute {
   readonly operation: Operation
 }
 
-/** Les chemins du document commencent par le préfixe du serveur : `baseUrl` le porte. */
+/** L'adresse entière, telle que le serveur la sert : un plugin peut être n'importe où. */
 const operationsOf = ({ paths }: Description): readonly Found[] =>
   Object.entries(paths).flatMap(([path, methods]) =>
-    Object.entries(methods).map(([method, operation]) => {
-      const name = operation.operationId
-      const [plugin] = name.split('.')
-      return {
+    Object.entries(methods)
+      .filter(([, operation]) => !operation['x-billing-incoming'])
+      .map(([method, operation]) => ({
         method: method.toUpperCase() as HttpMethod,
-        name,
+        name: operation.operationId,
         operation,
-        path: path.slice(path.indexOf(`/${plugin}/`) + 1),
-      }
-    }),
+        path,
+      })),
   )
 
 export const apiOf = (document: Description): ClientApi =>
@@ -173,7 +173,7 @@ export const generate = (document: Description): string => {
       `  ${quoted(name)}: { method: ${quoted(method)}, path: ${quoted(path)} },`,
   )
   return [
-    '// Généré par `better-billing-client` : ne pas modifier, relancer la commande.',
+    '// Généré par `better-billing client` : ne pas modifier, relancer la commande.',
     ...shared,
     `export const api = {\n${routes.join('\n')}\n} as const`,
     `export interface Api {\n${membersOf(treeOf(found), '  ')}\n}`,

@@ -3,7 +3,7 @@ title: SDK client
 description: Appeler Better Billing depuis une autre application ou un navigateur.
 ---
 
-<Status title="Implémenté">Sous-chemin `client` et commande `better-billing-client`.</Status>
+<Status title="Implémenté">Sous-chemin `client` et [commande `better-billing client`](./cli).</Status>
 
 Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
 
@@ -23,8 +23,8 @@ Dans les deux cas, le client a besoin de `api`, la méthode et le chemin de chaq
 
 ```sh
 # À relancer quand votre API change
-pnpm exec better-billing-client https://compte.exemple.com/api/billing/openapi/document \
-  --out src/billing-api.ts --header "authorization: Bearer $TOKEN"
+pnpm exec better-billing client -t "$TOKEN" \
+  -u https://compte.exemple.com/api/billing/openapi/document
 ```
 ```ts
 import { createBillingClient } from '@2nm-studio/better-billing/client';
@@ -34,7 +34,7 @@ import { api, type Api } from './billing-api.js';
 
 const client = createBillingClient<Api>({
   api,
-  baseUrl: 'https://compte.exemple.com/api/billing',
+  baseUrl: 'https://compte.exemple.com',
   headers: () => ({ authorization: `Bearer ${token}` }),
 });
 
@@ -42,7 +42,7 @@ await client.invoicing.list({ recipient, limit: 20 });
 ```
 Une réponse arrive en JSON : un instant y est un texte. Un refus lève `BillingClientError` (`status`, `code`, `issues`).
 
-La commande `better-billing-client` est livrée **dans le paquet** (champ `bin` de son `package.json`) : la publier, c'est publier le paquet, et `pnpm exec` la lance là où il est installé. 
+La commande `better-billing` est livrée **dans le paquet** (champ `bin` de son `package.json`) : la publier, c'est publier le paquet, et `pnpm exec` la lance là où il est installé. 
 
 Le fichier généré contient les types, et `api` : la méthode et le chemin de chaque fonction. Il ne contient aucun code serveur. Le projet extérieur installe la bibliothèque pour `client` seulement.
 

@@ -70,7 +70,8 @@ Notch Pay vit dans son paquet, `@2nm-studio/better-billing-notchpay`. Déclarez 
 ## Depuis une autre application
 
 ```sh
-pnpm exec better-billing-client https://votre-serveur/api/billing/openapi/document --out src/billing-api.ts
+pnpm exec better-billing client                  # depuis le projet qui contient billing.ts
+pnpm exec better-billing client -u https://votre-serveur/api/billing/openapi/document
 ```
 
 `createBillingClient` (`@2nm-studio/better-billing/client`) donne alors les mêmes appels, typés.

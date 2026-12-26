@@ -3,9 +3,9 @@ title: CLI
 description: Une seule commande, `better-billing`, pour le client SDK et les fichiers de routes.
 ---
 
-<Status title="Proposé">Rien de cette page n'est encore codé.</Status>
+<Status title="Implémenté">Commande `better-billing`, dans le paquet principal. Les questions au terminal ne sont pas couvertes par un test.</Status>
 
-`better-billing` remplace `better-billing-client` et réunit ce que l'on génère à partir de votre Billing :
+`better-billing` réunit ce que l'on génère à partir de votre Billing :
 
 | Commande | Produit |
 | --- | --- |
@@ -106,11 +106,7 @@ Le cœur ne peut pas savoir si vos fichiers de routes existent, donc il n'arrêt
 
 ## Les adresses du client SDK
 
-<Callout type="warn">
-Aujourd'hui, le client généré casse dès qu'un plugin est déplacé avec `basePath` ou `relativePath` : le préfixe est doublé.
-</Callout>
-
-La correction : le fichier généré garde l'adresse **entière** de chaque fonction (`/factures/create`), et `baseUrl` désigne le serveur (`https://compte.exemple.com`), sans `/api/billing`. C'est un changement pour les clients existants, à régénérer. L'autre choix, des adresses relatives à `/api/billing`, ne peut pas écrire un plugin placé ailleurs.
+Le fichier généré garde l'adresse **entière** de chaque fonction (`/factures/create`), et `baseUrl` désigne le serveur (`https://compte.exemple.com`), sans `/api/billing`. L'autre choix, des adresses relatives à `/api/billing`, ne peut pas écrire un plugin placé ailleurs.
 
 ## Choix
 

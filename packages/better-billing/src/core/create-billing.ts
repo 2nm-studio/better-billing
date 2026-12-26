@@ -94,6 +94,8 @@ export interface Registry {
   readonly pages: readonly PublishedPage[]
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
+  /** Par plugin ouvert en HTTP, les préfixes de ses adresses. */
+  readonly prefixes: Readonly<Record<string, readonly string[]>>
   /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
   readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
@@ -212,6 +214,35 @@ export interface PublishedPage {
   readonly name: string
   readonly path: string
   readonly plugin: string
+}
+
+const prefixesByPlugin = (
+  receivers: readonly Receiver[],
+  accepting: readonly { readonly prefix: string }[],
+) => {
+  const found = new Map<string, Set<string>>()
+  const add = (plugin: string, prefix: string): void => {
+    found.set(plugin, (found.get(plugin) ?? new Set()).add(prefix))
+  }
+  for (const [index, { prefix }] of accepting.entries()) {
+    add(receivers[index]?.plugin.contract.id ?? '', prefix)
+  }
+  const all = (): Readonly<Record<string, readonly string[]>> =>
+    Object.freeze(
+      Object.fromEntries(
+        [...found].map(([plugin, own]) => [plugin, [...own].sort((a, b) => a.localeCompare(b))]),
+      ),
+    )
+  return { add, all }
+}
+
+/** Un serveur qui ne transmet que l'adresse principale répondrait « introuvable ». */
+const warnMoved = (mounts: readonly string[]): void => {
+  if (mounts.length > 1) {
+    console.warn(
+      `better-billing: your server must forward these prefixes: ${mounts.join(', ')}. With TanStack Start, run \`better-billing routes\`.`,
+    )
+  }
 }
 
 /** Les pages des plugins : calculées à la demande, si la politique le permet. */
@@ -988,12 +1019,14 @@ export function createBilling(
   const base = prefixOf(basePath, 'basePath')
   const accepting = acceptingOf(receivers, base)
   const prefixes = new Set([basePath, ...accepting.map(({ prefix }) => prefix)])
+  const prefixesBy = prefixesByPlugin(receivers, accepting)
   const served = opened.map((operation) => {
     const [plugin = ''] = operation.route.operation.split('.')
     const owner = byId.get(plugin) as Plugin
     const own = operation.route.page ? owner.pagesPath : undefined
     const prefix = own === undefined ? segmentsOf(owner, base) : prefixOf(own, plugin)
     prefixes.add(`/${prefix.join('/')}`)
+    prefixesBy.add(plugin, `/${prefix.join('/')}`)
     return { ...operation, route: mountedAt(operation.route, prefix) }
   })
   const mounts = [...prefixes]
@@ -1105,6 +1138,7 @@ export function createBilling(
     plugins: Object.freeze(plugins.map((plugin) => plugin.contract.id)),
     actions: Object.freeze(actions),
     mounts: Object.freeze(mounts),
+    prefixes: prefixesBy.all(),
     pages: Object.freeze(pages),
     addresses: Object.freeze(addressesOf(receivers, base)),
     routes: Object.freeze(routes),
@@ -1112,6 +1146,7 @@ export function createBilling(
   })
 
   finished = $registry
+  warnMoved(mounts)
 
   const $processEvents = async () => await processor.run()
 

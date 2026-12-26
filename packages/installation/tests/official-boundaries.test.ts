@@ -18,6 +18,9 @@ const SOURCES = fileURLToPath(new URL('../../better-billing/src/', import.meta.u
 const IMPORTED = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['"](?<specifier>[^'"]+)['"]/gu
 const ITSELF = /^@2nm-studio\/better-billing(?:\/|$)/u
 const PLUGIN = /^plugins\/[^/]+\//u
+// La ligne de commande compose comme une application : elle emploie ce plugin-là.
+const COMMAND = /^cli\//u
+const COMPOSED = 'plugins/api-reference/openapi.js'
 const PUBLIC = /^(?:core\/index|plugins\/[^/]+\/contract\/index)\.js$/u
 // Un repository a besoin des types de son adaptateur.
 const ADAPTER = /^adapters\/(?:drizzle|prisma)\.js$/u
@@ -30,6 +33,9 @@ const allows = (file: string, specifier: string): boolean => {
   }
   const target = posix.join(posix.dirname(file), specifier)
   const own = PLUGIN.exec(file)?.[0]
+  if (COMMAND.test(file) && target === COMPOSED) {
+    return true
+  }
   if (own === undefined) {
     // Le reste du paquet n'importe aucun plugin.
     return !target.startsWith('plugins/')
@@ -73,6 +79,13 @@ afterAll(() => {
 
 describe('les frontières des plugins du paquet principal', () => {
   const file = 'plugins/invoicing/repository/drizzle/index.ts'
+
+  test('seule la ligne de commande compose avec le plugin OpenAPI', () => {
+    const specifier = '../plugins/api-reference/openapi.js'
+    expect(forbidden(sourcesWith('cli/client.ts', specifier))).toStrictEqual([])
+    expect(forbidden(sourcesWith('core/index.ts', specifier))).toHaveLength(1)
+    expect(forbidden(sourcesWith('cli/client.ts', '../plugins/payments/index.js'))).toHaveLength(1)
+  })
 
   test.each([
     '../../../../core/index.js',

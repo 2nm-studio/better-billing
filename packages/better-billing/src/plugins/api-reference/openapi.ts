@@ -108,6 +108,7 @@ const addressOf = ({
     security: [],
     summary: title,
     tags: [tagName(plugin, group)],
+    'x-billing-incoming': true,
   },
 })
 

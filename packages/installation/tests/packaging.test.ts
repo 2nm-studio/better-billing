@@ -172,7 +172,13 @@ describe('les paquets installés dans un projet à part', () => {
 
     expect(manifest.publishConfig).toStrictEqual({ registry: LOCAL_REGISTRY })
     expect(manifest.sideEffects).toBe(false)
-    expect(Object.keys(manifest.dependencies)).toStrictEqual(['@mrleebo/prisma-ast', 'zod'])
+    expect(Object.keys(manifest.dependencies)).toStrictEqual([
+      '@clack/prompts',
+      '@mrleebo/prisma-ast',
+      'commander',
+      'jiti',
+      'zod',
+    ])
     expect(Object.keys(manifest.exports)).toStrictEqual([
       '.',
       './core',

@@ -6,7 +6,7 @@ export type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
 
 export interface ClientRoute {
   readonly method: HttpMethod
-  /** Sous `baseUrl` ; `{champ}` prend ce champ de l'entrée. */
+  /** L'adresse entière sur le serveur ; `{champ}` prend ce champ de l'entrée. */
   readonly path: string
 }
 
@@ -26,7 +26,7 @@ export type ClientOf<Server> = {
 
 export interface ClientOptions {
   readonly api: ClientApi
-  /** L'adresse de `$handler`, par exemple `https://exemple.com/api/billing`. */
+  /** Le serveur, par exemple `https://exemple.com` : chaque adresse de `api` s'y ajoute. */
   readonly baseUrl: string
   /** Pour les cookies d'un autre site : `'include'`. */
   readonly credentials?: RequestCredentials | undefined
@@ -102,7 +102,7 @@ const send = async (options: ClientOptions, name: string, input: object): Promis
   if (body) {
     headers.set('content-type', 'application/json')
   }
-  const url = `${options.baseUrl.replace(TRAILING_SLASHES, '')}/${path}`
+  const url = `${options.baseUrl.replace(TRAILING_SLASHES, '')}${path}`
   const request = options.fetch ?? fetch
   const response = await request(body ? url : `${url}${queryOf(fields)}`, {
     body: body ? JSON.stringify(Object.fromEntries(fields)) : null,
