@@ -228,7 +228,7 @@ describe('moved addresses', () => {
       const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
 
       await expect(answers(ask, host, tag)).resolves.toStrictEqual(ADDRESSES)
-      expect(seenByAuth.toSorted()).toStrictEqual(seen)
+      expect(seenByAuth.toSorted((a, b) => a - b)).toStrictEqual(seen)
     },
     60_000,
   )
