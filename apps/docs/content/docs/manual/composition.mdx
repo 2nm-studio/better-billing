@@ -318,6 +318,29 @@ get: {
 
 `action` peut manquer : le nom est alors `plugin.fonction`. `resource` peut manquer : l'appel ne vise aucun objet en particulier.
 
+Ce que `resource` renvoie :
+
+| Valeur | Effet |
+| --- | --- |
+| l'objet | `authorize` le reçoit, avec son type |
+| `null`, `undefined` ou une `BillingError` | introuvable : refusé, `authorize` n'est pas appelé |
+| `NO_RESOURCE` | cet appel ne vise aucun objet : `authorize` décide, sans `resource` |
+
+`NO_RESOURCE` sert quand une même fonction vise tantôt un objet, tantôt rien :
+
+```ts
+import { NO_RESOURCE } from '@2nm-studio/better-billing';
+
+resource: (ctx, { paymentId }) =>
+  paymentId ? ctx.db.find(payments, { id: paymentId }) : NO_RESOURCE,
+```
+
+Écrit dans le plugin, `access` garde son nom d'action dans les types. Rangé dans une constante, ajoutez `as const` : sans lui le nom devient `string` et l'action disparaît des types de `authorize`.
+
+```ts
+const readPayment = { action: 'payments.read', resource: loadPayment } as const;
+```
+
 **Votre application** décide, avec une seule fonction :
 
 ```ts title="billing.ts"
