@@ -75,7 +75,10 @@ export const planRoutes = ({
     write.set(`${handlers}.ts`, handlersFile(file, named))
   }
   const wanted = new Set<string>()
-  for (const prefix of new Set(Object.values(billing.$registry.prefixes).flat())) {
+  const { prefixes, publicPaths } = billing.$registry
+  // Les fichiers publics restent sous l'adresse de base, même si tous les plugins sont ailleurs.
+  const files = publicPaths.map((path) => path.slice(0, path.lastIndexOf('/')))
+  for (const prefix of new Set([...Object.values(prefixes).flat(), ...files])) {
     const directory = resolve(folder, `.${prefix}`)
     const path = join(directory, ROUTE_FILE)
     const content = routeFile(prefix, directory, handlers)

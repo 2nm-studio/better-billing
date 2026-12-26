@@ -70,6 +70,15 @@ export const Route = createFileRoute('/api/billing/$')({
 });
 ```
 
+La commande écrit ces fichiers pour vous, un par préfixe, plus celui des fichiers publics. Elle crée aussi `billing-route.ts`, à vous : complétez-y la lecture de l'appelant.
+
+```sh
+pnpm exec better-billing routes --from src/billing.ts --dir src/routes
+pnpm exec better-billing routes --check   # en CI : échoue si un fichier n'est plus à jour
+pnpm exec better-billing client --from src/billing.ts --out src/billing-api.ts
+```
+Relancez `routes` et `client` après un changement de `basePath` ou de `relativePath`.
+
 ### Express, et tout serveur HTTP de Node
 
 ```ts

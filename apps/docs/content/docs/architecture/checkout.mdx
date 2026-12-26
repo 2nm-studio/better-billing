@@ -17,7 +17,7 @@ Checkout sert aux paiements **que l'utilisateur fait lui-même**. Pour un encais
 | Jeton | `token` | la partie secrète du lien, comme une adresse pré-signée | un jeton d'authentification |
 | Cible | `target` | ce qu'on paie : `{ type, id }` | un montant |
 | Type payable | `payables` | un type de cible que checkout sait lire | une table de Billing |
-| Session hosted | `createHostedSession` | on reçoit un lien vers une page rendue côté serveur, par Billing ou par votre contrôleur | une page dessinée par le navigateur |
+| Session hosted | `createHostedSession` | on reçoit un lien vers une page déjà faite : celle de Billing ou la vôtre | une interface que vous montez dans votre application |
 | Session headless | `createHeadlessSession` | on reçoit un jeton ; le navigateur dessine et appelle `get` et `pay` | un paiement sans session |
 | Tentative | `attempt` | un essai de paiement chez un fournisseur | le paiement lui-même |
 | Expirée | `expired` | sans confirmation après le délai ; peut encore réussir | en échec |
@@ -34,7 +34,7 @@ Deux sortes de session, et le montant vient toujours du serveur.
 
 | Fonction | Renvoie | Qui dessine |
 | --- | --- | --- |
-| `createHostedSession` | `url`, `sessionId` | une page côté serveur : celle de Billing ou la vôtre |
+| `createHostedSession` | `url`, `sessionId` | la page de Billing (React déjà compilé) ou votre page côté serveur |
 | `createHeadlessSession` | `sessionId`, `token` | votre code dans le navigateur |
 
 `createHostedSession` est une fonction **serveur**. `createHeadlessSession` s'appelle aussi depuis le navigateur (`billingClient`, avec votre authentification et `authorize`).
@@ -157,6 +157,14 @@ test('mon authentification laisse passer les adresses publiques de Billing', asy
   }
 })
 ```
+
+### La page de Billing
+Elle est écrite en React avec React Router, **compilée à la publication** de la bibliothèque et servie par le cœur. Votre application n'installe ni React ni rien d'autre, et n'importe aucun composant. La page lit le jeton dans son adresse et le joint à ses appels.
+
+### TanStack Start, SDK client et middleware
+- **Routes :** `better-billing routes` écrit un fichier par préfixe, celui de checkout compris, où que vous l'ayez placé, et celui des fichiers publics. Relancez-le après un changement de `basePath` ou de `relativePath`.
+- **SDK client :** `better-billing client` suit les mêmes adresses. Régénérez-le après un changement.
+- **Middleware :** il est à vous. Les adresses de checkout (`billing.$registry.prefixes.checkout`) et les fichiers (`billing.$registry.publicPaths`) doivent passer sans connexion. Billing vérifie le jeton lui-même.
 
 <Mermaid
   chart={`sequenceDiagram
@@ -391,6 +399,7 @@ La page hosted et le mode headless lisent la même réponse.
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
+| Technique de la page de Billing | React et React Router, compilés à la publication | HTML écrit côté serveur, sans JavaScript | la page suit le paiement en direct, et le portail client emploiera la même technique | une page qui doit marcher sans JavaScript |
 | Design personnalisé | votre page, avec les fonctions du serveur | un composant donné au plugin puis compilé | pas d'étape de compilation à inventer | un moyen simple de charger un composant compilé |
 | Prix d'une cible | `payables.get` | montant passé à `createSession` | le prix est une règle métier | — |
 | Facture | émise par votre application | créée par checkout | elle connaît ses commandes ; certains paiements n'en ont pas | — |

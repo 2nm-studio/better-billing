@@ -91,7 +91,20 @@ La page envoie le jeton dans l'en-tête `x-billing-token` ; Billing le vérifie.
 ```ts
 app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
-**La route React Router** à l'adresse donnée dans `page` (la page de Billing, sans `page`, n'est pas encore là), suivie du jeton.
+## Adresses et middleware
+Checkout se déplace comme les autres plugins : `checkout({ basePath: '/caisse' })` ou `checkout({ relativePath: '/payer' })`. Après un changement, relancez `better-billing client`, et `better-billing routes` avec TanStack Start ([détails](/docs/manual/addresses)).
+
+Votre middleware de connexion est à vous. Il doit laisser passer sans compte les adresses de checkout et les fichiers publics : le payeur n'a que son lien, et Billing vérifie le jeton.
+
+```ts
+const open = [...billing.$registry.prefixes.checkout, ...billing.$registry.publicPaths];
+// '/api/billing/checkout', '/api/billing/public/logo.9f2a1c0b.svg', …
+```
+
+## Votre propre page
+Tant que la page de Billing n'est pas livrée, écrivez la vôtre. `CheckoutPage` sera retiré des exports à son arrivée.
+
+**La route React Router** à l'adresse donnée dans `page`, suivie du jeton.
 
 ```tsx
 import { CheckoutPage, checkoutHttpClient } from '@2nm-studio/better-billing/checkout/react';
