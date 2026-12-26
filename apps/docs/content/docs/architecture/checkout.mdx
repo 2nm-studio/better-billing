@@ -50,16 +50,33 @@ const { url } = await billing.checkout.createHostedSession({
 redirect(url) // {publicUrl}/api/billing/checkout/{jeton}
 ```
 
-Front et API déployés séparément : votre API crée la session et renvoie le lien.
+Front et API déployés séparément : votre API crée la session et renvoie le lien. `billing.$as(caller)` vérifie la personne avec votre fonction `authorize` :
 
 ```ts
+// billing.ts : qui peut faire payer quoi
+authorize: ({ action, caller, resource }) => {
+  if (action === 'checkout.create') return resource.payer?.id === caller.id // sa commande seulement
+  return caller.type === 'staff'
+}
+```
+
+```ts
+// server.ts
+import { AccessError } from '@2nm-studio/better-billing'
+
 app.post('/commandes/:id/payer', auth, async (c) => {
-  const { url } = await billing
-    .$as(c.get('caller'))
-    .checkout.createHostedSession({ target: { type: 'order', id: c.req.param('id') } })
-  return c.json({ url })
+  try {
+    const { url } = await billing
+      .$as(c.get('caller'))
+      .checkout.createHostedSession({ target: { type: 'order', id: c.req.param('id') } })
+    return c.json({ url })
+  } catch (error) {
+    if (error instanceof AccessError) return c.notFound() // pas sa commande, ou inexistante
+    throw error
+  }
 })
 ```
+Sans `$as`, `billing.checkout.createHostedSession` ne vérifie personne : c'est à réserver au code qui a déjà décidé.
 
 ### Hosted, votre page côté serveur
 `page` dit où mène le lien. La page est un contrôleur (MVC ou SSR) qui n'emploie que le SDK serveur.

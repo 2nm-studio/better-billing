@@ -111,6 +111,16 @@ describe('the two sessions', () => {
     ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
   })
 
+  it('checks the person when a server route creates a hosted link with $as', async () => {
+    const billing = await start()
+    const create = async (caller: typeof awa | null) =>
+      await billing.$as(caller).checkout.createHostedSession({ target })
+
+    await expect(create(awa)).resolves.toHaveProperty('url')
+    await expect(create(bruno)).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+    await expect(create(null)).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+  })
+
   it('pays from the browser with the token, through the client SDK', async () => {
     const billing = await start()
     const client = createBillingClient<typeof billing>({
