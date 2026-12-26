@@ -1,13 +1,13 @@
 ---
 id: BB-5
 title: Plugin subscriptions
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-24T02:10:54Z'
-updated_date: '2026-12-24T04:42:35Z'
+updated_date: '2026-12-26T20:57:58Z'
 field_updated_at:
-  status: '2026-12-24T04:42:26.405Z'
-  content: '2026-12-24T04:42:35.134Z'
+  status: '2026-12-26T20:57:58.285Z'
+  content: '2026-12-26T20:57:58.285Z'
 labels:
   - plugin
 dependencies: []
@@ -28,6 +28,9 @@ workflow_history:
     status: Verification
   - at: '2026-12-24T04:42:35Z'
     checked: {ac: [5]}
+  - at: '2026-12-26T20:57:58Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -53,4 +56,6 @@ Implémenté sur la branche feature/plugins-catalog-subscriptions-entitlements (
 24/12 : règle demandée par Mahmoud écrite dans les pages subscriptions et entitlements, à valider. Code inchangé : prorata figé à la demande ; un supplément de places confirmé après l'échéance ne donne aucun jour (lu dans settleSeats, pas testé).
 
 24/12 : règle « tout part de la confirmation » validée par Mahmoud puis implémentée (tests d'abord, PostgreSQL et MySQL, Drizzle et Prisma), playground et pages à jour.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

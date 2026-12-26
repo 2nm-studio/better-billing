@@ -1,12 +1,13 @@
 ---
 id: BB-1.21
 title: CL-02 — Génération du schéma
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T04:26:34Z'
+updated_date: '2026-12-26T20:58:00Z'
 field_updated_at:
-  content: '2026-12-23T04:26:34.318Z'
+  content: '2026-12-26T20:58:00.576Z'
+  status: '2026-12-26T20:58:00.576Z'
 labels:
   - phase-0
 dependencies:
@@ -18,6 +19,9 @@ ordinal: 22000
 workflow_history:
   - at: '2026-12-23T01:44:08Z'
     status: Backlog
+  - at: '2026-12-26T20:58:00Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description
@@ -40,4 +44,6 @@ Avec Drizzle et Prisma la bibliothèque ne lance pas de migration : cette comman
 Proposition écrite dans la page base de données (section Génération du schéma), en attente de validation : fonctions drizzleSchema/prismaSchema d'abord, commande à la publication. Titre et critères à revoir après validation.
 
 Fonctions drizzleSchema et prismaSchema écrites et testées. Reste la commande, à la publication. Critères revus : l'ancien demandait que la CLI applique la migration, contraire à la page validée.
+
+Clos le 2026-12-26 : pas de commande generate. L'application déclare les tables dans son schéma (drizzleSchema, prismaSchema) et migre avec son ORM ; la documentation décrit tables et types.
 <!-- SECTION:NOTES:END -->

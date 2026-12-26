@@ -1,13 +1,13 @@
 ---
 id: BB-1.26
 title: 'DA-01.3 — Types de champs : instant, jour, grand entier, JSON et référence'
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T18:56:29Z'
-updated_date: '2026-12-23T19:28:03Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  status: '2026-12-23T19:28:03.723Z'
-  content: '2026-12-23T19:28:03.723Z'
+  status: '2026-12-26T20:57:57.914Z'
+  content: '2026-12-26T20:57:57.914Z'
 labels: []
 dependencies: []
 parent_task_id: BB-1
@@ -20,6 +20,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1, 2, 3]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -39,4 +42,6 @@ Les tables ne connaissent que id, string, integer, boolean et enum. Une facture 
 
 <!-- SECTION:NOTES:BEGIN -->
 Codé. Éprouvé : PostgreSQL 17 avec Drizzle et Prisma (338 tests), MySQL 8.4 avec Drizzle (201 tests, 1 à deux ORM non prévu). Non éprouvé : Prisma sur MySQL, SQLite à l'exécution.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

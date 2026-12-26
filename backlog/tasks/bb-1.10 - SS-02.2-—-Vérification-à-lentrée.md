@@ -1,13 +1,13 @@
 ---
 id: BB-1.10
 title: SS-02.2 — Vérification à l'entrée
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
-updated_date: '2026-12-23T10:48:09Z'
+updated_date: '2026-12-26T20:57:56Z'
 field_updated_at:
-  status: '2026-12-23T10:48:09.890Z'
-  content: '2026-12-23T10:48:09.890Z'
+  status: '2026-12-26T20:57:56.905Z'
+  content: '2026-12-26T20:57:56.905Z'
 labels:
   - phase-0
 dependencies:
@@ -27,6 +27,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1, 2]}
+  - at: '2026-12-26T20:57:56Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -53,4 +56,6 @@ Un appelant distant ne doit voir que ce que l'hôte autorise. Capacité SS-02.2 
 23/12 : page HTTP complétée (composition de l'entrée : chemin, paramètres, corps, conversion par le JSON Schema, contrôles au démarrage).
 
 23/12 : appels HTTP vérifiés par la règle d'accès ; BB-1 AC 2 couvert par tests/http.test.ts. Webhooks reportés au premier prestataire.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

@@ -1,13 +1,13 @@
 ---
 id: BB-1.20
 title: CL-01 — Installation depuis pnpr
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-24T00:01:54Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  status: '2026-12-24T00:01:54.878Z'
-  content: '2026-12-24T00:01:54.878Z'
+  status: '2026-12-26T20:57:57.409Z'
+  content: '2026-12-26T20:57:57.409Z'
 labels:
   - phase-0
 dependencies:
@@ -44,6 +44,9 @@ workflow_history:
     from: In Progress
     status: Verification
     checked: {ac: [1, 3]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -77,4 +80,6 @@ Malea RH Suite doit pouvoir installer des paquets réels. Capacité CL-01 du PBS
 2026-12-24 : page validée par Mahmoud et codée. Cœur et plugins officiels dans le paquet principal (0.0.1), prestataires en paquets à part, packages/core supprimé. AC2 à refaire avec 0.0.1, publication à autoriser.
 
 2026-12-24 : 0.0.1 publié sur pnpr et installé dans un projet vide avec les témoins (mêmes réponses, une seule copie du paquet). Les paquets 0.0.0 restent sur le registre local.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

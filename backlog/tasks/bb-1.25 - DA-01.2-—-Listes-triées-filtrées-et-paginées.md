@@ -1,13 +1,13 @@
 ---
 id: BB-1.25
 title: DA-01.2 — Listes triées, filtrées et paginées
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T14:47:22Z'
-updated_date: '2026-12-23T18:02:22Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  content: '2026-12-23T18:02:22.439Z'
-  status: '2026-12-23T18:02:22.439Z'
+  status: '2026-12-26T20:57:57.788Z'
+  content: '2026-12-26T20:57:57.788Z'
 labels: []
 dependencies: []
 parent_task_id: BB-1
@@ -20,6 +20,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1, 2, 3]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -41,4 +44,6 @@ Un plugin ne sait aujourd'hui lister que les premières lignes égales à des va
 23/12 : OU demandé par Mahmoud (clé OR, un seul niveau).
 
 23/12 : page validée par Mahmoud, puis codé (TDD). Prouvé avec Drizzle et Prisma sur PostgreSQL, avec Drizzle sur MySQL. Restent Prisma sur MySQL et SQLite.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

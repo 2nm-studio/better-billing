@@ -1,13 +1,13 @@
 ---
 id: BB-4
 title: Plugin payments
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-24T01:25:30Z'
-updated_date: '2026-12-24T03:08:00Z'
+updated_date: '2026-12-26T20:57:58Z'
 field_updated_at:
-  status: '2026-12-24T03:05:16.591Z'
-  content: '2026-12-24T03:08:00.844Z'
+  status: '2026-12-26T20:57:58.163Z'
+  content: '2026-12-26T20:57:58.163Z'
 labels:
   - plugin
 dependencies: []
@@ -26,6 +26,9 @@ workflow_history:
     checked: {ac: [3, 4]}
   - at: '2026-12-24T03:08:00Z'
     checked: {ac: [2]}
+  - at: '2026-12-26T20:57:58Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -50,4 +53,6 @@ Pages architecture/payments validées par Mahmoud le 24/12. Attend l'évolution 
 24/12 : payments et le règlement manuel codés. PostgreSQL (Drizzle, Prisma) et MySQL avec Prisma prouvés ; Drizzle sur MySQL bloqué par DRAFT-3, critère 2 non coché. Parcours playground et e2e, manuel écrit.
 
 24/12 : Drizzle sur MySQL débloqué (BB-8), critère 2 prouvé.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

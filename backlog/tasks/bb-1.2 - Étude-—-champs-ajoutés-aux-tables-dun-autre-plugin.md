@@ -1,13 +1,13 @@
 ---
 id: BB-1.2
 title: Étude — champs ajoutés aux tables d'un autre plugin
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T05:34:09Z'
+updated_date: '2026-12-26T20:57:56Z'
 field_updated_at:
-  content: '2026-12-23T05:34:09.116Z'
-  status: '2026-12-23T05:34:09.115Z'
+  status: '2026-12-26T20:57:56.405Z'
+  content: '2026-12-26T20:57:56.405Z'
 labels:
   - phase-0
 dependencies: []
@@ -21,6 +21,9 @@ workflow_history:
     from: Backlog
     status: Verification
     checked: {ac: [1, 2, 3, 4, 5, 6, 7]}
+  - at: '2026-12-26T20:57:56Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -44,4 +47,6 @@ Chaque plugin possède son schéma, mais un plugin doit pouvoir ajouter un champ
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-23 : Mahmoud valide la composition avant génération. Préfixe billing_ pour le cœur et les plugins officiels, libre pour un tiers.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

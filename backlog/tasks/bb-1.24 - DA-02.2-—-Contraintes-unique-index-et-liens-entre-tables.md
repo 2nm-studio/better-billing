@@ -1,13 +1,13 @@
 ---
 id: BB-1.24
 title: 'DA-02.2 — Contraintes : unique, index et liens entre tables'
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T05:52:15Z'
-updated_date: '2026-12-23T06:02:42Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  status: '2026-12-23T06:02:42.461Z'
-  content: '2026-12-23T06:02:42.462Z'
+  status: '2026-12-26T20:57:57.660Z'
+  content: '2026-12-26T20:57:57.660Z'
 labels:
   - phase-0
 dependencies: []
@@ -24,6 +24,9 @@ workflow_history:
     from: In Progress
     status: Verification
     checked: {ac: [1, 2, 3, 4, 5, 6, 7]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -42,3 +45,9 @@ Les plugins doivent pouvoir interdire les doublons, accélérer une recherche et
 - [x] #6 Mahmoud valide la proposition
 - [x] #7 references avec onDelete vers une table du plugin ou d'un plugin requis ; cascade par défaut, restrict écrit sur les liens d'historique
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
+<!-- SECTION:NOTES:END -->

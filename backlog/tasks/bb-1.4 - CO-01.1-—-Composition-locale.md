@@ -1,13 +1,13 @@
 ---
 id: BB-1.4
 title: CO-01.1 — Composition locale
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T03:08:52Z'
+updated_date: '2026-12-26T20:57:56Z'
 field_updated_at:
-  status: '2026-12-23T02:38:44.523Z'
-  content: '2026-12-23T03:08:52.331Z'
+  status: '2026-12-26T20:57:56.529Z'
+  content: '2026-12-26T20:57:56.529Z'
 labels:
   - phase-0
 dependencies: []
@@ -24,6 +24,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1, 2]}
+  - at: '2026-12-26T20:57:56Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -46,4 +49,6 @@ Installer et composer un plugin est la base de tout le reste. Capacité CO-01.1 
 Parcours playground de la composition livré (apps/playground, React Router v8 + Vite) avec test e2e tests/playground/composition.e2e.ts (moli-layout). Remettre le plugin retiré : vérifié à la main seulement (le moteur moli 0.0.1 voit comme masqués les éléments ajoutés après chargement). Étape 7 à faire : cohérence docs/code, dont provider décrit comme un plugin alors que le cœur n'accepte qu'un remplissage de slot.
 
 Manuel utilisateur de la composition écrit (apps/docs, manual/composition) ; exemples compilés et exécutés avant rédaction.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

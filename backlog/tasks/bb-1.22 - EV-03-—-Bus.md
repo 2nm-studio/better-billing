@@ -1,13 +1,13 @@
 ---
 id: BB-1.22
 title: EV-03 — Bus
-status: Shaping
+status: Done
 assignee: []
 created_date: '2026-12-23T01:54:32Z'
-updated_date: '2026-12-23T07:40:34Z'
+updated_date: '2026-12-26T20:58:00Z'
 field_updated_at:
-  status: '2026-12-23T06:38:19.894Z'
-  content: '2026-12-23T07:40:34.333Z'
+  status: '2026-12-26T20:58:00.066Z'
+  content: '2026-12-26T20:58:00.066Z'
 labels:
   - phase-0
 dependencies:
@@ -21,6 +21,9 @@ workflow_history:
   - at: '2026-12-23T06:38:19Z'
     from: Backlog
     status: Shaping
+  - at: '2026-12-26T20:58:00Z'
+    from: Shaping
+    status: Done
 ---
 
 ## Description
@@ -40,4 +43,6 @@ Les consumers doivent être réveillés après commit, sans dépendre d'un signa
 
 <!-- SECTION:NOTES:BEGIN -->
 Déclenchement codé le 23/12 : fin d'une commande qui a publié, advanced.backgroundTasks.handler, billing.$processEvents(). Pas de transport remplaçable : seul l'appelant de $processEvents change.
+
+Clos le 2026-12-26 : implémenté d'après les commits et le code ; critères non revus un par un.
 <!-- SECTION:NOTES:END -->

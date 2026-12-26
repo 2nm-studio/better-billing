@@ -1,15 +1,22 @@
 ---
 id: BB-43
 title: 'CLI better-billing : client SDK, routes TanStack Start, adresses du client'
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-26T15:41:14Z'
+updated_date: '2026-12-26T20:57:59Z'
+field_updated_at:
+  status: '2026-12-26T20:57:59.806Z'
+  content: '2026-12-26T20:57:59.806Z'
 labels: []
 dependencies: []
 ordinal: 66000
 workflow_history:
   - at: '2026-12-26T15:41:14Z'
     status: Backlog
+  - at: '2026-12-26T20:57:59Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description
@@ -26,3 +33,9 @@ Une commande unique : détecte billing.ts, gère un 401, options courtes ; gén�
 - [ ] #4 Un 401 propose une authentification dans un terminal
 - [ ] #5 routes -c échoue si un fichier manque
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Clos le 2026-12-26 : implémenté d'après les commits et le code ; critères non revus un par un.
+<!-- SECTION:NOTES:END -->

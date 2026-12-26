@@ -1,13 +1,13 @@
 ---
 id: BB-8
 title: 'Cœur : nom de clé étrangère trop long sur MySQL'
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-24T03:02:37Z'
-updated_date: '2026-12-24T03:08:00Z'
+updated_date: '2026-12-26T20:57:59Z'
 field_updated_at:
-  status: '2026-12-24T03:08:00.715Z'
-  content: '2026-12-24T03:08:00.715Z'
+  status: '2026-12-26T20:57:59.161Z'
+  content: '2026-12-26T20:57:59.161Z'
 labels:
   - idee-coeur
 dependencies: []
@@ -17,6 +17,9 @@ workflow_history:
   - at: '2026-12-24T03:08:00Z'
     from: Backlog
     status: Verification
+  - at: '2026-12-26T20:57:59Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -29,4 +32,6 @@ Module : payments. Besoin : table billing_payment_transitions reliée à billing
 
 <!-- SECTION:NOTES:BEGIN -->
 24/12 : accord de Mahmoud. Le cœur nomme la clé quand le nom de Drizzle dépasse 63 caractères. Test generation.test.ts ; PostgreSQL et MySQL verts.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

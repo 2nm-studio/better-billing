@@ -1,13 +1,13 @@
 ---
 id: BB-9
 title: 'Cœur : tâches planifiées'
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-24T04:02:49Z'
-updated_date: '2026-12-24T04:51:59Z'
+updated_date: '2026-12-26T20:57:58Z'
 field_updated_at:
-  content: '2026-12-24T04:51:59.935Z'
-  status: '2026-12-24T04:51:59.935Z'
+  status: '2026-12-26T20:57:58.534Z'
+  content: '2026-12-26T20:57:58.534Z'
 labels:
   - coeur
 dependencies: []
@@ -19,6 +19,9 @@ workflow_history:
     from: Backlog
     status: Verification
     checked: {ac: [1, 2, 3]}
+  - at: '2026-12-26T20:57:58Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -40,4 +43,6 @@ Un plugin déclare une tâche périodique ; l'application branche le moteur (cro
 24/12 : à la demande de Mahmoud, pas de table de suivi dans le cœur ; coordination et historique au moteur. Page ajustée.
 
 24/12 : page validée, cœur et paquet @2nm-studio/better-billing-croner (croner 11.2.0) codés, playground et manuel. 557/557 tests du cœur avec --maxWorkers=3 ; délais dépassés quand la machine est chargée.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

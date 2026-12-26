@@ -1,13 +1,13 @@
 ---
 id: BB-1.13
 title: DA-03 — Atomicité
-status: Specified
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
-updated_date: '2026-12-23T07:40:34Z'
+updated_date: '2026-12-26T20:57:59Z'
 field_updated_at:
-  status: '2026-12-23T07:17:34.083Z'
-  content: '2026-12-23T07:40:34.462Z'
+  status: '2026-12-26T20:57:59.943Z'
+  content: '2026-12-26T20:57:59.943Z'
 labels:
   - phase-0
 dependencies:
@@ -25,6 +25,9 @@ workflow_history:
   - at: '2026-12-23T07:17:34Z'
     from: Verification
     status: Specified
+  - at: '2026-12-26T20:57:59Z'
+    from: Specified
+    status: Done
 ---
 
 ## Description
@@ -44,4 +47,6 @@ workflow_history:
 
 <!-- SECTION:NOTES:BEGIN -->
 Tour par plugin codé le 23/12 (src/database/turns.ts, table billing_turns). Prouvé avec Drizzle et Prisma sur PostgreSQL ; MySQL et SQLite non exécutés (périmètre actuel : PostgreSQL), AC 3 reste ouvert.
+
+Clos le 2026-12-26 : implémenté d'après les commits et le code ; critères non revus un par un.
 <!-- SECTION:NOTES:END -->

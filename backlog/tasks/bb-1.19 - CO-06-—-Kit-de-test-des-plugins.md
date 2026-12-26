@@ -1,13 +1,13 @@
 ---
 id: BB-1.19
 title: CO-06 — Kit de test des plugins
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-24T00:49:47Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  status: '2026-12-24T00:49:47.770Z'
-  content: '2026-12-24T00:49:47.771Z'
+  status: '2026-12-26T20:57:57.282Z'
+  content: '2026-12-26T20:57:57.282Z'
 labels:
   - phase-0
 dependencies:
@@ -23,6 +23,9 @@ workflow_history:
     from: Backlog
     status: Verification
     checked: {ac: [1, 2, 3]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -42,4 +45,6 @@ Des sessions parallèles doivent éprouver un plugin seul. Capacité CO-06 du PB
 
 <!-- SECTION:NOTES:BEGIN -->
 Banc dans packages/better-billing/tests/kit (non publié), horloge advanced.clock et ctx.now(). Droits par billing.$as, reprise par $processEvents, frontières par le test du dépôt.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

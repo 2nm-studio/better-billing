@@ -1,13 +1,13 @@
 ---
 id: BB-1.17
 title: EV-01.1 — Capture et stockage des événements
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-23T06:35:10Z'
+updated_date: '2026-12-26T20:57:57Z'
 field_updated_at:
-  status: '2026-12-23T06:35:10.916Z'
-  content: '2026-12-23T06:35:10.916Z'
+  status: '2026-12-26T20:57:57.031Z'
+  content: '2026-12-26T20:57:57.031Z'
 labels:
   - phase-0
 dependencies:
@@ -26,6 +26,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1, 2, 3, 4]}
+  - at: '2026-12-26T20:57:57Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -46,4 +49,6 @@ Le cœur écrit chaque fait avec les données, pour ne jamais le perdre. Capacit
 
 <!-- SECTION:NOTES:BEGIN -->
 Codé : tx.publish, tables billing_events et billing_event_counters, numéro pris en fin de transaction, schémas de contrats obligatoirement descriptibles en JSON Schema. Tests sur PGlite et PostgreSQL 17 (publications simultanées), playground avec PGlite. Reste hors ticket : livraison (BB-1.18, BB-1.22).
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

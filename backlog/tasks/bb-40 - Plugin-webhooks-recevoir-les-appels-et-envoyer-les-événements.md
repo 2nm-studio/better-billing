@@ -1,9 +1,13 @@
 ---
 id: BB-40
 title: 'Plugin webhooks : recevoir les appels et envoyer les événements'
-status: Specified
+status: Done
 assignee: []
 created_date: '2026-12-26T09:03:32Z'
+updated_date: '2026-12-26T20:57:59Z'
+field_updated_at:
+  status: '2026-12-26T20:57:59.417Z'
+  content: '2026-12-26T20:57:59.417Z'
 labels: []
 dependencies: []
 type: feature
@@ -11,6 +15,9 @@ ordinal: 63000
 workflow_history:
   - at: '2026-12-26T09:03:32Z'
     status: Specified
+  - at: '2026-12-26T20:57:59Z'
+    from: Specified
+    status: Done
 ---
 
 ## Description
@@ -27,3 +34,9 @@ Décidé avec Mahmoud le 2026-12-26. Page : apps/docs architecture/webhooks, à 
 - [ ] #4 payments perd sa réception et exporte events ; Notch Pay exporte notchPayWebhook
 - [ ] #5 Parcours dans le playground et manuel
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Clos le 2026-12-26 : implémenté d'après les commits et le code ; critères non revus un par un.
+<!-- SECTION:NOTES:END -->

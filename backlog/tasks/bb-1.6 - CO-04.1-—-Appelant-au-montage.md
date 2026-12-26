@@ -1,13 +1,13 @@
 ---
 id: BB-1.6
 title: CO-04.1 — Appelant au montage
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-23T01:44:06Z'
-updated_date: '2026-12-23T10:48:09Z'
+updated_date: '2026-12-26T20:57:56Z'
 field_updated_at:
-  status: '2026-12-23T10:48:09.761Z'
-  content: '2026-12-23T10:48:09.761Z'
+  status: '2026-12-26T20:57:56.653Z'
+  content: '2026-12-26T20:57:56.653Z'
 labels:
   - phase-0
 dependencies:
@@ -28,6 +28,9 @@ workflow_history:
     from: Shaping
     status: Verification
     checked: {ac: [1]}
+  - at: '2026-12-26T20:57:56Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -55,4 +58,6 @@ Page d'autorisation proposée le 23/12 : identify arrive avec la page HTTP ; le 
 23/12 : Mahmoud écarte identify : le middleware du framework identifie et donne caller à billing.$handler. Page HTTP corrigée ; authorize reste sur createBilling, à confirmer.
 
 23/12 : page HTTP validée par Mahmoud et codée (billing.$handler, http par fonction, 290 tests, 229 sur PostgreSQL). identify remplacé par le middleware de l'application qui donne caller : AC 1 à relire avec ce choix.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->

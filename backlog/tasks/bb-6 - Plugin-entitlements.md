@@ -1,13 +1,13 @@
 ---
 id: BB-6
 title: Plugin entitlements
-status: Verification
+status: Done
 assignee: []
 created_date: '2026-12-24T02:25:02Z'
-updated_date: '2026-12-24T03:48:54Z'
+updated_date: '2026-12-26T20:57:58Z'
 field_updated_at:
-  status: '2026-12-24T03:48:54.210Z'
-  content: '2026-12-24T03:48:54.210Z'
+  status: '2026-12-26T20:57:58.409Z'
+  content: '2026-12-26T20:57:58.409Z'
 labels:
   - plugin
 dependencies: []
@@ -20,6 +20,9 @@ workflow_history:
     from: Backlog
     status: Verification
     checked: {ac: [1, 2, 3, 4]}
+  - at: '2026-12-26T20:57:58Z'
+    from: Verification
+    status: Done
 ---
 
 ## Description
@@ -40,4 +43,6 @@ Plugin officiel des droits d'un client (attributions, consommation, places). Con
 
 <!-- SECTION:NOTES:BEGIN -->
 Implémenté sur la branche feature/plugins-catalog-subscriptions-entitlements (non fusionnée dans develop). Pages : apps/docs, architecture/products-and-access/entitlements et manual/entitlements. Parcours : playground, page Abonnements. Suite multi-bases : tests/products-db.
+
+Clos le 2026-12-26 sur décision de Mahmoud (vérification par le playground ; critères non revus un par un).
 <!-- SECTION:NOTES:END -->
