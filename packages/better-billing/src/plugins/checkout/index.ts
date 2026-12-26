@@ -15,54 +15,76 @@ import * as sessions from './internal/sessions.js'
 import { sessions as sessionsTable } from './repository/tables.js'
 
 export type { Brand, PartialPayment, SessionView } from './contract/index.js'
-export { invoiceTarget } from './contract/index.js'
-
-const SESSION = 'checkout-session'
-
-const contract = contracts.checkoutApi.define([
-  contracts.createSession,
-  contracts.cancelSession,
-  contracts.resolve,
-  contracts.get,
-  contracts.pay,
-  contracts.document,
-  contracts.regenerateDocument,
-])
+export type { Payable, Payables, PayableType } from './internal/sessions.js'
 
 /** Le jeton du lien ouvre sa session, et elle seule. */
 const holderOf = async (ctx: sessions.Reading, token: string, input: unknown) => {
   const found = await sessions.resolveToken(ctx, token)
   const asked = typeof input === 'object' && input && 'sessionId' in input && input.sessionId
-  return found && found.sessionId === asked ? { id: found.sessionId, type: SESSION } : undefined
+  return found && found.sessionId === asked
+    ? { id: found.sessionId, type: sessions.SESSION }
+    : undefined
 }
 
 const own = <const Action extends string>(action: Action) => ({
   action,
   resource: async (ctx: sessions.Reading, { sessionId }: { sessionId: string }) =>
     await sessions.find(ctx, sessionId),
-  token: { header: 'x-checkout-token', verify: holderOf },
+  token: { header: 'x-billing-token', verify: holderOf },
 })
 
 export interface CheckoutOptions extends MountOptions {
   /** Ordonne, renomme ou masque les boutons de la page. */
   readonly options?: sessions.ArrangeOptions
-  /** Le chemin de votre page de paiement, par exemple `/paiement` : le jeton y est ajouté. */
-  readonly page: string
+  /** Le chemin de votre page de paiement ; absent, le lien mène à la page de Billing. */
+  readonly page?: string | undefined
   /** Le nom de domaine de cette page, s'il diffère du `publicUrl` de `createBilling`. */
   readonly publicUrl?: string | undefined
 }
 
-export const checkout = <const Schema extends SchemaOptions = Record<never, never>>({
+/** `billing.$as` et le navigateur passent ici ; votre serveur, non. */
+const creating = <Type extends string>(payables: sessions.Payables, fromBrowser: boolean) => ({
+  action: 'checkout.create' as const,
+  resource: async (
+    ctx: sessions.Reading,
+    { partial, target }: { partial?: unknown; target: { id: string; type: Type } },
+  ) =>
+    // Le payeur ne s'accorde pas lui-même des tranches.
+    fromBrowser && partial ? null : await sessions.itemOf(ctx, payables, target),
+})
+
+export const checkout = <
+  const Schema extends SchemaOptions = Record<never, never>,
+  const Declared extends sessions.Payables = Record<never, never>,
+>({
   schema,
   basePath,
   relativePath,
   options: arrange = (offered) => offered,
   page,
+  payables,
   publicUrl,
 }: CheckoutOptions & {
+  /** Vos types de cibles ; `invoice` est fourni quand `invoicing` est là. */
+  readonly payables?: Declared | undefined
   readonly schema?: Schema | undefined
-}) =>
-  definePlugin(contract, {
+} = {}) => {
+  type Type = (keyof Declared & string) | 'invoice'
+  const declared: sessions.Payables = payables ?? {}
+  const createHostedSession = contracts.hostedSession<Type>()
+  const createHeadlessSession = contracts.headlessSession<Type>()
+  const contract = contracts.checkoutApi.define([
+    createHostedSession,
+    createHeadlessSession,
+    contracts.cancelSession,
+    contracts.resolve,
+    contracts.get,
+    contracts.pay,
+    contracts.document,
+    contracts.regenerateDocument,
+  ])
+
+  return definePlugin(contract, {
     basePath,
     relativePath,
     schema,
@@ -71,10 +93,21 @@ export const checkout = <const Schema extends SchemaOptions = Record<never, neve
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         handler: async (ctx, { sessionId }) => await sessions.cancelSession(ctx, sessionId),
       },
-      createSession: {
+      createHeadlessSession: {
+        access: creating<Type>(declared, true),
+        target: ({ target }) => target,
+        handler: async (ctx, input) => await sessions.createSession(ctx, declared, input),
+        http: true,
+      },
+      createHostedSession: {
+        access: creating<Type>(declared, false),
         target: ({ target }) => target,
         handler: async (ctx, input) =>
-          await sessions.createSession({ page, publicUrl }, ctx, input),
+          await sessions.createHosted(
+            ctx,
+            { payables: declared, where: { page, publicUrl } },
+            input,
+          ),
       },
       pay: {
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
@@ -122,5 +155,6 @@ export const checkout = <const Schema extends SchemaOptions = Record<never, neve
     requires: [listOptions, listPayments, startAttempt],
     tables: [sessionsTable],
   })
+}
 
 export type { Reading } from './internal/sessions.js'

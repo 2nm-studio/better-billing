@@ -52,7 +52,7 @@ export const checkoutHttpClient = ({
   sessionId,
   token,
 }: HttpClientOptions): CheckoutClient => {
-  const headers = { 'x-checkout-token': token }
+  const headers = { 'x-billing-token': token }
   const read = async <Value>(name: string, query: Record<string, string>): Promise<Value> =>
     await answer<Value>(
       await fetch(`${checkoutPath}/${name}?${new URLSearchParams(query)}`, { headers }),

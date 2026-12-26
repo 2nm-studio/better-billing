@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { checkout } from '../src/plugins/checkout/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { openOrder, orderPayable } from './checkout-fixtures.js'
 import { testBilling } from './kit/index.js'
 
 const closers: (() => Promise<void>)[] = []
@@ -16,11 +17,11 @@ const linkOf = async (publicUrl: string | undefined, own?: string): Promise<stri
     publicUrl,
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ page: '/paiement', publicUrl: own }),
+      checkout({ page: '/paiement', payables: { order: orderPayable }, publicUrl: own }),
     ],
   })
   closers.push(kit.close)
-  const session = await kit.billing.checkout.createSession({
+  const session = await openOrder(kit.billing, {
     amountMinor: 5000,
     currency: 'XAF',
     payer: { id: 'awa', type: 'user' },

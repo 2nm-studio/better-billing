@@ -16,11 +16,16 @@ export type ClientApi = Readonly<Record<string, ClientRoute>>
 /** Une réponse arrive en JSON : un instant y est un texte. */
 type Wire<T> = T extends Date ? string : T extends object ? { [K in keyof T]: Wire<T[K]> } : T
 
+export interface CallOptions {
+  /** Le jeton d'une session de paiement : il ouvre cette session, sans compte. */
+  readonly token?: string | undefined
+}
+
 export type ClientOf<Server> = {
   [K in keyof Server as K extends `$${string}` ? never : K]: Server[K] extends (
     ...input: infer Input
   ) => Promise<infer Output>
-    ? (...input: Input) => Promise<Wire<Output>>
+    ? (...input: [...Input, options?: CallOptions]) => Promise<Wire<Output>>
     : ClientOf<Server[K]>
 }
 
@@ -86,7 +91,12 @@ const refusalOf = async (response: Response): Promise<BillingClientError> => {
   })
 }
 
-const send = async (options: ClientOptions, name: string, input: object): Promise<unknown> => {
+const send = async (
+  options: ClientOptions,
+  name: string,
+  input: object,
+  { token }: CallOptions,
+): Promise<unknown> => {
   const route = options.api[name]
   if (!route) {
     throw new Error(`better-billing: "${name}" is not in the description; generate it again`)
@@ -99,6 +109,9 @@ const send = async (options: ClientOptions, name: string, input: object): Promis
   })
   const body = WITH_BODY.has(route.method)
   const headers = new Headers(await options.headers?.())
+  if (token) {
+    headers.set('x-billing-token', token)
+  }
   if (body) {
     headers.set('content-type', 'application/json')
   }
@@ -119,7 +132,8 @@ const send = async (options: ClientOptions, name: string, input: object): Promis
 /** `client.payments.manual.confirm(…)` : le chemin des propriétés nomme la fonction. */
 const branch = (options: ClientOptions, names: readonly string[]): unknown =>
   new Proxy(() => undefined, {
-    apply: async (_target, _this, [input = {}]) => await send(options, names.join('.'), input),
+    apply: async (_target, _this, [input = {}, call = {}]) =>
+      await send(options, names.join('.'), input, call),
     get: (_target, key) =>
       // `then` : sans quoi `await client` prendrait le client pour une promesse.
       typeof key === 'symbol' || key === 'then' ? undefined : branch(options, [...names, key]),

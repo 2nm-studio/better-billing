@@ -10,6 +10,7 @@ import {
   manualProvider,
   mobileMoneyTransfer,
 } from '../src/plugins/payments/manual/index.js'
+import { openOrder, orderPayable } from './checkout-fixtures.js'
 import { testBilling } from './kit/index.js'
 
 const BANK_TEXT = /25\s000\sFCFA.*Clinique.*UBA.*123/su
@@ -37,11 +38,15 @@ const session = async (methods: readonly ManualMethod[], currency = 'XAF') => {
   const kit = await testBilling({
     plugins: [
       payments({ providers: [manualProvider({ methods })] }),
-      checkout({ page: '/pay', publicUrl: 'https://clinique.example' }),
+      checkout({
+        page: '/pay',
+        payables: { order: orderPayable },
+        publicUrl: 'https://clinique.example',
+      }),
     ],
   })
   closers.push(kit.close)
-  const { sessionId } = await kit.billing.checkout.createSession({
+  const { sessionId } = await openOrder(kit.billing, {
     amountMinor: 25_000,
     currency,
     payer: { id: 'awa', type: 'patient' },
@@ -94,7 +99,7 @@ describe('declared manual methods', () => {
 
   it('writes the amount the page proposes, even when a smaller part is allowed', async () => {
     const { billing } = await session([bankTransfer(uba)])
-    const { sessionId } = await billing.checkout.createSession({
+    const { sessionId } = await openOrder(billing, {
       amountMinor: 25_000,
       currency: 'XAF',
       partial: { minimumMinor: 10_000, mode: 'free' },

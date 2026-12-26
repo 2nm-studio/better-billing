@@ -1,5 +1,4 @@
 // Le portail de paiement : la clinique ouvre un lien, Awa paie, le guichet confirme.
-import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
 import type { CheckoutClient } from '@2nm-studio/better-billing/checkout/react'
 import { CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -46,9 +45,9 @@ const openSession = async (): Promise<Opened> => {
     ...stay,
     idempotencyKey: crypto.randomUUID(),
   })
-  return await billing.checkout.createSession({
+  return await billing.checkout.createHostedSession({
     partial: { minimumMinor: 10_000, mode: 'free' },
-    target: invoiceTarget(invoiceId),
+    target: { id: invoiceId, type: 'invoice' },
   })
 }
 

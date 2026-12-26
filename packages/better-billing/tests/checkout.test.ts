@@ -1,17 +1,22 @@
 /** Le portail de paiement : un lien, une page, un paiement (BB-14). */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkout, invoiceTarget } from '../src/plugins/checkout/index.js'
+import { checkout } from '../src/plugins/checkout/index.js'
 import { checkoutHttpClient } from '../src/plugins/checkout/react/client.js'
 import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { openOrder, orderPayable } from './checkout-fixtures.js'
 import { contacts, settings, stay } from './invoicing/settings.js'
 import { testBilling, testClock } from './kit/index.js'
 
 const NOW = '2027-01-15T08:00:00.000Z'
 const URL_BASE = 'https://clinique.example/pay'
-const PAGE = { page: '/pay', publicUrl: 'https://clinique.example' }
+const PAGE = {
+  page: '/pay',
+  payables: { order: orderPayable },
+  publicUrl: 'https://clinique.example',
+}
 const awa = { id: 'awa', type: 'patient' }
 const order = { id: 'order-7', type: 'order' }
 const direct = { amountMinor: 30_000, currency: 'XAF', payer: awa, target: order }
@@ -82,7 +87,7 @@ const wire = (sessionId: string, amountMinor: number, reference = 'VIR-1') => ({
 describe('paying from a link', () => {
   it('gives a link and finds the session back from its token only', async () => {
     const { billing } = await start()
-    const { sessionId, token, url } = await billing.checkout.createSession(direct)
+    const { sessionId, token, url } = await openOrder(billing, direct)
 
     expect(url).toBe(`${URL_BASE}/${token}`)
     await expect(billing.checkout.resolve({ token })).resolves.toStrictEqual({ sessionId })
@@ -91,7 +96,7 @@ describe('paying from a link', () => {
 
   it('shows one button per method and provider, then follows the payment', async () => {
     const { billing } = await start()
-    const { sessionId } = await billing.checkout.createSession(direct)
+    const { sessionId } = await openOrder(billing, direct)
 
     await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
       dueMinor: 30_000,
@@ -128,7 +133,7 @@ describe('paying from a link', () => {
 
   it('asks for the whole amount when nothing else was allowed', async () => {
     const { billing } = await start()
-    const { sessionId } = await billing.checkout.createSession(direct)
+    const { sessionId } = await openOrder(billing, direct)
 
     await expect(billing.checkout.pay(wire(sessionId, 10_000))).rejects.toMatchObject({
       code: 'AMOUNT_REFUSED',
@@ -137,8 +142,8 @@ describe('paying from a link', () => {
 
   it('closes on its date and when the application cancels it', async () => {
     const { billing, clock } = await start()
-    const first = await billing.checkout.createSession({ ...direct, expiresInDays: 1 })
-    const second = await billing.checkout.createSession(direct)
+    const first = await openOrder(billing, { ...direct, expiresInDays: 1 })
+    const second = await openOrder(billing, direct)
     await billing.checkout.cancelSession({ sessionId: second.sessionId })
     clock.set('2027-01-17T08:00:00.000Z')
 
@@ -156,7 +161,7 @@ describe('paying from a link', () => {
 
   it('gives nothing to a caller who only claims to be a session', async () => {
     const { billing } = await start()
-    const mine = await billing.checkout.createSession(direct)
+    const mine = await openOrder(billing, direct)
     const claimed = billing.$as({ id: mine.sessionId, type: 'checkout-session' })
 
     await expect(claimed.checkout.get({ sessionId: mine.sessionId })).rejects.toMatchObject({
@@ -168,7 +173,7 @@ describe('paying from a link', () => {
 describe('paying in several times', () => {
   it('lets the payer choose above the floor, and takes the remainder below it', async () => {
     const { billing } = await start()
-    const { sessionId } = await billing.checkout.createSession({
+    const { sessionId } = await openOrder(billing, {
       ...direct,
       partial: { minimumMinor: 10_000, mode: 'free' },
     })
@@ -191,7 +196,7 @@ describe('paying in several times', () => {
 
   it('follows the planned instalments, even after money taken at the counter', async () => {
     const { billing } = await start()
-    const { sessionId } = await billing.checkout.createSession({
+    const { sessionId } = await openOrder(billing, {
       ...direct,
       partial: { amountsMinor: [20_000, 10_000], mode: 'installments' },
     })
@@ -209,7 +214,7 @@ describe('paying in several times', () => {
     const { billing } = await start()
 
     await expect(
-      billing.checkout.createSession({
+      openOrder(billing, {
         ...direct,
         partial: { amountsMinor: [20_000, 5000], mode: 'installments' },
       }),
@@ -221,9 +226,9 @@ describe('paying an invoice', () => {
   it('reads amount and payer from the invoice, then shows one receipt per payment', async () => {
     const { billing } = await start()
     const { invoiceId, number, totalMinor } = await issue(billing)
-    const { sessionId } = await billing.checkout.createSession({
+    const { sessionId } = await billing.checkout.createHostedSession({
       partial: { mode: 'free' },
-      target: invoiceTarget(invoiceId),
+      target: { id: invoiceId, type: 'invoice' as const },
     })
 
     await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
@@ -252,14 +257,14 @@ describe('paying an invoice', () => {
   it('closes the session of an invoice paid at the counter', async () => {
     const { billing } = await start()
     const { invoiceId, recipient, totalMinor } = await issue(billing)
-    const { sessionId } = await billing.checkout.createSession({
-      target: invoiceTarget(invoiceId),
+    const { sessionId } = await billing.checkout.createHostedSession({
+      target: { id: invoiceId, type: 'invoice' as const },
     })
     await billing.payments.counter.record({
       amountMinor: totalMinor,
       currency: 'XAF',
       payer: recipient.ref,
-      target: invoiceTarget(invoiceId),
+      target: { id: invoiceId, type: 'invoice' as const },
     })
 
     await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({ state: 'paid' })
@@ -268,7 +273,7 @@ describe('paying an invoice', () => {
   it('refuses the documents of another invoice', async () => {
     const { billing } = await start()
     const { invoiceId } = await issue(billing)
-    const { sessionId } = await billing.checkout.createSession(direct)
+    const { sessionId } = await openOrder(billing, direct)
 
     await expect(
       billing.checkout.document({ id: invoiceId, sessionId, type: 'invoice' }),
@@ -280,9 +285,8 @@ describe('paying an invoice', () => {
       plugins: [payments({ providers: [provider()] }), checkout(PAGE)],
     })
     closers.push(kit.close)
-    const { sessionId } = await kit.billing.checkout.createSession({
+    const { sessionId } = await openOrder(kit.billing, {
       ...direct,
-      target: invoiceTarget('inv_1'),
     })
 
     await expect(kit.billing.checkout.get({ sessionId })).resolves.toMatchObject({
@@ -307,7 +311,7 @@ describe('the application’s say on the page', () => {
       ],
     })
     closers.push(kit.close)
-    const { sessionId } = await kit.billing.checkout.createSession(direct)
+    const { sessionId } = await openOrder(kit.billing, direct)
 
     await expect(kit.billing.checkout.get({ sessionId })).resolves.toMatchObject({
       options: [{ label: 'Virement SGC', provider: 'sgc' }],
@@ -320,7 +324,7 @@ describe('the page over HTTP', () => {
 
   it('reads and pays with the token of its link, and nothing without it', async () => {
     const { billing } = await start()
-    const { sessionId, token } = await billing.checkout.createSession(direct)
+    const { sessionId, token } = await openOrder(billing, direct)
     vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
       const request = new Request(new URL(path, 'https://clinique.example'), init)
       // Personne n'est connecté : le jeton suffit, Billing le vérifie.
@@ -336,7 +340,7 @@ describe('the page over HTTP', () => {
     await expect(checkoutHttpClient({ sessionId, token: 'wrong' }).get()).rejects.toMatchObject({
       code: 'ACCESS_DENIED',
     })
-    const other = await billing.checkout.createSession({
+    const other = await openOrder(billing, {
       ...direct,
       target: { id: 'o8', type: 'order' },
     })

@@ -1,5 +1,4 @@
 import { BillingError } from '@2nm-studio/better-billing'
-import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
 import type { DocumentKind } from '@2nm-studio/better-billing/invoicing'
 import { useState, useTransition } from 'react'
 import { advanceClock, clock } from '../composition/clock.js'
@@ -180,7 +179,7 @@ const Invoices = ({ data, pending, run, noted }: Calls & { noted: (note: Note) =
                           amountMinor: 20_000,
                           currency,
                           payer: patient.ref,
-                          target: invoiceTarget(invoiceId),
+                          target: { id: invoiceId, type: 'invoice' },
                         })
                         const receipt = await billing.invoicing.settlementOfPayment({ paymentId })
                         return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`

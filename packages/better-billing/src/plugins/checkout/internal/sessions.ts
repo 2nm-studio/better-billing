@@ -1,23 +1,44 @@
 /** Créer, lire et payer une session. */
 
-import type { Context, QueryContext, Row } from '../../../core/index.js'
+import { z } from 'zod'
+import type { Context, QueryContext, Ref, Row } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import { getBrand } from '../../branding/contract/index.js'
 import type { getDocument, produceDocument } from '../../invoicing/contract/index.js'
 import { get as getInvoice, settlementOfPayment } from '../../invoicing/contract/index.js'
 import { listOptions, listPayments, startAttempt } from '../../payments/contract/index.js'
-import type {
-  PartialPayment,
-  pay as payOperation,
-  SessionView,
-  sessionInput,
-} from '../contract/index.js'
+import type { PartialPayment, pay as payOperation, SessionView } from '../contract/index.js'
 import { sessions } from '../repository/tables.js'
 import { acceptsAmount, nextAmount } from './amounts.js'
 import { hashToken, newToken } from './token.js'
 
+export const SESSION = 'checkout-session'
+
 type Session = Row<(typeof sessions)['fields']>
-type Asked = ReturnType<(typeof sessionInput)['parse']>
+
+export interface Payable {
+  readonly amountMinor: number
+  readonly currency: string
+  readonly description?: string | undefined
+  /** Absent : la session tient lieu de payeur. */
+  readonly payer?: Ref | undefined
+}
+
+/** Un type de cible que checkout sait lire. */
+export interface PayableType {
+  readonly get: (id: string) => Payable | null | undefined | Promise<Payable | null | undefined>
+  /** Par langue : `{ fr: 'Commande' }`. */
+  readonly label: Readonly<Record<string, string>>
+}
+
+export type Payables = Readonly<Record<string, PayableType>>
+
+export interface Asked {
+  readonly expiresInDays: number
+  readonly partial?: PartialPayment | undefined
+  readonly returnUrl?: string | undefined
+  readonly target: Ref
+}
 type Paying = ReturnType<(typeof payOperation.input)['parse']>
 
 type Option = SessionView['options'][number]
@@ -52,7 +73,11 @@ export const find = async (ctx: Reading, sessionId: string): Promise<Session> =>
 }
 
 const targetOf = ({ targetId, targetType }: Session) => ({ id: targetId, type: targetType })
-const payerOf = ({ payerId, payerType }: Session) => ({ id: payerId, type: payerType })
+/** Sans payeur déclaré, la session tient lieu de payeur. */
+const payerOf = ({ id, payerId, payerType }: Session) => ({
+  id: payerType === SESSION ? id : payerId,
+  type: payerType,
+})
 
 /** La facture visée, quand `invoicing` est là. */
 const invoiceOf = async (ctx: Reading, target: { id: string; type: string }) =>
@@ -68,56 +93,93 @@ const checkPlan = (partial: PartialPayment | undefined, amountMinor: number): vo
   }
 }
 
-export interface Page {
-  readonly page: string
+const payableOf = z.object({
+  amountMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/u),
+  description: z.string().optional(),
+  payer: z.object({ id: z.string().min(1), type: z.string().min(1) }).optional(),
+})
+
+const invoiceItem = async (ctx: Reading, id: string) => {
+  const read = ctx.use(getInvoice)
+  if (!read) {
+    throw refusal('PAYABLE_UNKNOWN', 'invoice: invoicing is not installed')
+  }
+  const invoice = await read({ invoiceId: id })
+  if (invoice.status !== 'open') {
+    throw refusal('INVOICE_NOT_PAYABLE', `the invoice is ${invoice.status}`)
+  }
+  return {
+    amountMinor: invoice.dueMinor,
+    currency: invoice.currency,
+    description: undefined,
+    payer: invoice.recipient.ref,
+  }
+}
+
+/** Le montant vient toujours d'ici : la facture, ou la fonction de l'application. */
+export const itemOf = async (ctx: Reading, payables: Payables, target: Ref) => {
+  if (target.type === 'invoice') {
+    return { ...(await invoiceItem(ctx, target.id)), ...target }
+  }
+  const declared = Object.hasOwn(payables, target.type) ? payables[target.type] : undefined
+  if (!declared) {
+    throw refusal('PAYABLE_UNKNOWN', target.type)
+  }
+  const found = await declared.get(target.id)
+  if (!found) {
+    throw refusal('TARGET_NOT_FOUND', `${target.type}/${target.id}`)
+  }
+  return { ...payableOf.parse(found), ...target }
+}
+
+export interface Where {
+  /** Votre page ; absente, celle de Billing. */
+  readonly page?: string | undefined
   readonly publicUrl?: string | undefined
 }
 
-const addressOfPage = ({ page, publicUrl }: Page, application: string | null): string => {
-  const domain = publicUrl ?? application
+const addressOfPage = (ctx: Reading, { page, publicUrl }: Where): string => {
+  const domain = (publicUrl ?? ctx.publicUrl)?.replace(TRAILING_SLASH, '')
   if (!domain) {
     throw refusal('PUBLIC_URL_MISSING', 'give publicUrl to createBilling or to checkout')
   }
-  const own = page.replace(EDGE_SLASHES, '')
-  return `${domain.replace(TRAILING_SLASH, '')}/${own}`
+  return `${domain}/${(page ?? ctx.mount.path).replace(EDGE_SLASHES, '')}`
 }
 
-export const createSession = async (where: Page, ctx: Writing, asked: Asked) => {
-  const address = addressOfPage(where, ctx.publicUrl)
-  const invoice = await invoiceOf(ctx, asked.target)
-  if (invoice && invoice.status !== 'open') {
-    throw refusal('INVOICE_NOT_PAYABLE', `the invoice is ${invoice.status}`)
-  }
-  const amountMinor = asked.amountMinor ?? invoice?.dueMinor
-  const currency = asked.currency ?? invoice?.currency
-  const payer = asked.payer ?? invoice?.recipient.ref
-  if (!(amountMinor && currency && payer)) {
-    throw refusal('SESSION_DETAILS_MISSING', 'give amountMinor, currency and payer')
-  }
-  if (invoice && (currency !== invoice.currency || amountMinor > invoice.dueMinor)) {
-    throw refusal('AMOUNT_REFUSED', `the invoice asks ${invoice.dueMinor} ${invoice.currency}`)
-  }
-  checkPlan(asked.partial, amountMinor)
+export const createSession = async (ctx: Writing, payables: Payables, asked: Asked) => {
+  const item = await itemOf(ctx, payables, asked.target)
+  checkPlan(asked.partial, item.amountMinor)
   const token = newToken()
   const tokenHash = await hashToken(token)
   const now = ctx.now()
   const created = await ctx.transaction(
     async (tx) =>
       await tx.create(sessions, {
-        amountMinor,
+        amountMinor: item.amountMinor,
         createdAt: now.toISOString(),
-        currency,
+        currency: item.currency,
         expiresAt: new Date(now.getTime() + asked.expiresInDays * DAY).toISOString(),
         ...(asked.partial && { partial: asked.partial }),
-        payerId: payer.id,
-        payerType: payer.type,
+        payerId: item.payer?.id ?? '-',
+        payerType: item.payer?.type ?? SESSION,
         ...(asked.returnUrl && { returnUrl: asked.returnUrl }),
         targetId: asked.target.id,
         targetType: asked.target.type,
         tokenHash,
       }),
   )
-  return { sessionId: created.id, token, url: `${address}/${token}` }
+  return { sessionId: created.id, token }
+}
+
+export const createHosted = async (
+  ctx: Writing,
+  { payables, where }: { readonly payables: Payables; readonly where: Where },
+  asked: Asked,
+) => {
+  const address = addressOfPage(ctx, where)
+  const { sessionId, token } = await createSession(ctx, payables, asked)
+  return { sessionId, url: `${address}/${token}` }
 }
 
 export const resolveToken = async (ctx: Reading, token: string) => {

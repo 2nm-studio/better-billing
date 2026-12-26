@@ -1,12 +1,13 @@
 ---
 id: BB-46
 title: 'Checkout : page hébergée, votre page, headless et types payables'
-status: Backlog
+status: In Progress
 assignee: []
 created_date: '2026-12-26T18:30:27Z'
-updated_date: '2026-12-26T18:54:50Z'
+updated_date: '2026-12-26T22:45:27Z'
 field_updated_at:
-  content: '2026-12-26T18:54:50.224Z'
+  status: '2026-12-26T22:28:59.011Z'
+  content: '2026-12-26T22:45:27.519Z'
 labels: []
 dependencies: []
 documentation:
@@ -16,6 +17,9 @@ ordinal: 69000
 workflow_history:
   - at: '2026-12-26T18:30:27Z'
     status: Backlog
+  - at: '2026-12-26T22:28:59Z'
+    from: Backlog
+    status: In Progress
 ---
 
 ## Description
@@ -33,3 +37,9 @@ Conception à valider avant les tests (apps/docs/content/docs/architecture/check
 - [ ] #5 relativePath et basePath déplacent les fonctions et la page
 - [ ] #6 Un logo déclaré est servi sans authentification, sans configuration de l'application
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-26 : staticFile, payables, createHostedSession/createHeadlessSession, jeton x-billing-token dans le client SDK. Reste la page de Billing et le retrait de CheckoutPage des exports.
+<!-- SECTION:NOTES:END -->

@@ -6,6 +6,7 @@ import { checkout } from '../src/plugins/checkout/index.js'
 import { themeOf } from '../src/plugins/checkout/react/theme.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
+import { openOrder, orderPayable } from './checkout-fixtures.js'
 import { testBilling } from './kit/index.js'
 
 const HEX = /^#[0-9a-f]{6}$/u
@@ -21,12 +22,16 @@ const viewWith = async (brand?: BrandingOptions['brand']) => {
   const kit = await testBilling({
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ page: '/pay', publicUrl: 'https://clinique.example' }),
+      checkout({
+        page: '/pay',
+        payables: { order: orderPayable },
+        publicUrl: 'https://clinique.example',
+      }),
       ...(brand ? [branding({ brand })] : []),
     ],
   })
   closers.push(kit.close)
-  const { token } = await kit.billing.checkout.createSession({
+  const { token } = await openOrder(kit.billing, {
     amountMinor: 30_000,
     currency: 'XAF',
     payer: awa,

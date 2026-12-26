@@ -48,6 +48,7 @@ const typed: Record<Action, true> = {
   'auditor.read': true,
   'catalog.browse': true,
   'catalog.manage': true,
+  'checkout.create': true,
   'checkout.document': true,
   'checkout.get': true,
   'checkout.pay': true,

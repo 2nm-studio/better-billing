@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
 import { brand } from '../../branding/contract/index.js'
-import { attemptStatus, paymentOption, paymentStatus, ref } from '../../payments/contract/index.js'
+import { attemptStatus, paymentOption, paymentStatus } from '../../payments/contract/index.js'
 
 export type { Brand } from '../../branding/contract/index.js'
 
@@ -11,9 +11,6 @@ export const checkoutApi = contract('checkout', 1, {
   title: 'Portail de paiement',
   description: 'Un lien, une page, un paiement.',
 })
-
-/** La cible d'une facture : le mot ne s'écrit pas à la main. */
-export const invoiceTarget = (invoiceId: string) => ({ id: invoiceId, type: 'invoice' })
 
 const amount = z.number().int().positive()
 const currency = z.string().regex(/^[A-Z]{3}$/u, 'three uppercase letters')
@@ -26,16 +23,18 @@ export const partialPayment = z.discriminatedUnion('mode', [
 ])
 export type PartialPayment = z.infer<typeof partialPayment>
 
-export const sessionInput = z.object({
-  /** Pour une facture, il se lit dans `invoicing`. */
-  amountMinor: amount.optional(),
-  currency: currency.optional(),
+/** Le type est vérifié à la compilation ; un type non déclaré a sa propre erreur. */
+function typeName<Type extends string>(): z.ZodType<Type, Type>
+function typeName() {
+  return z.string().min(1)
+}
+const targetOf = <Type extends string>() =>
+  z.object({ id: z.string().min(1), type: typeName<Type>() })
+
+const sessionInput = <Type extends string>() => ({
   expiresInDays: z.number().int().min(1).max(365).default(7),
   partial: partialPayment.optional(),
-  payer: ref.optional(),
-  /** Où renvoyer le payeur. Ce retour ne prouve rien. */
-  returnUrl: z.url().optional(),
-  target: ref,
+  target: targetOf<Type>(),
 })
 
 export const sessionState = z.enum([
@@ -86,11 +85,22 @@ const documentOutput = z.object({
   status: z.enum(['pending', 'ready']),
 })
 
-export const createSession = checkoutApi.command('createSession', {
-  title: 'Créer un lien de paiement',
-  input: sessionInput,
-  output: z.object({ sessionId: z.string(), token: z.string(), url: z.string() }),
-})
+export const hostedSession = <Type extends string>() =>
+  checkoutApi.command('createHostedSession', {
+    title: 'Créer un lien de paiement',
+    input: z.object({
+      ...sessionInput<Type>(),
+      /** Où renvoyer le payeur. Ce retour ne prouve rien. */
+      returnUrl: z.url().optional(),
+    }),
+    output: z.object({ sessionId: z.string(), url: z.string() }),
+  })
+export const headlessSession = <Type extends string>() =>
+  checkoutApi.command('createHeadlessSession', {
+    title: 'Ouvrir une session de paiement',
+    input: z.object(sessionInput<Type>()),
+    output: z.object({ sessionId: z.string(), token: z.string() }),
+  })
 export const cancelSession = checkoutApi.command('cancelSession', {
   title: 'Annuler un lien',
   input: session,

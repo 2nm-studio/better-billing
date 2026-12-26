@@ -5,6 +5,7 @@ import { branding } from '../src/plugins/branding/index.js'
 import { checkout } from '../src/plugins/checkout/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { bankTransfer, manualProvider } from '../src/plugins/payments/manual/index.js'
+import { openOrder, orderPayable } from './checkout-fixtures.js'
 import { testBilling } from './kit/index.js'
 
 const PNG = btoa('a logo')
@@ -41,7 +42,7 @@ const start = async (basePath = '/api/finance') => {
           }),
         ],
       }),
-      checkout({ page: '/payer' }),
+      checkout({ page: '/payer', payables: { order: orderPayable } }),
     ],
   })
   closers.push(kit.close)
@@ -49,7 +50,7 @@ const start = async (basePath = '/api/finance') => {
 }
 
 const view = async (billing: Awaited<ReturnType<typeof start>>) => {
-  const { sessionId } = await billing.checkout.createSession({
+  const { sessionId } = await openOrder(billing, {
     amountMinor: 1000,
     currency: 'XAF',
     payer: { id: 'awa', type: 'patient' },

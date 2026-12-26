@@ -30,31 +30,50 @@ L'adresse envoyée au payeur est `publicUrl`, puis `page`, puis le jeton. Si la 
 
 Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucune règle. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
-## Créer un lien
-Depuis votre serveur seulement : il n'y a pas d'adresse HTTP pour cela.
+## Ce qui se paie
+`invoice` est fourni quand `invoicing` est installé. Vous déclarez les autres types : votre fonction donne le montant.
 
 ```ts
-import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract';
-
-// Une facture : montant, devise et payeur sont lus dedans.
-const { url } = await billing.checkout.createSession({ target: invoiceTarget(invoiceId) });
-
-// Autre chose qu'une facture : dites tout.
-await billing.checkout.createSession({
-  amountMinor: 30_000,
-  currency: 'XAF',
-  payer: { id: 'awa', type: 'patient' },
-  target: { id: 'order-7', type: 'order' },
+checkout({
+  payables: {
+    order: {
+      label: { fr: 'Commande' },
+      get: async (id) => {
+        const order = await orders.find(id);
+        return order && { amountMinor: order.total, currency: 'XAF', payer: order.customer };
+      },
+    },
+  },
 });
 ```
+Sans `payer`, la session tient lieu de payeur : un visiteur sans compte peut payer.
+
+## Créer un lien
+Il y a deux sortes de session.
+
+```ts
+// Hosted : un lien vers une page dessinée côté serveur. Depuis votre serveur.
+const { url } = await billing.checkout.createHostedSession({
+  target: { type: 'invoice', id: invoiceId },
+});
+
+// Headless : un jeton, et votre interface dessine. Aussi depuis le navigateur.
+const { sessionId, token } = await billingClient.checkout.createHeadlessSession({
+  target: { type: 'order', id: orderId },
+});
+const vue = await billingClient.checkout.get({ sessionId }, { token });
+await billingClient.checkout.pay({ sessionId, provider, method, amountMinor, fields }, { token });
+```
+Depuis le navigateur ou avec `billing.$as`, `authorize` décide qui crée : action `checkout.create`, `resource` = `{ type, id, amountMinor, currency, payer }`.
 
 | Champ | Effet | Par défaut |
 | --- | --- | --- |
-| `expiresInDays` | durée de vie du lien | 7 |
-| `partial` | autorise à payer en plusieurs fois | tout en une fois |
-| `returnUrl` | lien « Retour » sur la page | aucun |
+| `target` | ce qu'on paie : `{ type, id }`. Ni montant, ni devise, ni payeur | requis |
+| `expiresInDays` | durée de vie de la session | 7 |
+| `partial` | plusieurs paiements ; refusé à l'appelant qui crée une session headless | tout en une fois |
+| `returnUrl` | hosted seulement : lien « Retour » sur la page | aucun |
 
-Le lien n'est rendu qu'une fois : la base n'en garde que l'empreinte. `billing.checkout.cancelSession({ sessionId })` le ferme.
+Le jeton n'est rendu qu'une fois : la base n'en garde que l'empreinte. `billing.checkout.cancelSession({ sessionId })` ferme la session.
 
 ## Payer en plusieurs fois
 ```ts
@@ -67,12 +86,12 @@ partial: { mode: 'installments', amountsMinor: [20_000, 21_917] }
 Un reste inférieur au minimum se paie en entier. Chaque paiement réussi a son reçu.
 
 ## Servir la page
-La page envoie le jeton dans l'en-tête `x-checkout-token` ; Billing le vérifie. Laissez passer les visiteurs sans compte jusqu'à `$handler` :
+La page envoie le jeton dans l'en-tête `x-billing-token` ; Billing le vérifie. Laissez passer les visiteurs sans compte jusqu'à `$handler` :
 
 ```ts
 app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
-**La route React Router** à l'adresse donnée dans `page`, suivie du jeton.
+**La route React Router** à l'adresse donnée dans `page` (la page de Billing, sans `page`, n'est pas encore là), suivie du jeton.
 
 ```tsx
 import { CheckoutPage, checkoutHttpClient } from '@2nm-studio/better-billing/checkout/react';
