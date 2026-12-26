@@ -4,6 +4,9 @@ title: 'Checkout : page hébergée, votre page, headless et types payables'
 status: Backlog
 assignee: []
 created_date: '2026-12-26T18:30:27Z'
+updated_date: '2026-12-26T18:39:47Z'
+field_updated_at:
+  content: '2026-12-26T18:39:47.738Z'
 labels: []
 dependencies: []
 documentation:
@@ -25,5 +28,7 @@ Conception à valider avant les tests. Lots : payables et createSession en HTTP 
 <!-- AC:BEGIN -->
 - [ ] #1 Le montant vient toujours du serveur
 - [ ] #2 La page hosted n'est pas bloquée par l'authentification de l'application
-- [ ] #3 Une cible ne produit jamais deux factures
+- [ ] #3 Checkout ne crée aucune facture
+- [ ] #4 Type ou identifiant inconnu : erreur explicite
+- [ ] #5 relativePath et basePath déplacent les fonctions et la page
 <!-- AC:END -->
