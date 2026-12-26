@@ -4,9 +4,9 @@ title: 'Checkout : page hébergée, votre page, headless et types payables'
 status: Backlog
 assignee: []
 created_date: '2026-12-26T18:30:27Z'
-updated_date: '2026-12-26T18:39:47Z'
+updated_date: '2026-12-26T18:40:30Z'
 field_updated_at:
-  content: '2026-12-26T18:39:47.738Z'
+  content: '2026-12-26T18:40:30.666Z'
 labels: []
 dependencies: []
 documentation:
@@ -21,7 +21,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Conception à valider avant les tests. Lots : payables et createSession en HTTP ; fichiers publics servis par Billing (ajout au cœur) ; page hosted et jeton reconnu par Billing ; manuel et playground.
+Conception à valider avant les tests (apps/docs/content/docs/architecture/checkout.mdx). Lots : payables et createSession en HTTP ; plugin statics (sans toucher au cœur) ; page hosted et jeton reconnu par Billing ; manuel et playground.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

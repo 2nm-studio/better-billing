@@ -194,8 +194,55 @@ Le réglage pourra descendre au moyen de paiement.
 - La date de confirmation est enregistrée (`decidedAt`). C'est la date à laquelle Billing l'apprend.
 - Si Awa a payé deux fois, les deux paiements sont enregistrés. Le surplus reste disponible sur l'encaissement et peut être remboursé (`recordRefund`).
 
-## Les images
-Un plugin livre ses images en fichiers, comme les logos de Notch Pay. Billing les sert à une adresse publique, sans authentification, que le navigateur garde en cache ; `get` renvoie l'adresse complète. Les logos de votre marque et de vos banques restent les adresses que vous donnez : elles doivent être publiques.
+## Les fichiers statiques
+Logos, feuille de style, images de votre page : Billing les sert, sans authentification. Vous les déclarez avec le plugin `statics` :
+
+```ts
+import { statics } from '@2nm-studio/better-billing/statics'
+import { readFile } from 'node:fs/promises'
+
+const publics = statics({
+  'logo.svg': await readFile('assets/logo.svg'),
+  'uba.png': await readFile('assets/uba.png'),
+  'paiement.css': await readFile('assets/paiement.css'),
+})
+
+createBilling({
+  plugins: [
+    publics,
+    branding({ brand: { name: 'Clinique Akwa', logo: publics.url('logo.svg') } }),
+    payments({ providers: [manualProvider({ methods: [
+      bankTransfer({ ...compte, logo: publics.url('uba.png') }),
+    ] })] }),
+    checkout({ page: '/paiement' }),
+  ],
+})
+```
+
+Dans votre page côté serveur :
+
+```tsx
+<link rel="stylesheet" href={publics.url('paiement.css')} />
+<img src={vue.brand.logo} />
+```
+
+| Réglage | Adresse de `logo.svg` |
+| --- | --- |
+| `statics(files)` | `/billing/statics/logo.9f2a1c.svg` |
+| `statics(files, { relativePath: 'medias' })` | `/billing/medias/logo.9f2a1c.svg` |
+| `statics(files, { basePath: '/medias' })` | `/medias/logo.9f2a1c.svg` |
+
+- Le nom porte une empreinte du contenu : le navigateur garde le fichier un an.
+- Le type est déduit de l'extension ; un nom inconnu dans `url` est refusé par TypeScript.
+- Avec `publicUrl`, `get` renvoie des adresses complètes : elles marchent aussi depuis un front séparé.
+- Les fichiers du composant par défaut et les logos d'un fournisseur sont livrés par leurs paquets : rien à déclarer.
+
+```ts
+// auteur d'un fournisseur
+definePaymentProvider({ statics: { 'mtn-momo.png': mtnMomo }, /* … */ })
+```
+
+Une adresse de votre propre serveur (`/logos/uba.png`) reste acceptée.
 
 ## Ce que renvoie `get`
 La page hosted et le mode headless lisent la même réponse.
@@ -240,7 +287,7 @@ La page hosted et le mode headless lisent la même réponse.
 | Page hosted et jeton reconnu par Billing | à construire |
 | `payables`, `createSession` en HTTP | à construire |
 | Expiration des tentatives, succès tardif | à construire |
-| Fichiers publics servis par Billing | à construire, ajout au cœur |
+| Plugin `statics` | à construire, sans toucher au cœur |
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
@@ -251,7 +298,7 @@ La page hosted et le mode headless lisent la même réponse.
 | Tentative sans réponse | expirée, puis payée si la confirmation arrive | annulation chez le fournisseur | un débit déjà fait ne doit jamais être perdu | un fournisseur qui garantit l'annulation |
 | Page de paiement | hors de `/api/billing` | sous `/api/billing` | votre authentification ne doit pas bloquer le payeur | — |
 | Reçu | toujours lié à une facture | reçu sans facture | `invoicing` émet les deux | un besoin réel sans facture |
-| Images des plugins | fichiers publics | images dans la réponse | environ 37 Ko à chaque lecture | — |
+| Images | fichiers `statics` servis par les pages des plugins | images dans la réponse ; nouvelle notion du cœur | environ 37 Ko à chaque lecture ; les pages servent déjà des fichiers | des fichiers trop gros pour la mémoire |
 
 ## Plus tard
 - **Portail client** : hosted et headless aussi, avec une session qui part d'un client et non d'une cible.
@@ -275,7 +322,7 @@ Ils deviendront des tests.
 ## Ordre de construction
 1. Expiration des tentatives et succès tardif.
 2. `payables` et `createSession` en HTTP.
-3. Fichiers publics (cœur).
+3. `statics`.
 4. Page hosted, jeton reconnu par Billing, adresses.
 5. Manuel et essais du playground.
 
