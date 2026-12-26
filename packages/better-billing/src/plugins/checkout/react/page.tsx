@@ -1,8 +1,10 @@
 /** La page de paiement : ce qui est dû, comment payer, ce qui est payé. */
+
 import { useEffect, useState, useTransition } from 'react'
 import type { SessionView } from '../contract/index.js'
 import type { CheckoutClient, DocumentFile, DocumentRef } from './client.js'
 import { day, money } from './format.js'
+import { messageOf } from './messages.js'
 import { Icon, Options } from './options.js'
 import { Status } from './status.js'
 import { STYLES } from './styles.js'
@@ -126,19 +128,19 @@ const useCheckout = (client: CheckoutClient) => {
         setFailure(undefined)
         setView(await client.get())
       } catch (error) {
-        setFailure(error instanceof Error ? error.message : String(error))
+        setFailure(messageOf(error))
       }
     })
   }
   useEffect(() => {
-    client.get().then(setView, (error: Error) => setFailure(error.message))
+    client.get().then(setView, (error: unknown) => setFailure(messageOf(error)))
   }, [client])
   useEffect(() => {
     if (view?.state !== 'processing') {
       return
     }
     const timer = setInterval(() => {
-      client.get().then(setView, (error: Error) => setFailure(error.message))
+      client.get().then(setView, (error: unknown) => setFailure(messageOf(error)))
     }, REFRESH_MS)
     return () => clearInterval(timer)
   }, [client, view?.state])
