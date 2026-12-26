@@ -23,6 +23,7 @@
       "!**/.agents",
       "!backlog",
       "!openspec",
+      "!design-better-billing-admin-portal",
       "!.claude",
       "!!**/routeTree.gen.ts",
       "!!**/src/paraglide",

@@ -1,0 +1,34 @@
+.panel-host,.panel-block,.block-content{min-width:0}
+.panel-host .block-content,.block-content>.stats,.block-content>.box,.block-content>.stats>div{height:100%}
+.panel-host .stats{grid-template-columns:1fr}
+.panel-host .block-content>.box{overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column}
+.panel-host .chart-block header{flex:none}.panel-host .chart-block .plot{flex:1;min-height:165px;height:auto}
+.panel-host .breakdown{flex:1;min-height:185px}.panel-host .breakdown .plot{height:100%}
+.panel-host .chart-block .scroll{flex:1;min-height:0}.panel-host .balance-line{flex:1}
+.panel-block .move-block{position:absolute;inset:0;width:100%;cursor:grab;touch-action:none;justify-content:center;align-items:flex-start;border-radius:13px;outline:1px dashed var(--ink);outline-offset:-1px}
+.panel-block .move-block:hover,.panel-block .move-block:focus-visible{background:color-mix(in oklch,var(--accent) 6%,transparent);outline:2px solid var(--ink)}
+.move-block svg{background:var(--ink);color:var(--surface);width:44px;height:22px;border-radius:0 0 8px 8px}
+.panel-host .react-grid-item>.react-resizable-handle{width:44px;height:44px;background:none;z-index:2}
+.panel-host .react-grid-item>.react-resizable-handle:after{border-color:var(--ink);width:13px;height:13px;bottom:9px;right:9px}
+.panel-host .react-grid-placeholder{background:var(--ink);border-radius:12px}
+.panel-host .react-draggable-dragging .move-block{cursor:grabbing}
+.panel-host .arranging .block-content{pointer-events:none}.panel-host .arranging .stat button{padding-top:28px}
+.dash-head .period{font-weight:550;cursor:pointer;padding:0 10px;display:flex;align-items:center}
+.dash-head .period [data-slot=native-select-icon]{right:22px;top:50%;translate:0 -50%}.dash-head .dash-tools{display:flex;gap:10px;flex-wrap:wrap}
+.layout-help{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);flex-wrap:wrap}.layout-help button,.choose-all{margin-right:auto}
+.panel-host .chart-block .box>.empty{border:0;padding:32px 12px;box-shadow:none}
+.panel-host .chart-block .box>header span{color:var(--muted);font-size:13px}
+@media(max-width:740px){.dash-head h1{flex-basis:100%}.dash-head .dash-tools{gap:6px}.dash-tools button,.dash-head .period{padding:0 9px;gap:6px}.panel-host .stat button span{display:flex}.panel-host .stat button{padding:18px}.panel-host .breakdown{grid-template-columns:1fr;grid-template-rows:minmax(155px,1fr) auto}.panel-host .breakdown .plot{height:100%}.panel-host .chart-block header{padding:10px 16px}.panel-host .balance-line{padding-inline:16px}}
+@media(prefers-reduced-motion:reduce){.panel-host *{transition:none!important;animation:none!important}}
+.panel-host .number-block>.react-resizable-handle,.panel-host .reading .react-resizable-handle{display:none}
+.panel-host .arranging .move-block{align-items:flex-start}
+.panel-host .arranging .chart-block header{padding-top:24px}
+.panel-host .stat button span{overflow-wrap:anywhere}
+.panel-host .chart-block{container-type:inline-size}
+@container(max-width:400px){.panel-host .breakdown{grid-template-columns:1fr;grid-template-rows:minmax(145px,1fr) auto}.panel-host .chart-block header{padding-inline:14px}.panel-host .breakdown li{padding:4px 0}}
+.panel-host .arranging .size-control{position:absolute;right:10px;bottom:8px;z-index:3;gap:6px;padding:0 50px 0 12px;border-radius:8px;background:var(--ink);color:var(--surface);font-size:13px}
+.panel-host .arranging .size-control:hover{background:var(--fg);color:var(--surface)}
+.panel-host .arranging .size-control svg{width:16px}
+.panel-host .arranging .react-grid-item>.react-resizable-handle{bottom:8px;right:10px;z-index:4;border-left:1px solid var(--border);touch-action:none;cursor:nwse-resize}
+.panel-host .arranging .react-grid-item>.react-resizable-handle:after{border-color:var(--surface);right:13px;bottom:13px;border-width:0 3px 3px 0}
+.panel-host .arranging .chart-block>.block-content{padding-bottom:55px;background:var(--surface);border-radius:13px}

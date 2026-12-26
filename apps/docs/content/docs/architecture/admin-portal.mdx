@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider, mise à jour d'après la maquette. Rien n'est codé. Les deux ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
+Page à valider, relue le 27/12 face à la maquette et au code. Les ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
 </Status>
 
 ## Ce que fait cette partie
@@ -20,7 +20,7 @@ createBilling({
     branding({ brand }),
     adminPortal({
       modules: { quotes: false }, // retire une section
-      locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
+      locale: () => currentLanguage(), // ou une valeur fixe : 'en'
     }),
   ],
   authorize,
@@ -90,7 +90,8 @@ Ceux du layout fourni :
 | | Vue d'ensemble | portail |
 | | Annuaire | `directory` |
 | Facturation | Factures, Devis, Avoirs et débits, Encaissements, Remboursements | `invoicing` |
-| Paiements | Paiements, Messages prestataires | `payments` |
+| Paiements | Paiements | `payments` |
+| Paiements | Messages prestataires | `webhooks` |
 | Paiements | Liens de paiement | `checkout` |
 | Offres et abonnements | Catalogue | `catalog` |
 | Offres et abonnements | Plans, Offres, Abonnements | `subscriptions` |
@@ -100,6 +101,8 @@ Ceux du layout fourni :
 
 - **Une section, une liste, un détail.** La liste se cherche et se filtre ; le détail porte les actions permises.
 - **Une action, un formulaire** tiré du contrat de la fonction : ses champs sont ceux de la fonction.
+- **Liens de paiement.** On choisit ce qui se paie, la durée, le paiement en plusieurs fois et l'adresse de retour. Le montant, la devise et le payeur viennent de la cible : le formulaire ne les demande pas. Voir [checkout](./checkout).
+- **Paiements.** Une tentative que personne ne confirme passe à « expirée » ; elle se distingue d'un échec.
 - **Facturation.** Le remboursement part d'un trop-perçu ou d'un encaissement, et donne sa pièce de caisse. Annuler ou remplacer une facture payée demande de libérer l'argent. Voir [invoicing](./invoicing).
 - **Annuaire.** La fiche montre les champs remplis et signale ceux qui manquent pour facturer. Voir [directory](./directory).
 - **Abonnements.** Un abonnement montre ses droits, son essai et ses bénéficiaires.
@@ -108,7 +111,7 @@ Ceux du layout fourni :
 | Réglage | Qui | Effet |
 | --- | --- | --- |
 | `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous la même vérification |
-| `locale` | le développeur | la langue de départ |
+| `locale` | le développeur | la langue de départ : une valeur, ou une fonction sans paramètre |
 | marque | le développeur, par `branding` | nom, logo, couleurs ; voir [branding](./branding) |
 | thème | la personne | un bouton dans la barre, pour elle seule |
 | tableau de bord | la personne | indicateurs et graphiques choisis, déplacés, redimensionnés |
@@ -155,13 +158,63 @@ Les dates, les nombres et les montants suivent la langue montrée. Les libellés
 | Plugin | À ouvrir ou à ajouter |
 | --- | --- |
 | `invoicing` | en HTTP : brouillons, émission, annulation, remplacement, avoirs, débits, devis, règlements, avances, remboursements, production de document ; la liste des avoirs et des notes de débit |
-| `checkout` | en HTTP : créer et annuler un lien ; une liste des liens |
-| `payments` | en HTTP : la liste des messages des prestataires |
+| `catalog` | en HTTP : lire, créer, modifier, publier et archiver |
+| `checkout` | en HTTP : créer un lien (`createHostedSession`) et l'annuler ; une liste des liens |
 | `subscriptions` | la liste des plans et des offres, privés compris |
 | `workflows` | en HTTP : tout (aucune route aujourd'hui) ; les champs demandés au démarrage dans `describe` |
+| `directory` | en HTTP : lire une fiche et les types (seule la recherche est ouverte) |
+| `branding` | en HTTP : lire la marque |
 | plusieurs | les références qui ont une activité ; les compteurs et les séries des graphiques |
 
+Déjà ouverts : droits et places, abonnements et offres, paiement manuel (déclarer, confirmer, refuser), messages reçus (`webhooks.listCalls`), journal.
+
 Ces fonctions restent fermées tant que `authorize` ne les ouvre pas.
+
+## Données et écrans
+
+La maquette mêle écrans et données factices. Le portail garde ses composants et ses styles, et remplace sa couche de données. Trois étages, chacun ignore celui du dessus :
+
+<Mermaid
+  chart={`flowchart TD
+  E[Écrans : liste, détail, formulaire] --> S[Description d'une section]
+  S --> H[useBilling]
+  H --> C[SDK client]
+  C --> B[billing.$handler]`}
+/>
+
+Un écran ne connaît aucune fonction de Billing. Une section se décrit dans un seul fichier :
+
+```ts
+export const invoices = section({
+  id: 'invoices',
+  plugin: 'invoicing',
+  list: { call: 'invoicing.list', row: (invoice) => ({ title: invoice.number, amount: invoice.totalMinor }) },
+  detail: { call: 'invoicing.get' },
+  actions: ['invoicing.void', 'invoicing.issueCreditNote'],
+});
+
+// Dans un composant, hors de ce que la section décrit déjà :
+const billing = useBilling();
+await billing.invoicing.void({ invoiceId });
+```
+
+- Un champ change : on modifie la description de sa section, pas l'écran. Les types viennent du serveur : un champ renommé fait échouer la compilation.
+- Les champs d'un formulaire viennent du contrat de la fonction.
+- Le chargement passe par les `loader` de React Router, qui s'exécutent **dans le navigateur**. Il n'y a pas de rendu côté serveur : il faudrait le mode « framework », compilé avec votre application.
+
+## Montage sur votre serveur
+
+Hono, TanStack Start et Express confient tous la requête à `billing.$handler`, comme décrit dans [les adresses](../manual/addresses) ; le portail n'a rien de propre à un serveur.
+
+La page d'entrée, gardée par `admin.open`, reçoit du serveur ce que le navigateur ne peut pas deviner : son adresse de montage et l'adresse de chaque fonction, lues dans le registre. Un `basePath` ou un `relativePath` changé n'oblige à rien recompiler.
+
+| Serveur | Ce qui couvre aussi les adresses profondes du portail |
+| --- | --- |
+| Hono | `app.all(`${prefix}/*`)` |
+| TanStack Start | la route `$` écrite par `better-billing routes` |
+| Express, Node | `app.use(billing.$registry.mounts, …)` |
+
+Un proxy qui retire un début d'adresse avant votre serveur casse ce calcul : `basePath` doit être celui que voit le navigateur. À prouver par un test sur les trois serveurs, adresse profonde rechargée et `relativePath` changé.
 
 ## Les adresses
 | Quoi | Adresse | Réglage |
@@ -177,7 +230,7 @@ app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller }
 
 ## Deux ajouts au cœur
 
-Construits ; [comment les utiliser](../manual/addresses).
+Construits ; [comment les utiliser](../manual/addresses). Depuis, le cœur sait aussi servir des fichiers publics (`staticFile` : images, `js`, `css`) et des pages `public: true` : le portail peut reprendre la technique de la page de paiement, compilée à la publication.
 
 **Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/api/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
 
@@ -206,7 +259,7 @@ await billing.$as(awa).can([
 | Réponse | Sens |
 | --- | --- |
 | `yes` | `authorize` dit oui |
-| `no` | elle dit non, aucune ne couvre l'action, ou l'objet est introuvable |
+| `no` | elle dit non, elle n'est pas enregistrée, l'appelant manque, ou l'objet est introuvable |
 | `depends` | sans `input`, elle a voulu lire l'entrée ou la ressource |
 
 Le portail cache une section ou un bouton sur `no`. Au clic, le droit est vérifié à nouveau : `can` ne donne aucun droit. L'état d'un objet (facture déjà réglée) n'en fait pas partie.
@@ -230,4 +283,11 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 
 ## À confirmer avec vous
 1. La maquette dessine ses graphiques avec des composants copiés (EvilCharts) sur Recharts, et sa grille avec `react-grid-layout` : ce sont de nouvelles dépendances.
-2. « Volet » comme layout de la V1 ; « Bandeau », aussi dessiné dans la maquette, attendrait.
+2. « Volet » comme layout de la V1 ; « Bandeau », aussi dessiné dans la maquette, attendrait, et son bouton de disposition avec lui.
+3. Les webhooks sortants (destinations, envois) et les notifications n'ont pas d'écran dans la maquette : hors V1 ?
+
+## Ce que la maquette doit changer
+| Écran | La maquette | À faire |
+| --- | --- | --- |
+| Créer un lien de paiement | demande montant, devise et payeur | les retirer : ils viennent de la cible |
+| Paiements | pas d'état « expirée » | l'ajouter |

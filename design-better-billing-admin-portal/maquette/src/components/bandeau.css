@@ -1,0 +1,15 @@
+@media(min-width:901px){
+ .top nav.band-menu{flex-wrap:nowrap;gap:clamp(4px,1vw,18px);padding-block:0;background:var(--surface)}
+ .top nav.band-menu{position:relative}
+ .top nav.band-menu>div{flex:none}
+ .top nav.band-menu>div[data-more]{margin-inline-start:auto}
+ .top nav.band-menu>div[data-measure]{position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+ .top nav.band-menu>div>button{position:relative;min-height:56px;width:max-content;max-width:none;padding:6px 8px;justify-content:center;gap:6px;text-align:center;border-radius:0;font-weight:550}
+ .top nav.band-menu>div>button.selected{background:transparent;color:var(--ink);font-weight:650}
+ .top nav.band-menu>div>button.selected::after{content:'';position:absolute;inset:auto 8px -1px;height:3px;border-radius:3px;background:currentColor}
+ .top nav.band-menu>div>button:is(:hover,[aria-expanded=true]){color:var(--fg);background:var(--bg)}
+ .top nav.band-menu>div>button:focus-visible{outline-offset:-3px}
+}
+@media(min-width:901px) and (max-width:1099px){
+ .top nav.band-menu{gap:6px}
+}
