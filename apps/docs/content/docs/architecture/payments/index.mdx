@@ -3,8 +3,8 @@ title: Statuts et monnaies
 description: Le système de paiement, ses prestataires, les monnaies et les statuts.
 ---
 
-<Status type="info">
-**Validé et codé le 24/12.** Voir le [guide](/docs/manual/payments).
+<Status type="warn">
+**Validé et codé le 24/12.** Voir le [guide](/docs/manual/payments). L'expiration des tentatives est proposée, pas encore codée.
 </Status>
 
 ## Ce que fait cette partie
@@ -124,6 +124,42 @@ Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa t
 - Deux appels en même temps ne contournent pas une règle : les écritures de `payments` passent [une à la fois](/docs/architecture/database).
 
 La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`).
+
+## Expiration d'une tentative
+Proposé, pas encore codé. Une tentative sans confirmation expire après un délai. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
+
+Chaque fournisseur **doit** déclarer sa durée par défaut et son minimum ; l'application peut changer la durée.
+
+```ts
+// auteur d'un fournisseur : obligatoire
+paymentProvider.fill(id, {
+  details: { expiry: { defaultMinutes: 30, minimumMinutes: 5 } /* … */ },
+})
+
+// application
+notchPayProvider({ /* clés */, expiresAfterMinutes: 60 }) // sous le minimum : refus au démarrage
+```
+
+| Fournisseur | Défaut | Minimum |
+| --- | --- | --- |
+| Notch Pay | 30 minutes | 5 minutes |
+| Manuel | 7 jours | 1 heure |
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> initiated
+  initiated --> processing
+  initiated --> expired: délai dépassé
+  processing --> succeeded
+  processing --> failed: refus
+  processing --> expired: délai dépassé
+  expired --> succeeded: confirmation tardive
+  expired --> failed: refus tardif`}
+/>
+
+- Billing interroge le fournisseur encore 24 heures après l'expiration.
+- La date de confirmation est celle où Billing l'apprend (`decidedAt`).
+- Deux paiements réussis sont tous deux enregistrés ; le surplus peut être remboursé (`recordRefund`).
 
 ## Les monnaies
 `amountMinor` est un entier dans la plus petite unité, `currency` un code à trois lettres : 30 000 F CFA s'écrit `30000`, `XAF` ; 30 € s'écrit `3000`, `EUR`. Rien n'est converti.

@@ -3,7 +3,7 @@ title: Notch Pay
 description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté du virement.
 ---
 
-<Status title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable.</Status>
+<Status type="warn" title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable. L'expiration des tentatives est proposée, pas encore codée.</Status>
 
 ## Les mots
 | Mot | Ici |
@@ -136,3 +136,6 @@ La déduction des boutons existe déjà. Quatre points manquent pour un prestata
 | `start` ne reçoit ni l'identifiant de la tentative ni l'adresse de retour | impossible de donner notre référence à Notch Pay | les lui donner |
 | Rien à afficher après le clic | le payeur ne sait pas qu'il doit confirmer | `start` rend un message |
 | Un numéro refusé n'a pas de message propre | le payeur ne sait pas quoi corriger | `start` rend une erreur lisible |
+
+## Expiration
+Proposé : Notch Pay déclare une expiration de 30 minutes par défaut, 5 au minimum. Voir [Expiration d'une tentative](/docs/architecture/payments#expiration-dune-tentative).

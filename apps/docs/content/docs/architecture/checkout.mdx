@@ -17,34 +17,46 @@ Checkout sert aux paiements **que l'utilisateur fait lui-même**. Pour un encais
 | Jeton | `token` | la partie secrète du lien, comme une adresse pré-signée | un jeton d'authentification |
 | Cible | `target` | ce qu'on paie : `{ type, id }` | un montant |
 | Type payable | `payables` | un type de cible que checkout sait lire | une table de Billing |
-| Hosted | — | la page est rendue côté serveur, par Billing ou par votre contrôleur | une page dessinée par le navigateur |
-| Headless | — | le navigateur dessine à partir de `get` et appelle `pay` | un paiement sans session |
+| Session hosted | `createHostedSession` | on reçoit un lien vers une page rendue côté serveur, par Billing ou par votre contrôleur | une page dessinée par le navigateur |
+| Session headless | `createHeadlessSession` | on reçoit un jeton ; le navigateur dessine et appelle `get` et `pay` | un paiement sans session |
 | Tentative | `attempt` | un essai de paiement chez un fournisseur | le paiement lui-même |
 | Expirée | `expired` | sans confirmation après le délai ; peut encore réussir | en échec |
 
 ## Les parcours
-Deux choses se choisissent séparément : **qui crée la session** et **qui dessine la page**. Dans tous les cas, le montant vient du serveur.
+Dans tous les exemples :
 
-### Créer la session
 ```ts
-// serveur : contrôleur, tâche, envoi d'un email
-const { url } = await billing.checkout.createSession({
-  target: { type: 'invoice', id },
-  returnUrl: 'https://clinique.example/mes-factures',
-})
-
-// front et API déployés séparément : le client SDK, avec le jeton de l'utilisateur
-const { url } = await billing.checkout.createSession({ target: { type: 'order', id } })
-window.location.assign(url)
+import { billing } from './billing' // SDK serveur
+import { billingClient } from './billing-client' // client SDK, dans le navigateur
 ```
-La création depuis le navigateur passe par votre middleware d'authentification et vos policies.
+
+Deux sortes de session, et le montant vient toujours du serveur.
+
+| Fonction | Renvoie | Qui dessine |
+| --- | --- | --- |
+| `createHostedSession` | `url`, `sessionId` | une page côté serveur : celle de Billing ou la vôtre |
+| `createHeadlessSession` | `sessionId`, `token` | votre code dans le navigateur |
+
+Les deux s'appellent depuis le serveur (`billing`) ou depuis le navigateur (`billingClient`, avec votre authentification et vos policies).
 
 ### Hosted, page de Billing
 ```ts
+// serveur
 checkout()
+const { url } = await billing.checkout.createHostedSession({
+  target: { type: 'invoice', id },
+  returnUrl: 'https://clinique.example/mes-factures',
+})
 redirect(url) // {publicUrl}/billing/checkout/{jeton}
 ```
-Vous n'écrivez rien d'autre.
+
+Front et API déployés séparément : seule la création change.
+
+```ts
+// navigateur
+const { url } = await billingClient.checkout.createHostedSession({ target: { type: 'order', id } })
+window.location.assign(url)
+```
 
 ### Hosted, votre page côté serveur
 `page` dit où mène le lien. La page est un contrôleur (MVC ou SSR) qui n'emploie que le SDK serveur.
@@ -78,16 +90,19 @@ Un document se lit de même : `billing.checkout.document({ ...found, type: 'rece
 Si cette page est servie sur un autre domaine que l'API : `checkout({ page: '/paiement', publicUrl: 'https://boutique.example' })`.
 
 ### Headless
-Le navigateur dessine : dans une fenêtre modale, sans redirection, ou dans un front séparé.
+Dans une fenêtre modale, sans redirection.
 
 ```tsx
-const { sessionId, token } = await billing.checkout.createSession({ target })
-const client = checkoutHttpClient({ sessionId, token })
+// navigateur
+import { checkoutHttpClient, CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
 
-const vue = await client.get() // ce qu'il faut afficher
-await client.pay({ provider, method, amountMinor, fields })
+const session = await billingClient.checkout.createHeadlessSession({ target: { type: 'order', id } })
+const headless = checkoutHttpClient(session)
 
-<CheckoutPage client={client} /> // le composant par défaut, si vous ne voulez pas dessiner
+const vue = await headless.get()
+await headless.pay({ provider, method, amountMinor, fields })
+
+<CheckoutPage client={headless} /> // le composant par défaut, si vous ne voulez pas dessiner
 ```
 
 ## Les adresses
@@ -95,10 +110,10 @@ await client.pay({ provider, method, amountMinor, fields })
 
 | Réglage | Fonctions | Page de Billing |
 | --- | --- | --- |
-| `checkout()` | `/api/billing/checkout/createSession` | `/billing/checkout/{jeton}` |
-| `checkout({ relativePath: 'payer' })` | `/api/billing/payer/createSession` | `/billing/payer/{jeton}` |
-| `checkout({ basePath: '/caisse' })` | `/caisse/createSession` | `/caisse/{jeton}` |
-| `createBilling({ basePath: '/api/finance' })` | `/api/finance/checkout/createSession` | `/billing/checkout/{jeton}` |
+| `checkout()` | `/api/billing/checkout/createHostedSession` | `/billing/checkout/{jeton}` |
+| `checkout({ relativePath: 'payer' })` | `/api/billing/payer/createHostedSession` | `/billing/payer/{jeton}` |
+| `checkout({ basePath: '/caisse' })` | `/caisse/createHostedSession` | `/caisse/{jeton}` |
+| `createBilling({ basePath: '/api/finance' })` | `/api/finance/checkout/createHostedSession` | `/billing/checkout/{jeton}` |
 
 `get`, `pay` et `document` sont à côté de la page (`/billing/checkout/get`) : le jeton seul les ouvre. Avec `page`, le lien mène à votre route ; `relativePath` et `basePath` ne déplacent plus que les fonctions.
 
@@ -114,7 +129,7 @@ Une authentification posée sur **toute** votre application bloque aussi la page
   participant B as Billing
   participant N as Fournisseur
   participant A as Awa
-  F->>B: createSession(cible)
+  F->>B: createHostedSession(cible)
   B-->>F: lien avec jeton
   F->>A: redirection ou email
   A->>B: ouvre le lien, get
@@ -147,7 +162,7 @@ checkout({
 })
 ```
 
-- `createSession` ne reçoit ni montant, ni devise, ni payeur : `get` les donne.
+- La création d'une session ne reçoit ni montant, ni devise, ni payeur : `get` les donne.
 - Sans `payer`, la session tient lieu de payeur : un visiteur sans compte peut payer.
 - Le paiement partiel se décide à la création de la session (`partial`), depuis le serveur seulement. Depuis le navigateur, il est refusé : le payeur s'accorderait lui-même des tranches.
 - Le nombre de tranches n'est pas limité.
@@ -160,7 +175,9 @@ checkout({
 TypeScript refuse déjà un type inconnu à la compilation. `invoiceTarget` disparaît : on écrit `{ type: 'invoice', id }`.
 
 ### Factures et reçus
-**Checkout ne crée jamais de facture.**
+`invoice` ne demande rien : checkout interroge `invoicing` lui-même. Seuls vos types ont un `get`.
+
+**Checkout ne crée jamais de facture.** Le reçu, lui, est automatique : dès qu'un paiement d'une facture réussit, ou qu'un paiement lui est rattaché par `recordPayment`, `invoicing` l'émet.
 
 | Vous voulez | Vous faites |
 | --- | --- |
@@ -168,81 +185,72 @@ TypeScript refuse déjà un type inconnu à la compilation. `invoiceTarget` disp
 | Faire payer sans facture | `target: { type: 'coffee', id }` ; ni facture ni reçu |
 | Facturer après le paiement | à `PaymentSucceeded`, vous émettez la facture puis `billing.invoicing.recordPayment({ invoiceId, paymentId, idempotencyKey })` |
 
-## Tentatives, expiration, succès tardif
-Une tentative sans confirmation expire. La session redevient payable. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
+## Tentative sans réponse
+La session redevient payable. La durée et le succès tardif sont des règles de `payments` : voir [Expiration d'une tentative](./payments#expiration-dune-tentative).
+
+## Les fichiers publics
+Un logo se déclare **une fois**, là où il sert.
 
 ```ts
-notchPayProvider({ /* clés */ })                  // 30 minutes par défaut
-manualProvider({ expiresAfterMinutes: 10_080 })   // 7 jours
-```
-
-Le réglage pourra descendre au moyen de paiement.
-
-<Mermaid
-  chart={`stateDiagram-v2
-  [*] --> initiated
-  initiated --> processing
-  initiated --> expired: délai dépassé
-  processing --> succeeded
-  processing --> failed: refus du fournisseur
-  processing --> expired: délai dépassé
-  expired --> succeeded: confirmation tardive
-  expired --> failed: refus tardif`}
-/>
-
-- Billing continue d'interroger le fournisseur 24 heures après l'expiration.
-- La date de confirmation est enregistrée (`decidedAt`). C'est la date à laquelle Billing l'apprend.
-- Si Awa a payé deux fois, les deux paiements sont enregistrés. Le surplus reste disponible sur l'encaissement et peut être remboursé (`recordRefund`).
-
-## Les fichiers statiques
-Logos, feuille de style, images de votre page : Billing les sert, sans authentification. Vous les déclarez avec le plugin `statics` :
-
-```ts
-import { statics } from '@2nm-studio/better-billing/statics'
+// billing.ts, serveur
+import { createBilling, staticFile } from '@2nm-studio/better-billing'
 import { readFile } from 'node:fs/promises'
 
-const publics = statics({
-  'logo.svg': await readFile('assets/logo.svg'),
-  'uba.png': await readFile('assets/uba.png'),
-  'paiement.css': await readFile('assets/paiement.css'),
-})
+const logo = staticFile('logo.svg', await readFile('assets/logo.svg'))
+const uba = staticFile('uba.png', await readFile('assets/uba.png'))
 
-createBilling({
+export const billing = createBilling({
   plugins: [
-    publics,
-    branding({ brand: { name: 'Clinique Akwa', logo: publics.url('logo.svg') } }),
-    payments({ providers: [manualProvider({ methods: [
-      bankTransfer({ ...compte, logo: publics.url('uba.png') }),
-    ] })] }),
-    checkout({ page: '/paiement' }),
+    branding({ brand: { name: 'Clinique Akwa', logo } }),
+    payments({ providers: [
+      manualProvider({ methods: [bankTransfer({ ...compte, logo: uba })] }),
+      notchPayProvider({ /* clés */ }), // ses logos viennent avec le paquet
+    ] }),
+    checkout(),
   ],
 })
 ```
 
-Dans votre page côté serveur :
+Le plugin qui reçoit le fichier l'enregistre, le cœur le sert. Rien à copier dans un dossier public, aucune adresse à écrire : `get` renvoie l'adresse complète.
 
-```tsx
-<link rel="stylesheet" href={publics.url('paiement.css')} />
-<img src={vue.brand.logo} />
-```
-
-| Réglage | Adresse de `logo.svg` |
-| --- | --- |
-| `statics(files)` | `/billing/statics/logo.9f2a1c.svg` |
-| `statics(files, { relativePath: 'medias' })` | `/billing/medias/logo.9f2a1c.svg` |
-| `statics(files, { basePath: '/medias' })` | `/medias/logo.9f2a1c.svg` |
-
-- Le nom porte une empreinte du contenu : le navigateur garde le fichier un an.
-- Le type est déduit de l'extension ; un nom inconnu dans `url` est refusé par TypeScript.
-- Avec `publicUrl`, `get` renvoie des adresses complètes : elles marchent aussi depuis un front séparé.
-- Les fichiers du composant par défaut et les logos d'un fournisseur sont livrés par leurs paquets : rien à déclarer.
+L'auteur d'un fournisseur liste ses fichiers, une fois :
 
 ```ts
-// auteur d'un fournisseur
-definePaymentProvider({ statics: { 'mtn-momo.png': mtnMomo }, /* … */ })
+const mtn = staticFile('mtn-momo.png', mtnBytes)
+
+paymentProvider.fill(id, {
+  details: { files: [mtn], checkout: { options: () => [{ logo: mtn /* … */ }], start } },
+})
+```
+Une image écrite en `data:` est refusée au démarrage.
+
+| Réglage | Adresse |
+| --- | --- |
+| `branding()` | `/billing/branding/files/logo.9f2a1c.svg` |
+| `branding({ relativePath: 'marque' })` | `/billing/marque/files/logo.9f2a1c.svg` |
+| `branding({ basePath: '/marque' })` | `/marque/files/logo.9f2a1c.svg` |
+| `payments()` | `/billing/payments/files/mtn-momo.3c1e7b.png` |
+
+L'empreinte dans le nom permet au navigateur de garder le fichier. Pour une marque calculée à chaque appel, listez les fichiers à part : `branding({ files: [logoA, logoB], brand: (asked) => … })`.
+
+### Ne pas les mettre derrière votre authentification
+Une règle : **`/billing/…` est public, `/api/billing/…` passe par votre authentification.** Avec `basePath`, laissez publique l'adresse donnée. Billing les liste au démarrage, et un test de votre application le vérifie :
+
+```ts
+test('mon authentification laisse passer les fichiers de Billing', async () => {
+  for (const path of billing.$registry.publicFiles) {
+    expect((await app.request(path)).status).toBe(200)
+  }
+})
 ```
 
-Une adresse de votre propre serveur (`/logos/uba.png`) reste acceptée.
+### Ce que le cœur doit apprendre
+Aujourd'hui, le cœur refuse toute demande sans appelant. Deux ajouts :
+
+| Ajout | Pour |
+| --- | --- |
+| servir des fichiers publics | les logos |
+| laisser un plugin reconnaître son jeton | la page de Billing, `get`, `pay`, `document` |
 
 ## Ce que renvoie `get`
 La page hosted et le mode headless lisent la même réponse.
@@ -267,7 +275,6 @@ La page hosted et le mode headless lisent la même réponse.
 | Table | Changement |
 | --- | --- |
 | `billing_checkout_sessions` | aucun : cible, montant, payeur, règles, empreinte du jeton, échéance |
-| `billing_payment_attempts` | un état `expired` et la date d'expiration |
 
 ## Sécurité
 - Le jeton est tiré au hasard sur 32 octets ; seule son empreinte est gardée.
@@ -285,9 +292,8 @@ La page hosted et le mode headless lisent la même réponse.
 | `resolve`, `get`, `pay`, `document` par le SDK serveur | existe |
 | `billing.invoicing.recordPayment` | existe |
 | Page hosted et jeton reconnu par Billing | à construire |
-| `payables`, `createSession` en HTTP | à construire |
-| Expiration des tentatives, succès tardif | à construire |
-| Plugin `statics` | à construire, sans toucher au cœur |
+| `payables`, sessions hosted et headless, création depuis le navigateur | à construire |
+| Fichiers publics, jeton reconnu | à construire, ajouts au cœur |
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
@@ -295,10 +301,10 @@ La page hosted et le mode headless lisent la même réponse.
 | Design personnalisé | votre page, avec les fonctions du serveur | un composant donné au plugin puis compilé | pas d'étape de compilation à inventer | un moyen simple de charger un composant compilé |
 | Prix d'une cible | `payables.get` | montant passé à `createSession` | le prix est une règle métier | — |
 | Facture | émise par votre application | créée par checkout | elle connaît ses commandes ; certains paiements n'en ont pas | — |
-| Tentative sans réponse | expirée, puis payée si la confirmation arrive | annulation chez le fournisseur | un débit déjà fait ne doit jamais être perdu | un fournisseur qui garantit l'annulation |
 | Page de paiement | hors de `/api/billing` | sous `/api/billing` | votre authentification ne doit pas bloquer le payeur | — |
 | Reçu | toujours lié à une facture | reçu sans facture | `invoicing` émet les deux | un besoin réel sans facture |
-| Images | fichiers `statics` servis par les pages des plugins | images dans la réponse ; nouvelle notion du cœur | environ 37 Ko à chaque lecture ; les pages servent déjà des fichiers | des fichiers trop gros pour la mémoire |
+| Fichiers publics | `staticFile`, enregistré par le plugin, servi par le cœur | images dans la réponse ; un plugin `statics` à remplir à la main | déclaré une fois ; les chemins du plugin s'appliquent | des fichiers trop gros pour la mémoire |
+| Deux sessions | `createHostedSession`, `createHeadlessSession` | un seul `createSession` | le nom dit qui dessine | — |
 
 ## Plus tard
 - **Portail client** : hosted et headless aussi, avec une session qui part d'un client et non d'une cible.
@@ -316,14 +322,15 @@ Ils deviendront des tests.
 - **Étant donné** `relativePath` ou `basePath`, **alors** les fonctions et la page de Billing sont aux adresses du tableau.
 - **Étant donné** un type non déclaré ou un identifiant introuvable, **quand** on crée une session, **alors** l'erreur le dit.
 - **Étant donné** un type `coffee` sans payeur, **quand** un visiteur paie, **alors** le paiement réussit sans facture.
-- **Étant donné** une tentative sans réponse depuis 30 minutes, **alors** elle est expirée et Awa peut réessayer.
-- **Étant donné** une tentative expirée, **quand** la confirmation arrive, **alors** le paiement est enregistré comme payé.
+- **Étant donné** un logo donné à `branding`, **alors** il est servi sans authentification, à l'adresse que `relativePath` ou `basePath` indiquent.
+- **Étant donné** un fournisseur qui livre un logo, **alors** il est servi sans que l'application déclare rien.
+- **Étant donné** une authentification sur `/api/billing`, **alors** chaque adresse de `$registry.publicFiles` répond 200.
 
 ## Ordre de construction
-1. Expiration des tentatives et succès tardif.
-2. `payables` et `createSession` en HTTP.
-3. `statics`.
-4. Page hosted, jeton reconnu par Billing, adresses.
+1. Expiration des tentatives et succès tardif (`payments`).
+2. `payables`, sessions hosted et headless.
+3. Ajouts au cœur : fichiers publics, jeton reconnu.
+4. Page de Billing et adresses.
 5. Manuel et essais du playground.
 
 Chaque lot commence par ses tests.

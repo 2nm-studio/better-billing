@@ -3,8 +3,8 @@ title: Règlement manuel
 description: "Le premier prestataire : l’argent circule hors de la bibliothèque, une personne le constate."
 ---
 
-<Status type="info">
-**Validé et codé le 24/12.** Les règles communes sont sur [la page des paiements](/docs/architecture/payments).
+<Status type="warn">
+**Validé et codé le 24/12.** Les règles communes sont sur [la page des paiements](/docs/architecture/payments). L'expiration des tentatives est proposée, pas encore codée.
 </Status>
 
 ## Ce que fait ce prestataire
@@ -112,3 +112,6 @@ Ce prestataire déclare ses états et leur catégorie, vérifie ses entrées, pu
 - Awa ne trouve que 25 000 F sur 30 000 : elle rejette, puis enregistre 25 000.
 - Le fichier d'une preuve (photo, reçu) reste dans votre stockage.
 - Ce prestataire vit dans le paquet principal : `@2nm-studio/better-billing/payments/manual`.
+
+## Expiration
+Proposé : le manuel déclare une expiration de 7 jours par défaut, 1 heure au minimum. Voir [Expiration d'une tentative](/docs/architecture/payments#expiration-dune-tentative).
