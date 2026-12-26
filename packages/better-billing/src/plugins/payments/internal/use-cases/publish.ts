@@ -1,7 +1,8 @@
 /** Les événements d'un paiement, tels que le contrat les promet. */
 import type { Row, TransactionWriter } from '../../../../core/index.js'
-import type { PaymentStatus } from '../../contract/index.js'
+import type { AttemptStatus } from '../../contract/index.js'
 import {
+  PaymentAttemptExpired,
   PaymentAttemptFailed,
   PaymentFailed,
   PaymentInitiated,
@@ -14,11 +15,12 @@ export type PaymentRow = Row<(typeof payments)['fields']>
 export type AttemptRow = Row<(typeof attempts)['fields']>
 
 const EVENTS = {
+  expired: PaymentAttemptExpired,
   failed: PaymentAttemptFailed,
   initiated: PaymentInitiated,
   processing: PaymentProcessing,
   succeeded: PaymentSucceeded,
-} as const satisfies Record<PaymentStatus, unknown>
+} as const satisfies Record<AttemptStatus, unknown>
 
 const dataOf = (payment: PaymentRow) => ({
   amountMinor: payment.amountMinor,

@@ -1,18 +1,23 @@
 ---
 id: BB-45
 title: 'Payments : expiration des tentatives, déclarée par chaque fournisseur'
-status: Backlog
+status: Verification
 assignee: []
 created_date: '2026-12-26T18:12:51Z'
-updated_date: '2026-12-26T18:54:50Z'
+updated_date: '2026-12-26T21:02:08Z'
 field_updated_at:
-  content: '2026-12-26T18:54:50.095Z'
+  content: '2026-12-26T21:02:08.255Z'
+  status: '2026-12-26T21:02:08.255Z'
 labels: []
 dependencies: []
 ordinal: 68000
 workflow_history:
   - at: '2026-12-26T18:12:51Z'
     status: Backlog
+  - at: '2026-12-26T21:02:08Z'
+    from: Backlog
+    status: Verification
+    checked: {ac: [1, 2, 3]}
 ---
 
 ## Description
@@ -23,7 +28,13 @@ Chaque fournisseur déclare obligatoirement sa durée d'expiration par défaut e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Délai par défaut de 30 minutes, réglable par prestataire
-- [ ] #2 Une tentative expirée laisse la session payable
-- [ ] #3 Un succès tardif n'est jamais perdu
+- [x] #1 Délai par défaut de 30 minutes, réglable par prestataire
+- [x] #2 Une tentative expirée laisse la session payable
+- [x] #3 Un succès tardif n'est jamais perdu
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implémenté le 2026-12-26, tests tests/payments-expiry.test.ts. Événement ajouté : billing.payment.attempt_expired. Les statuts des tentatives ont une valeur de plus (expired) : migration du schéma à faire côté application. Reste : playground.
+<!-- SECTION:NOTES:END -->

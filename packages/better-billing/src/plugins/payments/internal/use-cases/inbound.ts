@@ -22,7 +22,7 @@ export const check = async (
   if (!(declared && attempt)) {
     throw new Error(`no attempt with reference ${reference}`)
   }
-  if (attempt.status === 'processing') {
+  if (attempt.status === 'processing' || attempt.status === 'expired') {
     await verifyOne(ctx, declared, attempt)
   }
   return { checked: true }

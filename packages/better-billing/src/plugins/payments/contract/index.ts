@@ -24,6 +24,21 @@ export const paymentsApi = contract('payments', 1, {
 export const paymentStatus = z.enum(['initiated', 'processing', 'succeeded', 'failed'])
 export type PaymentStatus = z.infer<typeof paymentStatus>
 
+/** Une tentative peut en plus expirer : c'est Billing qui le décide, pas le prestataire. */
+export const attemptStatus = z.enum([...paymentStatus.options, 'expired'])
+export type AttemptStatus = z.infer<typeof attemptStatus>
+
+const minutes = z.number().int().positive()
+
+/** Combien de temps une tentative attend sa confirmation. */
+export const expiry = z
+  .object({ afterMinutes: minutes.optional(), defaultMinutes: minutes, minimumMinutes: minutes })
+  .refine(
+    ({ afterMinutes, minimumMinutes }) =>
+      afterMinutes === undefined || afterMinutes >= minimumMinutes,
+    'expiresAfterMinutes is below the minimum of the provider',
+  )
+
 /** Un objet de l'application : la cible d'un paiement, ou son payeur. */
 export const ref = z.object({ id: z.string().min(1), type: z.string().min(1) })
 
@@ -88,6 +103,7 @@ export const providerDetails = z.object({
   status: z.custom<StatusReader>().optional(),
   /** Ses appels entrants. Demande `status` : c'est sa réponse qui change l'état. */
   webhook: z.custom<ProviderWebhook>().optional(),
+  expiry,
   /** Ses états, chacun rangé dans une catégorie. */
   states: z.record(z.string().min(1), paymentStatus),
 })
@@ -100,7 +116,7 @@ export const attemptRef = z.object({
   attemptId: z.string(),
   paymentId: z.string(),
   providerStatus: z.string(),
-  status: paymentStatus,
+  status: attemptStatus,
 })
 
 /** Ce que les paiements prêtent à un prestataire, et rien d'autre. */
@@ -134,7 +150,7 @@ const transition = z.object({
   at: z.string(),
   fromStatus: z.string().nullable(),
   note: z.string().nullable(),
-  status: paymentStatus,
+  status: attemptStatus,
   toStatus: z.string(),
 })
 
@@ -148,7 +164,7 @@ const attempt = z.object({
   provider: z.string(),
   providerStatus: z.string(),
   reference: z.string().nullable(),
-  status: paymentStatus,
+  status: attemptStatus,
 })
 
 const summary = z.object({
@@ -227,6 +243,12 @@ export const PaymentAttemptFailed = paymentsApi.event('PaymentAttemptFailed', {
   title: 'Essai de paiement raté',
   data: attemptData,
   type: 'billing.payment.attempt_failed',
+  version: 1,
+})
+export const PaymentAttemptExpired = paymentsApi.event('PaymentAttemptExpired', {
+  title: 'Essai de paiement expiré',
+  data: attemptData,
+  type: 'billing.payment.attempt_expired',
   version: 1,
 })
 export const PaymentSucceeded = paymentsApi.event('PaymentSucceeded', {

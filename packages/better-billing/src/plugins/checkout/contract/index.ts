@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { contract } from '../../../core/index.js'
 import { brand } from '../../branding/contract/index.js'
-import { paymentOption, paymentStatus, ref } from '../../payments/contract/index.js'
+import { attemptStatus, paymentOption, paymentStatus, ref } from '../../payments/contract/index.js'
 
 export type { Brand } from '../../branding/contract/index.js'
 
@@ -119,7 +119,7 @@ export const pay = checkoutApi.command('pay', {
     attemptId: z.string(),
     paymentId: z.string(),
     redirectUrl: z.string().optional(),
-    status: paymentStatus,
+    status: attemptStatus,
   }),
 })
 export const document = checkoutApi.query('document', {

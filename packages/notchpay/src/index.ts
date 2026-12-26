@@ -37,6 +37,8 @@ export interface NotchPayOptions {
   readonly currencyPolicy?: CurrencyPolicy | undefined
   /** Ce que vous savez du payeur : Notch Pay peut exiger son adresse. */
   readonly customer?: ((payer: AskedStart['payer']) => Customer | Promise<Customer>) | undefined
+  /** Une demande sans réponse expire ; 30 minutes par défaut, 5 au moins. */
+  readonly expiresAfterMinutes?: number | undefined
   readonly fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined
   readonly methods?: readonly NotchPayMethod[] | undefined
   /** La clé privée (`X-Grant`), si votre compte la demande. */
@@ -176,6 +178,7 @@ const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
     callbackUrl,
     currencyPolicy,
     customer,
+    expiresAfterMinutes,
     webhookHashKey,
     methods = ['orange_money_cm', 'mtn_momo_cm'],
   } = options
@@ -248,6 +251,7 @@ const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
       },
       currencies: ['XAF'],
       currencyPolicy,
+      expiry: { afterMinutes: expiresAfterMinutes, defaultMinutes: 30, minimumMinutes: 5 },
       states: {
         canceled: 'failed',
         complete: 'succeeded',

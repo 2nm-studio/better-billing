@@ -101,7 +101,7 @@ La ressource est chargée avant `authorize`, une fois par appel. `null` : introu
   A{Appel par<br/>$as ?} -- non --> Z[Exécuté]
   A -- oui --> B{Appelant et<br/>access ?}
   B -- non --> R[Introuvable]
-  B -- oui --> C{Politique ou<br/>fallback ?}
+  B -- oui --> C{authorize<br/>fournie ?}
   C -- non --> R
   C -- oui --> D{Elle dit<br/>oui ?}
   D -- non, ou objet absent --> R

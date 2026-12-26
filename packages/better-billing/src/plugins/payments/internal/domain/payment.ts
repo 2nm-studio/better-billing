@@ -1,14 +1,15 @@
 /** Les règles des paiements : aucune base, aucune horloge. */
 import { BillingError } from '../../../../core/index.js'
-import type { PaymentStatus, ProviderDetails } from '../../contract/index.js'
+import type { AttemptStatus, PaymentStatus, ProviderDetails } from '../../contract/index.js'
 
 export const OPEN: readonly PaymentStatus[] = ['initiated', 'processing']
 
 /** Les changements de catégorie permis à une tentative ; `succeeded` et `failed` sont définitifs. */
-const NEXT: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
+const NEXT: Readonly<Record<AttemptStatus, readonly AttemptStatus[]>> = {
+  expired: ['succeeded', 'failed'],
   failed: [],
-  initiated: ['processing', 'succeeded', 'failed'],
-  processing: ['succeeded', 'failed'],
+  initiated: ['processing', 'succeeded', 'failed', 'expired'],
+  processing: ['succeeded', 'failed', 'expired'],
   succeeded: [],
 }
 
@@ -34,7 +35,7 @@ export const categoryOf = (details: ProviderDetails, providerStatus: string): Pa
 }
 
 /** Dans une même catégorie, le prestataire passe librement, sauf s'il a décidé. */
-export const assertMove = (from: PaymentStatus, to: PaymentStatus): void => {
+export const assertMove = (from: AttemptStatus, to: AttemptStatus): void => {
   const allowed = NEXT[from]
   if (!(allowed.includes(to) || (from === to && allowed.length > 0))) {
     throw refusal('TRANSITION_REFUSED', `${from} to ${to}`)
@@ -62,8 +63,30 @@ export const assertCurrency = (
 }
 
 /** Une tentative qui échoue laisse le paiement ouvert. */
-export const paymentStatusAfter = (attempt: PaymentStatus): PaymentStatus =>
-  attempt === 'failed' ? 'initiated' : attempt
+export const paymentStatusAfter = (attempt: AttemptStatus): PaymentStatus =>
+  attempt === 'failed' || attempt === 'expired' ? 'initiated' : attempt
+
+/**
+ * Ce que devient le paiement quand sa tentative change. `second` : il était déjà
+ * réglé, l'argent reçu en plus a son propre paiement.
+ */
+export const effectOnPayment = (
+  payment: PaymentStatus,
+  from: AttemptStatus,
+  to: AttemptStatus,
+): 'keep' | 'move' | 'second' => {
+  if (payment === 'succeeded') {
+    return to === 'succeeded' ? 'second' : 'keep'
+  }
+  // Un refus tardif ne dit rien des tentatives ouvertes depuis.
+  return from === 'expired' && to === 'failed' ? 'keep' : 'move'
+}
+
+/** L'instant à partir duquel une tentative a trop attendu. */
+export const overdueBefore = ({ expiry }: ProviderDetails, now: Date, graceMinutes = 0): string => {
+  const minutes = (expiry.afterMinutes ?? expiry.defaultMinutes) + graceMinutes
+  return new Date(now.getTime() - minutes * 60_000).toISOString()
+}
 
 interface Deal {
   readonly amountMinor: number

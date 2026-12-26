@@ -147,7 +147,7 @@ function createAuthEndpoint(...args) {
 | `sessionMiddleware`                                               | `api/routes/session.mjs`                   | Exige une session valide (cookie via `headers`), sinon `UNAUTHORIZED`.                                                             |
 | `sensitiveSessionMiddleware`                                      | idem                                       | Exige une session « authoritative » (`getAuthoritativeSessionFromCtx`).                                                            |
 | `freshSessionMiddleware`                                          | idem                                       | Session valide et récente : `FORBIDDEN` / `SESSION_NOT_FRESH` si `now - createdAt >= freshAge` (sauf `freshAge === 0`).            |
-| `requestOnlySessionMiddleware`                                    | idem                                       | Session exigée seulement si l'appel porte une requête ou des en-têtes. Appel serveur sans en-têtes : passe, session `null`. |
+| `requestOnlySessionMiddleware`                                    | idem                                       | Session exigée seulement si l'appel porte une requête ou des en-têtes. Appel serveur sans en-têtes : passe, session `null`.        |
 | `originCheck(getter)`                                             | `api/middlewares/origin-check.mjs`         | Valide l'URL retournée par `getter` contre `trustedOrigins`.                                                                       |
 | `formCsrfMiddleware`                                              | idem                                       | Protection CSRF par Fetch Metadata (utilisée par `signInEmail`, `signUpEmail`).                                                    |
 | `requireResourceOwnership(config)`                                | `api/middlewares/authorization.mjs`        | Charge la ressource par id, exige `resource[ownerField] === session.user.id`. Exporté, **non utilisé** par les endpoints built-in. |
@@ -735,19 +735,20 @@ Le plugin client admin ajoute `pathMethods` (`"/admin/list-users": "GET"`, etc.)
 
 ```ts
 // plugins/organization/routes/crud-org.mjs — createOrganization
-const session = await getSessionFromCtx(ctx);
-if (!session && (ctx.request || ctx.headers)) throw APIError.fromStatus("UNAUTHORIZED");
-let user = session?.user || null;
+const session = await getSessionFromCtx(ctx)
+if (!session && (ctx.request || ctx.headers)) throw APIError.fromStatus('UNAUTHORIZED')
+let user = session?.user || null
 if (!user) {
-  if (!ctx.body.userId) throw APIError.fromStatus("UNAUTHORIZED");
-  user = await ctx.context.internalAdapter.findUserById(ctx.body.userId);
+  if (!ctx.body.userId) throw APIError.fromStatus('UNAUTHORIZED')
+  user = await ctx.context.internalAdapter.findUserById(ctx.body.userId)
 }
 // …
-const isSystemAction = !session && ctx.body.userId;
-if (!canCreateOrg && !isSystemAction) throw APIError.from("FORBIDDEN", /* … */);
+const isSystemAction = !session && ctx.body.userId
+if (!canCreateOrg && !isSystemAction) throw APIError.from('FORBIDDEN' /* … */)
 ```
 
-  Même forme dans `plugins/admin/routes.mjs` (`createUser`, `userHasPermission`).
+Même forme dans `plugins/admin/routes.mjs` (`createUser`, `userHasPermission`).
+
 - **Endpoints qui passent sans session côté serveur.** `requestOnlySessionMiddleware` (sans `request` ni `headers`, passe avec session `null`) ; `userHasPermission` (`/admin/has-permission`, accepte `userId` ou `role` sans session côté serveur). Ce sont des capacités réservées au code serveur de l'app : elles ne doivent pas être exposées.
 - **Endpoint serveur seul.** `auth.api.setPassword` (`createAuthEndpoint.serverOnly`) est retiré du routeur, mais exige quand même une session (`sensitiveSessionMiddleware`).
 - **Webhook Stripe.** Non HTTP-protégé par session : c'est un endpoint public (`POST /stripe/webhook`, `metadata: { ...HIDE_METADATA }`). Il est authentifié par la signature `stripe-signature`. `authorizeReference` n'est jamais appelé pour lui. Le `referenceId` vient des métadonnées écrites par le serveur.

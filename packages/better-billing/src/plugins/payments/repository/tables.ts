@@ -2,6 +2,7 @@ import { field } from '../../../core/index.js'
 import { paymentsApi } from '../contract/index.js'
 
 const STATUSES = ['initiated', 'processing', 'succeeded', 'failed'] as const
+const ATTEMPT_STATUSES = [...STATUSES, 'expired'] as const
 
 export const payments = paymentsApi.table(
   'billing_payments',
@@ -39,7 +40,7 @@ export const attempts = paymentsApi.table(
     provider: field.string(),
     providerStatus: field.string(),
     reference: field.string().optional(),
-    status: field.enum(STATUSES),
+    status: field.enum(ATTEMPT_STATUSES),
   },
   { indexes: [{ fields: ['provider'] }] },
 )
@@ -55,6 +56,6 @@ export const transitions = paymentsApi.table('billing_payment_transitions', {
   id: field.id(),
   note: field.string().optional(),
   position: field.integer(),
-  status: field.enum(STATUSES),
+  status: field.enum(ATTEMPT_STATUSES),
   toStatus: field.string(),
 })

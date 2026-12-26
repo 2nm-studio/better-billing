@@ -126,7 +126,7 @@ Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa t
 La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`).
 
 ## Expiration d'une tentative
-Proposé, pas encore codé. Une tentative sans confirmation expire après un délai. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
+Codé, pas encore essayé dans le playground. Une tentative sans confirmation expire après un délai. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
 
 Chaque fournisseur **doit** déclarer sa durée par défaut et son minimum ; l'application peut changer la durée.
 
@@ -157,7 +157,7 @@ notchPayProvider({ /* clés */, expiresAfterMinutes: 60 }) // sous le minimum : 
   expired --> failed: refus tardif`}
 />
 
-- Billing interroge le fournisseur encore 24 heures après l'expiration.
+- La tâche `payments.verify` interroge le fournisseur une dernière fois, puis fait expirer. Elle l'interroge encore 24 heures après.
 - La date de confirmation est celle où Billing l'apprend (`decidedAt`).
 - Deux paiements réussis sont tous deux enregistrés ; le surplus peut être remboursé (`recordRefund`).
 
@@ -192,6 +192,7 @@ Les mêmes pour tous les prestataires.
 | `PaymentInitiated` | `billing.payment.initiated` | un paiement est créé sans tentative en cours |
 | `PaymentProcessing` | `billing.payment.processing` | une tentative part |
 | `PaymentAttemptFailed` | `billing.payment.attempt_failed` | une tentative échoue, le paiement reste ouvert |
+| `PaymentAttemptExpired` | `billing.payment.attempt_expired` | une tentative n'a pas été confirmée à temps, le paiement reste ouvert |
 | `PaymentSucceeded` | `billing.payment.succeeded` | l'argent est là |
 | `PaymentFailed` | `billing.payment.failed` | le paiement n'aboutira pas |
 

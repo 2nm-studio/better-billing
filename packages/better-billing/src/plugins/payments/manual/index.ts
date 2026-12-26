@@ -16,6 +16,8 @@ export interface ManualOptions {
   /** Le bouton du portail de paiement ; `false` le retire (un guichet). */
   readonly checkout?: false | { readonly label?: string }
   readonly currencyPolicy?: CurrencyPolicy
+  /** Une déclaration sans confirmation expire ; 7 jours par défaut, 1 heure au moins. */
+  readonly expiresAfterMinutes?: number | undefined
   readonly instructions?: (asked: { amountMinor: number; currency: string }) => Instructions
   /** Un bouton par moyen ; absent : le seul bouton « Virement ». */
   readonly methods?: readonly ManualMethod[]
@@ -131,6 +133,11 @@ const build = <const Id extends string>(id: Id, options: ManualOptions) => {
       checkout: transfer(options),
       currencies: 'iso-4217',
       currencyPolicy,
+      expiry: {
+        afterMinutes: options.expiresAfterMinutes,
+        defaultMinutes: 7 * 24 * 60,
+        minimumMinutes: 60,
+      },
       states: { confirmed: 'succeeded', declared: 'processing', rejected: 'failed' },
     },
     queries: {
