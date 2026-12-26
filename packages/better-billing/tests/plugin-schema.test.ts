@@ -79,12 +79,27 @@ const movedSchema = {
   billing_features: { additionalFields: { tenant }, modelName: 'x_billing_features' },
   billing_products: { additionalFields: { tenant }, modelName: 'x_billing_products' },
 }
-const movedInvoices = Object.fromEntries(
+const everyInvoiceTable = Object.fromEntries(
   invoices().tables.map(({ name }) => [
     name,
     { additionalFields: { tenant }, modelName: `x_${name}` },
   ]),
 )
+
+// Les colonnes que `receivables` lit, renommées elles aussi.
+const movedInvoices = {
+  ...everyInvoiceTable,
+  billing_invoices: {
+    additionalFields: { tenant },
+    fields: {
+      currency: 'devise',
+      dueMinor: 'reste',
+      recipient: 'client',
+      status: 'etat',
+    },
+    modelName: 'x_billing_invoices',
+  },
+}
 
 describe('the schema option of the provided plugins', () => {
   it('renames every table and adds columns to it', () => {
@@ -99,7 +114,7 @@ describe('the schema option of the provided plugins', () => {
   })
 
   it('reaches the database: generated tables, a written column and a hand-written query', async () => {
-    const options = { plugins }
+    const options = { plugins: [catalog({ schema: movedSchema }), invoices(movedInvoices)] }
     const content = drizzleSchema(options, { provider: 'pg' })
     const path = join(workspace, 'moved.ts')
     writeFileSync(path, content)
@@ -155,10 +170,11 @@ describe('the schema option of the provided plugins', () => {
     })
     await billing.catalog.createProduct({ key: 'seat', kind: 'service', name: 'Seat' })
     const written = await prisma.x_billing_products.findMany()
-    // `receivables` n'est pas appelé : le code Prisma ignore les renommages (DRAFT-18).
+    const owed = await billing.invoicing.receivables({ limit: 10 })
     await prisma.$disconnect()
     await close()
 
     expect(written).toMatchObject([{ tenant: 'main' }])
+    expect(owed).toStrictEqual([])
   })
 })

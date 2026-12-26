@@ -57,6 +57,7 @@ export interface Kit<Application> {
 
 export interface KitOptions<Plugins extends readonly Plugin[]> {
   readonly advanced?: Omit<AdvancedOptions, 'clock'>
+  readonly basePath?: string
   readonly clock?: () => Date
   readonly fallback?: BillingOptions['fallback']
   readonly plugins: Plugins
@@ -80,12 +81,13 @@ export function testBilling<const Plugins extends readonly Plugin[]>(
 ): Promise<Kit<Billing<Plugins>>>
 export async function testBilling({
   advanced,
+  basePath,
   clock,
   fallback,
   plugins,
   policies,
 }: KitOptions<readonly (Plugin & { readonly needs?: never })[]>): Promise<Kit<object>> {
-  const settings = { advanced: { ...advanced, clock }, fallback, plugins, policies }
+  const settings = { advanced: { ...advanced, clock }, basePath, fallback, plugins, policies }
   const schema = await schemaOf(drizzleSchema(settings, { provider: 'pg' }))
   const client = new PGlite()
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema))

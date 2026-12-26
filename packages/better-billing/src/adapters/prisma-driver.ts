@@ -107,7 +107,16 @@ export const prismaDriver = (
   })
 
   return {
-    context: () => ({ db: client }),
+    // Le client Prisma nomme lui-même ses champs : on donne les noms, pas des objets.
+    context: (wanted) => ({
+      columns: Object.fromEntries(
+        Object.entries(wanted).map(([alias, { columns }]) => [alias, columns]),
+      ),
+      db: client,
+      models: Object.fromEntries(
+        Object.entries(wanted).map(([alias, { model }]) => [alias, clientName(model)]),
+      ),
+    }),
     count: async (name, where) => await modelOf(name).count({ where: filterOf(where) }),
     create: async (name, values) => await modelOf(name).create({ data: values }),
     createMany: async (name, rows) => {

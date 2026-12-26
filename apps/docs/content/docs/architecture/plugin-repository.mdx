@@ -119,6 +119,8 @@ export const myPrismaInvoicing =
 </div>
 </div>
 
+Le code Prisma reçoit aussi `columns` et `models` : les noms choisis par l'application. Un plugin dont les tables peuvent être renommées les emploie, `db[models.invoices]` et `columns.invoices.status`.
+
 **Les deux s'écrivent pareil, sans annotation.** Les types viennent d'ailleurs :
 
 - **Drizzle :** de l'import de l'adaptateur. Ce sont ceux de PostgreSQL ; une application MySQL le déclare une fois.

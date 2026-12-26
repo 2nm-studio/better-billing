@@ -66,6 +66,15 @@ export interface PrismaNotRegistered {
 
 export type PrismaDb = Register extends { readonly prisma: infer Db } ? Db : PrismaNotRegistered
 
+/** Ce que le code Prisma reçoit : le client, et les noms que l'application a choisis. */
+export interface PrismaContext<Db, Tables extends RepositoryTables> {
+  /** Par table, le nom de chaque champ dans le client. */
+  readonly columns: Readonly<Record<keyof Tables, Readonly<Record<string, string>>>>
+  readonly db: Db
+  /** Par table, le nom du modèle : `db[models.invoices]`. */
+  readonly models: Readonly<Record<keyof Tables, string>>
+}
+
 /** La déclaration, telle qu'un contrat la porte. */
 export interface RepositoryPiece<
   F extends RepositoryFunctions = RepositoryFunctions,
@@ -108,8 +117,8 @@ export interface RepositoryDefinition<
   ) => RepositoryImplementation<F, NoInfer<Context>>
   /** `Db` vient de `Register` ; le donner ici le remplace. */
   readonly prisma: <Db = PrismaDb>(
-    build: (context: { readonly db: Db }) => RepositoryCode<F>,
-  ) => RepositoryImplementation<F, { readonly db: NoInfer<Db> }>
+    build: (context: PrismaContext<Db, T>) => RepositoryCode<F>,
+  ) => RepositoryImplementation<F, PrismaContext<NoInfer<Db>, T>>
 }
 
 type FunctionsOf<R> = R extends RepositoryPiece<infer F> ? F : never

@@ -1,57 +1,59 @@
 import { invoicingRepository } from '../../contract/index.js'
 
+type Row = Readonly<Record<string, unknown>>
+
 interface Group {
   readonly _count: number
-  readonly _sum: { readonly dueMinor: bigint | number | null }
-  readonly currency: string
-  readonly recipientId: string
-  readonly recipientType: string
+  readonly _sum: Row
+  readonly [column: string]: unknown
+}
+
+interface Model {
+  readonly groupBy: (query: {
+    readonly _count: true
+    readonly _sum: Readonly<Record<string, true>>
+    readonly by: string[]
+    readonly orderBy: readonly Readonly<Record<string, 'asc'>>[]
+    readonly skip: number
+    readonly take: number
+    readonly where: Readonly<Record<string, string>>
+  }) => PromiseLike<readonly Group[]>
 }
 
 /** Ce que ce code demande au client Prisma : aucun client généré n'est nécessaire ici. */
-export interface InvoicingClient {
-  readonly billing_invoices: {
-    readonly groupBy: (query: {
-      readonly _count: true
-      readonly _sum: { readonly dueMinor: true }
-      readonly by: ['recipientType', 'recipientId', 'currency']
-      readonly orderBy: readonly [
-        { readonly recipientType: 'asc' },
-        { readonly recipientId: 'asc' },
-        { readonly currency: 'asc' },
-      ]
-      readonly skip: number
-      readonly take: number
-      readonly where: {
-        readonly currency?: string
-        readonly recipientId?: string
-        readonly recipientType?: string
-        readonly status: 'open'
-      }
-    }) => PromiseLike<readonly Group[]>
-  }
-}
+export type InvoicingClient = Readonly<Record<string, Model>>
 
-export const prismaInvoicing = invoicingRepository.prisma<InvoicingClient>(({ db }) => ({
-  openBalances: async ({ currency, limit, offset, recipient }) => {
-    const groups = await db.billing_invoices.groupBy({
-      _count: true,
-      _sum: { dueMinor: true },
-      by: ['recipientType', 'recipientId', 'currency'],
-      orderBy: [{ recipientType: 'asc' }, { recipientId: 'asc' }, { currency: 'asc' }],
-      skip: offset ?? 0,
-      take: limit,
-      where: {
-        status: 'open',
-        ...(currency ? { currency } : {}),
-        ...(recipient ? { recipientId: recipient.id, recipientType: recipient.type } : {}),
-      },
-    })
-    return groups.map((group) => ({
-      currency: group.currency,
-      dueMinor: Number(group._sum.dueMinor ?? 0),
-      invoices: group._count,
-      recipient: { id: group.recipientId, type: group.recipientType },
-    }))
-  },
-}))
+export const prismaInvoicing = invoicingRepository.prisma<InvoicingClient>(
+  ({ columns, db, models }) => ({
+    openBalances: async ({ currency, limit, offset, recipient }) => {
+      // L'application peut avoir renommé la table et ses colonnes.
+      const named = (field: string): string => columns.invoices[field] ?? field
+      const by = [named('recipientType'), named('recipientId'), named('currency')]
+      const model = db[models.invoices] as Model
+      const groups = await model.groupBy({
+        _count: true,
+        _sum: { [named('dueMinor')]: true },
+        by,
+        orderBy: by.map((column) => ({ [column]: 'asc' as const })),
+        skip: offset ?? 0,
+        take: limit,
+        where: {
+          [named('status')]: 'open',
+          ...(currency ? { [named('currency')]: currency } : {}),
+          ...(recipient
+            ? { [named('recipientId')]: recipient.id, [named('recipientType')]: recipient.type }
+            : {}),
+        },
+      })
+      return groups.map((group) => ({
+        currency: String(group[named('currency')]),
+        dueMinor: Number(group._sum[named('dueMinor')] ?? 0),
+        invoices: group._count,
+        recipient: {
+          id: String(group[named('recipientId')]),
+          type: String(group[named('recipientType')]),
+        },
+      }))
+    },
+  }),
+)

@@ -86,6 +86,7 @@ export type { Context, Instance, Listener, MountOptions, Plugin, QueryContext } 
 export { definePlugin, on } from './plugin.js'
 export type {
   DrizzleContext,
+  PrismaContext,
   PrismaDb,
   PrismaNotRegistered,
   Register,
