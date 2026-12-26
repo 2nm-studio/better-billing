@@ -220,14 +220,82 @@ export const billing = createBilling({
 
 `staticFile` suffit : appeler la fonction déclare le fichier, et le cœur le sert. Ni liste, ni dossier public, ni adresse à écrire : `get` renvoie l'adresse complète.
 
-Un fournisseur fait de même dans son paquet, et l'application ne déclare rien :
+### Le trajet d'un logo, de Notch Pay à l'écran
+**1. Le paquet Notch Pay déclare** (`packages/notchpay/src/logos.ts`). Les images y sont déjà ; seul `staticFile` est nouveau.
 
 ```ts
-// @2nm-studio/better-billing-notchpay
-export const mtnMomo = staticFile('mtn-momo.png', mtnBytes)
-export const orangeMoney = staticFile('orange-money.png', orangeBytes)
-export const notchPay = staticFile('notch-pay.png', notchPayBytes)
+import { staticFile } from '@2nm-studio/better-billing/core'
+
+const png = (base64: string) => Buffer.from(base64, 'base64')
+
+export const mtnMomo = staticFile('mtn-momo.png', png('iVBORw0KGgo…'))
+export const orangeMoney = staticFile('orange-money.png', png('iVBORw0KGgo…'))
+export const notchPay = staticFile('notch-pay.png', png('iVBORw0KGgo…'))
 ```
+
+**2. Le fournisseur les emploie** (`packages/notchpay/src/index.ts`). Ce code existe déjà et ne change pas.
+
+```ts
+import { mtnMomo, notchPay, orangeMoney } from './logos.js' // l'import les déclare
+
+const METHODS = {
+  mtn_momo_cm: { channel: 'cm.mtn', label: 'MTN MoMo', logo: mtnMomo },
+  orange_money_cm: { channel: 'cm.orange', label: 'Orange Money', logo: orangeMoney },
+} as const
+
+// dans paymentProvider.fill(...)
+options: ({ amountMinor }) =>
+  methods.map((method) => ({
+    method,
+    label: METHODS[method].label,
+    logo: METHODS[method].logo,
+    via: 'via Notch Pay',
+    viaLogo: notchPay,
+    // famille, pays, champs, consigne : inchangés
+  })),
+```
+
+**3. `payments` en fait des adresses** (`payments/internal/use-cases/collect.ts`).
+
+```ts
+(details.checkout?.options(asked) ?? []).map((option) => ({
+  ...option,
+  logo: fileUrl(option.logo), // ajouté
+  viaLogo: fileUrl(option.viaLogo), // ajouté
+  provider: id,
+}))
+```
+
+**4. Votre application** déclare Notch Pay, et rien d'autre.
+
+```ts
+import { createBilling } from '@2nm-studio/better-billing'
+import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
+
+export const billing = createBilling({
+  publicUrl: 'https://clinique.example',
+  plugins: [payments({ providers: [notchPayProvider({ /* clés */ })] }), checkout()],
+})
+```
+
+**5. `get` transmet** les adresses avec le reste de ce que Notch Pay propose.
+
+```ts
+const vue = await billing.checkout.get({ sessionId })
+vue.options[0]
+// {
+//   provider: 'notchpay',
+//   method: 'mtn_momo_cm',
+//   label: 'MTN MoMo',
+//   logo: 'https://clinique.example/api/billing/files/mtn-momo.3c1e7b.png',
+//   via: 'via Notch Pay',
+//   viaLogo: 'https://clinique.example/api/billing/files/notch-pay.a81f02.png',
+//   fields: [{ name: 'phone', label: 'Numéro MTN MoMo' }],
+//   …
+// }
+```
+
+**6. Le navigateur demande le fichier**, le cœur répond avec les octets gardés par `staticFile`.
 
 - **Adresse :** `/api/billing/files/logo.9f2a1c.svg`. Elle suit le `basePath` de `createBilling` ; un fichier n'appartient à aucun plugin.
 - `9f2a1c` est calculé par Billing depuis le contenu : vous ne l'écrivez jamais. Un logo changé a une nouvelle adresse, le navigateur peut donc garder l'ancien sans risque.
