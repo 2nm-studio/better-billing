@@ -221,26 +221,19 @@ export const billing = createBilling({
 `staticFile` suffit : appeler la fonction déclare le fichier, et le cœur le sert. Ni liste, ni dossier public, ni adresse à écrire : `get` renvoie l'adresse complète.
 
 ### Le trajet d'un logo, de Notch Pay à l'écran
-**1. Le paquet Notch Pay déclare.** Les images sont des fichiers du paquet :
-
-```text
-packages/notchpay/src/images/mtn-momo.png
-packages/notchpay/src/images/orange-money.png
-packages/notchpay/src/images/notch-pay.png
-```
-
-À la construction du paquet, `better-billing public src/images` écrit `src/images.ts` :
+**1. Le paquet Notch Pay déclare** ses images, des fichiers ordinaires (`packages/notchpay/src/images.ts`).
 
 ```ts
-// généré : ne pas modifier
 import { staticFile } from '@2nm-studio/better-billing/core'
 
-export const mtnMomo = staticFile('mtn-momo.png', Buffer.from('iVBORw0KGgo…', 'base64'))
-export const orangeMoney = staticFile('orange-money.png', Buffer.from('iVBORw0KGgo…', 'base64'))
-export const notchPay = staticFile('notch-pay.png', Buffer.from('iVBORw0KGgo…', 'base64'))
+export const mtnMomo = staticFile(new URL('./images/mtn-momo.png', import.meta.url))
+export const orangeMoney = staticFile(new URL('./images/orange-money.png', import.meta.url))
+export const notchPay = staticFile(new URL('./images/notch-pay.png', import.meta.url))
 ```
 
-Pourquoi générer : Node n'importe pas une image (`import` ne lit en plus du JavaScript que le JSON, le texte, le WebAssembly), et lire le fichier par `new URL(…, import.meta.url)` [ne marche pas avec le rendu serveur de Vite](https://vite.dev/guide/assets). Le contenu dans le code marche partout. Votre application, elle, peut passer directement `await readFile('assets/logo.svg')`.
+Son build copie le dossier : `"build": "tsc -p tsconfig.json && cp -R src/images dist/"`. Ni génération, ni commande.
+
+**Une limite, vérifiée avec Vite 8.** Si le build serveur de l'application recopie le code du paquet dans le sien, l'image n'est pas emportée et le démarrage échoue (`ENOENT`). Vite laisse par défaut les paquets installés à part ; sinon, l'application ajoute `ssr: { external: ['@2nm-studio/better-billing-notchpay'] }`. Un serveur sans système de fichiers ne peut pas lire ces fichiers : `staticFile(nom, octets)` reste possible.
 
 **2. Le fournisseur les emploie** (`packages/notchpay/src/index.ts`). Ce code existe déjà et ne change pas.
 
