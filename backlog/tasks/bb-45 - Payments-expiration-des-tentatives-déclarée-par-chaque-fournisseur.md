@@ -4,10 +4,10 @@ title: 'Payments : expiration des tentatives, déclarée par chaque fournisseur'
 status: Verification
 assignee: []
 created_date: '2026-12-26T18:12:51Z'
-updated_date: '2026-12-26T21:02:08Z'
+updated_date: '2026-12-26T23:57:29Z'
 field_updated_at:
-  content: '2026-12-26T21:02:08.255Z'
   status: '2026-12-26T21:02:08.255Z'
+  content: '2026-12-26T23:57:29.895Z'
 labels: []
 dependencies: []
 ordinal: 68000
@@ -37,4 +37,6 @@ Chaque fournisseur déclare obligatoirement sa durée d'expiration par défaut e
 
 <!-- SECTION:NOTES:BEGIN -->
 Implémenté le 2026-12-26, tests tests/payments-expiry.test.ts. Événement ajouté : billing.payment.attempt_expired. Les statuts des tentatives ont une valeur de plus (expired) : migration du schéma à faire côté application. Reste : playground.
+
+Essayé dans le playground le 27/12 : démo headless par le SDK client et expiration d'une tentative (e2e 7/7).
 <!-- SECTION:NOTES:END -->

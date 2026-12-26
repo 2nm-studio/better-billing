@@ -18,3 +18,29 @@ describe('apps/playground, le portail de paiement', { tags: ['browser:fast'] }, 
     await expect(screen.getByText('reçu REC-', { exact: false })).toBeVisible()
   })
 })
+
+describe('apps/playground, sans la page de Billing', { tags: ['browser:fast'] }, () => {
+  test('pays through the client SDK with the session token', async ({ app, screen }) => {
+    await app.open('/paiement')
+    await screen.getByRole('button', 'Ouvrir une session headless').tap()
+    await expect(screen.getByText('Reste dû :', { exact: false })).toBeVisible()
+    await screen.getByLabel('Référence du virement').fill('VIR-H1')
+    await screen.getByRole('button', 'Déclarer le virement').tap()
+    await expect(screen.getByText('En vérification', { exact: false })).toBeVisible()
+  })
+
+  test('lets an attempt expire and be paid again', async ({ app, screen }) => {
+    await app.open('/paiement')
+    await screen.getByRole('button', 'Créer un lien de paiement').tap()
+    await screen.getByRole('link', "Ouvrir la page de paiement d'Awa").tap()
+    await screen.getByRole('radio', 'Orange Money via Notch Pay', { exact: false }).first().tap()
+    await screen.getByLabel('Numéro Orange Money').fill('690000000')
+    await screen.getByRole('button', 'Payer 35', { exact: false }).tap()
+    await expect(screen.getByRole('heading', 'Vérification en cours')).toBeVisible()
+
+    await app.back()
+    await screen.getByRole('button', 'Laisser passer deux heures').tap()
+    await screen.getByRole('link', "Ouvrir la page de paiement d'Awa").tap()
+    await expect(screen.getByRole('button', 'Payer 35', { exact: false })).toBeVisible()
+  })
+})

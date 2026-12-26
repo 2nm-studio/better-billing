@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { CheckoutClient } from '../../../../packages/better-billing/src/plugins/checkout/react/index.js'
 import { CheckoutPage } from '../../../../packages/better-billing/src/plugins/checkout/react/index.js'
+import { advanceClock } from '../composition/clock.js'
 import { billing } from './billing.js'
+import { HeadlessDemo } from './headless.js'
 import { confirmOnPhone } from './notchpay-demo.js'
 
 const awa = { details: { emails: [{ address: 'awa@example.com' }], name: 'Awa Ndiaye' } }
@@ -42,16 +44,19 @@ const clientOf = (sessionId: string): CheckoutClient => {
   }
 }
 
-const openSession = async (): Promise<Opened> => {
+const issueStay = async () => {
   const { invoiceId } = await billing.invoicing.issue({
     ...stay,
     idempotencyKey: crypto.randomUUID(),
   })
-  return await billing.checkout.createHostedSession({
-    partial: { minimumMinor: 10_000, mode: 'free' },
-    target: { id: invoiceId, type: 'invoice' },
-  })
+  return { id: invoiceId, type: 'invoice' as const }
 }
+
+const openSession = async (): Promise<Opened> =>
+  await billing.checkout.createHostedSession({
+    partial: { minimumMinor: 10_000, mode: 'free' },
+    target: await issueStay(),
+  })
 
 /** La page qu'Awa ouvre : celle du plugin, sans rien du playground autour. */
 export const PayerPage = () => {
@@ -88,6 +93,13 @@ export const CheckoutDemoPage = () => {
     demo.waiting = undefined
     setWaiting(undefined)
   }
+  // Personne ne valide sur le téléphone : la tâche constate le délai dépassé.
+  const expire = async () => {
+    advanceClock(2 * 60 * 60 * 1000)
+    await billing.$runTask('payments.verify')
+    demo.waiting = undefined
+    setWaiting(undefined)
+  }
   return (
     <>
       <h1>Portail de paiement</h1>
@@ -104,12 +116,22 @@ export const CheckoutDemoPage = () => {
             Confirmer le paiement d'Awa
           </button>
         ) : null}
+        {waiting?.provider.startsWith('notchpay') ? (
+          <button onClick={expire} type="button">
+            Laisser passer deux heures
+          </button>
+        ) : null}
       </p>
       {opened ? (
         <p>
           <Link to={new URL(opened.url).pathname}>Ouvrir la page de paiement d'Awa</Link>
         </p>
       ) : null}
+      <HeadlessDemo
+        create={async () =>
+          await billing.checkout.createHeadlessSession({ target: await issueStay() })
+        }
+      />
     </>
   )
 }

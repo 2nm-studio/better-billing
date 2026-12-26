@@ -126,7 +126,7 @@ Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa t
 La cible porte l'**identifiant** de la facture (`inv_42`), pas son numéro imprimé (`FAC-0042`).
 
 ## Expiration d'une tentative
-Codé, pas encore essayé dans le playground. Une tentative sans confirmation expire après un délai. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
+Codé et essayé dans le playground. Une tentative sans confirmation expire après un délai. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
 
 Chaque fournisseur **doit** déclarer sa durée par défaut et son minimum ; l'application peut changer la durée.
 

@@ -4,10 +4,10 @@ title: 'Checkout : page hébergée, votre page, headless et types payables'
 status: Verification
 assignee: []
 created_date: '2026-12-26T18:30:27Z'
-updated_date: '2026-12-26T23:18:01Z'
+updated_date: '2026-12-26T23:57:30Z'
 field_updated_at:
   status: '2026-12-26T23:18:01.465Z'
-  content: '2026-12-26T23:18:01.465Z'
+  content: '2026-12-26T23:57:30.035Z'
 labels: []
 dependencies: []
 documentation:
@@ -48,4 +48,6 @@ Conception à valider avant les tests (apps/docs/content/docs/architecture/check
 2026-12-26 : staticFile, payables, createHostedSession/createHeadlessSession, jeton x-billing-token dans le client SDK. Reste la page de Billing et le retrait de CheckoutPage des exports.
 
 2026-12-27 : page de Billing (React et React Router, compilée) servie sous l'adresse du plugin ; export checkout/react retiré. Vue dans le navigateur : paiement manuel, attente, lien inconnu. Pas de démo headless dans le playground.
+
+Essayé dans le playground le 27/12 : démo headless par le SDK client et expiration d'une tentative (e2e 7/7).
 <!-- SECTION:NOTES:END -->
