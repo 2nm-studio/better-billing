@@ -22,7 +22,7 @@ const viewWith = async (brand?: BrandingOptions['brand']) => {
     policies: checkoutPolicies(),
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ url: 'https://clinique.example/pay' }),
+      checkout({ page: '/pay', publicUrl: 'https://clinique.example' }),
       ...(brand ? [branding({ brand })] : []),
     ],
   })

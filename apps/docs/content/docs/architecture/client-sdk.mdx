@@ -34,7 +34,7 @@ import { api, type Api } from './billing-api.js';
 
 const client = createBillingClient<Api>({
   api,
-  baseUrl: 'https://compte.exemple.com',
+  publicUrl: 'https://compte.exemple.com',
   headers: () => ({ authorization: `Bearer ${token}` }),
 });
 

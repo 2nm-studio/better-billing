@@ -52,8 +52,10 @@ const own = (action: string) => ({
 export interface CheckoutOptions extends MountOptions {
   /** Ordonne, renomme ou masque les boutons de la page. */
   readonly options?: sessions.ArrangeOptions
-  /** L'adresse de la page de paiement : le jeton y est ajouté. */
-  readonly url: string
+  /** Le chemin de votre page de paiement, par exemple `/paiement` : le jeton y est ajouté. */
+  readonly page: string
+  /** Le nom de domaine de cette page, s'il diffère du `publicUrl` de `createBilling`. */
+  readonly publicUrl?: string | undefined
 }
 
 export const checkout = <const Schema extends SchemaOptions = Record<never, never>>({
@@ -61,7 +63,8 @@ export const checkout = <const Schema extends SchemaOptions = Record<never, neve
   basePath,
   relativePath,
   options: arrange = (offered) => offered,
-  url,
+  page,
+  publicUrl,
 }: CheckoutOptions & {
   readonly schema?: Schema | undefined
 }) =>
@@ -76,7 +79,8 @@ export const checkout = <const Schema extends SchemaOptions = Record<never, neve
       },
       createSession: {
         target: ({ target }) => target,
-        handler: async (ctx, input) => await sessions.createSession(url, ctx, input),
+        handler: async (ctx, input) =>
+          await sessions.createSession({ page, publicUrl }, ctx, input),
       },
       pay: {
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),

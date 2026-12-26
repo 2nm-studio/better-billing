@@ -25,6 +25,7 @@ import * as productTables from '../subscriptions/schema.js'
 const schema = { ...productTables, ...invoicingTables }
 
 export const billing = createBilling({
+  publicUrl: 'http://127.0.0.1:6050',
   // Sur le poste du développeur : la référence est ouverte à qui le lance.
   fallback: () => true,
   database: drizzleAdapter(drizzle(new PGlite(), { schema }), { provider: 'pg', schema }),
@@ -45,7 +46,7 @@ export const billing = createBilling({
       ],
     }),
     webhooks({ receives: [notchPayWebhook()] }),
-    checkout({ url: 'http://127.0.0.1:6050/paiement' }),
+    checkout({ page: '/paiement' }),
     catalog(),
     subscriptions(),
     entitlements(),

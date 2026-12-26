@@ -22,6 +22,7 @@ La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) l
 ## Brancher les deux
 ```ts
 const billing = createBilling({
+  publicUrl: 'https://clinique.example',
   database,
   policies,
   plugins: [
@@ -44,7 +45,7 @@ const billing = createBilling({
       ],
     }),
     invoicing(),
-    checkout({ url: 'https://clinique.example/payer' }),
+    checkout({ page: '/payer' }),
   ],
 });
 ```
@@ -105,7 +106,7 @@ Chaque prestataire dit ce qu'il **sait** traiter ; `currencyPolicy` ne fait que 
 Ordonner, renommer ou masquer :
 ```ts
 checkout({
-  url,
+  page: '/payer',
   options: (offered) => offered.filter(({ method }) => method !== 'mtn_momo_cm'),
 });
 ```

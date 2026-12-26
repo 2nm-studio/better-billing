@@ -11,6 +11,7 @@ import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
 
 const billing = createBilling({
+  publicUrl: 'https://clinique.example',
   database,
   policies: { ...checkoutPolicies(), ...yourPolicies },
   plugins: [
@@ -21,10 +22,12 @@ const billing = createBilling({
         }),
       ],
     }),
-    checkout({ url: 'https://clinique.example/payer' }),
+    checkout({ page: '/payer' }),
   ],
 });
 ```
+
+L'adresse envoyée au payeur est `publicUrl`, puis `page`, puis le jeton. Si la page est sur un autre domaine, donnez-le au plugin : `checkout({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
 
 `checkoutPolicies()` laisse le porteur d'un lien agir sur **sa** session, et rien d'autre. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
@@ -109,7 +112,7 @@ Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou l
 
 ```ts
 checkout({
-  url,
+  page: '/payer',
   options: (offered) => offered.filter(({ provider }) => provider !== 'sgc'),
 });
 ```
@@ -163,7 +166,7 @@ Le bouton choisi porte l'identifiant de son instance : le paiement, la vérifica
 Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de paiement lit à chaque affichage.
 
 ```ts
-plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ url })]
+plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ page: '/payer' })]
 ```
 
 Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée. `logo` et `merchant` de `<CheckoutPage>` remplacent ceux de la marque.

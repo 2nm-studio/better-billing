@@ -62,7 +62,7 @@ const published = async () => await (await fetchAs(awa)(`${BASE}/openapi/documen
 const connect = async (caller: typeof awa | null = awa) =>
   createBillingClient<typeof kit.billing>({
     api: apiOf(await published()),
-    baseUrl: `${SERVER}/`,
+    publicUrl: `${SERVER}/`,
     fetch: fetchAs(caller),
   })
 
@@ -99,7 +99,7 @@ describe('the client', () => {
   })
 
   it('refuses a function the description does not have', async () => {
-    const client = createBillingClient<typeof kit.billing>({ api: {}, baseUrl: BASE })
+    const client = createBillingClient<typeof kit.billing>({ api: {}, publicUrl: BASE })
 
     await expect(client.shop.quote({ amount: 1 })).rejects.toThrow('shop.quote')
   })
@@ -118,7 +118,11 @@ describe('a moved plugin', () => {
       await moved.billing.$handler(new Request(url, init), { caller: awa })
     const document = await (await send(`${BASE}/openapi/document`, {})).json()
     const api = apiOf(document)
-    const client = createBillingClient<typeof moved.billing>({ api, baseUrl: SERVER, fetch: send })
+    const client = createBillingClient<typeof moved.billing>({
+      api,
+      publicUrl: SERVER,
+      fetch: send,
+    })
 
     expect(api['shop.quote']).toStrictEqual({ method: 'POST', path })
     await expect(client.shop.quote({ amount: 2 })).resolves.toStrictEqual({

@@ -11,7 +11,7 @@ import { suiteOptions } from './invoicing-db/options.js'
 
 const plugins = [
   catalog(),
-  checkout({ url: 'https://pay.example.com' }),
+  checkout({ page: '/pay', publicUrl: 'https://pay.example.com' }),
   entitlements(),
   notifications({ channels: [] }),
   subscriptions(),

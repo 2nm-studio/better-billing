@@ -49,6 +49,8 @@ const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 const signing = crypto.randomUUID()
 
 export const billing = createBilling({
+  // L'essai tourne dans le navigateur : son domaine est celui de la page.
+  publicUrl: location.origin,
   advanced: { clock },
   policies: checkoutPolicies(),
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
@@ -121,7 +123,7 @@ export const billing = createBilling({
       brand: { logo: '/logos/clinique-akwa.svg', name: 'Clinique Akwa', primary: '#4338ca' },
     }),
     checkout({
-      url: `${location.origin}/paiement`,
+      page: '/paiement',
     }),
   ],
 })

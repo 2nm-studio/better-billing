@@ -19,7 +19,7 @@ La clinique compose `payments`, `invoicing` et `checkout`. Un développeur veut 
 Chaque document est **unique**, tous plugins confondus : les officiels, les prestataires et les vôtres. Un plugin retiré disparaît du document.
 
 ```ts
-plugins: [payments({ providers }), checkout({ url }), openapi(), asyncapi(), reference()];
+plugins: [payments({ providers }), checkout({ page: '/payer' }), openapi(), asyncapi(), reference()];
 ```
 
 | Adresse | Rend |

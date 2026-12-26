@@ -62,6 +62,7 @@ export interface KitOptions<Plugins extends readonly Plugin[]> {
   readonly fallback?: BillingOptions['fallback']
   readonly plugins: Plugins
   readonly policies?: BillingOptions['policies']
+  readonly publicUrl?: string | undefined
 }
 
 /** Le schéma généré est écrit puis importé : le banc suit le vrai chemin. */
@@ -82,12 +83,20 @@ export function testBilling<const Plugins extends readonly Plugin[]>(
 export async function testBilling({
   advanced,
   basePath,
+  publicUrl,
   clock,
   fallback,
   plugins,
   policies,
 }: KitOptions<readonly (Plugin & { readonly needs?: never })[]>): Promise<Kit<object>> {
-  const settings = { advanced: { ...advanced, clock }, basePath, fallback, plugins, policies }
+  const settings = {
+    advanced: { ...advanced, clock },
+    basePath,
+    fallback,
+    plugins,
+    policies,
+    publicUrl,
+  }
   const schema = await schemaOf(drizzleSchema(settings, { provider: 'pg' }))
   const client = new PGlite()
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema))

@@ -16,6 +16,7 @@ import { testBilling, testClock } from './kit/index.js'
 
 const NOW = '2027-01-15T08:00:00.000Z'
 const URL_BASE = 'https://clinique.example/pay'
+const PAGE = { page: '/pay', publicUrl: 'https://clinique.example' }
 const awa = { id: 'awa', type: 'patient' }
 const order = { id: 'order-7', type: 'order' }
 const direct = { amountMinor: 30_000, currency: 'XAF', payer: awa, target: order }
@@ -64,7 +65,7 @@ const start = async () => {
       payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),
       contacts(),
       invoicing({ ...settings, renderers: [renderer()], storage: memory() }),
-      checkout({ url: URL_BASE }),
+      checkout(PAGE),
     ],
   })
   closers.push(kit.close)
@@ -292,7 +293,7 @@ describe('paying an invoice', () => {
 
   it('pays without invoicing, with neither invoice nor receipt', async () => {
     const kit = await testBilling({
-      plugins: [payments({ providers: [provider()] }), checkout({ url: URL_BASE })],
+      plugins: [payments({ providers: [provider()] }), checkout(PAGE)],
     })
     closers.push(kit.close)
     const { sessionId } = await kit.billing.checkout.createSession({
@@ -317,7 +318,7 @@ describe('the application’s say on the page', () => {
             options
               .filter(({ provider: id }) => id === 'sgc')
               .map((option) => ({ ...option, label: 'Virement SGC' })),
-          url: URL_BASE,
+          ...PAGE,
         }),
       ],
     })

@@ -23,6 +23,7 @@ import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 
 export const billing = createBilling({
+  publicUrl: 'https://exemple.cm',
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   // Refus par défaut : vos politiques disent qui a le droit de faire quoi.
   policies: checkoutPolicies(),
@@ -37,10 +38,7 @@ export const billing = createBilling({
         }),
       ],
     }),
-    checkout({
-      url: 'https://exemple.cm/payer',
-      brand: () => ({ name: 'Clinique Akwa', logo: '/logo.svg', primary: '#4338ca' }),
-    }),
+    checkout({ page: '/payer' }),
   ],
 })
 ```

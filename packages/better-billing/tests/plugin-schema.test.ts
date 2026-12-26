@@ -42,7 +42,7 @@ const invoices = (schema?: SchemaOptions) => invoicing({ ...clinic, schema })
 const makers: readonly Make[] = [
   (schema) => auditor({ schema }),
   (schema) => catalog({ schema }),
-  (schema) => checkout({ schema, url: 'https://pay.example.com' }),
+  (schema) => checkout({ schema, page: '/pay', publicUrl: 'https://pay.example.com' }),
   (schema) => entitlements({ schema }),
   invoices,
   (schema) => notifications({ channels: [], schema }),

@@ -232,7 +232,7 @@ describe('official titles', () => {
       payments({ providers: [manualProvider({ id: 'counter' })] }),
       contacts(),
       invoicing(settings),
-      checkout({ url: 'https://shop.test/pay' }),
+      checkout({ page: '/pay', publicUrl: 'https://shop.test' }),
       notifications({ channels: [] }),
       workflows([]),
       catalog(),

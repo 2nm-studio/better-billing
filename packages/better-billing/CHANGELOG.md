@@ -2,8 +2,10 @@
 
 ## Non publié
 
+- **Rupture :** `checkout({ url })` devient `checkout({ page: '/paiement' })` : l'adresse part du `publicUrl` de `createBilling` ; `checkout({ publicUrl })` pour un autre domaine.
+- **Rupture :** `createBillingClient({ baseUrl })` devient `createBillingClient({ publicUrl })`.
 - **Rupture :** la commande `better-billing-client` devient `better-billing client` ; `better-billing routes` écrit les fichiers de routes de TanStack Start.
-- **Rupture :** `baseUrl` du client désigne le serveur, sans `/api/billing` : le fichier généré porte l'adresse entière. Régénérez-le. Un plugin déplacé par `basePath` ou `relativePath` était mal appelé.
+- **Rupture :** le client prend le domaine seul, sans `/api/billing` : le fichier généré porte l'adresse entière. Régénérez-le. Un plugin déplacé par `basePath` ou `relativePath` était mal appelé.
 - Au démarrage, un avertissement liste les préfixes à servir quand un plugin quitte l'adresse principale ; `$registry.prefixes` les donne par plugin.
 
 - Factures : remboursements avec pièce de caisse (`recordRefund`), `releaseMoney` pour annuler ou remplacer une facture payée, PDF de l'avoir et de la note de débit.

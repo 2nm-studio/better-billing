@@ -91,11 +91,12 @@ L'état n'est pas recopié : il est **lu** dans `payments` à chaque affichage. 
 
 ```ts
 const billing = createBilling({
+  publicUrl: 'https://clinique.example',
   database,
   plugins: [
     payments({ providers: [manualProvider()] }),
     invoicing(),
-    checkout({ url: 'https://clinique.example/payer' }),
+    checkout({ page: '/payer' }),
   ],
 });
 

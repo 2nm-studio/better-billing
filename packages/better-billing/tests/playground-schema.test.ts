@@ -45,7 +45,7 @@ const trials: Readonly<Record<string, readonly Plugin[]>> = {
     }),
     workflows([]),
     money(),
-    checkout({ url: 'http://127.0.0.1:6050/paiement' }),
+    checkout({ page: '/paiement', publicUrl: 'http://127.0.0.1:6050' }),
     webhooks({ secret: () => 'x', sends: paymentEvents }),
   ],
   notifications: [notifications({ channels: [] }), listening],

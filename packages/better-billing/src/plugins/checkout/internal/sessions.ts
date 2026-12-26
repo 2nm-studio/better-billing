@@ -38,6 +38,7 @@ type Writing = Context<Needs, Uses>
 const DAY = 86_400_000
 const PAGE = 100
 const TRAILING_SLASH = /\/$/u
+const EDGE_SLASHES = /^\/+|\/+$/gu
 
 export const refusal = (code: string, detail: string): BillingError =>
   new BillingError(code, `${code}: ${detail}`)
@@ -67,7 +68,23 @@ const checkPlan = (partial: PartialPayment | undefined, amountMinor: number): vo
   }
 }
 
-export const createSession = async (url: string, ctx: Writing, asked: Asked) => {
+export interface Page {
+  readonly page: string
+  readonly publicUrl?: string | undefined
+}
+
+/** `mount.url` est le `publicUrl` de l'application suivi du chemin du plugin. */
+const addressOfPage = ({ page, publicUrl }: Page, { path, url }: Reading['mount']): string => {
+  const domain = publicUrl ?? url?.slice(0, -path.length)
+  if (!domain) {
+    throw refusal('PUBLIC_URL_MISSING', 'give publicUrl to createBilling or to checkout')
+  }
+  const own = page.replace(EDGE_SLASHES, '')
+  return `${domain.replace(TRAILING_SLASH, '')}/${own}`
+}
+
+export const createSession = async (where: Page, ctx: Writing, asked: Asked) => {
+  const address = addressOfPage(where, ctx.mount)
   const invoice = await invoiceOf(ctx, asked.target)
   if (invoice && invoice.status !== 'open') {
     throw refusal('INVOICE_NOT_PAYABLE', `the invoice is ${invoice.status}`)
@@ -101,7 +118,7 @@ export const createSession = async (url: string, ctx: Writing, asked: Asked) => 
         tokenHash,
       }),
   )
-  return { sessionId: created.id, token, url: `${url.replace(TRAILING_SLASH, '')}/${token}` }
+  return { sessionId: created.id, token, url: `${address}/${token}` }
 }
 
 export const resolveToken = async (ctx: Reading, token: string) => {

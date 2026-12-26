@@ -37,7 +37,7 @@ const session = async (methods: readonly ManualMethod[], currency = 'XAF') => {
   const kit = await testBilling({
     plugins: [
       payments({ providers: [manualProvider({ methods })] }),
-      checkout({ url: 'https://clinique.example/pay' }),
+      checkout({ page: '/pay', publicUrl: 'https://clinique.example' }),
     ],
   })
   closers.push(kit.close)

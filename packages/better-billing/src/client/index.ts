@@ -26,13 +26,13 @@ export type ClientOf<Server> = {
 
 export interface ClientOptions {
   readonly api: ClientApi
-  /** Le serveur, par exemple `https://exemple.com` : chaque adresse de `api` s'y ajoute. */
-  readonly baseUrl: string
   /** Pour les cookies d'un autre site : `'include'`. */
   readonly credentials?: RequestCredentials | undefined
   readonly fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined
   /** Le jeton, relu à chaque appel. */
   readonly headers?: (() => HeadersInit | Promise<HeadersInit>) | undefined
+  /** Le nom de domaine du serveur, par exemple `https://exemple.com` : chaque adresse de `api` s'y ajoute. */
+  readonly publicUrl: string
 }
 
 export interface Issue {
@@ -102,7 +102,7 @@ const send = async (options: ClientOptions, name: string, input: object): Promis
   if (body) {
     headers.set('content-type', 'application/json')
   }
-  const url = `${options.baseUrl.replace(TRAILING_SLASHES, '')}${path}`
+  const url = `${options.publicUrl.replace(TRAILING_SLASHES, '')}${path}`
   const request = options.fetch ?? fetch
   const response = await request(body ? url : `${url}${queryOf(fields)}`, {
     body: body ? JSON.stringify(Object.fromEntries(fields)) : null,
