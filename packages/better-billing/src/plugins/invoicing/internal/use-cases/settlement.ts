@@ -402,3 +402,8 @@ export const settlementOfPayment = async (ctx: { readonly db: DbReader }, paymen
   const row = await ctx.db.find(settlementsTable, { paymentId })
   return row ? await viewOf(ctx.db, row) : null
 }
+
+export const settlementOf = async (ctx: { readonly db: DbReader }, settlementId: string) => {
+  const row = await ctx.db.find(settlementsTable, { id: settlementId })
+  return row ? await viewOf(ctx.db, row) : null
+}

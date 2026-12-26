@@ -58,6 +58,7 @@ import {
   paymentSucceeded,
   recordAdvance,
   recordPayment,
+  settlementOf,
   settlementOfPayment,
 } from './internal/use-cases/settlement.js'
 import { summaryOf, viewOf } from './internal/view.js'
@@ -262,7 +263,13 @@ const build = <const Required extends readonly Dependency[], const Schema extend
           'invoiceId' in source
             ? { id: source.invoiceId, type: 'invoice' }
             : { id: source.settlementId, type: 'settlement' },
-        access: { action: 'invoicing.recordRefund' },
+        access: {
+          action: 'invoicing.recordRefund',
+          resource: async (ctx, { source }) =>
+            'invoiceId' in source
+              ? await invoiceOf(ctx, source.invoiceId)
+              : await settlementOf(ctx, source.settlementId),
+        },
         handler: async (ctx, input) => await recordRefund(options, ctx, input),
       },
       replace: {

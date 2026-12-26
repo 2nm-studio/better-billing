@@ -116,3 +116,31 @@ describe('a refund', () => {
     expect(settlement?.availableMinor).toBe(0)
   })
 })
+
+describe('the right to refund', () => {
+  it('is decided on the invoice or the settlement refunded', async () => {
+    const billing = await start()
+    const { invoiceId } = await paid(billing, 5000)
+    const seen: unknown[] = []
+    billing.$authorize(({ action, resource }) => {
+      if (action === 'invoicing.recordRefund') {
+        seen.push(resource.recipient)
+        return false
+      }
+      return true
+    })
+    const staff = billing.$as({ id: 'claire', type: 'staff' })
+
+    await expect(
+      staff.invoicing.recordRefund({
+        amountMinor: 1000,
+        currency: 'XAF',
+        method: 'cash',
+        idempotencyKey: 'r',
+        reason: 'trop-perçu',
+        source: { invoiceId },
+      }),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+    expect(seen).toHaveLength(1)
+  })
+})
