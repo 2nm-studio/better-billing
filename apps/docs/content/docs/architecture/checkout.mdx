@@ -150,7 +150,7 @@ checkout({
 })
 ```
 
-`createSession` ne reçoit plus ni montant, ni devise, ni payeur : `get` les donne, depuis le navigateur comme depuis le serveur. `get` peut aussi donner les règles de paiement partiel (montant libre avec minimum, ou tranches fixées).
+`createSession` ne reçoit plus ni montant, ni devise, ni payeur : `get` les donne, depuis le navigateur comme depuis le serveur. `get` peut aussi donner les règles de paiement partiel (montant libre avec minimum, ou tranches fixées). Le nombre de tranches n'est pas limité (la limite de 24 actuelle disparaît).
 
 `invoice` dit quand `invoicing` émet la facture :
 
@@ -234,6 +234,7 @@ La page hosted et le mode headless lisent la même réponse.
 | `billing.$as(sessionCaller(id))` pour votre page | existe |
 | Page hosted et jeton reconnu par Billing | à construire |
 | `payables`, `createSession` en HTTP | à construire |
+| Rattacher à sa facture le paiement d'un type payable | à construire : `invoicing` n'encaisse aujourd'hui que les paiements qui visent une facture |
 | Expiration des tentatives, succès tardif | à construire |
 | Fichiers publics servis par Billing | à construire, ajout au cœur |
 
