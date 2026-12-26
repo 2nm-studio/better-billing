@@ -1,6 +1,6 @@
 /** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
 
-import type { MountOptions, Policy } from '../../core/index.js'
+import type { MountOptions, Policy, SchemaOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import { getBrand } from '../branding/contract/index.js'
 import {
@@ -56,15 +56,19 @@ export interface CheckoutOptions extends MountOptions {
   readonly url: string
 }
 
-export const checkout = ({
+export const checkout = <const Schema extends SchemaOptions = Record<never, never>>({
+  schema,
   basePath,
   relativePath,
   options: arrange = (offered) => offered,
   url,
-}: CheckoutOptions) =>
+}: CheckoutOptions & {
+  readonly schema?: Schema | undefined
+}) =>
   definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     commands: {
       cancelSession: {
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),

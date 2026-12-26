@@ -1,5 +1,5 @@
 /** Le catalogue : des produits et ce qu'ils permettent. */
-import type { MountOptions } from '../../core/index.js'
+import type { MountOptions, SchemaOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   addFeature,
@@ -40,10 +40,15 @@ export interface CatalogOptions extends MountOptions {
   readonly fallbackLocale?: string | undefined
 }
 
-export const catalog = (options: CatalogOptions = {}) =>
+export const catalog = <const Schema extends SchemaOptions = Record<never, never>>(
+  options: CatalogOptions & {
+    readonly schema?: Schema | undefined
+  } = {},
+) =>
   definePlugin(contract, {
     basePath: options.basePath,
     relativePath: options.relativePath,
+    schema: options.schema,
     commands: {
       addFeature: {
         target: ({ productKey }) => ({ id: productKey, type: 'product' }),

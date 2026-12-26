@@ -211,6 +211,12 @@ payments({
 | `input` | l'appelant peut fournir le champ | `true` |
 | `returned` | le champ est rendu dans les réponses | `true` |
 
+Tous les plugins fournis qui ont des tables acceptent `schema`. Une table ou un champ inconnu est refusé au démarrage.
+
+<Callout type="warn">
+Sur les tables des plugins fournis, une colonne ajoutée n'est **ni reçue des appelants ni rendue** dans les réponses : aucune de leurs fonctions ne déclare encore `writes` ou `returns`. Elle reçoit son `defaultValue`, ou votre application l'écrit avec son ORM. Une colonne obligatoire sans `defaultValue` est refusée au démarrage (`FIELD_UNFILLABLE`).
+</Callout>
+
 Pour que les appels soient typés avec ces champs, la fonction du plugin garde le type de ses options :
 
 ```ts

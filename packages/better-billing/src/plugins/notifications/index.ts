@@ -1,5 +1,5 @@
 /** `notifications` : envoyer une fois ce qu'un autre module a écrit. */
-import type { Context, Filler, MountOptions } from '../../core/index.js'
+import type { Context, Filler, MountOptions, SchemaOptions } from '../../core/index.js'
 import { BillingError, definePlugin } from '../../core/index.js'
 import { dialable, getProfile } from '../directory/contract/index.js'
 import {
@@ -47,15 +47,20 @@ export interface NotificationsOptions<Channels> extends MountOptions {
 
 export const notifications = <
   const Channels extends readonly Filler<'notifications', 'channel'>[],
+  const Schema extends SchemaOptions = Record<never, never>,
 >({
+  schema,
   basePath,
   relativePath,
   channels,
   from,
-}: NotificationsOptions<Channels>) =>
+}: NotificationsOptions<Channels> & {
+  readonly schema?: Schema | undefined
+}) =>
   definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     commands: {
       send: {
         target: ({ key }) => ({ id: key, type: 'notification' }),

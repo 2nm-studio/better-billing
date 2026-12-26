@@ -5,6 +5,7 @@ import type {
   Listener,
   MountOptions,
   QueryContext,
+  SchemaOptions,
 } from '../../core/index.js'
 import { BillingError, definePlugin, on } from '../../core/index.js'
 import type { Webhook } from './contract/definition.js'
@@ -80,7 +81,11 @@ const rowsOf = async (
   }))
 }
 
-export const webhooks = <const Receives extends readonly Webhook[] = readonly []>({
+export const webhooks = <
+  const Receives extends readonly Webhook[] = readonly [],
+  const Schema extends SchemaOptions = Record<never, never>,
+>({
+  schema,
   allowInsecureUrls = false,
   basePath,
   fetch: send,
@@ -88,7 +93,9 @@ export const webhooks = <const Receives extends readonly Webhook[] = readonly []
   relativePath,
   secret,
   sends = [],
-}: WebhooksOptions<Receives> = {}) => {
+}: WebhooksOptions<Receives> & {
+  readonly schema?: Schema | undefined
+} = {}) => {
   const points = byPath(receives ?? [])
   const rules = { allowInsecureUrls, sendable: new Set(sends.map(({ type }) => type)) }
   if (sends.length > 0 && !secret) {
@@ -105,6 +112,7 @@ export const webhooks = <const Receives extends readonly Webhook[] = readonly []
   return definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     on: [
       ...listeners,
       on(

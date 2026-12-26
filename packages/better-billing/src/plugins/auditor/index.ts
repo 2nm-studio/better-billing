@@ -1,5 +1,11 @@
 /** `auditor` : le journal des actions de tous les plugins. */
-import type { Action, DbWriter, EndedAction, MountOptions } from '../../core/index.js'
+import type {
+  Action,
+  DbWriter,
+  EndedAction,
+  MountOptions,
+  SchemaOptions,
+} from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   AuditRecorded,
@@ -72,13 +78,16 @@ const write = async (tx: DbWriter, action: Action): Promise<void> => {
 
 const access = { action: 'auditor.read' }
 
-export const auditor = ({
+export const auditor = <const Schema extends SchemaOptions = Record<never, never>>({
+  schema,
   basePath,
   relativePath,
   ignore = [],
   publish,
   reads = false,
-}: AuditorOptions = {}) => {
+}: AuditorOptions & {
+  readonly schema?: Schema | undefined
+} = {}) => {
   const ignored = ({ operation }: Action): boolean =>
     ignore.some((pattern) => matches(pattern, operation))
 
@@ -105,6 +114,7 @@ export const auditor = ({
   return definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     hooks: {
       after: async (ctx, action) => {
         const record = kept(action)

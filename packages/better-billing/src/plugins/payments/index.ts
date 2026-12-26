@@ -1,5 +1,5 @@
 /** Le système de paiement : il garde la trace de l'argent, les prestataires l'encaissent. */
-import type { Filler, MountOptions } from '../../core/index.js'
+import type { Filler, MountOptions, SchemaOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import {
   checkReference,
@@ -44,17 +44,23 @@ const contract = paymentsApi.define([
 /** Ce que les paiements publient, à donner à `webhooks({ sends })`. */
 export const events = contract.pieces.filter((piece) => piece.kind === 'event')
 
-export const payments = <const Providers extends readonly Filler<'payments', 'provider'>[]>({
+export const payments = <
+  const Providers extends readonly Filler<'payments', 'provider'>[],
+  const Schema extends SchemaOptions = Record<never, never>,
+>({
+  schema,
   basePath,
   relativePath,
   providers,
 }: MountOptions & {
   readonly providers: Providers
+  readonly schema?: Schema | undefined
 }) => {
   const offering = () => collect.declared(providers)
   return definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     // Sans règle d'accès : seule l'application, ou un plugin, lance un essai ainsi.
     commands: {
       checkReference: {

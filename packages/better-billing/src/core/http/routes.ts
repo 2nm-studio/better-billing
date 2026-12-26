@@ -10,7 +10,7 @@ import type { Accept, PublicAddress } from './accept.js'
 export type HttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
 
 /** `true` : la méthode vient du genre de la fonction, le chemin de son nom. */
-export type HttpRoute<Received = never> =
+export type HttpRoute<Received = unknown> =
   | true
   | {
       /** Elle reconnaît son appelant ; `method` et `path` sont alors ignorés. */
@@ -150,7 +150,7 @@ const paramsOf = (segments: readonly Segment[]): readonly string[] =>
 export const routeOf = (
   plugin: string,
   operation: Operation,
-  http: HttpRoute,
+  http: HttpRoute<never>,
   /** Le prestataire, quand la fonction est la sienne. */
   instance?: string,
 ): Route => {

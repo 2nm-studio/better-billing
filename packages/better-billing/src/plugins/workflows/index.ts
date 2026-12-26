@@ -1,5 +1,11 @@
 /** `workflows` : des actions à dates différentes, arrêtées quand elles ne servent plus. */
-import type { CloudEvent, Context, Listener, MountOptions } from '../../core/index.js'
+import type {
+  CloudEvent,
+  Context,
+  Listener,
+  MountOptions,
+  SchemaOptions,
+} from '../../core/index.js'
 import { BillingError, definePlugin } from '../../core/index.js'
 import type { When, Workflow } from './contract/definition.js'
 import {
@@ -85,13 +91,20 @@ const usedBy = <const Definitions extends readonly Workflow[]>(
   ),
 ]
 
-export const workflows = <const Definitions extends readonly Workflow[]>(
+export const workflows = <
+  const Definitions extends readonly Workflow[],
+  const Schema extends SchemaOptions = Record<never, never>,
+>(
   definitions: Definitions,
   {
     basePath,
     driver,
     relativePath,
-  }: MountOptions & { readonly driver?: WorkflowDriver | undefined } = {},
+    schema,
+  }: MountOptions & {
+    readonly driver?: WorkflowDriver | undefined
+    readonly schema?: Schema | undefined
+  } = {},
 ) => {
   const byId = new Map<string, Workflow>(definitions.map((one) => [one.id, one]))
   if (byId.size !== definitions.length) {
@@ -102,6 +115,7 @@ export const workflows = <const Definitions extends readonly Workflow[]>(
   return definePlugin(contract, {
     basePath,
     relativePath,
+    schema,
     commands: {
       runStep: {
         target: ({ stepId }) => ({ id: stepId, type: 'workflow-step' }),

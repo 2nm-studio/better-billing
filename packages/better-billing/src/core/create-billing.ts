@@ -268,7 +268,7 @@ const openedOperation = (
     instance,
   }: {
     readonly access?: unknown
-    readonly http: HttpRoute
+    readonly http: HttpRoute<never>
     readonly instance?: string | undefined
   },
 ): OpenedOperation => {
@@ -386,7 +386,7 @@ const definitionOf = (
 ): {
   readonly access?: AccessRule<never, never> | undefined
   readonly handler: Handler
-  readonly http?: HttpRoute | undefined
+  readonly http?: HttpRoute<never> | undefined
   readonly target?: ((input: never) => Ref | null | undefined) | undefined
 } => {
   const section = operation.kind === 'command' ? plugin.commands : plugin.queries
@@ -848,7 +848,7 @@ export function createBilling(
     }: {
       readonly access?: AccessRule<never, never> | undefined
       readonly context?: (() => unknown) | undefined
-      readonly http?: HttpRoute | undefined
+      readonly http?: HttpRoute<never> | undefined
       readonly instance?: string | undefined
     },
   ): Exposed => {

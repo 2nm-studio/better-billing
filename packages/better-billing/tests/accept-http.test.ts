@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { MountOptions, RawRequest } from '../src/core/index.js'
 import { contract, createBilling, definePlugin } from '../src/core/index.js'
 
-const inbox = <const Id extends string>(id: Id, seen: unknown[] = [], mount: MountOptions = {}) => {
+const inbox = (id: string, seen: unknown[] = [], mount: MountOptions = {}) => {
   const api = contract(id, 1)
   const receive = api.command('receive', {
     input: z.object({ text: z.string() }),
@@ -88,7 +88,7 @@ describe('the address of a plugin', () => {
     })
 
     expect((await send(billing, post('/api/billing/entrants/a'))).status).toBe(201)
-    await expect(billing.inbox.where({})).resolves.toStrictEqual({
+    await expect(billing.inbox?.where?.({})).resolves.toStrictEqual({
       path: '/api/billing/entrants',
       url: 'https://app.example/api/billing/entrants',
     })
@@ -101,7 +101,7 @@ describe('the address of a plugin', () => {
 
     expect((await send(billing, post('/a/x'))).status).toBe(201)
     expect(billing.$registry.mounts).toContain('/a')
-    await expect(billing.inbox.where({})).resolves.toStrictEqual({ path: '/a', url: null })
+    await expect(billing.inbox?.where?.({})).resolves.toStrictEqual({ path: '/a', url: null })
   })
 
   it('cannot be shared by two plugins that receive', () => {

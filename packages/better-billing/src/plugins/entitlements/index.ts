@@ -1,5 +1,5 @@
 /** Les droits : ce qu'un client peut faire maintenant, et ce qu'il lui reste. */
-import type { MountOptions, QueryContext, Ref } from '../../core/index.js'
+import type { MountOptions, QueryContext, Ref, SchemaOptions } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
 import { getProduct } from '../catalog/contract/index.js'
 import {
@@ -98,10 +98,15 @@ const contract = entitlementsApi.define([
   OverageClaimed,
 ])
 
-export const entitlements = (options: MountOptions = {}) =>
+export const entitlements = <const Schema extends SchemaOptions = Record<never, never>>(
+  options: MountOptions & {
+    readonly schema?: Schema | undefined
+  } = {},
+) =>
   definePlugin(contract, {
     basePath: options.basePath,
     relativePath: options.relativePath,
+    schema: options.schema,
     // `subscriptions` est facultatif : sans lui, les droits s'accordent à la main.
     on: [
       // Les dépassements se réclament d'eux-mêmes au renouvellement et à la résiliation.

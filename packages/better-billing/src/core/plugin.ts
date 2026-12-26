@@ -111,7 +111,7 @@ export type Handlers = Readonly<
     {
       readonly access?: AccessRule<never, never> | undefined
       readonly handler: Handler
-      readonly http?: HttpRoute | undefined
+      readonly http?: HttpRoute<never> | undefined
       readonly target?: ((input: never) => Ref | null | undefined) | undefined
     }
   >

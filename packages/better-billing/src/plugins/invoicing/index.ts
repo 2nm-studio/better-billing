@@ -1,6 +1,6 @@
 /** `invoicing` : ce qui est dû. */
 
-import type { Context, EventDefinition, Operation } from '../../core/index.js'
+import type { Context, EventDefinition, Operation, SchemaOptions } from '../../core/index.js'
 import { definePlugin, on } from '../../core/index.js'
 import { getProfile } from '../directory/contract/index.js'
 import { sendNotification } from '../notifications/contract/index.js'
@@ -116,8 +116,13 @@ const documentOf = async (ctx: Reading, type: DocumentKind, id: string) => {
 
 type Dependency = EventDefinition | Operation
 
-const build = <const Required extends readonly Dependency[]>(
-  options: InvoicingOptions,
+interface Tables<Schema> {
+  /** Les noms des tables et les colonnes propres à l'application. */
+  readonly schema?: Schema | undefined
+}
+
+const build = <const Required extends readonly Dependency[], const Schema extends SchemaOptions>(
+  options: InvoicingOptions & Tables<Schema>,
   requires: Required,
 ) => {
   checkOptions(options)
@@ -133,6 +138,7 @@ const build = <const Required extends readonly Dependency[]>(
   return definePlugin(invoicingContract, {
     basePath: options.basePath,
     relativePath: options.relativePath,
+    schema: options.schema,
     // Facultatif : sans `payments`, l'argent s'enregistre à la main.
     on: [
       on(
@@ -407,12 +413,16 @@ const build = <const Required extends readonly Dependency[]>(
 type Sending = readonly [typeof sendNotification]
 
 /** Avec `delivery`, `notifications` devient indispensable : le type et le démarrage le disent. */
-export function invoicing(
-  options: InvoicingOptions & { readonly delivery: object },
-): ReturnType<typeof build<Sending>>
-export function invoicing(options?: InvoicingOptions): ReturnType<typeof build<readonly []>>
-export function invoicing(options: InvoicingOptions = {}) {
+export function invoicing<const Schema extends SchemaOptions = Record<never, never>>(
+  options: InvoicingOptions & { readonly delivery: object } & Tables<Schema>,
+): ReturnType<typeof build<Sending, Schema>>
+export function invoicing<const Schema extends SchemaOptions = Record<never, never>>(
+  options?: InvoicingOptions & Tables<Schema>,
+): ReturnType<typeof build<readonly [], Schema>>
+export function invoicing<const Schema extends SchemaOptions>(
+  options: InvoicingOptions & Tables<Schema> = {},
+) {
   return options.delivery
-    ? build(options, [sendNotification] as const)
-    : build(options, [] as const)
+    ? build<Sending, Schema>(options, [sendNotification] as const)
+    : build<readonly [], Schema>(options, [] as const)
 }
