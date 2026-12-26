@@ -35,7 +35,11 @@ const openPrisma = async () => {
   const { close, wire } = await openServer(
     prismaDiff('--from-empty', '--to-schema', 'tests/invoicing-db/postgres/prisma'),
   )
-  const prisma = new PrismaClient({ adapter: new PrismaPg(await wire()) })
+  // PGlite n'a qu'une connexion : les transactions font la queue, plus de 2 s sur une machine chargée.
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg(await wire()),
+    transactionOptions: { maxWait: 30_000 },
+  })
   return {
     adapter: prismaAdapter(prisma, { provider: 'postgresql' }),
     close: async () => {
