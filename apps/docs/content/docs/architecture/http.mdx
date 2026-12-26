@@ -294,6 +294,58 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 | Clés des autres produits | vérifiées par votre middleware | gérées par la bibliothèque | vous les stockez et les révoquez comme vos autres secrets | chaque intégration réécrit la même chose |
 | Refus métier | un code libre, statut 422 | codes déclarés dans le contrat | le plus court pour commencer | le document OpenAPI doit les lister |
 
+## Une seule règle d'adresse
+<Callout type="warn">
+**Proposé, à valider. Rien n'est codé.** Aujourd'hui, `basePath` d'un plugin remplace toute son adresse, et ne déplace pas ses webhooks, qui restent sous `<basePath>/webhooks/plugin/nom`.
+</Callout>
+
+Fonctions, pages et webhooks d'un plugin partent du même **préfixe**. L'application le choisit, plugin par plugin :
+
+| Option du plugin | Préfixe obtenu |
+| --- | --- |
+| aucune | `<basePath global>/<plugin>` |
+| `relativePath: '/encaissements'` | `<basePath global>/encaissements` |
+| `basePath: '/paiements'` | `/paiements` |
+| les deux | `/paiements` : `basePath` l'emporte |
+
+```ts
+createBilling({
+  basePath: '/api/billing',
+  publicUrl: 'https://app.exemple.com',
+  plugins: [payments({ providers, relativePath: '/encaissements' })],
+});
+// fonctions : /api/billing/encaissements/list
+// webhook   : /api/billing/encaissements/webhooks/notchpay
+```
+
+`webhooks` devient un segment réservé sous chaque préfixe : aucune fonction ne peut le prendre. Deux plugins au même préfixe restent refusés au démarrage, et `billing.$registry.mounts` contient chaque préfixe à brancher, y compris celui d'un plugin qui n'a que des webhooks.
+
+**L'adresse par défaut d'un webhook change** : `/api/billing/webhooks/payments/notchpay` devient `/api/billing/payments/webhooks/notchpay`. Elle est à ressaisir chez chaque prestataire.
+
+### Obtenir l'adresse à déclarer
+Une requête des paiements donne les adresses, pour tous les prestataires ou pour un seul :
+
+```ts
+await billing.payments.webhookAddresses({});
+await billing.payments.webhookAddresses({ provider: 'notchpay' });
+// [{ provider: 'notchpay',
+//    path: '/api/billing/encaissements/webhooks/notchpay',
+//    url: 'https://app.exemple.com/api/billing/encaissements/webhooks/notchpay' }]
+```
+
+Par HTTP : `GET <préfixe>/webhook-addresses`, avec la règle d'accès `payments.webhooks.read`. Un prestataire sans webhook n'est pas dans la liste.
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Préfixe | `relativePath`, `basePath` | le début de toutes les adresses d'un plugin | un nom de domaine |
+| Adresse publique | `publicUrl` | l'origine sous laquelle votre serveur est joint de l'extérieur ; sans elle, `url` vaut `null` | une origine de confiance |
+| Adresse de webhook | `webhookAddresses` | où un prestataire doit appeler | un appel reçu (`listWebhooks`) |
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Place des webhooks | sous le préfixe du plugin | un préfixe commun à part | une seule règle à apprendre | un serveur qui doit ouvrir tous les webhooks d'un coup |
+| Origine de l'adresse | `publicUrl`, donnée par l'application | lue dans la requête reçue | derrière un proxy, la requête ne porte pas toujours l'adresse publique | la bibliothèque connaît déjà cette adresse autrement |
+
 ## Limites
 
 - Une commande renvoyée après une coupure réseau s'exécute deux fois si le plugin ne l'empêche pas (par une [valeur unique](/docs/architecture/database)).
@@ -317,5 +369,5 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 ## Pas dans cette étape
 
 - **Le SDK client** : des appels typés depuis le navigateur. La méthode et le chemin étant libres, sa page dira comment il les connaît.
-- **Les webhooks des prestataires de paiement** : ils demandent le corps brut et une signature, sans appelant. Ils seront conçus avec le premier prestataire, ce qui ajoutera une pièce au cœur ; l'adresse `/api/billing/webhooks/…` leur est réservée.
+- **Les webhooks des prestataires** ont [leur page](/docs/architecture/webhooks).
 - Les portails. Les documents OpenAPI ont [leur page](/docs/architecture/api-reference).
