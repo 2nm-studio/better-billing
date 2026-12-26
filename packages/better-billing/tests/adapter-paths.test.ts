@@ -64,7 +64,8 @@ ${FORWARD}
 export const Route = createFileRoute('${prefix}/$')({ server: { handlers: { POST: forward } } })
 `
 
-const START_APP: Readonly<Record<string, string>> = {
+/** Ce qu'il faut à toute application Start. */
+const SKELETON = {
   'src/router.ts': `import { createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
 export const getRouter = () => createRouter({ routeTree })
@@ -72,13 +73,35 @@ export const getRouter = () => createRouter({ routeTree })
   'src/routes/__root.tsx': `import { createRootRoute } from '@tanstack/react-router'
 export const Route = createRootRoute()
 `,
+}
+
+const START_APP: Readonly<Record<string, string>> = {
+  ...SKELETON,
   'src/routes/base/$.ts': route('/base'),
   'src/routes/elsewhere/$.ts': route('/elsewhere'),
 }
 
-const writeStartApp = (): string => {
+/** Sans fichier de route par préfixe : le point d'entrée serveur lit `mounts`. */
+const SERVER_ENTRY = `import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
+export default createServerEntry({
+  fetch(request, options) {
+    const billing = globalThis.billingUnderTest
+    const { pathname } = new URL(request.url)
+    return billing.$registry.mounts.some((prefix) => pathname.startsWith(prefix + '/'))
+      ? billing.$handler(request, { caller: { id: 'awa', type: 'user' } })
+      : handler.fetch(request, options)
+  },
+})
+`
+
+const ENTRY_APP: Readonly<Record<string, string>> = {
+  ...SKELETON,
+  'src/server.ts': SERVER_ENTRY,
+}
+
+const writeStartApp = (files: Readonly<Record<string, string>>): string => {
   const root = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))
-  for (const [name, content] of Object.entries(START_APP)) {
+  for (const [name, content] of Object.entries(files)) {
     const file = join(root, name)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, content)
@@ -161,28 +184,35 @@ describe('moved addresses', () => {
     await expect(answers(ask, host, 'express')).resolves.toStrictEqual(ADDRESSES)
   })
 
-  it('answer in a TanStack Start application, one route file per prefix', async () => {
-    // L'application le relit là : Vite la charge à part, dans le même processus.
-    Reflect.set(globalThis, 'billingUnderTest', kit.billing)
-    const root = writeStartApp()
-    const server = await createViteServer({
-      configFile: false,
-      logLevel: 'error',
-      plugins: [tanstackStart()],
-      root,
-      server: { host: '127.0.0.1', port: 0 },
-    })
-    servers.push({
-      close: async () => {
-        await server.close()
-        rmSync(root, { force: true, recursive: true })
-      },
-    })
-    await server.listen()
-    const address = server.httpServer?.address() as AddressInfo
-    const host = `http://127.0.0.1:${address.port}`
-    const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
+  it.each([
+    ['one route file per prefix', START_APP, 'start'],
+    ['its server entry alone, without route files', ENTRY_APP, 'entry'],
+  ])(
+    'answer in TanStack Start through %s',
+    async (_title, files, tag) => {
+      // L'application le relit là : Vite la charge à part, dans le même processus.
+      Reflect.set(globalThis, 'billingUnderTest', kit.billing)
+      const root = writeStartApp(files)
+      const server = await createViteServer({
+        configFile: false,
+        logLevel: 'error',
+        plugins: [tanstackStart()],
+        root,
+        server: { host: '127.0.0.1', port: 0 },
+      })
+      servers.push({
+        close: async () => {
+          await server.close()
+          rmSync(root, { force: true, recursive: true })
+        },
+      })
+      await server.listen()
+      const address = server.httpServer?.address() as AddressInfo
+      const host = `http://127.0.0.1:${address.port}`
+      const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
 
-    await expect(answers(ask, host, 'start')).resolves.toStrictEqual(ADDRESSES)
-  }, 60_000)
+      await expect(answers(ask, host, tag)).resolves.toStrictEqual(ADDRESSES)
+    },
+    60_000,
+  )
 })
