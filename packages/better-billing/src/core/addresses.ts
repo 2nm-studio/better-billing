@@ -14,6 +14,8 @@ export interface PublishedAddress extends PublicAddress {
 
 export interface Mount {
   readonly path: string
+  /** Celui de `createBilling`, sans barre finale. */
+  readonly publicUrl: string | null
   readonly url: string | null
 }
 
@@ -49,8 +51,8 @@ export const mountOf = (
   options: HttpOptions & { readonly publicUrl?: string | undefined },
 ): Mount => {
   const path = prefixFor(plugin, prefixOf(basePathOf(options), 'basePath'))
-  const { publicUrl } = options
-  return { path, url: publicUrl ? `${publicUrl.replace(TRAILING, '')}${path}` : null }
+  const publicUrl = options.publicUrl?.replace(TRAILING, '') || null
+  return { path, publicUrl, url: publicUrl ? `${publicUrl}${path}` : null }
 }
 
 /** Une par plugin : elle tient tout le préfixe. */

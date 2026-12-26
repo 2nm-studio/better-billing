@@ -612,7 +612,15 @@ const contextFor = (
         })
       }
     }
-    const query = { db: database.db, mount, now, repository: database.repository, slot, use }
+    const query = {
+      db: database.db,
+      mount,
+      now,
+      publicUrl: mount.publicUrl,
+      repository: database.repository,
+      slot,
+      use,
+    }
     return {
       command: { ...query, transaction: database.transaction },
       query,

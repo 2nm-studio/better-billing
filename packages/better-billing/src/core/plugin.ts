@@ -65,6 +65,8 @@ export interface QueryContext<in Required = never, in Optional = never, Reposito
   readonly mount: { readonly path: string; readonly url: string | null }
   /** L'instant présent, donné par l'horloge de l'application. */
   readonly now: () => Date
+  /** Le domaine de l'application, donné à `createBilling`. */
+  readonly publicUrl: string | null
   /** Les fonctions du repository du plugin. */
   readonly repository: Repository
   readonly slot: <S extends SlotDefinition>(slot: S) => ReadonlyMap<string, SlotCalls<S>>

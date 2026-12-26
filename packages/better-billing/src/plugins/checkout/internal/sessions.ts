@@ -73,9 +73,8 @@ export interface Page {
   readonly publicUrl?: string | undefined
 }
 
-/** `mount.url` est le `publicUrl` de l'application suivi du chemin du plugin. */
-const addressOfPage = ({ page, publicUrl }: Page, { path, url }: Reading['mount']): string => {
-  const domain = publicUrl ?? url?.slice(0, -path.length)
+const addressOfPage = ({ page, publicUrl }: Page, application: string | null): string => {
+  const domain = publicUrl ?? application
   if (!domain) {
     throw refusal('PUBLIC_URL_MISSING', 'give publicUrl to createBilling or to checkout')
   }
@@ -84,7 +83,7 @@ const addressOfPage = ({ page, publicUrl }: Page, { path, url }: Reading['mount'
 }
 
 export const createSession = async (where: Page, ctx: Writing, asked: Asked) => {
-  const address = addressOfPage(where, ctx.mount)
+  const address = addressOfPage(where, ctx.publicUrl)
   const invoice = await invoiceOf(ctx, asked.target)
   if (invoice && invoice.status !== 'open') {
     throw refusal('INVOICE_NOT_PAYABLE', `the invoice is ${invoice.status}`)
