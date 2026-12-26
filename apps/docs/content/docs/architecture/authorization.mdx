@@ -99,9 +99,9 @@ import './authorize';
 Sans fonction enregistrée, tout appel par `$as` ou HTTP est refusé et le journal le dit. Une seconde fonction est une erreur.
 
 ### La page de paiement
-Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `checkout.get`, `checkout.pay` et `checkout.document`. Le cœur le vérifie lui-même, sans appeler `authorize`.
+Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `get`, `pay`, `document` et `regenerateDocument`. Le cœur le vérifie lui-même, sans appeler `authorize`.
 
-Ce droit vient du jeton vérifié par Billing, jamais de la valeur de `caller` : un `{ type: 'checkout-session' }` fabriqué par `$as` ou par un middleware n'ouvre rien. Votre décision porte sur la création de la session. `checkoutPolicies()` disparaît. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
+Ce droit vient du jeton vérifié par Billing, jamais de la valeur de `caller` : un `{ type: 'checkout-session' }` fabriqué par `$as` ou par un middleware n'ouvre rien. Votre décision porte sur la création de la session. `checkoutPolicies()` et `sessionCaller` disparaissent, sans remplaçant : votre page serveur appelle `billing.checkout.*` après `resolve`. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
 
 ## Côté plugin
 
