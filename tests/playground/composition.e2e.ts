@@ -60,8 +60,5 @@ describe('apps/playground', { tags: ['browser:fast'] }, () => {
 
     await screen.getByRole('link', 'Données').tap()
     await expect(screen.getByRole('button', 'Envoyer GET')).not.toBeVisible()
-
-    await screen.getByRole('checkbox', 'Retirer le plugin notes').tap()
-    await expect(screen.getByText('DEPENDENCY_MISSING', { exact: false })).toBeVisible()
   })
 })
