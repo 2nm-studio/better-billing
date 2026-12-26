@@ -12,8 +12,7 @@ afterAll(async () => {
 /** La règle de l'application : un patient agit sur ce qui le concerne. */
 const start = async () => {
   const kit = await testBilling({
-    fallback: async (request) =>
-      (await partiesOf(request)).some(({ id }) => id === request.caller.id),
+    authorize: (request) => partiesOf(request).some(({ id }) => id === request.caller.id),
     plugins: [contacts(), invoicing(settings)],
   })
   kits.push(kit)

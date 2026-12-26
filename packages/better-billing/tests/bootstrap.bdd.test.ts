@@ -27,6 +27,7 @@ describeFeature(feature, ({ Scenario }) => {
         'definePlugin',
         'field',
         'isUniqueViolation',
+        'NO_RESOURCE',
         'on',
         'ValidationError',
       ])

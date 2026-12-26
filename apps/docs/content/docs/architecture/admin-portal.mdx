@@ -23,7 +23,7 @@ createBilling({
       locale: ({ caller }) => languageOf(caller), // ou une valeur fixe : 'en'
     }),
   ],
-  policies,
+  authorize,
 });
 
 const serveBilling = (c) => billing.$handler(c.req.raw, { caller: c.get('caller') });
@@ -56,13 +56,13 @@ app.all('/api/billing/*', serveBilling);
   B-->>N: la page, déjà construite
   N->>A: invoicing.list
   A->>B: $handler(requête, caller)
-  B->>B: politique invoicing.list
+  B->>B: authorize invoicing.list
   B-->>N: les factures`}
 />
 
 - **Pré-construit.** L'interface (React, React Router, Vite) est construite à la publication. Votre application ne compile rien.
 - **Aucune session.** Chaque requête passe par votre middleware, qui dit qui appelle.
-- **Aucun passe-droit.** Le portail appelle les mêmes adresses HTTP que le SDK client, avec les mêmes politiques.
+- **Aucun passe-droit.** Le portail appelle les mêmes adresses HTTP que le SDK client, avec la même vérification.
 - **Selon les plugins.** Un plugin absent n'apparaît pas.
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
@@ -74,12 +74,12 @@ Un layout est un paquet : une interface entière, construite à l'avance. La V1 
 
 | Ce que garde le portail | Ce que décide le layout |
 | --- | --- |
-| l'accès et les politiques | les écrans et leur disposition |
+| l'accès et `authorize` | les écrans et leur disposition |
 | les sections retirées | la navigation |
 | la marque, la langue demandée | l'apparence, les langues qu'il connaît et sa langue de repli |
 | les fonctions appelées, l'agent du mode IA | la façon de les présenter |
 
-Un layout ne donne aucun droit : il appelle les mêmes adresses, sous les mêmes politiques. Il annonce son nom, ses langues et ses fichiers. La forme exacte de ce contrat reste à écrire, avec le premier layout.
+Un layout ne donne aucun droit : il appelle les mêmes adresses, sous la même vérification. Il annonce son nom, ses langues et ses fichiers. La forme exacte de ce contrat reste à écrire, avec le premier layout.
 
 ## Les écrans
 
@@ -107,7 +107,7 @@ Ceux du layout fourni :
 ## Ce qui se règle
 | Réglage | Qui | Effet |
 | --- | --- | --- |
-| `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous leurs politiques |
+| `modules` | le développeur | une section retirée n'a ni écran, ni lien, ni action ; le plugin et son API continuent, sous la même vérification |
 | `locale` | le développeur | la langue de départ |
 | marque | le développeur, par `branding` | nom, logo, couleurs ; voir [branding](./branding) |
 | thème | la personne | un bouton dans la barre, pour elle seule |
@@ -128,12 +128,12 @@ Le tableau de bord propose des compteurs (factures en retard, paiements à véri
   participant B as Better Billing
   P->>A: demande
   A->>M: appelle un outil
-  M->>B: politique, avec les droits de la personne
+  M->>B: authorize, avec les droits de la personne
   B-->>A: résultat ou refus
   A-->>P: réponse en flux, écran à valider au besoin`}
 />
 
-- **Il dépend entièrement du plugin MCP**, qui expose les fonctions de Better Billing comme outils, avec vérification des politiques. Plugin absent : pas de mode IA ; le reste du portail ne change pas.
+- **Il dépend entièrement du plugin MCP**, qui expose les fonctions de Better Billing comme outils, avec vérification des droits. Plugin absent : pas de mode IA ; le reste du portail ne change pas.
 - L'agent est déclaré dans le code du portail et s'exécute côté serveur.
 - Pistes non tranchées : fournisseur (dans une liste), modèle et clé d'API réglés sur le plugin, éventuellement un par fournisseur.
 - Ouvert : les actions à valider, les données envoyées au fournisseur, la trace dans le journal.
@@ -161,7 +161,7 @@ Les dates, les nombres et les montants suivent la langue montrée. Les libellés
 | `workflows` | en HTTP : tout (aucune route aujourd'hui) ; les champs demandés au démarrage dans `describe` |
 | plusieurs | les références qui ont une activité ; les compteurs et les séries des graphiques |
 
-Ces fonctions restent fermées tant qu'aucune politique ne les ouvre.
+Ces fonctions restent fermées tant que `authorize` ne les ouvre pas.
 
 ## Les adresses
 | Quoi | Adresse | Réglage |
@@ -193,7 +193,7 @@ pages: {
 
 Un fichier dont le nom porte une empreinte peut être gardé en cache par le navigateur ; la page elle-même ne l'est pas.
 
-**Savoir d'avance ce que l'on a le droit de faire.** La fonction exécute vos politiques, sans exécuter l'action.
+**Savoir d'avance ce que l'on a le droit de faire.** La fonction exécute `authorize`, sans exécuter l'action.
 
 ```ts
 await billing.$as(awa).can([
@@ -205,11 +205,11 @@ await billing.$as(awa).can([
 
 | Réponse | Sens |
 | --- | --- |
-| `yes` | la politique dit oui |
+| `yes` | `authorize` dit oui |
 | `no` | elle dit non, aucune ne couvre l'action, ou l'objet est introuvable |
 | `depends` | sans `input`, elle a voulu lire l'entrée ou la ressource |
 
-Le portail cache une section ou un bouton sur `no`. Au clic, la politique est vérifiée à nouveau : `can` ne donne aucun droit. L'état d'un objet (facture déjà réglée) n'en fait pas partie.
+Le portail cache une section ou un bouton sur `no`. Au clic, le droit est vérifié à nouveau : `can` ne donne aucun droit. L'état d'un objet (facture déjà réglée) n'en fait pas partie.
 
 ## Modèle de données
 

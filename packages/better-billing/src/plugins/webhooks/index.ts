@@ -33,8 +33,8 @@ export type WebhooksOptions<Receives extends readonly Webhook[]> = MountOptions 
   readonly sends?: readonly EventDefinition[] | undefined
 }
 
-const MANAGE = { action: 'webhooks.manage' }
-const READ = { action: 'webhooks.read' }
+const MANAGE = { action: 'webhooks.manage' } as const
+const READ = { action: 'webhooks.read' } as const
 
 const usedBy = <const Receives extends readonly Webhook[]>(
   receives: Receives,

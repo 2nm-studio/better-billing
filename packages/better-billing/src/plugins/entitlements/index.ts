@@ -48,30 +48,30 @@ const asCustomer = (ref: Ref | null) => (ref ? { customer: ref } : null)
 
 /** La politique lit `customer` et `beneficiary` dans l'entrée. */
 const holding = {
-  action: 'entitlements.read',
+  action: 'entitlements.read' as const,
 }
 
 const taking = {
-  action: 'entitlements.use',
+  action: 'entitlements.use' as const,
 }
 
 const settling = {
-  action: 'entitlements.use',
+  action: 'entitlements.use' as const,
   resource: async (ctx: QueryContext, { operationKey }: { operationKey: string }) =>
     asCustomer(await usage.customerOf(ctx, operationKey)),
 }
 
 const seating = {
-  action: 'entitlements.seats',
+  action: 'entitlements.seats' as const,
   resource: async (ctx: QueryContext, { poolId }: { poolId: string }) =>
     asCustomer(await reading.customerOfPool(ctx, poolId)),
 }
 
 const listing = {
-  action: 'entitlements.seats',
+  action: 'entitlements.seats' as const,
 }
 
-const manage = { action: 'entitlements.manage' }
+const manage = { action: 'entitlements.manage' } as const
 
 /** Les références sont des objets : elles ne s'écrivent pas dans une adresse. */
 const post = { method: 'POST' } as const

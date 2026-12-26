@@ -12,7 +12,7 @@ afterAll(async () => {
 
 const linkOf = async (publicUrl: string | undefined, own?: string): Promise<string> => {
   const kit = await testBilling({
-    fallback: () => true,
+    authorize: () => true,
     publicUrl,
     plugins: [
       payments({ providers: [manualProvider()] }),

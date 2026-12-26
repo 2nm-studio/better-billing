@@ -1,6 +1,6 @@
 /** Le portail de paiement : il compose les paiements et, s'il est là, la facturation. */
 
-import type { MountOptions, Policy, SchemaOptions } from '../../core/index.js'
+import type { MountOptions, SchemaOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import { getBrand } from '../branding/contract/index.js'
 import {
@@ -19,20 +19,6 @@ export { invoiceTarget } from './contract/index.js'
 
 const SESSION = 'checkout-session'
 
-/** Le porteur d'un lien n'agit que sur sa session. */
-const ownSession: Policy = ({ caller, input }) =>
-  caller.type === SESSION && input.sessionId === caller.id
-
-/** À étaler dans `policies` : ce que la page de paiement a le droit de faire. */
-export const checkoutPolicies = () => ({
-  'checkout.document': ownSession,
-  'checkout.get': ownSession,
-  'checkout.pay': ownSession,
-})
-
-/** L'appelant d'une requête qui porte le jeton d'un lien. */
-export const sessionCaller = (sessionId: string) => ({ id: sessionId, type: SESSION })
-
 const contract = contracts.checkoutApi.define([
   contracts.createSession,
   contracts.cancelSession,
@@ -43,10 +29,18 @@ const contract = contracts.checkoutApi.define([
   contracts.regenerateDocument,
 ])
 
-const own = (action: string) => ({
+/** Le jeton du lien ouvre sa session, et elle seule. */
+const holderOf = async (ctx: sessions.Reading, token: string, input: unknown) => {
+  const found = await sessions.resolveToken(ctx, token)
+  const asked = typeof input === 'object' && input && 'sessionId' in input && input.sessionId
+  return found && found.sessionId === asked ? { id: found.sessionId, type: SESSION } : undefined
+}
+
+const own = <const Action extends string>(action: Action) => ({
   action,
   resource: async (ctx: sessions.Reading, { sessionId }: { sessionId: string }) =>
     await sessions.find(ctx, sessionId),
+  token: { header: 'x-checkout-token', verify: holderOf },
 })
 
 export interface CheckoutOptions extends MountOptions {
@@ -128,3 +122,5 @@ export const checkout = <const Schema extends SchemaOptions = Record<never, neve
     requires: [listOptions, listPayments, startAttempt],
     tables: [sessionsTable],
   })
+
+export type { Reading } from './internal/sessions.js'

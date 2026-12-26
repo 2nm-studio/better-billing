@@ -1,6 +1,7 @@
 /** Adresses propres à un plugin, pages à chemin libre et `can` (BB-30). */
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import type { AccessRequest } from '../src/core/index.js'
 import { contract, createBilling, definePlugin } from '../src/core/index.js'
 import { catalog } from '../src/plugins/catalog/index.js'
 
@@ -41,12 +42,9 @@ const shop = ({ basePath, pagesPath }: { basePath?: string; pagesPath?: string }
     },
   })
 
-const policies = {
-  'shop.cancel': () => false,
-  'shop.open': () => true,
-  'shop.read': async ({ caller, resource }: Parameters<import('../src/core/index.js').Policy>[0]) =>
-    (await resource<{ owner: string }>()).owner === caller.id,
-}
+const authorize = ({ action, caller, resource }: AccessRequest) =>
+  action === 'shop.open' ||
+  (action === 'shop.read' && (resource as { owner: string }).owner === caller.id)
 
 const call = (billing: { $handler: ReturnType<typeof createBilling>['$handler'] }, path: string) =>
   billing.$handler(new Request(`https://shop.test${path}`), { caller: awa })
@@ -54,7 +52,7 @@ const call = (billing: { $handler: ReturnType<typeof createBilling>['$handler'] 
 describe('a plugin mounted elsewhere', () => {
   const billing = createBilling({
     plugins: [shop({ basePath: '/boutique/', pagesPath: '/billing/admin' })],
-    policies,
+    authorize,
   })
 
   it('answers at its own address only', async () => {
@@ -98,7 +96,7 @@ describe('a plugin mounted elsewhere', () => {
   })
 
   it('leaves the default addresses untouched', () => {
-    const plain = createBilling({ plugins: [shop()], policies })
+    const plain = createBilling({ plugins: [shop()], authorize })
     expect(plain.$registry.mounts).toEqual(['/api/billing'])
     expect(plain.$registry.routes[0]?.path).toContain('/api/billing/shop/')
   })
@@ -109,7 +107,7 @@ describe('a plugin mounted elsewhere', () => {
 })
 
 describe('asking what one may do', () => {
-  const billing = createBilling({ plugins: [shop()], policies })
+  const billing = createBilling({ plugins: [shop()], authorize })
 
   it('answers yes, no or depends, without logging a refusal', async () => {
     const warn = vi.spyOn(console, 'warn')

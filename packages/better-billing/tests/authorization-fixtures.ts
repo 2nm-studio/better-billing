@@ -1,4 +1,4 @@
-import type { CloudEvent, Context, Policy } from '../src/core/index.js'
+import type { AccessRequest, CloudEvent, Context } from '../src/core/index.js'
 import { contract, definePlugin, field, on } from '../src/core/index.js'
 import { schema, text } from './fixtures.js'
 
@@ -7,15 +7,15 @@ export const bruno = { id: 'bruno', type: 'user' }
 export const claire = { id: 'claire', type: 'user' }
 
 /** Claire fait tout ; un client lit ses factures. */
-export const policy: Policy = async ({ action, caller, input, resource }) => {
+export const policy = ({ action, caller, input, resource }: AccessRequest) => {
   if (caller.id === 'claire') {
     return true
   }
   if (action !== 'invoicing.read') {
     return false
   }
-  const asked = typeof input === 'object' ? input.recipientId : undefined
-  return (asked ?? (await resource<{ recipientId: string }>()).recipientId) === caller.id
+  const asked = (input as { recipientId?: string } | undefined)?.recipientId
+  return (asked ?? (resource as { recipientId?: string } | undefined)?.recipientId) === caller.id
 }
 
 export interface Filter {

@@ -50,7 +50,7 @@ const catalog = definePlugin(api.define([create]), {
   },
 })
 
-export const billing = createBilling({ fallback: () => true, plugins: [catalog, openapi()] })
+export const billing = createBilling({ authorize: () => true, plugins: [catalog, openapi()] })
 `
 
 const said: string[] = []
@@ -223,7 +223,7 @@ describe('the start of an application', () => {
 
     createBilling({ plugins: [] })
     expect(warn).not.toHaveBeenCalled()
-    createBilling({ fallback: () => true, plugins: [openapi({ basePath: '/produits' })] })
+    createBilling({ authorize: () => true, plugins: [openapi({ basePath: '/produits' })] })
 
     expect(warn.mock.calls.join(' ')).toContain('/produits')
     expect(warn.mock.calls.join(' ')).toContain('better-billing routes')

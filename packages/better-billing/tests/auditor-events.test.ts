@@ -32,7 +32,7 @@ afterEach(async () => {
 const start = async (options: AuditorOptions) => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const started = await testBilling({
-    fallback: policy,
+    authorize: policy,
     plugins: [invoicing(), office(), archive(), auditor(options), watcher],
   })
   kit = started

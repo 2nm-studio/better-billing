@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Context, Policy, QueryContext } from '../src/core/index.js'
+import type { AccessRequest, Context, QueryContext } from '../src/core/index.js'
 import { BillingError, contract, definePlugin, field } from '../src/core/index.js'
 
 export const awa = { id: 'awa', type: 'user' }
@@ -7,12 +7,12 @@ export const bruno = { id: 'bruno', type: 'user' }
 export const claire = { id: 'claire', type: 'user' }
 
 /** Claire fait tout ; un client agit sur ses propres factures. */
-export const policy: Policy = async ({ caller, input, resource }) => {
+export const policy = ({ caller, input, resource }: AccessRequest) => {
   if (caller.id === 'claire') {
     return true
   }
-  const asked = typeof input === 'object' ? input?.recipientId : undefined
-  return (asked ?? (await resource<{ recipientId: string }>()).recipientId) === caller.id
+  const asked = (input as { recipientId?: string } | undefined)?.recipientId
+  return (asked ?? (resource as { recipientId?: string } | undefined)?.recipientId) === caller.id
 }
 
 const anyone = { action: 'reports.read' }

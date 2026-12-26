@@ -17,7 +17,7 @@ Puis, selon votre application : `drizzle-orm` ou `@prisma/client` ; `react` et `
 ```ts
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
-import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
+import { checkout } from '@2nm-studio/better-billing/checkout'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
@@ -25,9 +25,8 @@ import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 export const billing = createBilling({
   publicUrl: 'https://exemple.cm',
   database: drizzleAdapter(db, { provider: 'pg', schema }),
-  // Refus par défaut : vos politiques disent qui a le droit de faire quoi.
-  policies: checkoutPolicies(),
-  fallback: ({ caller }) => caller.type === 'staff',
+  // Refus par défaut : cette fonction dit qui a le droit de faire quoi.
+  authorize: ({ caller }) => caller.type === 'staff',
   plugins: [
     payments({
       providers: [

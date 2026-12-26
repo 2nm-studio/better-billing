@@ -50,7 +50,7 @@ const ask = async (billing: Server, path: string, caller = awa) =>
 
 describe('routes and pages', () => {
   it('lists the opened functions only, as the handler serves them', () => {
-    const { $registry } = createBilling({ fallback: () => true, plugins: [shop()] })
+    const { $registry } = createBilling({ authorize: () => true, plugins: [shop()] })
 
     expect($registry.routes).toMatchObject([
       {
@@ -66,7 +66,7 @@ describe('routes and pages', () => {
 
   it('serves a page from the registry, under the base path', async () => {
     const billing = createBilling({
-      fallback: () => true,
+      authorize: () => true,
       basePath: '/pay',
       plugins: [shop(), atlas()],
     })
@@ -79,12 +79,12 @@ describe('routes and pages', () => {
 
   it('asks the policy first, and refuses everything without it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const fallback = vi.fn(() => false)
-    const refused = createBilling({ fallback, plugins: [atlas()] })
+    const authorize = vi.fn(() => false)
+    const refused = createBilling({ authorize, plugins: [atlas()] })
     const closed = createBilling({ plugins: [atlas()] })
 
     expect((await ask(refused, '/api/billing/atlas')).status).toBe(404)
-    expect(fallback).toHaveBeenCalledWith(
+    expect(authorize).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'atlas.read', caller: awa }),
     )
     expect((await ask(closed, '/api/billing/atlas')).status).toBe(404)

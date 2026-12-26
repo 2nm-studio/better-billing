@@ -1,7 +1,8 @@
-import type { AccessRule, Answer, Policy, Question, Ref } from './access.js'
-import { admission, foresee, isRef } from './access.js'
+import type { AccessRule, Answer, Authorize, Question, Ref } from './access.js'
+import { AccessError, admission, foresee, isRef } from './access.js'
 import type { Mount, PublishedAddress, Receiver } from './addresses.js'
 import { acceptingOf, addressesOf, mountOf, segmentsOf } from './addresses.js'
+import type { AuthorizeRequest } from './authorize.js'
 import { checkId, indexPlugins, sortByDependencies } from './checks.js'
 import type { CloudEvent } from './cloud-event.js'
 import type {
@@ -136,6 +137,11 @@ type Apis<Plugins extends readonly Plugin[]> = {
     InstanceApis<FillersOf<P>>
 }
 
+/** La fonction `authorize` d'une composition. */
+export type AuthorizeOf<Plugins extends readonly Plugin[]> = (
+  request: AuthorizeRequest<Plugins, Apis<Plugins>>,
+) => boolean | Promise<boolean>
+
 export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   /** Les mêmes appels, au nom de quelqu'un : la règle d'accès est vérifiée. */
   readonly $as: (
@@ -147,6 +153,8 @@ export type Billing<Plugins extends readonly Plugin[]> = Apis<Plugins> & {
   }
   /** Répond à une requête web, au nom de l'appelant donné. */
   readonly $handler: HttpHandler
+  /** Enregistre, une seule fois, la fonction qui dit qui a le droit. */
+  readonly $authorize: (authorize: AuthorizeOf<Plugins>) => void
   /** Exécute une tâche planifiée, par son nom. */
   readonly $runTask: (name: string) => Promise<TaskReport>
   /** Confie chaque tâche au moteur de l'application. */
@@ -204,11 +212,6 @@ type Guard_ = (
   context: () => unknown,
   rule: (AccessRule<never, never> & { readonly action: string }) | undefined,
 ) => ReturnType<typeof admission>
-
-/** Une règle par action ; le préfixe est celui d'un plugin composé. */
-export type Policies<Plugins extends readonly Plugin[] = readonly Plugin[]> = Readonly<
-  Partial<Record<`${Plugins[number]['contract']['id']}.${string}`, Policy>>
->
 
 export interface PublishedPage {
   readonly name: string
@@ -295,10 +298,12 @@ const openedOperation = (
   { call, check }: Exposed,
   {
     access,
+    context,
     http,
     instance,
   }: {
-    readonly access?: unknown
+    readonly access?: AccessRule<never, never> | undefined
+    readonly context: () => unknown
     readonly http: HttpRoute<never>
     readonly instance?: string | undefined
   },
@@ -308,7 +313,30 @@ const openedOperation = (
     throw new CompositionError('HTTP_ACCESS_MISSING', name)
   }
   const { description, input: inputSchema, kind, output, tag, title } = operation
+  const { token } = access
   return {
+    ...(token && {
+      token: {
+        header: token.header,
+        run: async (input: unknown, value: string, accepted: () => void, metadata?: Metadata) => {
+          // Le droit vient du jeton vérifié ici, jamais d'un appelant déclaré.
+          const holder: Ref | undefined = await Reflect.apply(token.verify, undefined, [
+            context(),
+            value,
+            input,
+          ])
+          return await call(input, {
+            author: holder,
+            metadata,
+            origin: 'caller',
+            check: () => {
+              accepted()
+              return holder ? Promise.resolve() : Promise.reject(new AccessError())
+            },
+          })
+        },
+      },
+    }),
     listing: { description, input: inputSchema, instance, kind, output, plugin, tag, title },
     route: routeOf(plugin, operation, http, instance),
     run: (input, caller, accepted, metadata) =>
@@ -797,9 +825,8 @@ const declaredTasks = (
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
     readonly advanced?: AdvancedOptions | undefined
-    /** Une règle par action ; `fallback` pour les autres. Absentes : refus. */
-    readonly policies?: Policies<Plugins> | undefined
-    readonly fallback?: Policy | undefined
+    /** Qui a le droit. Absente, et `$authorize` jamais appelé : refus. */
+    readonly authorize?: AuthorizeOf<Plugins> | undefined
     readonly basePath?: string | undefined
     readonly database?: DatabaseAdapter
     readonly plugins: Plugins
@@ -816,12 +843,17 @@ export function createBilling(
       readonly publicUrl?: string | undefined
     },
 ): object {
-  const { fallback, policies = {} } = options
+  let { authorize } = options
+  let applicationApi: unknown
   const actions: PublishedAction[] = []
-  const guard: Guard_ = (operation, context, rule) => {
-    const policy = rule && Object.hasOwn(policies, rule.action) ? policies[rule.action] : fallback
-    return admission({ context, operation, policy, rule })
-  }
+  const guard: Guard_ = (operation, context, rule) =>
+    admission({
+      authorize: () => authorize,
+      billing: () => applicationApi,
+      context,
+      operation,
+      rule,
+    })
   const byId = indexPlugins(options.plugins)
   const plugins = sortByDependencies(byId)
   const taken = new Set(byId.keys())
@@ -915,7 +947,9 @@ export function createBilling(
       const { accept, addresses = [] } = http
       receivers.push({ accept, addresses, call: api.call, context, plugin })
     } else if (http) {
-      opened.push(openedOperation(id, operation, api, { access, http, instance }))
+      opened.push(
+        openedOperation(id, operation, api, { access, context: concerned, http, instance }),
+      )
     }
     return api
   }
@@ -1040,16 +1074,6 @@ export function createBilling(
   const mounts = [...prefixes]
     .filter((path) => ![...prefixes].some((other) => path.startsWith(`${other}/`)))
     .sort((a, b) => a.localeCompare(b))
-  const known = new Set(actions.map(({ action }) => action))
-  for (const plugin of plugins) {
-    for (const { action } of Object.values(plugin.pages)) {
-      known.add(action)
-    }
-  }
-  const unknown = Object.keys(options.policies ?? {}).filter((action) => !known.has(action))
-  if (unknown.length > 0) {
-    throw new CompositionError('POLICY_UNKNOWN', unknown.join(', '))
-  }
 
   /** L'API de tous les plugins, chaque opération ouverte comme `enter` le dit. */
   const facade = (enter: (operation: Exposed) => Invoke) => {
@@ -1085,19 +1109,28 @@ export function createBilling(
     { action, input }: Question,
   ): Promise<Answer> => {
     const found = rules.filter(({ rule }) => rule.action === action)
-    const policy = Object.hasOwn(policies, action) ? policies[action] : fallback
-    if (!(found.length > 0 && policy && isRef(caller))) {
+    if (!(found.length > 0 && authorize && isRef(caller))) {
       return 'no'
     }
     const loaders = found.filter(({ rule }) => rule.resource)
     const [loader] = loaders
-    const load =
-      loaders.length > 1
-        ? 'unsure'
-        : () =>
-            loader?.rule.resource &&
-            Reflect.apply(loader.rule.resource, undefined, [loader.context(), input])
-    return await foresee({ action, caller, input, load, policy })
+    let load: (() => unknown) | 'unsure' | undefined
+    if (loaders.length > 1) {
+      load = 'unsure'
+    } else if (loader) {
+      load = () =>
+        Reflect.apply(loader.rule.resource ?? (() => undefined), undefined, [
+          loader.context(),
+          input,
+        ])
+    }
+    return await foresee({ action, authorize, billing: applicationApi, caller, input, load })
+  }
+  const $authorize = (given: Authorize): void => {
+    if (authorize) {
+      throw new CompositionError('AUTHORIZE_ALREADY_SET', 'authorize is already registered')
+    }
+    authorize = given
   }
   const $as: Billing<[]>['$as'] = (caller, { metadata } = {}) =>
     Object.freeze({
@@ -1171,5 +1204,14 @@ export function createBilling(
   }
   const scheduled = tasksOf(runnables)
 
-  return Object.freeze({ ...trusted, ...scheduled, $as, $handler, $processEvents, $registry })
+  applicationApi = trusted
+  return Object.freeze({
+    ...trusted,
+    ...scheduled,
+    $as,
+    $authorize,
+    $handler,
+    $processEvents,
+    $registry,
+  })
 }

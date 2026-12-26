@@ -109,7 +109,7 @@ await ctx.db.list(invoices, {
 });
 
 // La même référence sert à l'autorisation
-// Le plugin charge la facture, la politique compare sa référence à l'appelant
+// Le plugin charge la facture, `authorize` compare sa référence à l'appelant
 resource: (ctx, { invoiceId }) => ctx.db.find(invoices, { id: invoiceId });
 ```
 

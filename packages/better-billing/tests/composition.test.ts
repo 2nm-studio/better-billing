@@ -59,6 +59,7 @@ describe('composition', () => {
       '$schedule',
       '$tasks',
       '$as',
+      '$authorize',
       '$handler',
       '$processEvents',
       '$registry',

@@ -1,14 +1,16 @@
 export { isUniqueViolation } from '../adapters/unique.js'
 export type {
+  AccessRequest,
   AccessRule,
   Answer,
-  Policy,
-  PolicyRequest,
+  Authorize,
   Question,
   Ref,
+  TokenRule,
 } from './access.js'
-export { AccessError } from './access.js'
+export { AccessError, NO_RESOURCE } from './access.js'
 export type { PublishedAddress } from './addresses.js'
+export type { AuthorizeRequest } from './authorize.js'
 export { BillingError } from './billing-error.js'
 export type { CloudEvent } from './cloud-event.js'
 export type {
@@ -21,15 +23,16 @@ export type {
   Operation,
   Piece,
   ProviderSlot,
+  Remembered,
   Slot,
   SlotDefinition,
   Tagged,
 } from './contract.js'
 export { contract } from './contract.js'
 export type {
+  AuthorizeOf,
   Billing,
   ContractSummary,
-  Policies,
   PublishedAction,
   PublishedRoute,
   Registry,

@@ -1,7 +1,7 @@
 /** `invoicing` : ce qui est dû. */
 
 import type { Context, EventDefinition, Operation, SchemaOptions } from '../../core/index.js'
-import { definePlugin, on } from '../../core/index.js'
+import { definePlugin, NO_RESOURCE, on } from '../../core/index.js'
 import { getProfile } from '../directory/contract/index.js'
 import { sendNotification } from '../notifications/contract/index.js'
 import { getPayment, PaymentSucceeded } from '../payments/contract/index.js'
@@ -126,12 +126,12 @@ const build = <const Required extends readonly Dependency[], const Schema extend
   requires: Required,
 ) => {
   checkOptions(options)
-  const onInvoice = (action: string) => ({
+  const onInvoice = <const Action extends string>(action: Action) => ({
     action,
     resource: async (ctx: Reading, input: { invoiceId: string }) =>
       await invoiceOf(ctx, input.invoiceId),
   })
-  const onQuote = (action: string) => ({
+  const onQuote = <const Action extends string>(action: Action) => ({
     action,
     resource: async (ctx: Reading, input: { quoteId: string }) => await quoteOf(ctx, input.quoteId),
   })
@@ -223,7 +223,7 @@ const build = <const Required extends readonly Dependency[], const Schema extend
         access: {
           action: 'invoicing.issue',
           resource: async (ctx, input) =>
-            'invoiceId' in input ? await invoiceOf(ctx, input.invoiceId) : null,
+            'invoiceId' in input ? await invoiceOf(ctx, input.invoiceId) : NO_RESOURCE,
         },
         handler: async (ctx, input) => await issue(options, ctx, input),
       },
@@ -299,7 +299,7 @@ const build = <const Required extends readonly Dependency[], const Schema extend
         access: {
           action: 'invoicing.issueQuote',
           resource: async (ctx, input) =>
-            'quoteId' in input ? await quoteOf(ctx, input.quoteId) : null,
+            'quoteId' in input ? await quoteOf(ctx, input.quoteId) : NO_RESOURCE,
         },
         handler: async (ctx, input) => await issueQuote(options, ctx, input),
       },

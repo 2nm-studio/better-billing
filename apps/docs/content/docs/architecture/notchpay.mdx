@@ -24,7 +24,7 @@ La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) l
 const billing = createBilling({
   publicUrl: 'https://clinique.example',
   database,
-  policies,
+  authorize,
   plugins: [
     payments({
       providers: [

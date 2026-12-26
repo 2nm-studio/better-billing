@@ -13,7 +13,7 @@ import { bruno, claire, invoicing, policy } from '../authorization-fixtures.js'
 import { openServer } from '../database-fixtures.js'
 import { openMysql } from '../mysql-fixtures.js'
 
-const options = { fallback: policy, plugins: [invoicing(), auditor()] }
+const options = { authorize: policy, plugins: [invoicing(), auditor()] }
 
 const openPostgres = async () => {
   const folder = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))

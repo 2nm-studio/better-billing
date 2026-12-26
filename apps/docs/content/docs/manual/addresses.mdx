@@ -93,4 +93,4 @@ await billing.$as(awa).can([
 ]);
 ```
 
-Vos politiques sont exécutées, pas l'action. `depends` : la politique a besoin de l'entrée pour répondre. Cela sert à cacher un bouton ; au clic, la politique est vérifiée de nouveau.
+`authorize` est exécutée, pas l'action. `depends` : elle a besoin de l'entrée pour répondre. Cela sert à cacher un bouton ; au clic, le droit est vérifié de nouveau.

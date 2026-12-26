@@ -20,7 +20,7 @@ const patient = {
 
 const billing = createBilling({
   plugins: [directory({ patient })],
-  policies: { 'directory.read': () => true },
+  authorize: ({ action }) => action === 'directory.read',
 })
 
 describe('the directory', () => {

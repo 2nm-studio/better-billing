@@ -66,7 +66,7 @@ const REPORTS = '/api/billing/reports'
 
 describe('composing the input of an HTTP request', () => {
   const ran: unknown[] = []
-  const billing = createBilling({ fallback: () => true, plugins: [reports(ran)] })
+  const billing = createBilling({ authorize: () => true, plugins: [reports(ran)] })
   beforeEach(() => {
     ran.length = 0
   })
@@ -198,7 +198,7 @@ describe('composing the input of an HTTP request', () => {
 
   it('answers under another base path', async () => {
     const moved = createBilling({
-      fallback: () => true,
+      authorize: () => true,
       basePath: '/pay/',
       plugins: [reports()],
     })
@@ -233,7 +233,7 @@ describe('composing the input of an HTTP request', () => {
 
   it('refuses a browser coming from an unknown site', async () => {
     const trusting = createBilling({
-      fallback: () => true,
+      authorize: () => true,
       plugins: [reports()],
       trustedOrigins: ['https://admin.shop.test/'],
     })
@@ -278,7 +278,7 @@ describe('composing the input of an HTTP request', () => {
 
 describe('answering a failure over HTTP', () => {
   const billing = createBilling({
-    fallback: () => true,
+    authorize: () => true,
     plugins: [faulty(), relaying()],
   })
   const call = (path: string) => send(billing, `/api/billing/${path}`, { method: 'POST' })
@@ -331,7 +331,7 @@ describe.each(databases)('HTTP calls on invoices with $name', ({ open }) => {
   })
 
   const server = (looked: string[] = []) =>
-    createBilling({ fallback: policy, database: database.adapter, plugins: [invoicing(looked)] })
+    createBilling({ authorize: policy, database: database.adapter, plugins: [invoicing(looked)] })
 
   const at = (id: string) => `/api/billing/invoicing/invoices/${id}`
 

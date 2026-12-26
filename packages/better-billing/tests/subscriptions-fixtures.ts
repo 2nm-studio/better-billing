@@ -29,7 +29,7 @@ export const eventNames = (events: readonly TestEvent[]) =>
 
 const compose = async (clock: TestClock) =>
   await testBilling({
-    fallback: async (request) =>
+    authorize: async (request) =>
       request.action === 'subscriptions.browse' || (await isMine(request)),
     clock,
     plugins: [

@@ -46,7 +46,7 @@ const shop = () =>
 const SERVER = 'https://shop.test'
 const BASE = `${SERVER}/api/billing`
 const kit = await testBilling({
-  fallback: ({ caller }) => caller.id === 'awa',
+  authorize: ({ caller }) => caller.id === 'awa',
   plugins: [shop(), openapi()],
 })
 afterAll(async () => await kit.close())
@@ -111,7 +111,7 @@ describe('a moved plugin', () => {
     [{ basePath: '/ailleurs' }, '/ailleurs/quote'],
   ])('is still called where it is (%o)', async (mount, path) => {
     const moved = await testBilling({
-      fallback: () => true,
+      authorize: () => true,
       plugins: [{ ...shop(), ...mount }, openapi()],
     })
     const send = async (url: string, init: RequestInit): Promise<Response> =>

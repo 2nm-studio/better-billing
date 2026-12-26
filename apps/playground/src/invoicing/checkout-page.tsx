@@ -1,5 +1,4 @@
 // Le portail de paiement : la clinique ouvre un lien, Awa paie, le guichet confirme.
-import { sessionCaller } from '@2nm-studio/better-billing/checkout'
 import { invoiceTarget } from '@2nm-studio/better-billing/checkout/contract'
 import type { CheckoutClient } from '@2nm-studio/better-billing/checkout/react'
 import { CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
@@ -27,9 +26,9 @@ interface Waiting {
 /** Gardé hors des pages : passer de l'une à l'autre ne doit rien perdre. */
 const demo: { opened?: Opened | undefined; waiting?: Waiting | undefined } = {}
 
-/** La page parle à la bibliothèque au nom du porteur du lien. */
+/** Le jeton est vérifié avant : la page appelle ensuite comme votre serveur le ferait. */
 const clientOf = (sessionId: string): CheckoutClient => {
-  const holder = billing.$as(sessionCaller(sessionId)).checkout
+  const holder = billing.checkout
   return {
     document: async (ref) => await holder.document({ ...ref, sessionId }),
     get: async () => await holder.get({ sessionId }),

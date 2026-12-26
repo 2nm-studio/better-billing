@@ -17,7 +17,7 @@ const billing = createBilling({
       },
     }),
   ],
-  policies: { 'echo.say': ({ caller }) => caller.id === 'awa' },
+  authorize: ({ action, caller }) => action === 'echo.say' && caller.id === 'awa',
 })
 
 const handle = toNodeHandler(billing, {

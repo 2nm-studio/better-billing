@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { notchPayProvider, notchPayWebhook } from '../../notchpay/src/index.js'
-import type { Plugin, Policy } from '../src/core/index.js'
+import type { AccessRequest, Plugin } from '../src/core/index.js'
 import { contract, definePlugin } from '../src/core/index.js'
 import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
 import { openapi } from '../src/plugins/api-reference/openapi.js'
@@ -68,8 +68,11 @@ const ask = async (billing: Server, path: string) =>
   await billing.$handler(new Request(`https://shop.test/api/billing/${path}`), { caller: awa })
 
 const kits: { close: () => Promise<void> }[] = []
-const compose = async (plugins: readonly Plugin[], fallback?: Policy) => {
-  const kit = await testBilling(fallback ? { fallback, plugins } : { plugins })
+const compose = async (
+  plugins: readonly Plugin[],
+  authorize?: (request: AccessRequest) => boolean,
+) => {
+  const kit = await testBilling(authorize ? { authorize, plugins } : { plugins })
   kits.push(kit)
   return kit.billing
 }

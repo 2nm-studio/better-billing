@@ -8,6 +8,7 @@ import type {
   OperationKind,
   Piece,
   ProviderShape,
+  Remembered,
   Schemas,
   SlotDefinition,
 } from './contract.js'
@@ -226,14 +227,22 @@ export const definePlugin = <
     never,
     never
   >,
+  const CommandRules = unknown,
+  const QueryRules = unknown,
+  const PageRules = unknown,
 >(
   contract: Contract<Id, Version, Pieces>,
   definition: MountOptions & {
+    // Ces trois formes ne servent qu'à retenir les règles d'accès, pour `authorize`.
+    readonly commands?: {
+      readonly [K in keyof CommandRules]: { readonly access?: CommandRules[K] }
+    }
+    readonly queries?: { readonly [K in keyof QueryRules]: { readonly access?: QueryRules[K] } }
     readonly pagesPath?: string | undefined
     readonly hooks?: Hooks<Context<Required[number], Optional[number], CallsOf<Pieces>>> | undefined
     readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
-    readonly pages?: Pages | undefined
+    readonly pages?: (Pages & { readonly [K in keyof PageRules]: PageRules[K] }) | undefined
     /** Le code du repository du contrat, par ORM. */
     readonly repository?: RepositorySettings<RepositoryOf<Pieces>> | undefined
     readonly requires?: Required
@@ -278,7 +287,14 @@ export const definePlugin = <
   NeedOf<Required[number]>,
   FromSchema<Schema> | FromTables<Tables[number]>,
   NonNullable<Slots[keyof Slots]>[number]
-> => ({
+> & {
+  /** Type seulement. */
+  readonly rules?: {
+    readonly commands: Remembered<CommandRules>
+    readonly pages: Remembered<PageRules>
+    readonly queries: Remembered<QueryRules>
+  }
+} => ({
   commands: definition.commands ?? {},
   basePath: definition.basePath,
   relativePath: definition.relativePath,

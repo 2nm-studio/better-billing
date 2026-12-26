@@ -7,13 +7,12 @@ Le plugin `checkout` ouvre une **session de paiement** et donne un lien. La pers
 
 ## Installer
 ```ts
-import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout';
+import { checkout } from '@2nm-studio/better-billing/checkout';
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
 
 const billing = createBilling({
   publicUrl: 'https://clinique.example',
   database,
-  policies: { ...checkoutPolicies(), ...yourPolicies },
   plugins: [
     payments({
       providers: [
@@ -29,7 +28,7 @@ const billing = createBilling({
 
 L'adresse envoyée au payeur est `publicUrl`, puis `page`, puis le jeton. Si la page est sur un autre domaine, donnez-le au plugin : `checkout({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
 
-`checkoutPolicies()` laisse le porteur d'un lien agir sur **sa** session, et rien d'autre. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
+Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucune règle. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
 ## Créer un lien
 Depuis votre serveur seulement : il n'y a pas d'adresse HTTP pour cela.
@@ -68,23 +67,12 @@ partial: { mode: 'installments', amountsMinor: [20_000, 21_917] }
 Un reste inférieur au minimum se paie en entier. Chaque paiement réussi a son reçu.
 
 ## Servir la page
-Deux choses à écrire chez vous.
-
-**1. Le serveur** : transformer le jeton de l'en-tête en appelant.
+La page envoie le jeton dans l'en-tête `x-checkout-token` ; Billing le vérifie. Laissez passer les visiteurs sans compte jusqu'à `$handler` :
 
 ```ts
-import { sessionCaller } from '@2nm-studio/better-billing/checkout';
-
-app.all('/api/billing/*', async (c) => {
-  const token = c.req.header('x-checkout-token');
-  const found = token ? await billing.checkout.resolve({ token }) : null;
-  return billing.$handler(c.req.raw, {
-    caller: found ? sessionCaller(found.sessionId) : c.get('caller'),
-  });
-});
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
-
-**2. La route React Router** à l'adresse donnée dans `page`, suivie du jeton.
+**La route React Router** à l'adresse donnée dans `page`, suivie du jeton.
 
 ```tsx
 import { CheckoutPage, checkoutHttpClient } from '@2nm-studio/better-billing/checkout/react';

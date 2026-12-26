@@ -89,7 +89,7 @@ describe.each(databases)('lists with $name', ({ open }) => {
 
   const compose = (scenario: Scenario) =>
     createBilling({
-      fallback: () => true,
+      authorize: () => true,
       database: database.adapter,
       plugins: [lists(scenario)],
     })

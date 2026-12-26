@@ -6,7 +6,7 @@ const closers: (() => Promise<void>)[] = []
 
 const start = async (fallbackLocale?: string) => {
   const kit = await testBilling({
-    fallback: ({ action }) => action === 'catalog.browse',
+    authorize: ({ action }) => action === 'catalog.browse',
     clock: testClock('2026-12-24T10:00:00Z'),
     plugins: [catalog({ fallbackLocale })],
   })

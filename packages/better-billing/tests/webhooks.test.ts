@@ -65,7 +65,7 @@ const start = async () => {
   const clock = testClock('2026-12-26T10:00:00.000Z')
   const kit = await testBilling({
     clock,
-    fallback: () => true,
+    authorize: () => true,
     plugins: [
       payments({
         providers: [

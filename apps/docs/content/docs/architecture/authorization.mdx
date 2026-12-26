@@ -3,8 +3,8 @@ title: Autorisation
 description: Qui a le droit d'appeler quoi, et sur quoi.
 ---
 
-<Status title="Proposé, à valider">
-`authorize` remplace `policies` et `fallback`. Le code publié (0.5.0) utilise encore ces deux options : rien ne change avant validation.
+<Status title="Codé">
+`authorize` remplace `policies` et `fallback`, disponible à partir de la prochaine version ; la 0.5.0 publiée utilise encore les anciennes options.
 </Status>
 
 ## Ce que fait cette partie
@@ -166,7 +166,7 @@ billing.invoice.cancelled.v1     user       claire
 | Appels de votre serveur | de confiance, sauf `$as` | toujours vérifiés | une tâche de nuit n'a pas d'utilisateur | des oublis de `$as` constatés |
 | Réponse au refus | toujours « introuvable » | « interdit » quand l'objet existe | on ne peut pas deviner des numéros | un écran qui doit expliquer un refus |
 
-Le typage de `resource` et `input` par action reste à prouver par un test de types. S'il échoue, cette page revient à la validation.
+Le typage de `resource` et `input` par action est déduit des règles de chaque plugin, sans rien annoter.
 
 ## Limites
 

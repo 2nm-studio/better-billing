@@ -318,22 +318,22 @@ get: {
 
 `action` peut manquer : le nom est alors `plugin.fonction`. `resource` peut manquer : l'appel ne vise aucun objet en particulier.
 
-**Votre application** décide, une politique par action :
+**Votre application** décide, avec une seule fonction :
 
 ```ts title="billing.ts"
 export const billing = createBilling({
   database,
   plugins: [orders(), payments({ providers: [manualProvider()] })],
-  policies: {
-    'payments.read': async ({ caller, resource }) =>
-      isOrderOf((await resource<Payment>()).orderId, caller),
+  authorize: async ({ action, caller, resource }) => {
+    if (action === 'payments.read' && resource) return isOrderOf(resource.target.id, caller);
+    return caller.type === 'staff';
   },
-  // Facultatif : pour toute action sans politique. Absent : refus.
-  fallback: ({ caller }) => caller.type === 'staff',
 });
 ```
 
-Tout ce qui n'est pas autorisé est refusé : une fonction sans `access`, une action sans politique ni `fallback`, un appelant `null`, un objet qui n'existe pas. La réponse est toujours la même :
+`action` donne leur type à `input` et `resource`. La requête porte aussi `billing`, le SDK serveur. Dans un fichier à part, sans type à importer : `billing.$authorize(fonction)`, une seule fois, et importez ce fichier depuis votre serveur.
+
+Tout ce qui n'est pas autorisé est refusé : une fonction sans `access`, aucune fonction `authorize`, un appelant `null`, un objet qui n'existe pas. La réponse est toujours la même :
 
 ```ts
 import { AccessError } from '@2nm-studio/better-billing';
@@ -347,13 +347,13 @@ try {
 }
 ```
 
-La raison du refus est écrite dans la console du serveur : `closed` (pas de règle ou pas de politique), `anonymous`, `not-found` ou `refused`.
+La raison du refus est écrite dans la console du serveur : `closed` (pas de règle), `anonymous`, `not-found` ou `refused`.
 
 Trois choses à savoir :
 
 - La vérification se fait **à l'entrée**. Ce qu'une commande appelle ensuite avec `ctx.use`, et ce que font les écouteurs, n'est pas revérifié.
 - Les événements publiés pendant un appel `$as` portent son auteur : `event.authtype` (le `type` de la référence) et `event.authid`. Utilisez des identifiants internes, jamais un e-mail.
-- La politique d'une liste regarde le champ sur lequel elle **filtre** (`input`). Vérifier l'un et filtrer sur un autre ferait fuir des données : testez-le.
+- Pour une liste, regardez le champ sur lequel elle **filtre** (`input`). Vérifier l'un et filtrer sur un autre ferait fuir des données : testez-le.
 
 Les choix derrière ces règles : [architecture de l'autorisation](/docs/architecture/authorization).
 
@@ -392,7 +392,7 @@ app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('ca
 ```
 Toute fonction qui reçoit une requête web standard convient. Ne lisez pas le corps avant elle : il ne se lit qu'une fois.
 
-Une requête HTTP suit les règles de `billing.$as` : vos politiques décident. Deux options de `createBilling` s'y ajoutent :
+Une requête HTTP suit les règles de `billing.$as` : `authorize` décide. Deux options de `createBilling` s'y ajoutent :
 
 | Option | Rôle | Sans elle |
 | --- | --- | --- |

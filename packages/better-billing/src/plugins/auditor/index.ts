@@ -76,7 +76,7 @@ const write = async (tx: DbWriter, action: Action): Promise<void> => {
   await tx.create(auditEntries, { ...entryOf(action), outcome: 'done' })
 }
 
-const access = { action: 'auditor.read' }
+const access = { action: 'auditor.read' } as const
 
 export const auditor = <const Schema extends SchemaOptions = Record<never, never>>({
   schema,

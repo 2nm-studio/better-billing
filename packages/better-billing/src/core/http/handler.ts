@@ -36,6 +36,18 @@ export interface OpenedOperation {
     accepted: () => void,
     metadata?: Metadata,
   ) => Promise<unknown>
+  /** Le même appel, ouvert par un jeton plutôt que par un appelant. */
+  readonly token?:
+    | {
+        readonly header: string
+        readonly run: (
+          input: unknown,
+          value: string,
+          accepted: () => void,
+          metadata?: Metadata,
+        ) => Promise<unknown>
+      }
+    | undefined
 }
 
 export interface HttpOptions {
@@ -96,6 +108,30 @@ const isJson = (request: Request): boolean => {
   return media.trim().toLowerCase() === 'application/json'
 }
 
+/** Par le jeton quand la requête en porte un, sinon au nom de l'appelant. */
+const tokenOf = (found: OpenedOperation | undefined, request: Request): string | null =>
+  found?.token ? request.headers.get(found.token.header) : null
+
+const perform = async (
+  { run, token: rule }: OpenedOperation,
+  input: unknown,
+  {
+    caller,
+    metadata,
+    token,
+  }: {
+    readonly caller: Ref | null | undefined
+    readonly metadata: Metadata | undefined
+    readonly token: string | null | undefined
+  },
+  accepted: () => void,
+): Promise<unknown> => {
+  if (token && rule) {
+    return await rule.run(input, token, accepted, metadata)
+  }
+  return isRef(caller) ? await run(input, caller, accepted, metadata) : undefined
+}
+
 export const httpHandler = (
   operations: readonly OpenedOperation[],
   options: HttpOptions,
@@ -141,7 +177,8 @@ export const httpHandler = (
     if (origin !== null && origin !== url.origin && !trusted.has(origin)) {
       return failure(403, 'ORIGIN_REFUSED', 'ORIGIN_REFUSED: unknown origin')
     }
-    if (!isRef(caller)) {
+    const token = tokenOf(found, request)
+    if (!(token || isRef(caller))) {
       return failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
     }
     if (!found) {
@@ -150,18 +187,13 @@ export const httpHandler = (
     if (BODY_METHODS.has(request.method) && !isJson(request)) {
       return failure(415, 'CONTENT_TYPE_UNSUPPORTED', 'CONTENT_TYPE_UNSUPPORTED: send JSON')
     }
-    const { params, rest, route, run } = found
+    const { params, rest, route } = found
     let accepted = false
     try {
       const input = route.page ? rest : await inputOf(request, url, route, params)
-      const result = await run(
-        input,
-        caller,
-        () => {
-          accepted = true
-        },
-        metadata,
-      )
+      const result = await perform(found, input, { caller, metadata, token }, () => {
+        accepted = true
+      })
       return result instanceof Response ? result : reply(200, result)
     } catch (error) {
       return answerTo(error, accepted, route.operation)

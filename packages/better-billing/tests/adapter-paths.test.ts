@@ -40,7 +40,7 @@ const bank = defineWebhook({
 const start = async () =>
   await testBilling({
     basePath: '/base',
-    fallback: () => true,
+    authorize: () => true,
     plugins: [
       echo('plain', {}),
       echo('relative', { relativePath: '/moved/here' }),

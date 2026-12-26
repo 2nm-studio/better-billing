@@ -1,11 +1,6 @@
 /** Le portail de paiement : un lien, une page, un paiement (BB-14). */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  checkout,
-  checkoutPolicies,
-  invoiceTarget,
-  sessionCaller,
-} from '../src/plugins/checkout/index.js'
+import { checkout, invoiceTarget } from '../src/plugins/checkout/index.js'
 import { checkoutHttpClient } from '../src/plugins/checkout/react/client.js'
 import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
@@ -59,7 +54,6 @@ const provider = () =>
 const start = async () => {
   const clock = testClock(NOW)
   const kit = await testBilling({
-    policies: checkoutPolicies(),
     clock,
     plugins: [
       payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),
@@ -160,22 +154,12 @@ describe('paying from a link', () => {
     })
   })
 
-  it('opens its own session to the holder of the link, and nothing else', async () => {
+  it('gives nothing to a caller who only claims to be a session', async () => {
     const { billing } = await start()
     const mine = await billing.checkout.createSession(direct)
-    const other = await billing.checkout.createSession({
-      ...direct,
-      target: { id: 'order-8', type: 'order' },
-    })
-    const caller = { id: mine.sessionId, type: 'checkout-session' }
+    const claimed = billing.$as({ id: mine.sessionId, type: 'checkout-session' })
 
-    await expect(
-      billing.$as(caller).checkout.get({ sessionId: mine.sessionId }),
-    ).resolves.toMatchObject({ state: 'open' })
-    await expect(
-      billing.$as(caller).checkout.get({ sessionId: other.sessionId }),
-    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
-    await expect(billing.$as(caller).payments.list({ payer: awa })).rejects.toMatchObject({
+    await expect(claimed.checkout.get({ sessionId: mine.sessionId })).rejects.toMatchObject({
       code: 'ACCESS_DENIED',
     })
   })
@@ -339,11 +323,8 @@ describe('the page over HTTP', () => {
     const { sessionId, token } = await billing.checkout.createSession(direct)
     vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
       const request = new Request(new URL(path, 'https://clinique.example'), init)
-      const sent = request.headers.get('x-checkout-token')
-      const found = sent ? await billing.checkout.resolve({ token: sent }) : null
-      return await billing.$handler(request, {
-        caller: found ? sessionCaller(found.sessionId) : null,
-      })
+      // Personne n'est connecté : le jeton suffit, Billing le vérifie.
+      return await billing.$handler(request, { caller: null })
     })
     const client = checkoutHttpClient({ sessionId, token })
 
@@ -353,7 +334,18 @@ describe('the page over HTTP', () => {
     })
     await expect(client.get()).resolves.toMatchObject({ state: 'processing' })
     await expect(checkoutHttpClient({ sessionId, token: 'wrong' }).get()).rejects.toMatchObject({
-      code: 'UNAUTHENTICATED',
+      code: 'ACCESS_DENIED',
     })
+    const other = await billing.checkout.createSession({
+      ...direct,
+      target: { id: 'o8', type: 'order' },
+    })
+    await expect(
+      checkoutHttpClient({ sessionId: other.sessionId, token }).get(),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+    // Un appelant qui se dit « session » n'ouvre rien sans jeton.
+    await expect(
+      billing.$as({ id: sessionId, type: 'checkout-session' }).checkout.get({ sessionId }),
+    ).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
   })
 })

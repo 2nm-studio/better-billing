@@ -159,7 +159,7 @@ Awa n'a pas de compte. Le **jeton du lien** vaut pour cette session, et pour rie
 
 - Jeton long, tiré au hasard. La base n'en garde que l'empreinte : une base lue ne donne aucun lien utilisable.
 - Votre middleware transforme le jeton en appelant `{ type: 'checkout-session', id }`, avec une fonction fournie par le plugin.
-- Les politiques `checkoutPolicies()` laissent passer cet appelant sur les actions `checkout.*` de **sa** session.
+- Billing vérifie le jeton et ouvre les fonctions `checkout.*` de **sa** session.
 
 Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. Le portail lit la facture et le paiement **pour** Awa, après avoir vérifié la session : Awa ne reçoit aucun droit sur `invoicing` ni sur `payments`.
 
@@ -274,7 +274,7 @@ await billing.payments.manual.record({
 });
 ```
 
-Le paiement est aussitôt réussi. Votre politique réserve l'action `payments.record` à votre personnel.
+Le paiement est aussitôt réussi. Votre fonction `authorize` réserve l'action `payments.record` à votre personnel.
 
 Un prestataire à distance demande des changements, décrits dans [Notch Pay](./notchpay#ce-que-le-portail-doit-changer-dabord) (proposition, à valider) : enregistrer la tentative avant de l'appeler, et afficher un message pendant l'attente.
 

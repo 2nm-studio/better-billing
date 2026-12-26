@@ -53,20 +53,20 @@ import {
 
 const asSubscriber = (ref: Ref | null) => (ref ? { subscriber: ref } : null)
 
-const onSubscription = (action: string) => ({
+const onSubscription = <const Action extends string>(action: Action) => ({
   action,
   resource: async (ctx: QueryContext, { subscriptionId }: { subscriptionId: string }) =>
     asSubscriber(await offering.subscriberOf(ctx, subscriptionId)),
 })
 
-const onOffer = (action: string) => ({
+const onOffer = <const Action extends string>(action: Action) => ({
   action,
   resource: async (ctx: QueryContext, { offerId }: { offerId: string }) =>
     asSubscriber(await offering.subscriberOfOffer(ctx, offerId)),
 })
 
-const manage = { action: 'subscriptions.manage' }
-const browse = { action: 'subscriptions.browse' }
+const manage = { action: 'subscriptions.manage' } as const
+const browse = { action: 'subscriptions.browse' } as const
 
 const contract = subscriptionsApi.define([
   createPlan,

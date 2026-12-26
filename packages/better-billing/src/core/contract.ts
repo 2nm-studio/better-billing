@@ -215,6 +215,8 @@ export interface ProviderSlot<
     ProviderShape<Details, Lends> {
   readonly fill: <
     const Id extends string,
+    const CommandRules = unknown,
+    const QueryRules = unknown,
     CommandInputs extends InputSchemas = Record<never, never>,
     CommandOutputs extends OutputSchemas = Record<never, never>,
     QueryInputs extends InputSchemas = Record<never, never>,
@@ -222,16 +224,44 @@ export interface ProviderSlot<
   >(
     id: Id,
     provided: {
-      readonly commands?: FillerDefinitions<CommandInputs, CommandOutputs, FillerContext<Lends, Id>>
+      readonly commands?: FillerDefinitions<
+        CommandInputs,
+        CommandOutputs,
+        FillerContext<Lends, Id>
+      > & { readonly [K in keyof CommandRules]: { readonly access?: CommandRules[K] } }
       readonly details: InferInput<Details>
-      readonly queries?: FillerDefinitions<QueryInputs, QueryOutputs, FillerContext<Lends, Id>>
+      readonly queries?: FillerDefinitions<QueryInputs, QueryOutputs, FillerContext<Lends, Id>> & {
+        readonly [K in keyof QueryRules]: { readonly access?: QueryRules[K] }
+      }
     },
   ) => Filler<
     Plugin,
     Name,
     Id,
     CallsFrom<CommandInputs, CommandOutputs> & CallsFrom<QueryInputs, QueryOutputs>
-  >
+  > & {
+    /** Type seulement. */
+    readonly rules?: {
+      readonly commands: Remembered<CommandRules>
+      readonly queries: Remembered<QueryRules>
+    }
+  }
+}
+
+/**
+ * Ce qu'on retient d'une règle d'accès : le nom de l'action et ce que rend
+ * `resource`. Les paramètres sont oubliés, ils rendraient les types invariants.
+ */
+export type Remembered<Rules> = {
+  readonly [Name in keyof Rules]: Rules[Name] extends object
+    ? {
+        readonly [Part in keyof Rules[Name] & ('action' | 'resource')]: Rules[Name][Part] extends (
+          ...args: never[]
+        ) => infer Loaded
+          ? (...args: never[]) => Loaded
+          : Rules[Name][Part]
+      }
+    : Rules[Name]
 }
 
 export type Piece = Operation | EventDefinition | SlotDefinition | RepositoryPiece

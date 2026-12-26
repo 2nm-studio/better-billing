@@ -46,7 +46,7 @@ Les champs de la fiche sont décrits dans [La fiche commune](#la-fiche-commune).
 
 `user` et `organization` n'ont pas besoin de `kind`. Tout autre type le déclare. Sans `label`, un écran montre le type tel quel.
 
-Le plugin publie `directory.get`, `directory.getMany`, `directory.search` et `directory.types`. En HTTP, ils sont fermés tant qu'aucune politique ne les ouvre (actions `directory.read` et `directory.search`) : ce sont des données personnelles.
+Le plugin publie `directory.get`, `directory.getMany`, `directory.search` et `directory.types`. En HTTP, ils sont fermés tant que `authorize` ne les ouvre pas (actions `directory.read` et `directory.search`) : ce sont des données personnelles.
 
 ## Comment les autres l'utilisent
 

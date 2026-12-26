@@ -32,10 +32,7 @@ export const billing = createBilling({
       secret: async ({ url }) => await secretFor(url),
     }),
   ],
-  policies: {
-    'webhooks.manage': ({ caller }) => caller.type === 'staff',
-    'webhooks.read': ({ caller }) => caller.type === 'staff',
-  },
+  authorize: ({ caller }) => caller.type === 'staff',
 });
 ```
 

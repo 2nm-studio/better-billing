@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it as test, vi } from 'vitest'
-import type { CloudEvent, Policy } from '../src/core/index.js'
+import type { AccessRequest, CloudEvent } from '../src/core/index.js'
 import { AccessError, createBilling } from '../src/core/index.js'
 import { archive, awa, bruno, claire, invoicing, office, policy } from './authorization-fixtures.js'
 import type { TestDatabase } from './database-fixtures.js'
 import { databases } from './database-fixtures.js'
+
+type Decide = (request: AccessRequest) => boolean | Promise<boolean>
 
 const EMPTY = `delete from shop_invoices; delete from billing_events; delete from billing_event_cursors;
   delete from billing_event_failures; update billing_event_counters set value = 0;`
@@ -34,9 +36,9 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
     await database.close()
   })
 
-  const server = (decide: Policy | undefined = policy, looked: string[] = []) =>
+  const server = (decide: Decide | undefined = policy, looked: string[] = []) =>
     createBilling({
-      fallback: decide,
+      authorize: decide,
       database: database.adapter,
       plugins: [invoicing(looked), office(), archive()],
     })
@@ -71,7 +73,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   })
 
   test('answers not found when the policy asks for an object that does not exist', async () => {
-    const billing = server(async ({ resource }) => Boolean(await resource()))
+    const billing = server(({ resource }) => Boolean(resource))
 
     await expect(billing.$as(claire).invoicing.get('inv-999')).rejects.toMatchObject(denied)
   })
@@ -152,7 +154,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   test('gives the author to the listeners', async () => {
     const heard: CloudEvent[] = []
     const billing = createBilling({
-      fallback: policy,
+      authorize: policy,
       database: database.adapter,
       plugins: [invoicing(), archive(heard)],
     })
@@ -164,7 +166,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   })
 
   test('records no author for a call of the application itself', async () => {
-    const decide = vi.fn<Policy>(() => false)
+    const decide = vi.fn<Decide>(() => false)
     const billing = server(decide)
     const id = await billing.invoicing.create('awa')
 
@@ -178,7 +180,7 @@ describe.each(databases)('authorizing calls with $name', ({ open }) => {
   })
 
   test('checks the call at the entry only, and keeps its author across plugins', async () => {
-    const decide = vi.fn<Policy>(({ action }) => action === 'office.cancel')
+    const decide = vi.fn<Decide>(({ action }) => action === 'office.cancel')
     const billing = server(decide)
     const id = await billing.invoicing.create('awa')
 

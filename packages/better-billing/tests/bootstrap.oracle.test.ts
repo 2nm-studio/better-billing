@@ -25,6 +25,7 @@ oracleProperty({
     'definePlugin',
     'field',
     'isUniqueViolation',
+    'NO_RESOURCE',
     'on',
     'ValidationError',
   ],

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BrandingOptions } from '../src/plugins/branding/index.js'
 import { branding } from '../src/plugins/branding/index.js'
-import { checkout, checkoutPolicies, sessionCaller } from '../src/plugins/checkout/index.js'
+import { checkout } from '../src/plugins/checkout/index.js'
 import { themeOf } from '../src/plugins/checkout/react/theme.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
@@ -19,7 +19,6 @@ afterEach(async () => {
 
 const viewWith = async (brand?: BrandingOptions['brand']) => {
   const kit = await testBilling({
-    policies: checkoutPolicies(),
     plugins: [
       payments({ providers: [manualProvider()] }),
       checkout({ page: '/pay', publicUrl: 'https://clinique.example' }),
@@ -35,7 +34,7 @@ const viewWith = async (brand?: BrandingOptions['brand']) => {
   })
   const found = await kit.billing.checkout.resolve({ token })
   const sessionId = found?.sessionId ?? ''
-  return await kit.billing.$as(sessionCaller(sessionId)).checkout.get({ sessionId })
+  return await kit.billing.checkout.get({ sessionId })
 }
 
 describe('the brand of the payment page', () => {

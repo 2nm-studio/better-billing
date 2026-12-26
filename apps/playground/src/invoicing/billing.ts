@@ -3,7 +3,7 @@
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { branding } from '@2nm-studio/better-billing/branding'
-import { checkout, checkoutPolicies } from '@2nm-studio/better-billing/checkout'
+import { checkout } from '@2nm-studio/better-billing/checkout'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
@@ -52,7 +52,6 @@ export const billing = createBilling({
   // L'essai tourne dans le navigateur : son domaine est celui de la page.
   publicUrl: location.origin,
   advanced: { clock },
-  policies: checkoutPolicies(),
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
     webhooks({
