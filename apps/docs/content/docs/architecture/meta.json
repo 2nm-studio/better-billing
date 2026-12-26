@@ -16,6 +16,7 @@
     "http",
     "api-reference",
     "client-sdk",
+    "cli",
     "---Écrire un plugin---",
     "plugin-packages",
     "plugin-testing",

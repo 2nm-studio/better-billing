@@ -1,0 +1,133 @@
+---
+title: CLI
+description: Une seule commande, `better-billing`, pour le client SDK et les fichiers de routes.
+---
+
+<Status title="Proposé">Rien de cette page n'est encore codé.</Status>
+
+`better-billing` remplace `better-billing-client` et réunit ce que l'on génère à partir de votre Billing :
+
+| Commande | Produit |
+| --- | --- |
+| `better-billing client` | le fichier du [client SDK](./client-sdk) : types, méthodes et adresses |
+| `better-billing routes` | les fichiers de routes de TanStack Start, un par plugin |
+
+## Les commandes
+
+```sh
+# Depuis le projet qui contient billing.ts : rien à préciser
+pnpm exec better-billing client
+pnpm exec better-billing routes
+
+# Depuis un autre projet : l'adresse du document OpenAPI
+pnpm exec better-billing client -u https://compte.exemple.com/api/billing/openapi/document
+
+# En intégration continue : échoue si un fichier manque ou n'est plus à jour
+pnpm exec better-billing routes -c
+```
+
+| Option | Court | Commande | Effet |
+| --- | --- | --- | --- |
+| `--from <fichier>` | `-f` | les deux | le fichier qui crée Billing, au lieu de le chercher |
+| `--url <adresse>` | `-u` | `client` | lire le document d'un serveur (un fichier JSON est aussi accepté) |
+| `--out <fichier>` | `-o` | `client` | le fichier écrit ; par défaut `billing-api.ts` à côté de `billing.ts` |
+| `--header "nom: valeur"` | `-H` | `client` | un en-tête, répétable |
+| `--token <jeton>` | `-t` | `client` | `authorization: Bearer <jeton>` |
+| `--dir <dossier>` | `-d` | `routes` | le dossier des routes, au lieu de le chercher |
+| `--check` | `-c` | `routes` | n'écrit rien, échoue s'il faudrait écrire |
+
+## Trouver `billing.ts`
+
+Sans `-f` ni `-u`, la commande cherche un `billing.ts` aux endroits habituels (racine, `src/`, `src/lib/`, `src/server/`, `lib/`, `app/`, `server/`), puis dans tout le projet hors `node_modules`. Un fichier ne compte que s'il importe `@2nm-studio/better-billing` et appelle `createBilling`.
+
+- Un seul : il est utilisé, et son chemin affiché.
+- Plusieurs : la commande demande lequel ; sans terminal, elle échoue en les listant.
+- Aucun : elle échoue en indiquant `-f` et `-u`.
+
+<Callout type="warn">
+La commande **exécute** votre `billing.ts` pour connaître les plugins et leurs adresses. Ses variables d'environnement doivent donc être présentes. Elle n'appelle aucune fonction et n'ouvre aucune requête d'elle-même, mais le code de ce fichier s'exécute.
+</Callout>
+
+`billing.ts` doit exporter `billing` (ou l'exporter par défaut).
+
+## Un serveur qui refuse (401)
+
+```mermaid
+flowchart TD
+  A["client -u adresse"] --> B{réponse}
+  B -- 200 --> W[fichier écrit]
+  B -- 401 --> T{terminal ?}
+  T -- non --> E[échec : utiliser -H ou -t]
+  T -- oui --> Q["choisir : jeton Bearer, clé d'API, autre en-tête"]
+  Q --> A
+```
+
+La valeur saisie est masquée et n'est écrite nulle part. Une clé d'API demande le nom de son en-tête (`x-api-key` proposé).
+
+## Les fichiers de routes
+
+```
+src/billing.ts
+src/billing-route.ts                       ← créé une fois, à vous : qui appelle ?
+src/routes/api/billing/payments/$.ts       ← généré
+src/routes/factures/$.ts                   ← généré : invoicing({ basePath: '/factures' })
+```
+
+```ts title="src/billing-route.ts, écrit une fois et jamais réécrit"
+import { billing } from './billing';
+
+const forward = async ({ request }: { request: Request }) =>
+  billing.$handler(request, { caller: await callerOf(request) });
+
+// À compléter : lire votre session.
+const callerOf = async (_request: Request) => null;
+
+export const handlers = { GET: forward, POST: forward, PUT: forward, PATCH: forward, DELETE: forward };
+```
+
+```ts title="src/routes/factures/$.ts, généré"
+// Généré par better-billing : ne pas modifier.
+import { createFileRoute } from '@tanstack/react-router';
+import { handlers } from '../../billing-route';
+
+export const Route = createFileRoute('/factures/$')({ server: { handlers } });
+```
+
+- **L'adresse reste dans la configuration.** Les fichiers la suivent : déplacer un plugin, puis relancer la commande.
+- **Le dossier des routes** est imposé par TanStack Start : `src/routes`, puis `app/routes`, sinon `-d`.
+- La commande ne modifie ni ne supprime **que les fichiers qui portent son en-tête**. Un fichier à vous au même endroit la fait échouer.
+- Les middlewares posés sur une route s'ajoutent dans un fichier à vous, plus précis que le fichier généré.
+
+## Au démarrage
+
+Dès qu'un plugin sort de l'adresse principale, `createBilling` écrit un avertissement, quel que soit le framework : la liste des préfixes à servir, et `better-billing routes` pour TanStack Start.
+
+Le cœur ne peut pas savoir si vos fichiers de routes existent, donc il n'arrête pas l'application. L'arrêt se fait avec `better-billing routes -c` dans vos scripts `dev` et `build`, quand `package.json` utilise TanStack Start.
+
+## Les adresses du client SDK
+
+<Callout type="warn">
+Aujourd'hui, le client généré casse dès qu'un plugin est déplacé avec `basePath` ou `relativePath` : le préfixe est doublé.
+</Callout>
+
+La correction : le fichier généré garde l'adresse **entière** de chaque fonction (`/factures/create`), et `baseUrl` désigne le serveur (`https://compte.exemple.com`), sans `/api/billing`. C'est un changement pour les clients existants, à régénérer. L'autre choix, des adresses relatives à `/api/billing`, ne peut pas écrire un plugin placé ailleurs.
+
+## Choix
+
+| Choix | Retenu | Écarté |
+| --- | --- | --- |
+| Lecture des options | `commander` : options répétables, courtes, sans dépendance | `parseArgs` de Node : aide et sous-commandes à écrire à la main |
+| Questions au terminal | `@clack/prompts` | `readline` : saisie masquée et menus à écrire |
+| Charger `billing.ts` | `jiti` : TypeScript et imports en `.js`, sans dépendance | Node seul : ne retrouve pas un `.ts` importé en `.js` |
+| Déclarer les adresses | la configuration | les découvrir dans vos routes : OpenAPI et le client en ont besoin avant |
+
+Ces trois paquets seraient installés avec la bibliothèque.
+
+## Vocabulaire
+
+| Terme | Dans le code | Définition | Ne veut pas dire |
+| --- | --- | --- | --- |
+| billing file | `--from` | le fichier qui appelle `createBilling` | la configuration seule |
+| route file | `$.ts` | un fichier de TanStack Start qui transmet un préfixe à `$handler` | du code de plugin |
+| route handlers | `billing-route.ts` | votre fichier commun à tous les route files | un fichier généré à chaque fois |
+| prefix | `$registry.mounts` | le début d'adresse qu'un serveur doit transmettre | l'adresse d'une fonction |
