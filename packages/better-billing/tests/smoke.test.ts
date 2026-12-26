@@ -15,6 +15,7 @@ describe('@2nm-studio/better-billing — entry point', () => {
       'isUniqueViolation',
       'NO_RESOURCE',
       'on',
+      'publicFiles',
       'staticFile',
       'ValidationError',
     ])

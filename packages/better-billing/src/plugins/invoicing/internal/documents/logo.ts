@@ -1,8 +1,7 @@
 /** Le logo devient une image `data:` au moment de produire le fichier. */
 
-import { dataUriOf } from '../../../../core/files.js'
 import type { Ref } from '../../../../core/index.js'
-import { BillingError } from '../../../../core/index.js'
+import { BillingError, publicFiles } from '../../../../core/index.js'
 import type { DocumentOptions } from './settings.js'
 
 const invalid = (): BillingError =>
@@ -28,7 +27,7 @@ export const logoOf = async (
   issuer: Ref,
 ): Promise<string | undefined> => {
   const given = typeof logo === 'function' ? await logo({ issuer }) : logo
-  const found = typeof given === 'string' ? (dataUriOf(given) ?? given) : given
+  const found = typeof given === 'string' ? (publicFiles.dataUriOf(given) ?? given) : given
   if (found === undefined) {
     return
   }

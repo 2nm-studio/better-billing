@@ -57,6 +57,9 @@ export const dataUriOf = (value: string): string | undefined => {
   return found && `data:${found.type};base64,${found.base64}`
 }
 
+/** Pour l'auteur d'un plugin qui reçoit une image. */
+export const publicFiles = Object.freeze({ dataUriOf, refuseDataUri })
+
 /** L'adresse d'une référence ; toute autre valeur passe telle quelle. */
 export const addressOfFile = (
   value: string,

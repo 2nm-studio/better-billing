@@ -27,6 +27,7 @@ oracleProperty({
     'isUniqueViolation',
     'NO_RESOURCE',
     'on',
+    'publicFiles',
     'staticFile',
     'ValidationError',
   ],
