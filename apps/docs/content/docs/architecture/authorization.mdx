@@ -83,23 +83,25 @@ authorize: async ({ caller, action, resource, billing }) => {
 ```
 
 ### Dans un fichier à part
-`defineAuthorize` reçoit vos plugins et en déduit les types.
+L'instance connaît ses plugins : aucun type à importer.
 
 ```ts
 // authorize.ts
-import { defineAuthorize } from '@2nm-studio/better-billing';
-import { plugins } from './plugins';
+import { billing } from './billing';
 
-export const authorize = defineAuthorize(plugins, async ({ caller, action, resource, billing }) => {
+billing.$authorize(async ({ caller, action, resource }) => {
   // la même fonction
 });
 
-// billing.ts
-export const billing = createBilling({ database, plugins, authorize });
+// server.ts : sans cet import, rien n'est enregistré
+import './authorize';
 ```
+Sans fonction enregistrée, tout appel par `$as` ou HTTP est refusé et le journal le dit. Une seconde fonction est une erreur.
 
 ### La page de paiement
-Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `checkout.get`, `checkout.pay` et `checkout.document`. Le cœur le vérifie lui-même, sans appeler `authorize`. Votre décision porte sur la création de la session. `checkoutPolicies()` disparaît. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
+Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `checkout.get`, `checkout.pay` et `checkout.document`. Le cœur le vérifie lui-même, sans appeler `authorize`.
+
+Ce droit vient du jeton vérifié par Billing, jamais de la valeur de `caller` : un `{ type: 'checkout-session' }` fabriqué par `$as` ou par un middleware n'ouvre rien. Votre décision porte sur la création de la session. `checkoutPolicies()` disparaît. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
 
 ## Côté plugin
 
