@@ -221,22 +221,31 @@ export const billing = createBilling({
 `staticFile` suffit : appeler la fonction déclare le fichier, et le cœur le sert. Ni liste, ni dossier public, ni adresse à écrire : `get` renvoie l'adresse complète.
 
 ### Le trajet d'un logo, de Notch Pay à l'écran
-**1. Le paquet Notch Pay déclare** (`packages/notchpay/src/logos.ts`). Les images y sont déjà ; seul `staticFile` est nouveau.
+**1. Le paquet Notch Pay déclare.** Les images sont des fichiers du paquet :
+
+```text
+packages/notchpay/src/images/mtn-momo.png
+packages/notchpay/src/images/orange-money.png
+packages/notchpay/src/images/notch-pay.png
+```
+
+À la construction du paquet, `better-billing public src/images` écrit `src/images.ts` :
 
 ```ts
+// généré : ne pas modifier
 import { staticFile } from '@2nm-studio/better-billing/core'
 
-const png = (base64: string) => Buffer.from(base64, 'base64')
-
-export const mtnMomo = staticFile('mtn-momo.png', png('iVBORw0KGgo…'))
-export const orangeMoney = staticFile('orange-money.png', png('iVBORw0KGgo…'))
-export const notchPay = staticFile('notch-pay.png', png('iVBORw0KGgo…'))
+export const mtnMomo = staticFile('mtn-momo.png', Buffer.from('iVBORw0KGgo…', 'base64'))
+export const orangeMoney = staticFile('orange-money.png', Buffer.from('iVBORw0KGgo…', 'base64'))
+export const notchPay = staticFile('notch-pay.png', Buffer.from('iVBORw0KGgo…', 'base64'))
 ```
+
+Pourquoi générer : Node n'importe pas une image (`import` ne lit en plus du JavaScript que le JSON, le texte, le WebAssembly), et lire le fichier par `new URL(…, import.meta.url)` [ne marche pas avec le rendu serveur de Vite](https://vite.dev/guide/assets). Le contenu dans le code marche partout. Votre application, elle, peut passer directement `await readFile('assets/logo.svg')`.
 
 **2. Le fournisseur les emploie** (`packages/notchpay/src/index.ts`). Ce code existe déjà et ne change pas.
 
 ```ts
-import { mtnMomo, notchPay, orangeMoney } from './logos.js' // l'import les déclare
+import { mtnMomo, notchPay, orangeMoney } from './images.js' // l'import les déclare
 
 const METHODS = {
   mtn_momo_cm: { channel: 'cm.mtn', label: 'MTN MoMo', logo: mtnMomo },
@@ -287,9 +296,9 @@ vue.options[0]
 //   provider: 'notchpay',
 //   method: 'mtn_momo_cm',
 //   label: 'MTN MoMo',
-//   logo: 'https://clinique.example/api/billing/files/mtn-momo.3c1e7b.png',
+//   logo: 'https://clinique.example/api/billing/public/mtn-momo.3c1e7b.png',
 //   via: 'via Notch Pay',
-//   viaLogo: 'https://clinique.example/api/billing/files/notch-pay.a81f02.png',
+//   viaLogo: 'https://clinique.example/api/billing/public/notch-pay.a81f02.png',
 //   fields: [{ name: 'phone', label: 'Numéro MTN MoMo' }],
 //   …
 // }
@@ -297,7 +306,7 @@ vue.options[0]
 
 **6. Le navigateur demande le fichier**, le cœur répond avec les octets gardés par `staticFile`.
 
-- **Adresse :** `/api/billing/files/logo.9f2a1c.svg`. Elle suit le `basePath` de `createBilling` ; un fichier n'appartient à aucun plugin.
+- **Adresse :** `/api/billing/public/logo.9f2a1c.svg`. Un seul préfixe, sous le `basePath` de `createBilling`. Un fichier n'appartient à aucun plugin : le `basePath` ou le `relativePath` d'un plugin ne le déplace pas.
 - `9f2a1c` est calculé par Billing depuis le contenu : vous ne l'écrivez jamais. Un logo changé a une nouvelle adresse, le navigateur peut donc garder l'ancien sans risque.
 - Appelez `staticFile` en tête de fichier, pas dans une fonction : tous vos serveurs doivent connaître le fichier.
 - Ce qui passe par `staticFile` est **public**.
