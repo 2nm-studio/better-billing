@@ -1,19 +1,20 @@
 ---
 id: BB-1.21
 title: CL-02 — Génération du schéma
-status: Done
+status: Backlog
 assignee: []
 created_date: '2026-12-23T01:44:08Z'
-updated_date: '2026-12-26T20:58:00Z'
+updated_date: '2026-12-26T21:09:19Z'
 field_updated_at:
-  content: '2026-12-26T20:58:00.576Z'
-  status: '2026-12-26T20:58:00.576Z'
+  status: '2026-12-26T21:09:19.158Z'
+  content: '2026-12-26T21:09:19.158Z'
 labels:
   - phase-0
 dependencies:
   - BB-1.20
   - BB-1.12
 parent_task_id: BB-1
+priority: low
 type: feature
 ordinal: 22000
 workflow_history:
@@ -22,6 +23,9 @@ workflow_history:
   - at: '2026-12-26T20:58:00Z'
     from: Backlog
     status: Done
+  - at: '2026-12-26T21:09:19Z'
+    from: Done
+    status: Backlog
 ---
 
 ## Description
@@ -46,4 +50,6 @@ Proposition écrite dans la page base de données (section Génération du sché
 Fonctions drizzleSchema et prismaSchema écrites et testées. Reste la commande, à la publication. Critères revus : l'ancien demandait que la CLI applique la migration, contraire à la page validée.
 
 Clos le 2026-12-26 : pas de commande generate. L'application déclare les tables dans son schéma (drizzleSchema, prismaSchema) et migre avec son ORM ; la documentation décrit tables et types.
+
+2026-12-26 : reste ouvert, non prioritaire : la commande n'est pas nécessaire aujourd'hui.
 <!-- SECTION:NOTES:END -->

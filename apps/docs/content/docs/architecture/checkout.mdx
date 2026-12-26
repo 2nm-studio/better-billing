@@ -37,7 +37,7 @@ Deux sortes de session, et le montant vient toujours du serveur.
 | `createHostedSession` | `url`, `sessionId` | une page côté serveur : celle de Billing ou la vôtre |
 | `createHeadlessSession` | `sessionId`, `token` | votre code dans le navigateur |
 
-`createHostedSession` est une fonction **serveur**. `createHeadlessSession` s'appelle aussi depuis le navigateur (`billingClient`, avec votre authentification et vos policies).
+`createHostedSession` est une fonction **serveur**. `createHeadlessSession` s'appelle aussi depuis le navigateur (`billingClient`, avec votre authentification et `authorize`).
 
 ### Hosted, page de Billing
 ```ts
@@ -104,6 +104,17 @@ await billingClient.checkout.pay({ sessionId, provider, method, amountMinor, fie
 ```
 
 Le second argument porte le jeton de la session (le client SDK doit l'apprendre). Il n'y a plus de `checkoutHttpClient`, et le composant `CheckoutPage` n'est plus exporté : il sert à la page de Billing.
+
+## Qui vérifie quoi
+| Parcours | Qui appelle `get` et `pay` | Vérification | Ce que vous écrivez |
+| --- | --- | --- | --- |
+| Hosted, page de Billing | la page, avec le jeton de l'adresse | le cœur reconnaît le jeton : cette session seulement | rien |
+| Hosted, votre page côté serveur | votre serveur, avec `billing.checkout.*` | appel de confiance ; `resolve` refuse un jeton inconnu | rien |
+| Headless | votre navigateur, avec `billingClient` et le jeton | le cœur reconnaît le jeton | rien |
+
+Le droit se décide à la **création** de la session. Depuis le serveur, `billing.checkout.create…` est de confiance et `billing.$as(caller)` passe par `authorize`. Depuis le navigateur, `createHeadlessSession` passe toujours par `authorize`.
+
+Le jeton vaut le droit de payer : qui a le lien peut payer. Pour exiger aussi une connexion, faites votre page côté serveur et vérifiez-la avant d'appeler Billing.
 
 ## Les adresses
 Un seul mécanisme : la page de Billing est à côté des fonctions, et `relativePath` et `basePath` déplacent les deux.
@@ -383,7 +394,7 @@ Ils deviendront des tests.
 - **Étant donné** une facture impayée, **quand** le serveur crée une session, **alors** Awa la paie sur `/api/billing/checkout/{jeton}` sans être connectée.
 - **Étant donné** un appelant absent, **quand** Awa ouvre le lien, **alors** la page répond.
 - **Étant donné** un type `order`, **quand** le navigateur crée une session, **alors** le montant est celui de `get`.
-- **Étant donné** un utilisateur qui n'est pas le payeur, **quand** il crée une session, **alors** la policy la refuse.
+- **Étant donné** un utilisateur qui n'est pas le payeur, **quand** il crée une session, **alors** `authorize` la refuse.
 - **Étant donné** `checkout({ page: '/paiement' })`, **quand** une session est créée, **alors** le lien mène à votre page.
 - **Étant donné** `relativePath` ou `basePath`, **alors** les fonctions et la page de Billing sont aux adresses du tableau.
 - **Étant donné** un type non déclaré ou un identifiant introuvable, **quand** on crée une session, **alors** l'erreur le dit.

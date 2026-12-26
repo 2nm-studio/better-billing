@@ -44,6 +44,7 @@ paymentProvider.fill('manual', {
   details: {
     currencies: 'iso-4217',
     states: { declared: 'processing', confirmed: 'succeeded', rejected: 'failed' },
+    expiry: { defaultMinutes: 7 * 24 * 60, minimumMinutes: 60 }, // obligatoire
   },
   commands: {
     confirm: {

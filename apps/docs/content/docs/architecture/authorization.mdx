@@ -59,6 +59,7 @@ export const billing = createBilling({
 | Argument | C'est | Vient de |
 | --- | --- | --- |
 | `caller` | qui appelle | votre middleware |
+| `billing` | le SDK serveur, pour lire autre chose | le cœur |
 | `action` | le droit demandé ; il donne leur type à `input` et `resource` | le plugin |
 | `input` | ce qui a été envoyé, déjà validé | la requête |
 | `resource` | l'objet visé, déjà chargé ; `undefined` si l'action n'en vise aucun | le plugin |
@@ -68,18 +69,37 @@ Billing n'accorde rien de lui-même : être destinataire d'une facture ne donne 
 Une action partagée par plusieurs fonctions peut avoir une ressource dans un cas et pas dans l'autre (lire un paiement, lister les paiements) : TypeScript vous demande de le vérifier.
 
 ### Lire une information de plus
-Déclarez la fonction à part, avec son type de retour. Écrite dans `createBilling`, une fonction qui appelle `billing.*` crée une référence circulaire que TypeScript refuse.
+La ressource suffit souvent. Sinon, la requête porte aussi `billing`, le SDK serveur, de confiance : aucun import, aucun type à écrire.
 
 ```ts
-async function authorize(request: AuthorizeRequest<typeof plugins>): Promise<boolean> {
-  if (request.action !== 'invoicing.issueCreditNote') return isStaff(request.caller);
-  const { status } = await billing.invoicing.get({ invoiceId: request.input.invoiceId });
-  return status === 'paid' ? isBoss(request.caller) : isStaff(request.caller);
-}
+authorize: async ({ caller, action, resource, billing }) => {
+  if (action === 'invoicing.issueCreditNote' && resource.status === 'paid') return isBoss(caller);
+  if (action === 'subscriptions.cancel') {
+    const { rows } = await billing.invoicing.list({ recipient: resource.subscriber });
+    return rows.every((invoice) => invoice.status === 'paid');
+  }
+  return isStaff(caller);
+},
 ```
 
-### Règles fournies par un plugin
-Le checkout fournit une fonction que vous appelez : `if (request.caller.type === 'checkout-session') return checkoutAuthorize(request);`. Elle remplace `checkoutPolicies()`.
+### Dans un fichier à part
+`defineAuthorize` reçoit vos plugins et en déduit les types.
+
+```ts
+// authorize.ts
+import { defineAuthorize } from '@2nm-studio/better-billing';
+import { plugins } from './plugins';
+
+export const authorize = defineAuthorize(plugins, async ({ caller, action, resource, billing }) => {
+  // la même fonction
+});
+
+// billing.ts
+export const billing = createBilling({ database, plugins, authorize });
+```
+
+### La page de paiement
+Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `checkout.get`, `checkout.pay` et `checkout.document`. Le cœur le vérifie lui-même, sans appeler `authorize`. Votre décision porte sur la création de la session. `checkoutPolicies()` disparaît. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
 
 ## Côté plugin
 

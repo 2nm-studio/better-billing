@@ -69,7 +69,19 @@ await billing.payments.get({ paymentId }); // statut, tentatives et historique
 await billing.payments.list({ target: due.target });
 await billing.payments.list({ status: 'processing', limit: 20, offset: 0 });
 ```
-Le statut est le même pour tous les prestataires : `initiated`, `processing`, `succeeded`, `failed`.
+Le statut d'un paiement est le même pour tous les prestataires : `initiated`, `processing`, `succeeded`, `failed`. Une tentative a en plus `expired`.
+
+## Sans réponse
+Une tentative que personne ne confirme expire : 30 minutes chez Notch Pay, 7 jours pour un virement déclaré. Le paiement reste à payer et `billing.payment.attempt_expired` est publié.
+
+```ts
+manualProvider({ expiresAfterMinutes: 2 * 24 * 60 }); // 1 heure au moins
+notchPayProvider({ expiresAfterMinutes: 15, publicKey }); // 5 minutes au moins
+```
+
+La tâche `payments.verify` fait expirer : planifiez-la. Un succès arrivé après l'expiration compte quand même. Si le dû était déjà réglé, il devient un second paiement, à rembourser.
+
+Vos propres prestataires doivent déclarer `details.expiry: { defaultMinutes, minimumMinutes }`.
 
 ## Donner les droits
 Appelés au nom de quelqu'un (`billing.$as(user)`) ou par HTTP, les appels passent par [votre règle d'autorisation](/docs/architecture/authorization).

@@ -1,19 +1,20 @@
 ---
 id: BB-1.12
 title: DA-02.1 — Migrations
-status: Done
+status: Backlog
 assignee: []
 created_date: '2026-12-23T01:44:07Z'
-updated_date: '2026-12-26T20:58:00Z'
+updated_date: '2026-12-26T21:09:19Z'
 field_updated_at:
-  content: '2026-12-26T20:58:00.704Z'
-  status: '2026-12-26T20:58:00.703Z'
+  status: '2026-12-26T21:09:19.290Z'
+  content: '2026-12-26T21:09:19.290Z'
 labels:
   - phase-0
 dependencies:
   - BB-1.11
   - BB-1.5
 parent_task_id: BB-1
+priority: low
 type: feature
 ordinal: 13000
 workflow_history:
@@ -24,6 +25,9 @@ workflow_history:
   - at: '2026-12-26T20:58:00Z'
     from: Backlog
     status: Done
+  - at: '2026-12-26T21:09:19Z'
+    from: Done
+    status: Backlog
 ---
 
 ## Description
@@ -46,4 +50,6 @@ Les tables de tous les plugins composés forment un seul schéma, aux noms prév
 Noms de plus de 63 caractères refusés à la génération (test). Colonnes en snake_case ; pluriel non calculé ; clés étrangères et références non faites.
 
 Clos le 2026-12-26 : pas de commande generate. L'application déclare les tables dans son schéma (drizzleSchema, prismaSchema) et migre avec son ORM ; la documentation décrit tables et types.
+
+2026-12-26 : reste ouvert, non prioritaire : la commande n'est pas nécessaire aujourd'hui.
 <!-- SECTION:NOTES:END -->
