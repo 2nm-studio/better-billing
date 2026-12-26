@@ -72,3 +72,21 @@ export const checkoutHttpClient = ({
     regenerate: async (ref) => await send('regenerateDocument', ref),
   }
 }
+
+/** La session d'un lien, quand on n'a que son jeton. */
+export const resolveSession = async ({
+  checkoutPath,
+  token,
+}: {
+  readonly checkoutPath: string
+  readonly token: string
+}): Promise<string> => {
+  const { sessionId } = await answer<{ sessionId: string }>(
+    await fetch(`${checkoutPath}/resolve`, {
+      body: JSON.stringify({ token }),
+      headers: { 'content-type': 'application/json', 'x-billing-token': token },
+      method: 'POST',
+    }),
+  )
+  return sessionId
+}

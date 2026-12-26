@@ -11,6 +11,7 @@ import {
 } from '../invoicing/contract/index.js'
 import { listOptions, listPayments, startAttempt } from '../payments/contract/index.js'
 import * as contracts from './contract/index.js'
+import { hostedPage } from './hosted-page.js'
 import * as sessions from './internal/sessions.js'
 import { sessions as sessionsTable } from './repository/tables.js'
 
@@ -149,9 +150,26 @@ export const checkout = <
         http: true,
       },
       resolve: {
+        // La page de Billing ne connaît que son jeton : il suffit à retrouver la session.
+        access: {
+          action: 'checkout.get',
+          resource: async (ctx: sessions.Reading, { token }: { token: string }) =>
+            await sessions.resolveToken(ctx, token),
+          token: {
+            header: 'x-billing-token',
+            verify: async (ctx: sessions.Reading, token: string, input: unknown) => {
+              const asked = typeof input === 'object' && input && 'token' in input && input.token
+              const found = token === asked ? await sessions.resolveToken(ctx, token) : null
+              return found ? { id: found.sessionId, type: sessions.SESSION } : undefined
+            },
+          },
+        },
         handler: async (ctx, { token }) => await sessions.resolveToken(ctx, token),
+        // Le jeton voyage dans le corps et l'en-tête, jamais dans une adresse journalisée.
+        http: { method: 'POST' },
       },
     },
+    pages: { payment: hostedPage },
     requires: [listOptions, listPayments, startAttempt],
     tables: [sessionsTable],
   })

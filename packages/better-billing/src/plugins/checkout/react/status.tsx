@@ -2,6 +2,7 @@
 import type { SessionView } from '../contract/index.js'
 import { money } from './format.js'
 import { Icon } from './options.js'
+import { STYLES } from './styles.js'
 
 type Settled = 'cancelled' | 'expired' | 'paid' | 'processing'
 
@@ -66,5 +67,19 @@ export const Status = ({
         <small>Cette page se met à jour toute seule, vous pouvez la laisser ouverte.</small>
       </>
     ) : null}
+  </div>
+)
+
+/** La page quand il n'y a pas encore, ou pas du tout, de session à montrer. */
+export const Notice = ({ children }: { readonly children: string }) => (
+  <div className="bb-pay">
+    <style href="bb-checkout" precedence="default">
+      {STYLES}
+    </style>
+    <div className="bb-card">
+      <p aria-live="polite" className="bb-pane bb-headline" role="status">
+        {children}
+      </p>
+    </div>
   </div>
 )

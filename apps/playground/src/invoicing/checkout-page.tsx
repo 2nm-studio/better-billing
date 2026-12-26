@@ -1,8 +1,10 @@
+// La page de Billing, lue dans ses sources : ici la base vit dans le navigateur, sans serveur.
 // Le portail de paiement : la clinique ouvre un lien, Awa paie, le guichet confirme.
-import type { CheckoutClient } from '@2nm-studio/better-billing/checkout/react'
-import { CheckoutPage } from '@2nm-studio/better-billing/checkout/react'
+
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import type { CheckoutClient } from '../../../../packages/better-billing/src/plugins/checkout/react/index.js'
+import { CheckoutPage } from '../../../../packages/better-billing/src/plugins/checkout/react/index.js'
 import { billing } from './billing.js'
 import { confirmOnPhone } from './notchpay-demo.js'
 

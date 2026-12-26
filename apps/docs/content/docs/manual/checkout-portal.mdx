@@ -21,12 +21,12 @@ const billing = createBilling({
         }),
       ],
     }),
-    checkout({ page: '/payer' }),
+    checkout(),
   ],
 });
 ```
 
-L'adresse envoyée au payeur est `publicUrl`, puis `page`, puis le jeton. Si la page est sur un autre domaine, donnez-le au plugin : `checkout({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
+Le lien envoyé au payeur mène à **la page de Billing** : `publicUrl`, l'adresse du plugin, puis le jeton. Vous n'écrivez aucun écran. Pour servir votre propre page, donnez son chemin, et son domaine s'il diffère : `checkout({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
 
 Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucune règle. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
@@ -52,7 +52,7 @@ Sans `payer`, la session tient lieu de payeur : un visiteur sans compte peut pay
 Il y a deux sortes de session.
 
 ```ts
-// Hosted : un lien vers une page dessinée côté serveur. Depuis votre serveur.
+// Hosted : un lien vers une page déjà faite. Depuis votre serveur.
 const { url } = await billing.checkout.createHostedSession({
   target: { type: 'invoice', id: invoiceId },
 });
@@ -85,12 +85,14 @@ partial: { mode: 'installments', amountsMinor: [20_000, 21_917] }
 
 Un reste inférieur au minimum se paie en entier. Chaque paiement réussi a son reçu.
 
-## Servir la page
-La page envoie le jeton dans l'en-tête `x-billing-token` ; Billing le vérifie. Laissez passer les visiteurs sans compte jusqu'à `$handler` :
+## La page de Billing
+Elle est servie par `billing.$handler`, à côté des fonctions : il suffit de lui transmettre les requêtes. Elle est en React, déjà compilée : vous n'installez rien.
 
 ```ts
 app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
+Elle n'a besoin d'aucun appelant : le jeton de son adresse désigne la session, et il accompagne chaque appel dans l'en-tête `x-billing-token`. Un lien inconnu affiche « Ce lien de paiement n'est pas valide ».
+
 ## Adresses et middleware
 Checkout se déplace comme les autres plugins : `checkout({ basePath: '/caisse' })` ou `checkout({ relativePath: '/payer' })`. Après un changement, relancez `better-billing client`, et `better-billing routes` avec TanStack Start ([détails](/docs/manual/addresses)).
 
@@ -102,30 +104,14 @@ const open = [...billing.$registry.prefixes.checkout, ...billing.$registry.publi
 ```
 
 ## Votre propre page
-Tant que la page de Billing n'est pas livrée, écrivez la vôtre. `CheckoutPage` sera retiré des exports à son arrivée.
+Donnez son chemin dans `page` : le lien y mène, suivi du jeton. Côté serveur, lisez la session et payez avec `billing.checkout.*`.
 
-**La route React Router** à l'adresse donnée dans `page`, suivie du jeton.
-
-```tsx
-import { CheckoutPage, checkoutHttpClient } from '@2nm-studio/better-billing/checkout/react';
-
-export async function loader({ params }) {
-  const found = await billing.checkout.resolve({ token: params.token });
-  if (!found) throw new Response('Lien inconnu', { status: 404 });
-  return { sessionId: found.sessionId, token: params.token };
-}
-
-export default function Payer({ loaderData }) {
-  const client = useMemo(() => checkoutHttpClient(loaderData), [loaderData]);
-  return <CheckoutPage client={client} />;
-}
+```ts
+const found = await billing.checkout.resolve({ token });
+if (!found) return new Response('Lien inconnu', { status: 404 });
+const session = await billing.checkout.get({ sessionId: found.sessionId });
 ```
-
-`react` et `react-international-phone` (le champ téléphone) ne sont demandés que si vous importez `…/checkout/react` :
-
-```bash
-pnpm add react react-international-phone
-```
+Pour dessiner dans le navigateur, utilisez une session headless et `billingClient`, comme plus haut.
 
 ## Les boutons
 Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou les masquer :
@@ -167,7 +153,6 @@ Un emplacement inconnu, un pays hors ISO 3166-1 ou une devise hors ISO 4217 arr�
 ## La facture et les reçus
 La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
 
-## Changer l'apparence
 ## Deux comptes chez le même prestataire
 
 Chaque instance a son identifiant, ses clés, son [point de réception](/docs/manual/webhooks) (`notchPayWebhook({ id })`) et sa `badge`, la pastille affichée sur ses boutons.
@@ -189,13 +174,9 @@ Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de p
 plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ page: '/payer' })]
 ```
 
-Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée. `logo` et `merchant` de `<CheckoutPage>` remplacent ceux de la marque.
+Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée.
 
-Sans `primary`, les couleurs se règlent par des variables CSS sur `.bb-pay` : `--bb-ink`, `--bb-ground`, `--bb-accent`, `--bb-on-accent`, `--bb-muted`, `--bb-line`, `--bb-edge`, `--bb-error`.
-
-```css
-.bb-pay { --bb-accent: #4338ca; --bb-on-accent: white; }
-```
+Sans `primary`, la page reste en noir et blanc, et suit le thème clair ou sombre de l'appareil.
 
 Les textes de la page sont en français pour l'instant.
 

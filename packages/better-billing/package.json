@@ -103,10 +103,6 @@
       "types": "./dist/plugins/checkout/contract/index.d.ts",
       "import": "./dist/plugins/checkout/contract/index.js"
     },
-    "./checkout/react": {
-      "types": "./dist/plugins/checkout/react/index.d.ts",
-      "import": "./dist/plugins/checkout/react/index.js"
-    },
     "./openapi": {
       "types": "./dist/plugins/api-reference/openapi.d.ts",
       "import": "./dist/plugins/api-reference/openapi.js"
@@ -179,8 +175,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "generate": "CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/mysql/prisma",
+    "build": "node scripts/checkout-page.mjs && tsc -p tsconfig.json",
+    "generate": "node scripts/checkout-page.mjs && CHECKPOINT_DISABLE=1 prisma generate --schema tests/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/payments-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/invoicing-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/notifications-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/workflows-db/mysql/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/postgres/prisma && CHECKPOINT_DISABLE=1 prisma generate --schema tests/products-db/mysql/prisma",
     "lint": "biome check src tests vitest.config.ts vitest.postgres.config.ts",
     "report:allure": "allure generate allure-results --output allure-report --clean",
     "test": "pnpm run generate && node -e \"require('fs').rmSync('allure-results',{recursive:true,force:true})\" && vitest run --passWithNoTests",
@@ -208,6 +204,7 @@
     "@types/express": "5.0.6",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "allure": "3.34.1",
     "allure-js-commons": "3.16.0",
     "allure-vitest": "3.16.0",
@@ -222,26 +219,19 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-international-phone": "4.8.0",
+    "react-router": "8.5.5",
     "vite": "8.4.1",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",
-    "drizzle-orm": "^0.45.4",
-    "react": ">=19.0.0",
-    "react-international-phone": "^4.8.0"
+    "drizzle-orm": "^0.45.4"
   },
   "peerDependenciesMeta": {
     "@prisma/client": {
       "optional": true
     },
     "drizzle-orm": {
-      "optional": true
-    },
-    "react": {
-      "optional": true
-    },
-    "react-international-phone": {
       "optional": true
     }
   },

@@ -5,6 +5,8 @@
 import { CompositionError } from './errors.js'
 
 const TYPES: Readonly<Record<string, string>> = {
+  css: 'text/css',
+  js: 'text/javascript',
   jpeg: 'image/jpeg',
   jpg: 'image/jpeg',
   png: 'image/png',
@@ -38,7 +40,7 @@ export const staticFile = (filename: string, base64: string): string => {
   const { stem, extension = '' } = NAME.exec(filename)?.groups ?? {}
   const type = TYPES[extension]
   if (!(stem && type)) {
-    throw new CompositionError('PUBLIC_FILE_INVALID', `${filename}: not an image file name`)
+    throw new CompositionError('PUBLIC_FILE_INVALID', `${filename}: unknown public file type`)
   }
   const name = `${stem}.${versionOf(base64)}.${extension}`
   files.set(name, { base64, type })
@@ -57,9 +59,6 @@ export const dataUriOf = (value: string): string | undefined => {
   return found && `data:${found.type};base64,${found.base64}`
 }
 
-/** Pour l'auteur d'un plugin qui reçoit une image. */
-export const publicFiles = Object.freeze({ dataUriOf, refuseDataUri })
-
 /** L'adresse d'une référence ; toute autre valeur passe telle quelle. */
 export const addressOfFile = (
   value: string,
@@ -68,6 +67,14 @@ export const addressOfFile = (
   value.startsWith(SCHEME)
     ? `${publicUrl ?? ''}${basePath}/${PUBLIC_DIRECTORY}/${value.slice(SCHEME.length)}`
     : value
+
+/** Pour l'auteur d'un plugin : une image reçue, ou le fichier qu'il sert. */
+export const publicFiles = Object.freeze({
+  addressOf: (reference: string, basePath: string): string =>
+    addressOfFile(reference, { basePath, publicUrl: null }),
+  dataUriOf,
+  refuseDataUri,
+})
 
 export const publicPathsUnder = (basePath: string): readonly string[] =>
   [...files.keys()].map((name) => `${basePath}/${PUBLIC_DIRECTORY}/${name}`)

@@ -24,18 +24,21 @@ type Input<Operation> = Operation extends { readonly input: Schemas['input'] }
   : undefined
 
 type Variants<Rules, Operations, Prefix extends string> = {
-  [Name in keyof Rules & string]: Rules[Name] extends object
-    ? ActionName<Rules[Name], `${Prefix}.${Name}`> extends infer Action
+  [Name in keyof Rules & string]: Guarded<Rules[Name]> extends infer Rule extends object
+    ? ActionName<Rule, `${Prefix}.${Name}`> extends infer Action
       ? Action extends string
         ? {
             readonly action: Action
             readonly input: Input<Name extends keyof Operations ? Operations[Name] : never>
-            readonly resource: Resource<Rules[Name]>
+            readonly resource: Resource<Rule>
           }
         : never
       : never
     : never
 }[keyof Rules & string]
+
+/** Une page publique ne demande aucun droit : elle n'ajoute pas d'action. */
+type Guarded<Rule> = Rule extends { readonly public: true } ? never : Rule
 
 type Ruled<Rules, Key extends string> = Rules extends { readonly [K in Key]: infer Found }
   ? Found

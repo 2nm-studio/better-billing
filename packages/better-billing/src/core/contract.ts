@@ -255,7 +255,8 @@ export interface ProviderSlot<
 export type Remembered<Rules> = {
   readonly [Name in keyof Rules]: Rules[Name] extends object
     ? {
-        readonly [Part in keyof Rules[Name] & ('action' | 'resource')]: Rules[Name][Part] extends (
+        readonly [Part in keyof Rules[Name] &
+          ('action' | 'public' | 'resource')]: Rules[Name][Part] extends (
           ...args: never[]
         ) => infer Loaded
           ? (...args: never[]) => Loaded

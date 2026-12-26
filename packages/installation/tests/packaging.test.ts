@@ -203,7 +203,6 @@ describe('les paquets installés dans un projet à part', () => {
       './auditor/contract',
       './checkout',
       './checkout/contract',
-      './checkout/react',
       './openapi',
       './asyncapi',
       './reference',

@@ -9,6 +9,9 @@ coverage/
 # Client Prisma généré pour les tests
 **/prisma/generated/
 
+# La page de paiement compilée
+**/page-assets.gen.ts
+
 # Environnements et secrets
 .env
 .env.*

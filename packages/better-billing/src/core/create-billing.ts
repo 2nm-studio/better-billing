@@ -259,38 +259,47 @@ const openedPages = (
   track: Track,
 ): readonly OpenedOperation[] =>
   plugins.flatMap((plugin) =>
-    Object.entries(plugin.pages).map(([name, { action, path = name, respond }]) => {
+    Object.entries(plugin.pages).map(([name, page]) => {
+      const { action, path = name, respond } = page
       const { id } = plugin.contract
-      const check = guard(`${id}.${name}`, () => null, { action })
-      return {
-        route: pageRouteOf(id, name, path),
-        run: async (
-          input: unknown,
-          caller: Ref | null | undefined,
-          accepted: () => void,
-          metadata?: Metadata,
-        ) =>
-          await track(
-            {
-              actor: authorOf(caller),
-              effect: 'read',
-              kind: 'page',
-              metadata,
-              operation: `${id}.${name}`,
-              origin: 'caller',
-            },
-            async () => {
-              accepted()
-              await check(caller, null)
-              const { body, cache, contentType } = respond(request(String(input ?? '')))
-              const headers = {
+      const check =
+        action === undefined ? undefined : guard(`${id}.${name}`, () => null, { action })
+      const serve = async (
+        input: unknown,
+        caller: Ref | null | undefined,
+        accepted: () => void,
+        metadata?: Metadata,
+      ) =>
+        await track(
+          {
+            actor: authorOf(caller),
+            effect: 'read',
+            kind: 'page',
+            metadata,
+            operation: `${id}.${name}`,
+            origin: 'caller',
+          },
+          async () => {
+            accepted()
+            await check?.(caller, null)
+            const { body, cache, contentType, headers } = respond(request(String(input ?? '')))
+            return new Response(body, {
+              headers: {
                 'cache-control':
                   cache === 'immutable' ? 'private, max-age=31536000, immutable' : 'no-store',
                 'content-type': contentType,
-              }
-              return new Response(body, { headers })
-            },
-          ),
+                ...headers,
+              },
+            })
+          },
+        )
+      return {
+        anyone: page.public
+          ? async (input: unknown, accepted: () => void, metadata?: Metadata) =>
+              await serve(input, null, accepted, metadata)
+          : undefined,
+        route: pageRouteOf(id, name, path),
+        run: serve,
       }
     }),
   )
@@ -1064,7 +1073,9 @@ export function createBilling(
   )
   for (const plugin of plugins) {
     for (const { action } of Object.values(plugin.pages)) {
-      rules.push({ context: () => null, rule: { action } })
+      if (action !== undefined) {
+        rules.push({ context: () => null, rule: { action } })
+      }
     }
   }
   const base = prefixOf(basePath, 'basePath')

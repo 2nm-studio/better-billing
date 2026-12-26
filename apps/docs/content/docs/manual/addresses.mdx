@@ -36,6 +36,8 @@ export const loyalty = (options: MountOptions = {}) =>
 
 `pagesPath` fait de même pour ses pages, quand elles doivent vivre ailleurs que ses fonctions.
 
+Une page demande une `action`, comme une fonction. `public: true` à la place la sert à n'importe qui : elle ne doit rien contenir de privé, comme la coquille de la page de paiement, dont les appels vérifient le jeton.
+
 ## Brancher le serveur
 
 `billing.$handler` reçoit une requête web (`Request`) et rend une réponse (`Response`). Il trouve le plugin d'après l'adresse, mais c'est **votre serveur** qui décide quelles requêtes lui arrivent. La liste des préfixes à lui confier est dans le registre :

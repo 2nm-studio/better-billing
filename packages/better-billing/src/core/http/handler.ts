@@ -27,6 +27,10 @@ export type HttpHandler = (
 ) => Promise<Response>
 
 export interface OpenedOperation {
+  /** Une page publique : servie sans appelant ni jeton. */
+  readonly anyone?:
+    | ((input: unknown, accepted: () => void, metadata?: Metadata) => Promise<unknown>)
+    | undefined
   /** Ce que le registre en montre ; une page n'est pas une fonction. */
   readonly listing?: Omit<PublishedRoute, 'method' | 'operation' | 'path'> | undefined
   readonly route: Route
@@ -114,7 +118,7 @@ const tokenOf = (found: OpenedOperation | undefined, request: Request): string |
   found?.token ? request.headers.get(found.token.header) : null
 
 const perform = async (
-  { run, token: rule }: OpenedOperation,
+  { anyone, run, token: rule }: OpenedOperation,
   input: unknown,
   {
     caller,
@@ -127,6 +131,9 @@ const perform = async (
   },
   accepted: () => void,
 ): Promise<unknown> => {
+  if (anyone) {
+    return await anyone(input, accepted, metadata)
+  }
   if (token && rule) {
     return await rule.run(input, token, accepted, metadata)
   }
@@ -185,7 +192,7 @@ export const httpHandler = (
       return failure(403, 'ORIGIN_REFUSED', 'ORIGIN_REFUSED: unknown origin')
     }
     const token = tokenOf(found, request)
-    if (!(token || isRef(caller))) {
+    if (!(token || found?.anyone || isRef(caller))) {
       return failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
     }
     if (!found) {

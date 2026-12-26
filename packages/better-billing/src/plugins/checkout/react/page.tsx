@@ -171,10 +171,12 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
       </style>
       <div className="bb-card">
         <div className="bb-summary">
-          <header className="bb-merchant">
-            {image ? <img alt="" height="40" src={image} width="40" /> : null}
-            <h1>{name}</h1>
-          </header>
+          {image || name ? (
+            <header className="bb-merchant">
+              {image ? <img alt="" height="40" src={image} width="40" /> : null}
+              <h1>{name}</h1>
+            </header>
+          ) : null}
           {view ? (
             <>
               <p aria-live="polite" className="bb-headline">

@@ -9,6 +9,7 @@
     },
     "generate": {
       "outputs": [
+        "src/plugins/checkout/page-assets.gen.ts",
         "tests/prisma/generated/**",
         "tests/payments-db/*/prisma/generated/**",
         "tests/notifications-db/*/prisma/generated/**",
