@@ -1,7 +1,13 @@
 /** Les adresses déplacées (base, plugin, point de réception) derrière chaque façon de brancher. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import express from 'express'
 import { Hono } from 'hono'
+import { createServer as createViteServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { contract, definePlugin } from '../src/core/index.js'
@@ -49,19 +55,48 @@ const ADDRESSES = [
   ['/base/hooks/partners/bank-paid', 201],
 ] as const
 
+/** Une application TanStack Start réduite à ses routes, écrite comme dans le manuel. */
+const FORWARD = `const forward = async ({ request }) =>
+  await globalThis.billingUnderTest.$handler(request, { caller: { id: 'awa', type: 'user' } })`
+
+const route = (prefix: string): string => `import { createFileRoute } from '@tanstack/react-router'
+${FORWARD}
+export const Route = createFileRoute('${prefix}/$')({ server: { handlers: { POST: forward } } })
+`
+
+const START_APP: Readonly<Record<string, string>> = {
+  'src/router.ts': `import { createRouter } from '@tanstack/react-router'
+import { routeTree } from './routeTree.gen'
+export const getRouter = () => createRouter({ routeTree })
+`,
+  'src/routes/__root.tsx': `import { createRootRoute } from '@tanstack/react-router'
+export const Route = createRootRoute()
+`,
+  'src/routes/base/$.ts': route('/base'),
+  'src/routes/elsewhere/$.ts': route('/elsewhere'),
+}
+
+const writeStartApp = (): string => {
+  const root = mkdtempSync(fileURLToPath(new URL('.generated-', import.meta.url)))
+  for (const [name, content] of Object.entries(START_APP)) {
+    const file = join(root, name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+  return root
+}
+
 type Ask = (path: string, request: RequestInit) => Promise<Response>
 
 const caller = { id: 'awa', type: 'user' }
 let kit: Awaited<ReturnType<typeof start>>
-const servers: { close: () => void }[] = []
+const servers: { close: () => unknown }[] = []
 
 beforeAll(async () => {
   kit = await start()
 })
 afterAll(async () => {
-  for (const server of servers) {
-    server.close()
-  }
+  await Promise.all(servers.map(async (server) => await server.close()))
   await kit.close()
 })
 
@@ -88,7 +123,7 @@ describe('moved addresses', () => {
     ])
   })
 
-  it('answer behind a Node server, so behind Express', async () => {
+  it('answer behind a Node server, so behind any Node server', async () => {
     const handle = toNodeHandler(kit.billing, { caller: () => caller })
     const server = createServer((request, response) => {
       handle(request, response)
@@ -112,4 +147,42 @@ describe('moved addresses', () => {
     expect(kit.billing.$registry.mounts).toStrictEqual(['/base', '/elsewhere'])
     await expect(answers(ask, 'http://app.test', 'hono')).resolves.toStrictEqual(ADDRESSES)
   })
+
+  it('answer behind Express, mounted as the manual says', async () => {
+    const app = express()
+    app.use([...kit.billing.$registry.mounts], toNodeHandler(kit.billing, { caller: () => caller }))
+    app.use(express.json())
+    const server = app.listen(0, '127.0.0.1')
+    servers.push(server)
+    await new Promise((done) => server.once('listening', done))
+    const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
+
+    await expect(answers(ask, host, 'express')).resolves.toStrictEqual(ADDRESSES)
+  })
+
+  it('answer in a TanStack Start application, one route file per prefix', async () => {
+    // L'application le relit là : Vite la charge à part, dans le même processus.
+    Reflect.set(globalThis, 'billingUnderTest', kit.billing)
+    const root = writeStartApp()
+    const server = await createViteServer({
+      configFile: false,
+      logLevel: 'error',
+      plugins: [tanstackStart()],
+      root,
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    servers.push({
+      close: async () => {
+        await server.close()
+        rmSync(root, { force: true, recursive: true })
+      },
+    })
+    await server.listen()
+    const address = server.httpServer?.address() as AddressInfo
+    const host = `http://127.0.0.1:${address.port}`
+    const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
+
+    await expect(answers(ask, host, 'start')).resolves.toStrictEqual(ADDRESSES)
+  }, 60_000)
 })
