@@ -259,8 +259,8 @@ describe('the webhooks of the providers', () => {
   it('are published by the registry, one address per provider that receives', async () => {
     const billing = await compose([payments({ providers })])
 
-    expect(billing.$registry.webhooks).toStrictEqual([
-      { name: 'notchpay', path: '/api/billing/webhooks/payments/notchpay', plugin: 'payments' },
+    expect(billing.$registry.raw).toMatchObject([
+      { path: '/api/billing/payments/notchpay', plugin: 'payments', title: 'Webhook notchpay' },
     ])
   })
 
@@ -271,7 +271,7 @@ describe('the webhooks of the providers', () => {
       tags: { name: string; parent?: string }[]
     }
 
-    const received = document.paths['/api/billing/webhooks/payments/notchpay']?.post
+    const received = document.paths['/api/billing/payments/notchpay']?.post
     expect(received?.tags).toStrictEqual(['payments.webhooks'])
     expect(received?.security).toStrictEqual([])
     expect(document.tags).toContainEqual(

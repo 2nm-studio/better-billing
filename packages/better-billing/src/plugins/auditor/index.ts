@@ -32,7 +32,7 @@ export interface AuditorOptions extends MountOptions {
 }
 
 /** Ce que la bibliothèque déclenche elle-même n'est jamais publié : sinon, une boucle. */
-const OUTSIDE: ReadonlySet<EndedAction['origin']> = new Set(['application', 'caller', 'provider'])
+const OUTSIDE: ReadonlySet<EndedAction['origin']> = new Set(['application', 'caller', 'external'])
 
 const matches = (pattern: string, operation: string): boolean =>
   pattern.endsWith('.*') ? operation.startsWith(pattern.slice(0, -1)) : operation === pattern

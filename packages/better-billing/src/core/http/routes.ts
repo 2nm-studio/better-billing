@@ -68,9 +68,6 @@ export const mountedAt = (route: Route, prefix: readonly string[]): Route => ({
 export const BODY_METHODS: ReadonlySet<string> = new Set(['PATCH', 'POST', 'PUT'])
 const METHODS: ReadonlySet<string> = new Set(['DELETE', 'GET', ...BODY_METHODS])
 
-/** Gardé pour les prestataires de paiement. */
-const RESERVED = 'webhooks'
-
 const TRAILING_SLASHES = /\/+$/u
 const FIXED = /^[A-Za-z0-9_.~-]+$/u
 const PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/u
@@ -158,9 +155,6 @@ export const routeOf = (
   if (!METHODS.has(method)) {
     throw new CompositionError('HTTP_ROUTE_INVALID', `${name}: unknown method ${method}`)
   }
-  if (plugin === RESERVED) {
-    throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${name}: "${RESERVED}" is reserved`)
-  }
   const path = (declared.path ?? dashed(operation.name)).replace(LEADING_SLASH, '')
   const segments = path.split('/').map((piece) => segmentOf(piece, name))
   const params = paramsOf(segments)
@@ -194,9 +188,6 @@ export const routeOf = (
 /** L'adresse d'une page : toujours en lecture, sans champ. */
 export const pageRouteOf = (plugin: string, name: string, path: string): Route => {
   const operation = `${plugin}.${name}`
-  if (plugin === RESERVED) {
-    throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${operation}: "${RESERVED}" is reserved`)
-  }
   const pieces = path === '' ? [] : path.replace(LEADING_SLASH, '').split('/')
   const wildcard = pieces.at(-1) === '*'
   if (wildcard) {

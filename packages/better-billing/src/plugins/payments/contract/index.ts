@@ -1,6 +1,6 @@
 /** Les pièces publiques des paiements : événements, requêtes et l'emplacement d'un prestataire. */
 import { z } from 'zod'
-import type { WebhookDelivery } from '../../../core/index.js'
+import type { RawRequest } from '../../../core/index.js'
 import { contract } from '../../../core/index.js'
 import type { ProviderCheckout } from './checkout.js'
 import { paymentOption } from './checkout.js'
@@ -50,15 +50,18 @@ export type StatusReader = (asked: {
   readonly reference: string
 }) => Promise<ProviderState | undefined>
 
+/** L'appel d'un prestataire, tel qu'il est arrivé. */
+export type ProviderDelivery = Omit<RawRequest, 'path'>
+
 export interface ProviderWebhook {
   /** De quoi elle parle, après vérification. */
   readonly read: (
-    delivery: WebhookDelivery,
+    delivery: ProviderDelivery,
   ) =>
     | readonly { readonly eventId: string; readonly reference: string }[]
     | Promise<readonly { readonly eventId: string; readonly reference: string }[]>
   /** La requête n'est pas encore interprétée : authentique ou non. */
-  readonly verify: (delivery: WebhookDelivery) => boolean | Promise<boolean>
+  readonly verify: (delivery: ProviderDelivery) => boolean | Promise<boolean>
 }
 
 export const webhookStatus = z.enum(['received', 'rejected', 'processed', 'failed', 'duplicate'])

@@ -3,7 +3,7 @@ title: Plugin webhooks
 description: Recevoir les appels des services extérieurs et leur envoyer vos événements.
 ---
 
-<Status title="Proposé, à valider">Rien de cette page n'est codé. Aujourd'hui, `payments` reçoit lui-même les webhooks des prestataires, dans `billing_webhooks`, et rien n'est envoyé vers l'extérieur.</Status>
+<Status title="Proposé, à valider">Le plugin n'est pas codé. Le cœur est prêt : il ne connaît plus les webhooks. En attendant le plugin, `payments` reçoit encore les appels, à `/api/billing/payments/<prestataire>`, et rien n'est envoyé vers l'extérieur.</Status>
 
 ## Ce que fait cette partie
 Le plugin `webhooks` est **facultatif**. Il fait deux choses :
@@ -233,7 +233,7 @@ erDiagram
 ## Ce que cela change ailleurs
 | Où | Quoi |
 | --- | --- |
-| Cœur | l'adresse de réception suit le préfixe du plugin qui reçoit, sous `préfixe/plugin/nom` ; ses fonctions, à un seul segment, restent accessibles |
+| Cœur (fait) | plus rien sur les webhooks ; une **entrée brute** générale : sous le préfixe d'un plugin, une requête qui n'est pas une de ses fonctions lui est remise telle quelle, sans appelant ni contrôle d'origine |
 | Cœur | `relativePath` et `basePath` sur chaque plugin ([règle d'adresse](./http#une-seule-règle-dadresse)) |
 | Cœur | `publicUrl`, et un plugin peut lire sa propre adresse |
 | `payments` | perd sa réception, `billing_webhooks` et `listWebhooks` ; gagne `readWebhook`, `checkReference` et `events` |

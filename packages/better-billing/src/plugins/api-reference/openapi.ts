@@ -1,5 +1,5 @@
 /** Le document OpenAPI des fonctions ouvertes en HTTP, calculé depuis le registre. */
-import type { MountOptions, PublishedRoute, PublishedWebhook, Registry } from '../../core/index.js'
+import type { MountOptions, PublishedRaw, PublishedRoute, Registry } from '../../core/index.js'
 import { contract, definePlugin } from '../../core/index.js'
 import type { DocumentOptions, Json } from './shared.js'
 import { embedded, infoOf, jsonPage, TARGET, tagName, tagTree } from './shared.js'
@@ -88,20 +88,25 @@ const operationOf = (route: PublishedRoute, schemas: Record<string, unknown>): J
 }
 
 /** Appelée par le service : pas d'appelant, c'est la signature qui fait foi. */
-const webhookOf = ({ name, plugin }: PublishedWebhook): Record<string, Json> => ({
+const rawOf = ({
+  description,
+  group = 'entries',
+  path,
+  plugin,
+  title,
+}: PublishedRaw): Record<string, Json> => ({
   post: {
-    description:
-      "Adresse à déclarer chez le service externe. Sans appelant : la signature de l'appel est vérifiée.",
-    operationId: name ? `${plugin}.webhook.${name}` : `${plugin}.webhook`,
+    ...(description ? { description } : {}),
+    operationId: `${plugin}.${group}.${path.slice(path.lastIndexOf('/') + 1)}`,
     responses: {
       '200': { description: 'Reçu' },
-      '401': { description: 'Signature refusée' },
+      '401': { description: 'Appel refusé' },
       '404': { description: 'Adresse inconnue' },
       '500': { description: 'Erreur interne' },
     },
     security: [],
-    summary: name ? `Webhook ${name}` : 'Webhook',
-    tags: [tagName(plugin, 'webhooks')],
+    summary: title,
+    tags: [tagName(plugin, group)],
   },
 })
 
@@ -122,8 +127,8 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
       [route.method.toLowerCase()]: operationOf(route, schemas),
     }
   }
-  for (const received of registry.webhooks) {
-    paths[received.path] = webhookOf(received)
+  for (const received of registry.raw) {
+    paths[received.path] = rawOf(received)
   }
   return {
     components: { schemas, securitySchemes: security },
@@ -134,7 +139,7 @@ const documentOf = (registry: Registry, options: OpenApiOptions): Json => {
     security: security && Object.keys(security).map((name) => ({ [name]: [] })),
     tags: tagTree(registry.contracts, [
       ...routes,
-      ...registry.webhooks.map(({ plugin }) => ({ plugin, tag: 'webhooks' })),
+      ...registry.raw.map(({ group = 'entries', plugin }) => ({ plugin, tag: group })),
     ]),
   }
 }

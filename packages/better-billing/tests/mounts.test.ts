@@ -81,8 +81,18 @@ describe('a plugin mounted elsewhere', () => {
     expect(logo.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
   })
 
-  it('refuses two plugins at the same address', () => {
-    expect(() => createBilling({ plugins: [shop({ basePath: '/api/billing/webhooks' })] })).toThrow(
+  it('refuses the same address twice', () => {
+    const other = contract('other', 1)
+    const same = definePlugin(
+      other.define([other.command('cancel', { input: z.object({}), output: z.unknown() })]),
+      {
+        basePath: '/boutique',
+        commands: {
+          cancel: { access: { action: 'other.cancel' }, handler: () => null, http: true },
+        },
+      },
+    )
+    expect(() => createBilling({ plugins: [shop({ basePath: '/boutique' }), same] })).toThrow(
       expect.objectContaining({ code: 'HTTP_ADDRESS_CONFLICT' }),
     )
   })

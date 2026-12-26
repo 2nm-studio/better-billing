@@ -86,7 +86,6 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
       },
     },
     slots: { provider: providers },
-    webhookNames: offering().flatMap(({ details, id }) => (details.webhook ? [id] : [])),
     // Sans webhook, c'est en demandant qu'on apprend le sort d'un paiement à distance.
     tasks: {
       verify: {
@@ -97,7 +96,22 @@ export const payments = <const Providers extends readonly Filler<'payments', 'pr
         },
       },
     },
-    webhook: async (ctx, delivery) => await inbound.receive(ctx, offering(), delivery),
+    raw: {
+      handle: async (ctx, request) => await inbound.receive(ctx, offering(), request),
+      routes: offering().flatMap(({ details, id }) =>
+        details.webhook
+          ? [
+              {
+                description:
+                  "Adresse à déclarer chez le service externe. Sans appelant : la signature de l'appel est vérifiée.",
+                group: 'webhooks',
+                path: id,
+                title: `Webhook ${id}`,
+              },
+            ]
+          : [],
+      ),
+    },
     tables: [paymentsTable, attempts, transitions, webhooks],
   })
 }

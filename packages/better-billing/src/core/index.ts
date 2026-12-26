@@ -30,8 +30,8 @@ export type {
   ContractSummary,
   Policies,
   PublishedAction,
+  PublishedRaw,
   PublishedRoute,
-  PublishedWebhook,
   Registry,
 } from './create-billing.js'
 export { createBilling } from './create-billing.js'
@@ -79,6 +79,7 @@ export type {
   Outcome,
 } from './hooks.js'
 export type { HttpHandler } from './http/handler.js'
+export type { RawHandler, RawRequest, RawRoute } from './http/raw.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'
 export type { Context, Instance, Listener, MountOptions, Plugin, QueryContext } from './plugin.js'
@@ -99,4 +100,3 @@ export type { InferInput, InferOutput, StandardSchema } from './schema.js'
 export type { ScheduledTask, Scheduler, TaskDefinition, TaskReport } from './tasks.js'
 export type { ValidationCode } from './validation.js'
 export { ValidationError } from './validation.js'
-export type { WebhookDelivery, WebhookHandler } from './webhooks.js'

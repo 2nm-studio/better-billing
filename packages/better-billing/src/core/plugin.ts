@@ -22,6 +22,7 @@ import type {
 } from './database/additions.js'
 import type { Declared, SchemaOptions } from './database/table.js'
 import type { Effect, Hooks } from './hooks.js'
+import type { RawHandler, RawRoute } from './http/raw.js'
 import type { HttpRoute } from './http/routes.js'
 import type { Pages } from './pages.js'
 import type {
@@ -32,7 +33,6 @@ import type {
 } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
 import type { TaskDefinition } from './tasks.js'
-import type { WebhookHandler } from './webhooks.js'
 
 /** Fonction appelable tirée d'une opération, avec les champs ajoutés `A`. */
 export type Call<X, A = never> =
@@ -143,6 +143,10 @@ export interface Plugin<
   /** L'adresse de ses pages ; celle de ses fonctions si absente. */
   readonly pagesPath?: string | undefined
   readonly queries: Handlers
+  /** Son entrée brute, sous son préfixe, et les adresses qu'il en annonce. */
+  readonly raw?:
+    | { readonly handle: RawHandler<never>; readonly routes: readonly RawRoute[] }
+    | undefined
   /** Le code du repository, par ORM. */
   readonly repository: Readonly<Record<string, BoundRepository | undefined>>
   readonly requires: readonly Dependency[]
@@ -151,10 +155,6 @@ export interface Plugin<
   readonly tables: readonly Declared[]
   /** Ce qu'il faut faire à heure fixe, sous le nom du plugin. */
   readonly tasks: Readonly<Record<string, TaskDefinition<never>>>
-  /** Ce qui reçoit les appels entrants adressés à ce plugin. */
-  readonly webhook?: WebhookHandler<never> | undefined
-  /** Les noms reçus après l'identifiant du plugin ; absents : l'adresse du plugin seule. */
-  readonly webhookNames?: readonly string[] | undefined
 }
 
 type Access<X, Reading> = X extends Operation ? AccessRule<Reading, InferOutput<X['input']>> : never
@@ -245,11 +245,12 @@ export const definePlugin = <
           >
         >
       | undefined
-    readonly webhook?:
-      | WebhookHandler<Context<Required[number], Optional[number], CallsOf<Pieces>>>
+    readonly raw?:
+      | {
+          readonly handle: RawHandler<Context<Required[number], Optional[number], CallsOf<Pieces>>>
+          readonly routes: readonly RawRoute[]
+        }
       | undefined
-    /** Pour le registre : les adresses à déclarer chez les services externes. */
-    readonly webhookNames?: readonly string[] | undefined
     readonly slots?: Slots & Readonly<Partial<Record<SlotNames<Pieces>, readonly Filler<Id>[]>>>
   } & Section<
       'lends',
@@ -296,7 +297,6 @@ export const definePlugin = <
   schema: definition.schema ?? {},
   tables: definition.tables ?? [],
   tasks: definition.tasks ?? {},
-  webhook: definition.webhook,
-  webhookNames: definition.webhookNames,
+  raw: definition.raw,
   slots: definition.slots ?? {},
 })

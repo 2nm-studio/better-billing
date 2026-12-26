@@ -38,6 +38,7 @@ import type { ActionKind, ActionOrigin, Effect, Metadata, Running, Track } from 
 import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
 import { basePathOf, httpHandler } from './http/handler.js'
+import type { RawMount, RawRequest, RawRoute } from './http/raw.js'
 import type { HttpMethod, HttpRoute } from './http/routes.js'
 import { mountedAt, pageRouteOf, prefixOf, routeOf } from './http/routes.js'
 import type { PageRequest } from './pages.js'
@@ -47,7 +48,6 @@ import type { InferInput, InferOutput } from './schema.js'
 import type { Runnable, ScheduledTask, Scheduler, TaskReport } from './tasks.js'
 import { tasksOf } from './tasks.js'
 import { validate } from './validation.js'
-import type { WebhookDelivery, Webhooks } from './webhooks.js'
 
 /** Une adresse ouverte, avec de quoi la décrire. */
 export interface PublishedRoute extends Tagged {
@@ -91,12 +91,12 @@ export interface Registry {
   readonly pages: readonly PublishedPage[]
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
+  /** Les entrées brutes annoncées par les plugins : sans appelant ni contrôle d'origine. */
+  readonly raw: readonly PublishedRaw[]
   /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
   readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
   readonly tables: ReadonlyMap<string, TableDescription>
-  /** Les adresses que des services externes appellent : sans appelant, signées. */
-  readonly webhooks: readonly PublishedWebhook[]
 }
 
 type PiecesOf<P> = P extends Plugin<string, number, infer Pieces> ? Pieces : never
@@ -213,28 +213,29 @@ export interface PublishedPage {
   readonly plugin: string
 }
 
-export interface PublishedWebhook {
-  /** Ce qui suit l'identifiant du plugin : un prestataire, par exemple. */
-  readonly name: string
-  readonly path: string
+export interface PublishedRaw extends RawRoute {
   readonly plugin: string
 }
 
-const webhookAddresses = (
-  plugins: readonly Plugin[],
-  basePath: string,
-): readonly PublishedWebhook[] =>
-  plugins.flatMap(({ contract: { id }, webhook, webhookNames }) =>
-    webhook
-      ? (webhookNames ?? ['']).map((name) =>
-          Object.freeze({
-            name,
-            path: [basePath, 'webhooks', id, name].filter(Boolean).join('/'),
-            plugin: id,
-          }),
-        )
-      : [],
-  )
+/** Les plugins à entrée brute, chacun sous le préfixe de ses fonctions. */
+const rawPlugins = (plugins: readonly Plugin[], base: readonly string[]) => {
+  const taken = new Map<string, string>()
+  return plugins.flatMap((plugin) => {
+    if (!plugin.raw) {
+      return []
+    }
+    const { id } = plugin.contract
+    const own = plugin.basePath !== undefined
+    const segments = own ? prefixOf(plugin.basePath as string, id) : [...base, id]
+    const prefix = `/${segments.join('/')}`
+    const other = taken.get(prefix)
+    if (other) {
+      throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${other} and ${id} at "${prefix}"`)
+    }
+    taken.set(prefix, id)
+    return [{ mount: own ? [prefix] : [], plugin, prefix }]
+  })
+}
 
 /** Les pages des plugins : calculées à la demande, si la politique le permet. */
 const openedPages = (
@@ -777,34 +778,31 @@ const declaredTasks = (
   })
 
 /** Un appel entrant travaille comme une tâche : le contexte d'une commande de son plugin. */
-const declaredWebhooks = (
-  plugins: readonly Plugin[],
+const declaredRaws = (
+  raws: ReturnType<typeof rawPlugins>,
   contexts: ReadonlyMap<string, ReturnType<typeof contextFor>>,
   follow: (call: Invoke) => Invoke,
   track: Track,
-): Webhooks =>
-  new Map(
-    plugins.flatMap((plugin) => {
-      const { webhook } = plugin
-      if (!webhook) {
-        return []
-      }
-      const { id } = plugin.contract
-      const call = follow(
-        async (delivery) =>
-          await track(
-            { effect: 'write', kind: 'webhook', operation: `${id}.webhook`, origin: 'provider' },
-            async (running) => {
-              const context = contexts.get(id)?.(new Map(), { running }).command
-              return await Reflect.apply(webhook, undefined, [context, delivery])
-            },
-          ),
-      )
-      const receive = async (delivery: WebhookDelivery): Promise<Response> =>
-        (await call(delivery)) as Response
-      return [[id, receive] as const]
-    }),
-  )
+): readonly RawMount[] =>
+  raws.map(({ plugin, prefix }) => {
+    const { id } = plugin.contract
+    const call = follow(
+      async (request) =>
+        await track(
+          { effect: 'write', kind: 'raw', operation: `${id}.raw`, origin: 'external' },
+          async (running) => {
+            const context = contexts.get(id)?.(new Map(), { running }).command
+            return await Reflect.apply(plugin.raw?.handle as () => unknown, undefined, [
+              context,
+              request,
+            ])
+          },
+        ),
+    )
+    const receive = async (request: RawRequest): Promise<Response> =>
+      (await call(request)) as Response
+    return { prefix, receive }
+  })
 
 export function createBilling<const Plugins extends readonly Plugin[]>(
   options: {
@@ -1026,17 +1024,15 @@ export function createBilling(
     }
   }
   const base = prefixOf(basePath, 'basePath')
-  const reserved = `/${[...base, 'webhooks'].join('/')}`
-  const prefixes = new Set([basePath])
+  const raws = rawPlugins(plugins, base)
+  // Au préfixe par défaut, l'adresse de base suffit à brancher.
+  const prefixes = new Set([basePath, ...raws.flatMap(({ mount }) => mount)])
   const served = opened.map((operation) => {
     const [plugin = ''] = operation.route.operation.split('.')
     const { basePath: functions, pagesPath } = byId.get(plugin) as Plugin
     const own = operation.route.page ? (pagesPath ?? functions) : functions
     const prefix = own === undefined ? [...base, plugin] : prefixOf(own, plugin)
     const written = `/${prefix.join('/')}`
-    if (own !== undefined && `${written}/`.startsWith(`${reserved}/`)) {
-      throw new CompositionError('HTTP_ADDRESS_CONFLICT', `${plugin}: "${written}" is reserved`)
-    }
     prefixes.add(own === undefined ? basePath : written)
     return { ...operation, route: mountedAt(operation.route, prefix) }
   })
@@ -1152,20 +1148,30 @@ export function createBilling(
     pages: Object.freeze(pages),
     routes: Object.freeze(routes),
     tables: new Map(tables.map((table) => [table.name, table])),
-    webhooks: Object.freeze(webhookAddresses(plugins, basePath)),
+    raw: Object.freeze(
+      raws.flatMap(({ plugin, prefix }) =>
+        (plugin.raw?.routes ?? []).map((route) =>
+          Object.freeze({
+            ...route,
+            path: `${prefix}/${route.path}`,
+            plugin: plugin.contract.id,
+          }),
+        ),
+      ),
+    ),
   })
 
   finished = $registry
 
   const $processEvents = async () => await processor.run()
 
-  const webhooks = declaredWebhooks(
-    plugins,
+  const entries = declaredRaws(
+    raws,
     contexts,
     (call) => followedBy(call, () => publications, process),
     track,
   )
-  const $handler = httpHandler(served, options, webhooks)
+  const $handler = httpHandler(served, options, entries)
 
   const runnables = declaredTasks(
     plugins,

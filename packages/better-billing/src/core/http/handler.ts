@@ -9,9 +9,9 @@ import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
 import type { Metadata } from '../hooks.js'
 import { ValidationError } from '../validation.js'
-import type { Webhooks } from '../webhooks.js'
-import { receiveWebhook } from '../webhooks.js'
 import { inputOf } from './input.js'
+import type { RawMount } from './raw.js'
+import { receiveRaw } from './raw.js'
 import type { Route } from './routes.js'
 import { BODY_METHODS, isRecord, ordered, paramsIn } from './routes.js'
 
@@ -99,12 +99,13 @@ const isJson = (request: Request): boolean => {
 export const httpHandler = (
   operations: readonly OpenedOperation[],
   options: HttpOptions,
-  webhooks: Webhooks = new Map(),
+  raws: readonly RawMount[] = [],
 ): HttpHandler => {
   const { trustedOrigins = [] } = options
   const opened = ordered(operations)
   const trusted = new Set(trustedOrigins.map(originOf))
-  const inbound = `${basePathOf(options)}/webhooks/`
+  // Le préfixe le plus long d'abord : il est le plus précis.
+  const entries = [...raws].sort((a, b) => b.prefix.length - a.prefix.length)
 
   type Found = OpenedOperation & {
     readonly params: ReadonlyMap<string, string>
@@ -124,8 +125,16 @@ export const httpHandler = (
 
   return async (request, { caller, metadata }) => {
     const url = new URL(request.url)
-    if (url.pathname.startsWith(inbound)) {
-      return await receiveWebhook(webhooks, url.pathname.slice(inbound.length), request)
+    const found = find(request.method, url.pathname)
+    // Une fonction passe avant ; sinon l'entrée brute du plugin qui tient l'adresse.
+    const entry =
+      !found &&
+      entries.find(
+        ({ prefix }) =>
+          url.pathname.startsWith(`${prefix}/`) && url.pathname.length > prefix.length + 1,
+      )
+    if (entry) {
+      return await receiveRaw(entry, url.pathname.slice(entry.prefix.length + 1), request)
     }
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== url.origin && !trusted.has(origin)) {
@@ -134,7 +143,6 @@ export const httpHandler = (
     if (!isRef(caller)) {
       return failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
     }
-    const found = find(request.method, url.pathname)
     if (!found) {
       return notFound()
     }

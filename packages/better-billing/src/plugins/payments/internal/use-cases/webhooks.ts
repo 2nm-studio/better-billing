@@ -1,5 +1,5 @@
 /** Un appel entrant : enregistrer, vérifier, demander l'état, marquer. */
-import type { Context, QueryContext, Row, WebhookDelivery } from '../../../../core/index.js'
+import type { Context, QueryContext, RawRequest, Row } from '../../../../core/index.js'
 import type { ListWebhooksInput } from '../../contract/index.js'
 import { attempts, webhooks } from '../../repository/tables.js'
 import type { Declared } from './collect.js'
@@ -43,13 +43,12 @@ const handle = async (
     await mark(ctx, id, { status: 'rejected' })
     return 404
   }
-  const delivery: WebhookDelivery = { ...request, name: received.provider }
-  if (!(await webhook.verify(delivery))) {
+  if (!(await webhook.verify(request))) {
     await mark(ctx, id, { status: 'rejected' })
     return 401
   }
   try {
-    const events = await webhook.read(delivery)
+    const events = await webhook.read(request)
     const eventId = events
       .map((event) => event.eventId)
       .join(' ')
@@ -78,12 +77,12 @@ const handle = async (
 export const receive = async (
   ctx: Context,
   providers: readonly Declared[],
-  { name, ...request }: WebhookDelivery,
+  { path, ...request }: RawRequest,
 ): Promise<Response> => {
   const received = await ctx.transaction(
     async (tx) =>
       await tx.create(webhooks, {
-        provider: name.slice(0, SHORT),
+        provider: path.slice(0, SHORT),
         receivedAt: ctx.now().toISOString(),
         request: { ...request, headers: { ...request.headers } },
         status: 'received',

@@ -6,7 +6,7 @@ import { payments } from '../src/plugins/payments/index.js'
 import { testBilling } from './kit/index.js'
 
 const SECRET = 'hash_test_1'
-const ADDRESS = 'https://clinique.example/api/billing/webhooks/payments/notchpay'
+const ADDRESS = 'https://clinique.example/api/billing/payments/notchpay'
 const asked = {
   amountMinor: 25_000,
   currency: 'XAF',
