@@ -4,6 +4,9 @@ title: 'Payments : annuler les tentatives non confirmées après un délai régl
 status: Backlog
 assignee: []
 created_date: '2026-12-26T18:12:51Z'
+updated_date: '2026-12-26T18:30:27Z'
+field_updated_at:
+  content: '2026-12-26T18:30:27.115Z'
 labels: []
 dependencies: []
 ordinal: 68000
@@ -15,7 +18,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Demandé le 2026-12-26. Une tentative sans confirmation est annulée après un délai : 30 min par défaut, réglable par prestataire (le virement manuel, Notch Pay, la banque et la carte n'ont pas les mêmes règles), puis par moyen de paiement plus tard. La session de checkout redevient payable. Risque à traiter en conception : un succès qui arrive après l'annulation est aujourd'hui refusé (failed n'a aucune transition), alors que l'argent est débité ; la tâche de vérification ne relit que les tentatives en cours. Vérifier aussi si Notch Pay permet d'annuler la demande. Documentation d'abord.
+Une tentative sans confirmation expire après un délai : 30 min par défaut, réglable par prestataire, plus tard par moyen de paiement. La session de checkout redevient payable. Billing n'annule rien chez le fournisseur (décidé) : un succès tardif est enregistré comme payé. Aujourd'hui failed n'a aucune transition : il faut un état expired. Conception : apps/docs/content/docs/architecture/checkout.mdx.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

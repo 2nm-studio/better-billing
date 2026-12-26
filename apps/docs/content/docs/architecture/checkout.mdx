@@ -1,0 +1,274 @@
+---
+title: Checkout hosted et headless
+description: Faire payer un utilisateur, sur la page de Billing, sur la vôtre ou dans votre propre interface.
+---
+
+<Status type="warn" title="Proposé">À valider puis à coder. La section « Ce qui existe » dit ce qui marche déjà ; la page [Checkout](./checkout-portal) décrit les sessions actuelles.</Status>
+
+## Ce que fait cette partie
+Awa doit 25 000 XAF à une clinique. La clinique veut qu'elle paie, sans que ses développeurs écrivent un écran de paiement, ou avec le leur s'ils le préfèrent.
+
+Checkout sert aux paiements **que l'utilisateur fait lui-même**. Pour un encaissement que votre serveur orchestre seul, le plugin `payments` suffit.
+
+## Vocabulaire
+| Terme | Dans le code | Définition | Ne veut pas dire |
+| --- | --- | --- | --- |
+| Session de paiement | `session` | le droit de payer **une** chose, pour un montant fixé | une connexion de l'utilisateur |
+| Jeton | `token` | la partie secrète du lien, comme une adresse pré-signée | un jeton d'authentification |
+| Cible | `target` | ce qu'on paie : `{ type, id }` | un montant |
+| Type payable | `payables` | un type de cible que checkout sait lire | une table de Billing |
+| Hosted | — | Billing sert la page | une page à déployer par vous |
+| Headless | — | vous dessinez, Billing décrit quoi afficher | un paiement sans session |
+| Tentative | `attempt` | un essai de paiement chez un fournisseur | le paiement lui-même |
+| Expirée | `expired` | sans confirmation après le délai ; peut encore réussir | en échec |
+
+## Les parcours
+Dans tous les cas, le montant vient du serveur.
+
+### Hosted, par défaut
+```ts
+checkout()
+
+// votre serveur
+const { url } = await billing.checkout.createSession({
+  target: invoiceTarget(invoiceId),
+  returnUrl: 'https://clinique.example/mes-factures',
+})
+redirect(url)
+```
+
+```text
+/mes-factures → /billing/checkout/{jeton} → paiement → bouton « Retour » → /mes-factures
+```
+
+### Front et API déployés séparément
+Le front crée la session par le client SDK, avec le jeton de son utilisateur. Il n'envoie que la cible.
+
+```ts
+const { url } = await billing.checkout.createSession({ target: { type: 'order', id } })
+window.location.assign(url) // page hosted, servie par le serveur
+```
+
+La création passe par votre middleware d'authentification et par vos policies. La page de paiement ne demande que le jeton.
+
+### Votre page, votre design
+Billing ne compile rien et n'héberge rien ici : la page est dans votre application. `page` dit où mène le lien.
+
+```ts
+checkout({ page: '/paiement' }) // le lien devient {publicUrl}/paiement/{jeton}
+```
+
+```tsx
+// votre route /paiement/{jeton}
+export async function loader({ params }) {
+  const found = await billing.checkout.resolve({ token: params.token })
+  if (!found) throw new Response('Lien inconnu', { status: 404 })
+  return { sessionId: found.sessionId, token: params.token }
+}
+
+export default function Payer({ loaderData }) {
+  const client = useMemo(() => checkoutHttpClient(loaderData), [loaderData])
+  return <CheckoutPage client={client} /> // ou votre composant
+}
+```
+
+Votre composant reçoit le même `client` :
+
+| Fonction | Rôle |
+| --- | --- |
+| `client.get()` | ce qu'il faut afficher |
+| `client.pay({ provider, method, amountMinor, fields })` | payer ; peut renvoyer `redirectUrl` |
+| `client.document({ type, id })` | facture ou reçu |
+| `client.regenerate({ type, id })` | refaire un document |
+
+Vous pouvez aussi écrire vos propres fonctions serveur avec le SDK (`billing.$as(sessionCaller(sessionId)).checkout`) et les donner au composant.
+
+Si votre page est sur un autre domaine que le serveur :
+
+```ts
+checkout({ page: '/paiement', publicUrl: 'https://boutique.example' })
+checkoutHttpClient({ basePath: 'https://api.example/api/billing', sessionId, token })
+```
+
+Billing n'envoie pas d'en-têtes CORS : votre serveur les ajoute.
+
+### Headless, sans redirection
+Dans une fenêtre modale de votre application, avec la même session :
+
+```ts
+const { sessionId, token } = await billing.checkout.createSession({ target })
+// puis, avec le jeton de paiement
+const vue = await paiement.checkout.get({ sessionId })
+await paiement.checkout.pay({ sessionId, provider, method, amountMinor, fields })
+// ou le même client : checkoutHttpClient({ sessionId, token })
+```
+
+### Un lien envoyé par le système
+Une facture envoyée par email porte un lien créé par votre serveur, sans utilisateur connecté. La durée se règle à la création (`expiresInDays`, 7 jours par défaut).
+
+## Les adresses
+```text
+/api/billing/checkout/create-session   votre middleware et vos policies
+/billing/checkout/{jeton}              la page hosted
+/billing/checkout/get, /pay, /document le jeton seul
+```
+
+`relativePath: 'payer'` donne `/billing/payer/{jeton}` et `/api/billing/payer/create-session`. `basePath` déplace les deux à l'adresse donnée.
+
+Un middleware posé sur `/api/billing` ne touche pas la page de paiement. Un middleware posé sur **toute** votre application la bloque : ajoutez-y une exception pour `/billing/checkout`.
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant F as Votre application
+  participant B as Billing
+  participant N as Fournisseur
+  participant A as Awa
+  F->>B: createSession(cible)
+  B-->>F: lien avec jeton
+  F->>A: redirection ou email
+  A->>B: ouvre le lien, get
+  A->>B: pay
+  B->>N: débit du numéro
+  N->>A: demande sur le téléphone
+  A->>N: valide avec son code
+  B->>N: où en est le paiement ?
+  B-->>A: payé, reçu`}
+/>
+
+## Ce qui se paie
+`invoice` est fourni. Vous déclarez les autres types, comme dans `directory` :
+
+```ts
+checkout({
+  payables: {
+    order: {
+      label: { fr: 'Commande' },
+      get: async (id) => ({ amountMinor, currency, payer, description, partial }),
+      invoice: 'after',
+    },
+  },
+})
+```
+
+`createSession` ne reçoit plus ni montant, ni devise, ni payeur : `get` les donne, depuis le navigateur comme depuis le serveur. `get` peut aussi donner les règles de paiement partiel (montant libre avec minimum, ou tranches fixées).
+
+`invoice` dit quand `invoicing` émet la facture :
+
+| Valeur | Facture | Reçu | À savoir |
+| --- | --- | --- | --- |
+| `'after'` (proposé par défaut) | après le paiement | oui | aucune facture si personne ne paie |
+| `'before'` | à la création de la session | oui | une commande abandonnée laisse une facture impayée |
+| `'none'` | aucune | non | pour une application sans `invoicing` |
+
+Une facture émise est comptée comme une somme due. Elle ne se supprime pas : elle se corrige par un avoir ou un remplacement.
+
+**Pas de doublon :** la facture est émise avec une clé tirée de la cible (`checkout:order/42`). Une deuxième session ou un deuxième essai reprend la même facture. Si elle a été remplacée, la session porte sur le remplacement ; si elle a été annulée, une nouvelle est émise. Si le prix de la commande a changé depuis, la session est refusée (`PRICE_CHANGED`) : remplacez d'abord la facture.
+
+## Tentatives, expiration, succès tardif
+Une tentative sans confirmation expire. La session redevient payable. Billing **n'annule rien** chez le fournisseur : si le succès arrive ensuite, le paiement est enregistré comme payé.
+
+```ts
+notchPayProvider({ /* clés */ })                  // 30 minutes par défaut
+manualProvider({ expiresAfterMinutes: 10_080 })   // 7 jours
+```
+
+Le réglage pourra descendre au moyen de paiement.
+
+<Mermaid
+  chart={`stateDiagram-v2
+  [*] --> initiated
+  initiated --> processing
+  initiated --> expired: délai dépassé
+  processing --> succeeded
+  processing --> failed: refus du fournisseur
+  processing --> expired: délai dépassé
+  expired --> succeeded: confirmation tardive
+  expired --> failed: refus tardif`}
+/>
+
+- Billing continue d'interroger le fournisseur 24 heures après l'expiration.
+- La date de confirmation est enregistrée (`decidedAt`). C'est la date à laquelle Billing l'apprend.
+- Si Awa a payé deux fois, les deux paiements sont enregistrés. Le surplus reste disponible sur l'encaissement et peut être remboursé (`recordRefund`).
+
+## Les images
+Un plugin livre ses images en fichiers, comme les logos de Notch Pay. Billing les sert à une adresse publique, sans authentification, que le navigateur garde en cache ; `get` renvoie l'adresse complète. Les logos de votre marque et de vos banques restent les adresses que vous donnez : elles doivent être publiques.
+
+## Ce que renvoie `get`
+La page hosted et le mode headless lisent la même réponse.
+
+| Champ | Contenu |
+| --- | --- |
+| `state` | `open`, `processing`, `partially_paid`, `paid`, `expired`, `cancelled` |
+| `amountMinor`, `dueMinor`, `paidMinor`, `nextMinor`, `currency` | les montants |
+| `brand` | nom, logo, couleurs |
+| `options[]` | `provider`, `method`, `label`, `logo`, `fields[]`, `instructions` |
+| `invoice`, `payments[]` | la facture, les paiements et leurs reçus |
+| `partial`, `expiresAt`, `returnUrl` | les règles et la suite |
+
+## Modèle de données
+<Mermaid
+  chart={`erDiagram
+  CHECKOUT_SESSION ||--o{ PAYMENT : "même cible"
+  PAYMENT ||--o{ ATTEMPT : essaie
+  ATTEMPT ||--o{ TRANSITION : garde`}
+/>
+
+| Table | Changement |
+| --- | --- |
+| `billing_checkout_sessions` | aucun : cible, montant, payeur, règles, empreinte du jeton, échéance |
+| `billing_payment_attempts` | un état `expired` et la date d'expiration |
+
+## Sécurité
+- Le jeton est tiré au hasard sur 32 octets ; seule son empreinte est gardée.
+- Il donne le droit de voir et de payer **cette** cible, et de télécharger ses documents. La facture en PDF porte le nom et l'adresse du client.
+- Le navigateur ne choisit jamais le prix. En montant libre, il choisit combien payer, dans les règles de la session.
+- `payments.startAttempt` reste fermé au navigateur.
+- Depuis le navigateur, `returnUrl` est limité à `publicUrl` et `trustedOrigins`. Depuis le serveur, il est libre.
+
+## Ce qui existe
+| Élément | État |
+| --- | --- |
+| Sessions, `get`, `pay`, `document`, tranches, montant libre | existe |
+| Composant `CheckoutPage` et `checkoutHttpClient` | existe |
+| `publicUrl` et `page` (votre page) | existe ; `page` deviendra facultative |
+| `billing.$as(sessionCaller(id))` pour votre page | existe |
+| Page hosted et jeton reconnu par Billing | à construire |
+| `payables`, `createSession` en HTTP | à construire |
+| Expiration des tentatives, succès tardif | à construire |
+| Fichiers publics servis par Billing | à construire, ajout au cœur |
+
+## Choix d'architecture
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Design personnalisé | votre page, avec les fonctions du serveur | un composant donné au plugin puis compilé | pas d'étape de compilation à inventer | un moyen simple de charger un composant compilé |
+| Prix d'une cible | `payables.get` | montant passé à `createSession` | le prix est une règle métier | — |
+| Tentative sans réponse | expirée, puis payée si la confirmation arrive | annulation chez le fournisseur | un débit déjà fait ne doit jamais être perdu | un fournisseur qui garantit l'annulation |
+| Page de paiement | hors de `/api/billing` | sous `/api/billing` | votre authentification ne doit pas bloquer le payeur | — |
+| Reçu | toujours lié à une facture | reçu sans facture | `invoicing` émet les deux | un besoin réel sans facture |
+| Images des plugins | fichiers publics | images dans la réponse | environ 37 Ko à chaque lecture | — |
+
+## Plus tard
+- **Portail client** : hosted et headless aussi, avec une session qui part d'un client et non d'une cible.
+- **Admin portal** : servi par Billing, derrière votre authentification, sans session.
+- Filtrer les adresses de paiement par nom de domaine.
+
+## Scénarios
+Ils deviendront des tests.
+
+- **Étant donné** une facture impayée, **quand** le serveur crée une session, **alors** Awa la paie sur `/billing/checkout/{jeton}` sans être connectée.
+- **Étant donné** une authentification sur `/api/billing`, **quand** Awa ouvre le lien, **alors** elle n'est pas bloquée.
+- **Étant donné** un type `order`, **quand** le navigateur crée une session, **alors** le montant est celui de `get`.
+- **Étant donné** un utilisateur qui n'est pas le payeur, **quand** il crée une session, **alors** la policy la refuse.
+- **Étant donné** `checkout({ page: '/paiement' })`, **quand** une session est créée, **alors** le lien mène à votre page.
+- **Étant donné** une facture `'before'` déjà émise, **quand** une deuxième session est créée, **alors** aucune deuxième facture n'existe.
+- **Étant donné** une tentative sans réponse depuis 30 minutes, **alors** elle est expirée et Awa peut réessayer.
+- **Étant donné** une tentative expirée, **quand** la confirmation arrive, **alors** le paiement est enregistré comme payé.
+
+## Ordre de construction
+1. Expiration des tentatives et succès tardif.
+2. `payables` et `createSession` en HTTP.
+3. Fichiers publics (cœur).
+4. Page hosted, jeton reconnu par Billing, adresses.
+5. Manuel et essais du playground.
+
+Chaque lot commence par ses tests.
