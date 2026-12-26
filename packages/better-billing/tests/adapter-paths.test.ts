@@ -81,22 +81,31 @@ const START_APP: Readonly<Record<string, string>> = {
   'src/routes/elsewhere/$.ts': route('/elsewhere'),
 }
 
-/** Sans fichier de route par préfixe : le point d'entrée serveur lit `mounts`. */
-const SERVER_ENTRY = `import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-export default createServerEntry({
-  fetch(request, options) {
-    const billing = globalThis.billingUnderTest
-    const { pathname } = new URL(request.url)
-    return billing.$registry.mounts.some((prefix) => pathname.startsWith(prefix + '/'))
-      ? billing.$handler(request, { caller: { id: 'awa', type: 'user' } })
-      : handler.fetch(request, options)
-  },
+/**
+ * Sans fichier de route : un global middleware lit `mounts`, et le middleware placé
+ * avant lui s'applique aussi à Billing (ici, il reconnaît l'appelant).
+ */
+const START = `import { createMiddleware, createStart } from '@tanstack/react-start'
+
+const auth = createMiddleware().server(async ({ next }) => {
+  const result = await next({ context: { caller: { id: 'awa', type: 'user' } } })
+  globalThis.seenByAuth.push(result.response.status)
+  return result
 })
+
+const billingMiddleware = createMiddleware().server(({ context, next, pathname, request }) => {
+  const billing = globalThis.billingUnderTest
+  return billing.$registry.mounts.some((prefix) => pathname.startsWith(prefix + '/'))
+    ? billing.$handler(request, { caller: context.caller })
+    : next()
+})
+
+export const startInstance = createStart(() => ({ requestMiddleware: [auth, billingMiddleware] }))
 `
 
-const ENTRY_APP: Readonly<Record<string, string>> = {
+const MIDDLEWARE_APP: Readonly<Record<string, string>> = {
   ...SKELETON,
-  'src/server.ts': SERVER_ENTRY,
+  'src/start.ts': START,
 }
 
 const writeStartApp = (files: Readonly<Record<string, string>>): string => {
@@ -185,11 +194,18 @@ describe('moved addresses', () => {
   })
 
   it.each([
-    ['one route file per prefix', START_APP, 'start'],
-    ['its server entry alone, without route files', ENTRY_APP, 'entry'],
+    ['one route file per prefix', START_APP, 'start', []],
+    [
+      'a global middleware, without route files',
+      MIDDLEWARE_APP,
+      'middleware',
+      [200, 200, 200, 201],
+    ],
   ])(
     'answer in TanStack Start through %s',
-    async (_title, files, tag) => {
+    async (_title, files, tag, seen) => {
+      const seenByAuth: number[] = []
+      Reflect.set(globalThis, 'seenByAuth', seenByAuth)
       // L'application le relit là : Vite la charge à part, dans le même processus.
       Reflect.set(globalThis, 'billingUnderTest', kit.billing)
       const root = writeStartApp(files)
@@ -212,6 +228,7 @@ describe('moved addresses', () => {
       const ask: Ask = async (path, request) => await fetch(`${host}${path}`, request)
 
       await expect(answers(ask, host, tag)).resolves.toStrictEqual(ADDRESSES)
+      expect(seenByAuth.toSorted()).toStrictEqual(seen)
     },
     60_000,
   )
