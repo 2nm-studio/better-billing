@@ -147,7 +147,7 @@ La page les télécharge, et propose « Régénérer ». Ils demandent `invoicin
 ## Changer l'apparence
 ## Deux comptes chez le même prestataire
 
-Chaque instance a son identifiant, ses clés, son adresse de webhook (`…/webhooks/payments/<identifiant>`) et sa `badge`, la pastille affichée sur ses boutons.
+Chaque instance a son identifiant, ses clés, son [point de réception](/docs/manual/webhooks) (`notchPayWebhook({ id })`) et sa `badge`, la pastille affichée sur ses boutons.
 
 ```ts
 providers: [

@@ -16,6 +16,7 @@
     "---Encaisser---",
     "payments",
     "checkout-portal",
+    "webhooks",
     "---Facturer---",
     "invoicing",
     "invoicing-delivery",

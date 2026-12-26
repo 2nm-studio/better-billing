@@ -1,6 +1,7 @@
 // Généré par Better Billing : une nouvelle génération réécrit ce fichier.
 import {
   bigint,
+  boolean,
   date,
   foreignKey,
   index,
@@ -381,6 +382,84 @@ export const billing_checkout_sessions = pgTable('billing_checkout_sessions', {
   targetType: text('target_type').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
 })
+
+export const billing_webhook_calls = pgTable(
+  'billing_webhook_calls',
+  {
+    error: text('error'),
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    path: text('path').notNull(),
+    processedAt: timestamp('processed_at', { precision: 3 }),
+    receivedAt: timestamp('received_at', { precision: 3 }).notNull(),
+    reply: jsonb('reply'),
+    request: jsonb('request').notNull(),
+    status: text('status').notNull(),
+    tries: integer('tries').notNull(),
+  },
+  (table) => [
+    uniqueIndex('billing_webhook_calls_key_unique').on(table.key),
+    index('billing_webhook_calls_status_index').on(table.status),
+  ],
+)
+
+export const billing_webhook_destinations = pgTable('billing_webhook_destinations', {
+  active: boolean('active').notNull(),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+  id: text('id').primaryKey(),
+  url: text('url').notNull(),
+})
+
+export const billing_webhook_destination_events = pgTable(
+  'billing_webhook_destination_events',
+  {
+    destinationId: text('destination_id').notNull(),
+    eventType: text('event_type').notNull(),
+    id: text('id').primaryKey(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_webhook_destination_events_destination_id_b_ea6b711e_fk',
+      columns: [table.destinationId],
+      foreignColumns: [billing_webhook_destinations.id],
+    }).onDelete('cascade'),
+    index('billing_webhook_destination_events_event_type_index').on(table.eventType),
+    uniqueIndex('billing_webhook_destination_events_destination__462497b4_unique').on(
+      table.destinationId,
+      table.eventType,
+    ),
+  ],
+)
+
+export const billing_webhook_dispatches = pgTable(
+  'billing_webhook_dispatches',
+  {
+    createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    destinationId: text('destination_id').notNull(),
+    eventId: text('event_id').notNull(),
+    eventType: text('event_type').notNull(),
+    id: text('id').primaryKey(),
+    lastError: text('last_error'),
+    nextTryAt: timestamp('next_try_at', { precision: 3 }).notNull(),
+    payload: jsonb('payload').notNull(),
+    responseStatus: integer('response_status'),
+    sentAt: timestamp('sent_at', { precision: 3 }),
+    status: text('status').notNull(),
+    tries: integer('tries').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_webhook_dispatches_destination_id_billing_w_0c33690c_fk',
+      columns: [table.destinationId],
+      foreignColumns: [billing_webhook_destinations.id],
+    }).onDelete('cascade'),
+    uniqueIndex('billing_webhook_dispatches_destination_id_event_id_unique').on(
+      table.destinationId,
+      table.eventId,
+    ),
+    index('billing_webhook_dispatches_status_index').on(table.status),
+  ],
+)
 
 export const billing_workflow_runs = pgTable(
   'billing_workflow_runs',

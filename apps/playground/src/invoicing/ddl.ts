@@ -265,6 +265,51 @@ CREATE TABLE "billing_checkout_sessions" (
 );
 
 
+CREATE TABLE "billing_webhook_calls" (
+	"error" text,
+	"id" text PRIMARY KEY NOT NULL,
+	"key" text NOT NULL,
+	"path" text NOT NULL,
+	"processed_at" timestamp (3),
+	"received_at" timestamp (3) NOT NULL,
+	"reply" jsonb,
+	"request" jsonb NOT NULL,
+	"status" text NOT NULL,
+	"tries" integer NOT NULL
+);
+
+
+CREATE TABLE "billing_webhook_destinations" (
+	"active" boolean NOT NULL,
+	"created_at" timestamp (3) NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"url" text NOT NULL
+);
+
+
+CREATE TABLE "billing_webhook_destination_events" (
+	"destination_id" text NOT NULL,
+	"event_type" text NOT NULL,
+	"id" text PRIMARY KEY NOT NULL
+);
+
+
+CREATE TABLE "billing_webhook_dispatches" (
+	"created_at" timestamp (3) NOT NULL,
+	"destination_id" text NOT NULL,
+	"event_id" text NOT NULL,
+	"event_type" text NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"last_error" text,
+	"next_try_at" timestamp (3) NOT NULL,
+	"payload" jsonb NOT NULL,
+	"response_status" integer,
+	"sent_at" timestamp (3),
+	"status" text NOT NULL,
+	"tries" integer NOT NULL
+);
+
+
 CREATE TABLE "billing_workflow_runs" (
 	"anchor_on" date,
 	"created_at" timestamp (3) NOT NULL,
@@ -346,6 +391,10 @@ ALTER TABLE "billing_payment_attempts" ADD CONSTRAINT "billing_payment_attempts_
 
 ALTER TABLE "billing_payment_transitions" ADD CONSTRAINT "billing_payment_transitions_attempt_id_billing_paym_a46bd8cc_fk" FOREIGN KEY ("attempt_id") REFERENCES "public"."billing_payment_attempts"("id") ON DELETE cascade ON UPDATE no action;
 
+ALTER TABLE "billing_webhook_destination_events" ADD CONSTRAINT "billing_webhook_destination_events_destination_id_b_ea6b711e_fk" FOREIGN KEY ("destination_id") REFERENCES "public"."billing_webhook_destinations"("id") ON DELETE cascade ON UPDATE no action;
+
+ALTER TABLE "billing_webhook_dispatches" ADD CONSTRAINT "billing_webhook_dispatches_destination_id_billing_w_0c33690c_fk" FOREIGN KEY ("destination_id") REFERENCES "public"."billing_webhook_destinations"("id") ON DELETE cascade ON UPDATE no action;
+
 CREATE INDEX "billing_notifications_status_index" ON "billing_notifications" USING btree ("status");
 
 CREATE INDEX "billing_payments_status_index" ON "billing_payments" USING btree ("status");
@@ -417,6 +466,18 @@ CREATE UNIQUE INDEX "billing_documents_document_id_document_type_version_unique"
 CREATE INDEX "billing_document_files_document_row_id_index" ON "billing_document_files" USING btree ("document_row_id");
 
 CREATE UNIQUE INDEX "billing_document_files_document_row_id_copy_unique" ON "billing_document_files" USING btree ("document_row_id","copy");
+
+CREATE UNIQUE INDEX "billing_webhook_calls_key_unique" ON "billing_webhook_calls" USING btree ("key");
+
+CREATE INDEX "billing_webhook_calls_status_index" ON "billing_webhook_calls" USING btree ("status");
+
+CREATE INDEX "billing_webhook_destination_events_event_type_index" ON "billing_webhook_destination_events" USING btree ("event_type");
+
+CREATE UNIQUE INDEX "billing_webhook_destination_events_destination__462497b4_unique" ON "billing_webhook_destination_events" USING btree ("destination_id","event_type");
+
+CREATE UNIQUE INDEX "billing_webhook_dispatches_destination_id_event_id_unique" ON "billing_webhook_dispatches" USING btree ("destination_id","event_id");
+
+CREATE INDEX "billing_webhook_dispatches_status_index" ON "billing_webhook_dispatches" USING btree ("status");
 
 CREATE INDEX "billing_workflow_runs_status_index" ON "billing_workflow_runs" USING btree ("status");
 

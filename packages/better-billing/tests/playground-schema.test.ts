@@ -19,9 +19,10 @@ import { invoicing } from '../src/plugins/invoicing/index.js'
 import { drizzleInvoicing } from '../src/plugins/invoicing/repository/drizzle/index.js'
 import { NotificationRejected } from '../src/plugins/notifications/contract/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
-import { payments } from '../src/plugins/payments/index.js'
+import { events as paymentEvents, payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { subscriptions } from '../src/plugins/subscriptions/index.js'
+import { webhooks } from '../src/plugins/webhooks/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
 
 /** L'application de l'essai réagit à un événement : d'où les tables d'événements. */
@@ -45,6 +46,7 @@ const trials: Readonly<Record<string, readonly Plugin[]>> = {
     workflows([]),
     money(),
     checkout({ url: 'http://127.0.0.1:6050/paiement' }),
+    webhooks({ secret: () => 'x', sends: paymentEvents }),
   ],
   notifications: [notifications({ channels: [] }), listening],
   subscriptions: [

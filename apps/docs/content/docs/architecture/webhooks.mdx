@@ -3,7 +3,7 @@ title: Plugin webhooks
 description: Recevoir les appels des services extérieurs et leur envoyer vos événements.
 ---
 
-<Status title="Proposé, à valider">Le plugin n'est pas codé. Le cœur est prêt : il ne connaît plus les webhooks. En attendant le plugin, `payments` reçoit encore les appels, à `/api/billing/payments/<prestataire>`, et rien n'est envoyé vers l'extérieur.</Status>
+<Status title="Implémenté">Codé et testé contre un faux réseau, pas encore avec un prestataire réel. Le mode d'emploi est dans le [guide](/docs/manual/webhooks).</Status>
 
 ## Ce que fait cette partie
 Le plugin `webhooks` est **facultatif**. Il fait deux choses :
@@ -18,7 +18,7 @@ Les paiements vivent sans lui : la tâche `payments.verify` demande aux prestata
 | Terme | Dans le code | Sens | Ne veut pas dire |
 | --- | --- | --- | --- |
 | Point de réception | `defineWebhook`, `receives` | une adresse chez vous, avec sa vérification et son traitement | une destination |
-| Plugin concerné | `consumer` | le plugin dont le métier est touché, `payments` | le plugin qui reçoit |
+| Chemin | `path` | la fin de l'adresse, choisie par le point de réception | le nom du plugin |
 | Appel reçu | `call` | un appel arrivé, authentique ou non | un événement publié |
 
 ### Envoi
@@ -76,32 +76,16 @@ Pour n'en prendre qu'un, importez-le du contrat : `import { PaymentSucceeded } f
 
 ## Recevoir
 ### Le point de réception
-Il est fourni par le paquet du service, et vous le remettez à `webhooks`, comme un flux à [`workflows`](./workflows). Il nomme les fonctions qu'il appelle ; le plugin concerné devient alors obligatoire.
+Il est fourni par le paquet du service, et vous le remettez à `webhooks`, comme un flux à [`workflows`](./workflows). Il choisit son chemin (`path`) et nomme les fonctions qu'il appelle ; leur plugin devient obligatoire. Il dit aussi comment vérifier (`verify`, qui voit l'URL, les en-têtes et le corps), lire (`parse`) et traiter (`handle`, qui rend la réponse : `status`, `statusCode`, `body`).
 
-```ts
-// @2nm-studio/better-billing-notchpay
-export const notchPayWebhook = ({ id = 'notchpay' } = {}) =>
-  defineWebhook({
-    consumer: 'payments',
-    name: id,
-    uses: [readWebhook, checkReference] as const,
-    // `payments` vérifie avec la clé du prestataire ; `null` : pas authentique.
-    read: async (ctx, { body, headers }) =>
-      await ctx.use(readWebhook)({ provider: id, body, headers }),
-    handle: async (ctx, { reference }) => {
-      await ctx.use(checkReference)({ provider: id, reference });
-    },
-  });
-```
-
-Aucune clé n'est donnée deux fois. Un second compte chez le même prestataire : `notchPayWebhook({ id: 'notchpay-demo' })`.
+Le cœur ne connaît pas les webhooks. La commande `webhooks.receive` déclare `http.accept` : à partir de la requête brute, elle rend l'appelant (`provider`), ou la réponse qui refuse.
 
 ### Le parcours d'un appel
 ```mermaid
 sequenceDiagram
   Service->>webhooks: POST préfixe/payments/notchpay
   webhooks->>billing_webhook_calls: enregistre (received)
-  webhooks->>payments: readWebhook
+  webhooks->>payments: checkSignature
   alt pas authentique
     webhooks->>billing_webhook_calls: rejected
     webhooks-->>Service: 401
@@ -110,7 +94,7 @@ sequenceDiagram
     webhooks->>payments: checkReference
     payments->>payments: demande l'état au prestataire, publie PaymentSucceeded
     webhooks->>billing_webhook_calls: processed ou failed
-    webhooks-->>Service: 200
+    webhooks-->>Service: réponse de handle
   end
 ```
 
@@ -126,7 +110,8 @@ sequenceDiagram
 
 | `status` | Quand | Reprise |
 | --- | --- | --- |
-| `received` | enregistré, pas encore traité | par la tâche |
+| `received` | enregistré, pas encore vérifié | non |
+| `verified` | authentique, pas encore traité | par la tâche |
 | `rejected` | pas authentique, ou point inconnu | non |
 | `processed` | le traitement a abouti | non |
 | `failed` | authentique, traitement en erreur | oui, puis à la main |
@@ -147,7 +132,7 @@ await admin.webhooks.createDestination({
 });
 ```
 
-Un événement absent de `sends` est refusé à l'enregistrement ; retiré de `sends` plus tard, il est ignoré.
+Un événement absent de `sends` est refusé à l'enregistrement.
 
 Ces fonctions sont aussi ouvertes en HTTP : une autre application peut s'enregistrer elle-même, sous vos politiques.
 
@@ -191,7 +176,7 @@ Celui qui enregistre une destination choisit où votre serveur envoie des requê
 | `removeDestination({ destinationId })` | la supprime, avec ses envois | `webhooks.manage` |
 | `listDestinations` | les destinations et leurs événements | `webhooks.read` |
 | `listEventTypes` | les événements de `sends` | `webhooks.read` |
-| `listAddresses({ consumer?, name? })` | les adresses à déclarer chez les services, une ou toutes ; `url` vaut `null` sans `publicUrl` | `webhooks.read` |
+| `listAddresses({ id? })` | les adresses à déclarer chez les services, une ou toutes ; `url` vaut `null` sans `publicUrl` | `webhooks.read` |
 | `listCalls({ status? })` | les appels reçus | `webhooks.read` |
 | `listDispatches({ destinationId?, status? })` | les envois | `webhooks.read` |
 
@@ -202,8 +187,7 @@ erDiagram
   billing_webhook_destinations ||--o{ billing_webhook_dispatches : recoit
   billing_webhook_calls {
     string key "unique"
-    string consumer
-    string name
+    string path
     json request
     string status
   }
@@ -225,22 +209,19 @@ erDiagram
 
 | Table | Colonnes | Unique |
 | --- | --- | --- |
-| `billing_webhook_calls` | `id`, `consumer`, `name`, `key`, `request`, `status`, `eventId?`, `error?`, `tries`, `receivedAt`, `processedAt?` | `key` : l'identifiant de l'appel, puis, une fois vérifié, le point et l'événement du service |
+| `billing_webhook_calls` | `id`, `path`, `key`, `request`, `status`, `error?`, `tries`, `reply?`, `receivedAt`, `processedAt?` | `key` : l'identifiant de l'appel, puis, une fois vérifié, le point et l'événement du service |
 | `billing_webhook_destinations` | `id`, `url`, `active`, `createdAt` | |
 | `billing_webhook_destination_events` | `id`, `destinationId`, `eventType` | `destinationId` et `eventType` |
 | `billing_webhook_dispatches` | `id`, `destinationId`, `eventId`, `eventType`, `payload`, `status` (`pending`, `sent`, `failed`), `tries`, `nextTryAt`, `lastError?`, `responseStatus?`, `createdAt`, `sentAt?` | `destinationId` et `eventId` |
 
-## Ce que cela change ailleurs
+## Ce que cela a changé ailleurs
 | Où | Quoi |
 | --- | --- |
-| Cœur (fait) | plus rien sur les webhooks ; une **entrée brute** générale : sous le préfixe d'un plugin, une requête qui n'est pas une de ses fonctions lui est remise telle quelle, sans appelant ni contrôle d'origine |
-| Cœur | `relativePath` et `basePath` sur chaque plugin ([règle d'adresse](./http#une-seule-règle-dadresse)) |
-| Cœur | `publicUrl`, et un plugin peut lire sa propre adresse |
-| `payments` | perd sa réception, `billing_webhooks` et `listWebhooks` ; gagne `readWebhook`, `checkReference` et `events` |
-| Autres plugins qui publient | gagnent `events` |
-| Paquet Notch Pay | gagne `notchPayWebhook` |
+| Cœur | plus rien sur les webhooks ; `http.accept` sur une commande, `relativePath`, `publicUrl`, `ctx.mount` |
+| `payments` | a perdu sa réception et `billing_webhooks` ; a gagné `checkSignature`, `checkReference` et `events` |
+| Paquet Notch Pay | exporte `notchPayWebhook` |
 
-Aucune notion nouvelle n'entre dans le cœur. La bibliothèque n'est pas en production : aucune donnée à reprendre. L'adresse de Notch Pay reste `/api/billing/webhooks/payments/notchpay`.
+`openapi` lit les adresses annoncées dans le registre ; il ne dépend pas de `webhooks`.
 
 ## Choix d'architecture
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
@@ -271,7 +252,3 @@ Aucune notion nouvelle n'entre dans le cœur. La bibliothèque n'est pas en prod
 
 ## Pas dans cette étape
 Purge et masquage des corps, rejeu et renvoi à la main, réponse propre à un service (appel d'essai).
-
-## À confirmer
-1. Les attentes entre les essais d'envoi et la limite de 10.
-2. En développement, une destination sur `localhost` : je propose une option `allowInsecureUrls`, fermée par défaut.

@@ -1,0 +1,118 @@
+---
+title: Webhooks
+description: Recevoir les appels d'un service, et envoyer vos événements à d'autres applications.
+---
+
+Le plugin `webhooks` est facultatif. Sans lui, la tâche `payments.verify` demande aux prestataires où en sont les paiements.
+
+## Composer
+```ts
+import { createBilling } from '@2nm-studio/better-billing';
+import { events as paymentEvents, payments } from '@2nm-studio/better-billing/payments';
+import { webhooks } from '@2nm-studio/better-billing/webhooks';
+import { notchPayProvider, notchPayWebhook } from '@2nm-studio/better-billing-notchpay';
+import { database } from './database.js'; // votre adaptateur
+import { secretFor } from './secrets.js'; // votre code
+
+export const billing = createBilling({
+  database,
+  publicUrl: 'https://app.exemple.com',
+  plugins: [
+    payments({
+      providers: [
+        notchPayProvider({
+          publicKey: process.env.NOTCHPAY_PUBLIC_KEY ?? '',
+          webhookHashKey: process.env.NOTCHPAY_HASH_KEY,
+        }),
+      ],
+    }),
+    webhooks({
+      receives: [notchPayWebhook()],
+      sends: paymentEvents,
+      secret: async ({ url }) => await secretFor(url),
+    }),
+  ],
+  policies: {
+    'webhooks.manage': ({ caller }) => caller.type === 'staff',
+    'webhooks.read': ({ caller }) => caller.type === 'staff',
+  },
+});
+```
+
+Lancez les tâches planifiées : `webhooks.retry` reprend les appels et les envois en échec.
+
+## Recevoir
+Déclarez chez Notch Pay l'adresse donnée par :
+
+```ts
+await billing.webhooks.listAddresses({});
+// [{ id: 'notchpay', title: 'Webhook notchpay',
+//    path: '/api/billing/webhooks/payments/notchpay',
+//    url: 'https://app.exemple.com/api/billing/webhooks/payments/notchpay' }]
+```
+
+Elle s'affiche aussi dans le document OpenAPI, sous « Webhooks ». `relativePath` et `basePath` de `webhooks` la déplacent ; `notchPayWebhook({ path: 'notchpay' })` change la fin. Un second compte : `notchPayWebhook({ id: 'notchpayDemo' })`.
+
+Chaque appel est enregistré avant d'être vérifié : `billing.webhooks.listCalls({ status: 'rejected' })`.
+
+## Écrire un point de réception
+```ts
+import { defineWebhook } from '@2nm-studio/better-billing/webhooks/contract';
+import { z } from 'zod';
+import { isFromBank } from './bank.js'; // votre vérification
+
+const paid = z.object({ id: z.string(), reference: z.string() });
+
+export const bankWebhook = defineWebhook({
+  id: 'bank',
+  path: 'bank/paid',
+  // La signature peut être dans url, headers ou body.
+  verify: (_ctx, { url, headers, body }) => isFromBank({ url, headers, body }),
+  // `id` sert à reconnaître un doublon.
+  parse: ({ body }) => {
+    const data = paid.parse(JSON.parse(body));
+    return { id: data.id, data };
+  },
+  // Traiter, puis dire quoi répondre.
+  handle: (_ctx, { data }) => ({
+    status: 'processed',
+    statusCode: 201,
+    body: { received: data.reference },
+  }),
+});
+```
+
+`handle` peut ne rien rendre : l'appel est noté `processed` et le service reçoit 200. S'il échoue, le service reçoit 200 et la tâche reprend, dix fois au plus. Un doublon reçoit la même réponse que la première fois. Pour appeler un autre plugin, nommez ses fonctions dans `uses` : il devient obligatoire.
+
+## Envoyer
+`sends` dit ce qui peut sortir ; chaque destination choisit parmi ces événements.
+
+```ts
+const admin = billing.$as({ type: 'staff', id: 'awa' });
+await admin.webhooks.listEventTypes({});
+await admin.webhooks.createDestination({
+  url: 'https://validation.exemple.com/hooks',
+  events: ['billing.payment.succeeded'],
+});
+```
+
+La destination reçoit l'événement (CloudEvents, type `billing.payment.succeeded.v1`) avec `x-billing-delivery` et `x-billing-signature: t=<secondes>,v1=<HMAC-SHA256 de "t.corps">`. Pour vérifier :
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export const isGenuine = (body: string, header: string, secret: string) => {
+  const [at, ...macs] = header.split(',').map((part) => part.slice(part.indexOf('=') + 1));
+  const expected = Buffer.from(createHmac('sha256', secret).update(`${at}.${body}`).digest('hex'));
+  return macs.some((mac) => mac.length === expected.length && timingSafeEqual(Buffer.from(mac), expected));
+};
+```
+
+`secret` rend une chaîne, ou deux pendant un changement. La bibliothèque n'en stocke aucune. Une réponse hors 2xx est réessayée après 1 min, 5 min, 30 min, 2 h, 6 h puis toutes les 12 h, dix essais en tout.
+
+`https` est exigé, et `localhost` comme les adresses privées sont refusés ; `allowInsecureUrls: true` les ouvre en développement.
+
+## Limites
+- Chaque destination reçoit les événements choisis de **toute** l'instance. Si plusieurs clients y partagent leurs données, ne les laissez pas enregistrer eux-mêmes des destinations.
+- Un nom de domaine qui désigne une adresse privée n'est pas détecté.
+- Sans [`backgroundTasks`](/docs/architecture/delivery), la commande qui publie attend le premier envoi, 10 secondes au plus.

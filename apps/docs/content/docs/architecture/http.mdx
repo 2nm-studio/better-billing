@@ -295,9 +295,7 @@ Aucune table. La bibliothèque ne garde ni session ni clé.
 | Refus métier | un code libre, statut 422 | codes déclarés dans le contrat | le plus court pour commencer | le document OpenAPI doit les lister |
 
 ## Une seule règle d'adresse
-<Callout type="warn">
-**Proposé, à valider. Rien n'est codé.** Aujourd'hui, `basePath` d'un plugin remplace toute son adresse, et ne déplace pas ses webhooks, qui restent sous `<basePath>/webhooks/plugin/nom`.
-</Callout>
+<Callout title="Implémenté">Vérifié par les tests du cœur.</Callout>
 
 Fonctions, pages et points de réception d'un plugin partent du même **préfixe**. L'application le choisit, plugin par plugin :
 

@@ -65,7 +65,7 @@ billing.$handler(request, { caller }) // `null` sans session
 await billing.$schedule(scheduler)
 ```
 
-Notch Pay vit dans son paquet, `@2nm-studio/better-billing-notchpay`. Déclarez chez eux `<basePath>/webhooks/payments/notchpay` sur votre domaine (`basePath` de `createBilling`, `/api/billing` par défaut). Cette adresse n'a pas d'appelant ; la signature est vérifiée.
+Notch Pay vit dans son paquet, `@2nm-studio/better-billing-notchpay`. Déclarez chez eux `/api/billing/webhooks/payments/notchpay` sur votre domaine ; il demande le plugin `webhooks` avec `notchPayWebhook()`. La signature est vérifiée.
 
 ## Depuis une autre application
 

@@ -18,6 +18,12 @@ payments({
 
 ## Webhook
 
-Avec `webhookHashKey`, déclarez chez Notch Pay `<basePath>/webhooks/payments/<identifiant>` sur votre
-domaine. `basePath` est celui de `createBilling` (`/api/billing` par défaut), `identifiant` celui du
-prestataire (`notchpay` par défaut). Le `basePath` d'un plugin ne déplace pas les webhooks.
+Ajoutez le plugin `webhooks` et remettez-lui le point de réception :
+
+```ts
+webhooks({ receives: [notchPayWebhook()] })
+```
+
+Avec `webhookHashKey`, déclarez chez Notch Pay `/api/billing/webhooks/payments/notchpay` sur votre
+domaine ; `billing.webhooks.listAddresses` donne l'adresse exacte. Sans le plugin, la tâche
+`payments.verify` demande l'état.

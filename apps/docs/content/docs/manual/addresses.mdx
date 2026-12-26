@@ -20,7 +20,7 @@ invoicing({ basePath: '/facturation' });
 // invoicing.get  →  GET /facturation/get
 ```
 
-Le SDK client et le document OpenAPI suivent : régénérez le SDK. Les **webhooks** ne bougent pas, ils restent sous `/api/billing/webhooks/…`. Deux plugins à la même adresse sont refusés au démarrage (`HTTP_ADDRESS_CONFLICT`).
+Le SDK client et le document OpenAPI suivent : régénérez le SDK. `relativePath` fait pareil sous l'adresse de base : `payments({ relativePath: '/encaissements' })` donne `/api/billing/encaissements`. Deux plugins à la même adresse sont refusés au démarrage (`HTTP_ADDRESS_CONFLICT`).
 
 ## Dans votre propre plugin
 

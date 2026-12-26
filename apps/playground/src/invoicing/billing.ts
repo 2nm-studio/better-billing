@@ -11,13 +11,15 @@ import { invoiceRemindersWorkflow } from '@2nm-studio/better-billing/invoicing/r
 import { notifications } from '@2nm-studio/better-billing/notifications'
 import type { EngineMessage } from '@2nm-studio/better-billing/notifications/contract'
 import { notificationChannel } from '@2nm-studio/better-billing/notifications/contract'
-import { payments } from '@2nm-studio/better-billing/payments'
+import { events as paymentEvents, payments } from '@2nm-studio/better-billing/payments'
 import {
   bankTransfer,
   manualProvider,
   mobileMoneyTransfer,
 } from '@2nm-studio/better-billing/payments/manual'
+import { webhooks } from '@2nm-studio/better-billing/webhooks'
 import { workflows } from '@2nm-studio/better-billing/workflows'
+import { notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
@@ -43,11 +45,19 @@ const AWA = { emails: [{ address: 'awa@example.com' }], firstName: 'Awa', lastNa
 const account = { country: 'CM', currencies: ['XAF', 'EUR'], holder: 'Clinique Akwa' }
 const wallet = { country: 'CM', currencies: ['XAF'], holder: 'Clinique Akwa' }
 
+/** Un secret d'essai, neuf à chaque chargement : aucun envoi ne quitte le navigateur. */
+const signing = crypto.randomUUID()
+
 export const billing = createBilling({
   advanced: { clock },
   policies: checkoutPolicies(),
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
+    webhooks({
+      receives: [notchPayWebhook(), notchPayWebhook({ id: 'notchpayDemo' })],
+      secret: () => signing,
+      sends: paymentEvents,
+    }),
     notifications({ channels: [email], from: 'facturation@clinique.example' }),
     // Le nom et l'adresse de chaque client, comme votre base les donnerait.
     directory({
