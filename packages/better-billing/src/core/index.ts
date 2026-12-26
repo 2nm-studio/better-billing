@@ -71,6 +71,7 @@ export type { CompositionCode } from './errors.js'
 export { CompositionError } from './errors.js'
 export type { ProcessFailure, ProcessReport } from './events/process.js'
 export type { Publish, PublishOptions } from './events/publish.js'
+export { staticFile } from './files.js'
 export type {
   Action,
   ActionKind,

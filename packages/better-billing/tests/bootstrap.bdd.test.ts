@@ -29,6 +29,7 @@ describeFeature(feature, ({ Scenario }) => {
         'isUniqueViolation',
         'NO_RESOURCE',
         'on',
+        'staticFile',
         'ValidationError',
       ])
     })

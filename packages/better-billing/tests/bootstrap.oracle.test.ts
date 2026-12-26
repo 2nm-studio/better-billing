@@ -27,6 +27,7 @@ oracleProperty({
     'isUniqueViolation',
     'NO_RESOURCE',
     'on',
+    'staticFile',
     'ValidationError',
   ],
   driver: async (_plan, observe) => {

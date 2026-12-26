@@ -62,6 +62,8 @@ export type SlotCalls<S extends SlotDefinition> = {
 export interface QueryContext<in Required = never, in Optional = never, Repository = unknown> {
   /** Lecture des tables du plugin. */
   readonly db: DbReader
+  /** L'adresse d'un fichier de `staticFile` ; toute autre valeur passe telle quelle. */
+  readonly fileUrl: (value: string) => string
   /** L'adresse du plugin ; `url` demande `publicUrl`. */
   readonly mount: { readonly path: string; readonly url: string | null }
   /** L'instant présent, donné par l'horloge de l'application. */

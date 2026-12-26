@@ -1,5 +1,6 @@
 /** Le règlement manuel : l'argent circule hors de la bibliothèque, une personne le constate. */
 import { z } from 'zod'
+import { refuseDataUri } from '../../../core/files.js'
 import type { FillerContext } from '../../../core/index.js'
 import { BillingError } from '../../../core/index.js'
 import type { CurrencyPolicy, ProviderCheckout } from '../contract/index.js'
@@ -55,6 +56,9 @@ const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
     return
   }
   const declared = methods ?? [single(options)]
+  for (const { logo } of declared) {
+    refuseDataUri(logo, 'manualProvider')
+  }
   assertDistinct(declared)
   return {
     options: (asked) =>

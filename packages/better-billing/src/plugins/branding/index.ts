@@ -1,4 +1,6 @@
 /** `branding` : la marque déclarée une fois, lue par les portails. */
+
+import { refuseDataUri } from '../../core/files.js'
 import type { MountOptions } from '../../core/index.js'
 import { definePlugin } from '../../core/index.js'
 import type { Brand } from './contract/index.js'
@@ -19,19 +21,26 @@ export interface BrandingOptions extends MountOptions {
   readonly brand: Brand | ((asked: Asked) => Brand | Promise<Brand>)
 }
 
-export const branding = ({ basePath, brand, relativePath }: BrandingOptions) =>
-  definePlugin(brandingApi.define([getBrand]), {
+export const branding = ({ basePath, brand, relativePath }: BrandingOptions) => {
+  refuseDataUri(typeof brand === 'function' ? undefined : brand.logo, 'branding')
+  return definePlugin(brandingApi.define([getBrand]), {
     basePath,
     relativePath,
     queries: {
       get: {
-        handler: async (_ctx, asked) => {
+        handler: async (ctx, asked) => {
           const declared = brandSchema.parse(
             typeof brand === 'function' ? await brand(asked) : brand,
           )
           const { primary, secondary = primary && secondaryOf(primary) } = declared
-          return { ...declared, ...(secondary && { secondary }) }
+          const { logo } = declared
+          return {
+            ...declared,
+            ...(logo && { logo: ctx.fileUrl(logo) }),
+            ...(secondary && { secondary }),
+          }
         },
       },
     },
   })
+}

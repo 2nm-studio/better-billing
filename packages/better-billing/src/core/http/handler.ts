@@ -7,6 +7,7 @@ import { AccessError, isRef } from '../access.js'
 import { BillingError } from '../billing-error.js'
 import type { PublishedRoute } from '../create-billing.js'
 import { CompositionError } from '../errors.js'
+import { PUBLIC_DIRECTORY, servedFile } from '../files.js'
 import type { Metadata } from '../hooks.js'
 import { ValidationError } from '../validation.js'
 import type { Accepting } from './accept.js'
@@ -143,6 +144,12 @@ export const httpHandler = (
   // Le préfixe le plus long d'abord : il est le plus précis.
   const entries = [...accepting].sort((a, b) => b.prefix.length - a.prefix.length)
 
+  const publicPrefix = `${basePathOf(options)}/${PUBLIC_DIRECTORY}/`
+  const fileAt = (method: string, pathname: string): Response | undefined =>
+    method === 'GET' && pathname.startsWith(publicPrefix)
+      ? servedFile(pathname.slice(publicPrefix.length))
+      : undefined
+
   type Found = OpenedOperation & {
     readonly params: ReadonlyMap<string, string>
     readonly rest: string
@@ -159,7 +166,7 @@ export const httpHandler = (
     }
   }
 
-  return async (request, { caller, metadata }) => {
+  const handle: HttpHandler = async (request, { caller, metadata }) => {
     const url = new URL(request.url)
     const found = find(request.method, url.pathname)
     // Une fonction passe avant ; sinon la commande qui reconnaît son appelant.
@@ -199,4 +206,8 @@ export const httpHandler = (
       return answerTo(error, accepted, route.operation)
     }
   }
+
+  // Un fichier public ne demande ni appelant ni origine.
+  return async (request, context) =>
+    fileAt(request.method, new URL(request.url).pathname) ?? (await handle(request, context))
 }

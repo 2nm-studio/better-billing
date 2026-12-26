@@ -88,7 +88,12 @@ export const payments = <
       // Sans adresse : les corps reçus portent des données de payeurs.
       checkSignature: { handler: async (_ctx, input) => await inbound.signed(offering(), input) },
       listOptions: {
-        handler: (_ctx, input) => collect.listOptions(offering(), input),
+        handler: (ctx, input) =>
+          collect.listOptions(offering(), input).map(({ logo, viaLogo, ...option }) => ({
+            ...option,
+            ...(logo && { logo: ctx.fileUrl(logo) }),
+            ...(viaLogo && { viaLogo: ctx.fileUrl(viaLogo) }),
+          })),
       },
       get: {
         access: {

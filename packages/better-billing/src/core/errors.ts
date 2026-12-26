@@ -1,5 +1,6 @@
 export type CompositionCode =
   | 'AUTHORIZE_ALREADY_SET'
+  | 'PUBLIC_FILE_INVALID'
   | 'COLUMN_DUPLICATE'
   | 'DATABASE_MISSING'
   | 'FIELD_INVALID'

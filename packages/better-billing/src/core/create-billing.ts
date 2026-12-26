@@ -37,6 +37,7 @@ import { processorOf, retryDelaysOf } from './events/process.js'
 import type { Clock } from './events/publish.js'
 import { counterFor } from './events/publish.js'
 import { publishes } from './events/tables.js'
+import { addressOfFile, publicPathsUnder } from './files.js'
 import type { ActionKind, ActionOrigin, Effect, Metadata, Running, Track } from './hooks.js'
 import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
@@ -95,8 +96,10 @@ export interface Registry {
   readonly pages: readonly PublishedPage[]
   /** Identifiants dans l'ordre de démarrage : dépendances d'abord. */
   readonly plugins: readonly string[]
-  /** Par plugin ouvert en HTTP, les préfixes de ses adresses. */
   readonly prefixes: Readonly<Record<string, readonly string[]>>
+  /** Par plugin ouvert en HTTP, les préfixes de ses adresses. */
+  /** Les fichiers de `staticFile` : à laisser passer sans authentification. */
+  readonly publicPaths: readonly string[]
   /** Les fonctions ouvertes en HTTP, telles que `$handler` les sert. */
   readonly routes: readonly PublishedRoute[]
   /** Les tables par nom logique, avec les noms du schéma ORM. */
@@ -596,6 +599,8 @@ const contextFor = (
   guard: Guard,
   now: Clock,
   mount: Mount,
+  /** Sous cette adresse sont les fichiers publics. */
+  filesPath: string,
 ) => {
   const { id } = plugin.contract
   const repository = resolveRepository(plugin, store)
@@ -642,6 +647,8 @@ const contextFor = (
     }
     const query = {
       db: database.db,
+      fileUrl: (value: string) =>
+        addressOfFile(value, { basePath: filesPath, publicUrl: mount.publicUrl }),
       mount,
       now,
       publicUrl: mount.publicUrl,
@@ -844,6 +851,7 @@ export function createBilling(
     },
 ): object {
   let { authorize } = options
+  const filesPath = basePathOf(options)
   let applicationApi: unknown
   const actions: PublishedAction[] = []
   const guard: Guard_ = (operation, context, rule) =>
@@ -964,6 +972,7 @@ export function createBilling(
       runtime ? guardOf(plugin, runtime) : unguarded,
       now,
       mountOf(plugin, options),
+      filesPath,
     )
     contexts.set(id, context)
     const functions = operationsOf(plugin).map((operation): readonly [string, Exposed] => {
@@ -1048,7 +1057,7 @@ export function createBilling(
     return { functions, id, instances }
   })
 
-  const basePath = basePathOf(options)
+  const basePath = filesPath
   let finished: Registry
   opened.push(
     ...openedPages(plugins, guard, (rest) => ({ basePath, registry: finished, rest }), track),
@@ -1180,6 +1189,7 @@ export function createBilling(
     actions: Object.freeze(actions),
     mounts: Object.freeze(mounts),
     prefixes: prefixesBy.all(),
+    publicPaths: Object.freeze(publicPathsUnder(filesPath)),
     pages: Object.freeze(pages),
     addresses: Object.freeze(addressesOf(receivers, base)),
     routes: Object.freeze(routes),
