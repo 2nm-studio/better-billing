@@ -310,8 +310,8 @@ Fonctions, pages et webhooks d'un plugin partent du même **préfixe**. L'applic
 
 ```ts
 createBilling({
-  basePath: '/api/billing',
-  publicUrl: 'https://app.exemple.com',
+  basePath: '/api/billing', // facultatif : c'est la valeur par défaut
+  publicUrl: 'https://app.exemple.com', // facultatif : sans elle, pas d'URL complète
   plugins: [payments({ providers, relativePath: '/encaissements' })],
 });
 // fonctions : /api/billing/encaissements/list
