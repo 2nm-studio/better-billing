@@ -21,7 +21,6 @@ jobs:
       id-token: write # provenance
     env:
       pnpm_config_registry: https://registry.npmjs.org/
-      PNPM_HOME: ${{ runner.temp }}/pnpm
     steps:
       - name: Checkout
         uses: actions/checkout@v4

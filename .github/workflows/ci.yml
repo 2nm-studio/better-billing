@@ -20,7 +20,6 @@ jobs:
       # La CI n'utilise jamais le registre local : cette variable passe avant la configuration
       # du dépôt, qui reste celle du développement. pnpm ne lit pas `npm_config_*`.
       pnpm_config_registry: https://registry.npmjs.org/
-      PNPM_HOME: ${{ runner.temp }}/pnpm
     steps:
       - name: Checkout
         uses: actions/checkout@v4
