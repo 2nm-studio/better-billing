@@ -1,9 +1,20 @@
 // Tout visiteur y est l'équipe. Une vraie application reconnaît la personne.
 import { billing } from './billing.js'
-import { seed } from './seed.js'
+import { simulate } from './simulate.js'
 
 billing.$authorize(({ caller }) => caller.id === 'sam')
-await seed(billing)
+const first = await simulate(billing)
+console.info('Simulation', first.done, first.failed)
+
+/** Ajoute de l'activité à la démonstration en cours : `?days=30&seed=3`. */
+export const more = async (request: Request): Promise<Response> => {
+  const { searchParams } = new URL(request.url)
+  const report = await simulate(billing, {
+    days: Math.min(Number(searchParams.get('days')) || 30, 365),
+    seed: Number(searchParams.get('seed')) || 1,
+  })
+  return Response.json(report)
+}
 
 export const answer = async (request: Request): Promise<Response> =>
   await billing.$handler(request, { caller: { id: 'sam', type: 'user' } })

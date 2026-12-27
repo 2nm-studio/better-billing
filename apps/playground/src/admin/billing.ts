@@ -23,6 +23,7 @@ import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
 import { notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
+import { clock } from './clock.js'
 import { ddl } from './ddl.js'
 import { patient, staff } from './people.js'
 import * as schema from './schema.js'
@@ -39,6 +40,7 @@ const signing = crypto.randomUUID()
 
 export const billing = createBilling({
   publicUrl: 'http://127.0.0.1:6050',
+  advanced: { clock },
   database: drizzleAdapter(drizzle(client, { schema }), { provider: 'pg', schema }),
   plugins: [
     webhooks({ receives: [notchPayWebhook()], secret: () => signing, sends: paymentEvents }),

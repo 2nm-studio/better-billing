@@ -91,6 +91,9 @@ const usedBy = <const Definitions extends readonly Workflow[]>(
   ),
 ]
 
+/** Lire les parcours : réservé à qui les suit. */
+const reading = { action: 'workflows.read' } as const
+
 export const workflows = <
   const Definitions extends readonly Workflow[],
   const Schema extends SchemaOptions = Record<never, never>,
@@ -135,6 +138,7 @@ export const workflows = <
     on: listenersOf(engine),
     queries: {
       describe: {
+        access: reading,
         handler: () =>
           definitions.map((one) => ({
             id: one.id,
@@ -150,6 +154,7 @@ export const workflows = <
           })),
       },
       getRun: {
+        access: reading,
         handler: async (ctx, { key, workflow }) => {
           const run = await ctx.db.find(runsTable, { key, workflow })
           if (!run) {
@@ -164,6 +169,7 @@ export const workflows = <
         },
       },
       listRuns: {
+        access: reading,
         handler: async (ctx, { limit, offset, status }) => [
           ...(await ctx.db.list(runsTable, {
             limit,

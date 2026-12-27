@@ -48,6 +48,16 @@ export const apiServer = (): Plugin => ({
   configureServer(server) {
     server.middlewares.use(async (request, response, next) => {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+      // La simulation écrit : seulement en POST, et seulement depuis cette machine.
+      if (
+        url.pathname === '/api/simulate' &&
+        request.method === 'POST' &&
+        !request.headers.origin
+      ) {
+        const { more } = await server.ssrLoadModule('/src/admin/demo.ts')
+        await send(response, await more(await requestOf(request)))
+        return
+      }
       if (ADMIN.test(url.pathname)) {
         await serveAdmin(server, request, response)
         return
