@@ -42,6 +42,7 @@ export const Layout = () => {
               {label}
             </NavLink>
           ))}
+          <a href="/api/billing/admin">Portail d’administration</a>
           <a href="/api/billing/reference">Référence API</a>
         </nav>
       </header>

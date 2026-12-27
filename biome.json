@@ -24,7 +24,7 @@
       "!backlog",
       "!openspec",
       "!design-better-billing-admin-portal",
-      "!packages/admin-portal/src/charts/evil",
+      "!packages/admin-portal/src/portal",
       "!.claude",
       "!!**/routeTree.gen.ts",
       "!!**/src/paraglide",

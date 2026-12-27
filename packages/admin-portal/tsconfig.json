@@ -8,5 +8,5 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "exclude": ["src/charts", "src/app/main.tsx"]
+  "exclude": ["src/portal"]
 }

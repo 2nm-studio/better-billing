@@ -19,5 +19,5 @@
     }
   },
   "include": ["src", "tests", "vitest.config.ts"],
-  "exclude": ["src/charts", "src/app/main.tsx"]
+  "exclude": ["src/portal"]
 }

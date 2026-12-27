@@ -13,17 +13,20 @@ const adminApi = contract('admin', 1, {
 /** La marque n'est pas ouverte à tous : le portail la prête à qui peut l'ouvrir. */
 const getAdminBrand = adminApi.query('brand', { input: z.object({}), output: brand })
 
-export type Section =
-  | 'audit'
-  | 'calls'
-  | 'customers'
-  | 'dispatches'
-  | 'invoices'
-  | 'payments'
-  | 'products'
-  | 'quotes'
-  | 'runs'
-  | 'subscriptions'
+/** Les sections qu'on peut retirer, et leur nom dans les écrans. */
+const SCREENS = {
+  audit: 'journal',
+  calls: 'messages',
+  customers: 'clients',
+  invoices: 'factures',
+  payments: 'paiements',
+  products: 'catalogue',
+  quotes: 'devis',
+  runs: 'parcours',
+  subscriptions: 'abonnements',
+} as const
+
+export type Section = keyof typeof SCREENS
 
 export interface AdminPortalOptions {
   /** `false` retire une section : ni écran, ni lien. */
@@ -39,11 +42,11 @@ export interface AdminPortalOptions {
 export const adminPortal = ({
   modules = {},
   relativePath,
-  subtitle = 'Administration',
+  subtitle,
   title,
 }: AdminPortalOptions = {}) => {
-  const hidden = new Set(
-    Object.entries(modules).flatMap(([section, shown]) => (shown ? [] : [section])),
+  const hidden = Object.entries(SCREENS).flatMap(([section, screen]) =>
+    modules[section as Section] === false ? [screen] : [],
   )
   return definePlugin(adminApi.define([getAdminBrand]), {
     ...(relativePath && { relativePath }),
@@ -58,18 +61,7 @@ export const adminPortal = ({
         action: 'admin.open',
         path: '*',
         serve: async (served) =>
-          await render(
-            {
-              actions: new Map(
-                served.registry.actions.map(({ action, operation }) => [operation, action]),
-              ),
-              billing: served.billing,
-              hidden,
-              subtitle,
-              title,
-            },
-            served,
-          ),
+          await render({ billing: served.billing, hidden, subtitle, title }, served),
       },
     },
     requires: [getBrand, searchProfiles],

@@ -10,12 +10,14 @@ const { output } = await build({
   build: {
     modulePreload: false,
     rolldownOptions: {
-      input: at('../src/app/main.tsx'),
+      input: at('../src/portal/main.tsx'),
       output: { codeSplitting: false },
     },
     write: false,
   },
   configFile: false,
+  // Les écrans importent leurs composants par `@/`.
+  resolve: { alias: { '@': at('../src/portal') } },
   define: { 'process.env.NODE_ENV': '"production"' },
   logLevel: 'warn',
   mode: 'production',
