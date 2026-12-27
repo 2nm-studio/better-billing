@@ -18,11 +18,6 @@ const own = (app: string, billing: { readonly $registry: Own['registry'] }): Own
 // Une route par famille d'essais, au fil des capacités livrées.
 const router = createBrowserRouter([
   {
-    // Hors du gabarit : la page de paiement seule.
-    lazy: async () => ({ Component: (await import('./invoicing/checkout-page.js')).PayerPage }),
-    path: '/paiement/:token',
-  },
-  {
     children: [
       { Component: CompositionPage, index: true },
       { Component: DataPage, path: 'donnees' },
@@ -40,17 +35,17 @@ const router = createBrowserRouter([
             import('./invoicing/page.js'),
             serverComposition(),
           ])
-          return { Component: InvoicingPage, handle: { app: 'Factures (serveur)', registry } }
+          return { Component: InvoicingPage, handle: { app: 'Factures', registry } }
         },
         path: 'factures',
       },
       {
         lazy: async () => {
-          const [{ CheckoutDemoPage }, { billing }] = await Promise.all([
-            import('./invoicing/checkout-page.js'),
-            import('./invoicing/billing.js'),
+          const [{ PortalPage }, registry] = await Promise.all([
+            import('./invoicing/portal-page.js'),
+            serverComposition(),
           ])
-          return { Component: CheckoutDemoPage, handle: own('Portail de paiement', billing) }
+          return { Component: PortalPage, handle: { app: 'Portail de paiement', registry } }
         },
         path: 'paiement',
       },

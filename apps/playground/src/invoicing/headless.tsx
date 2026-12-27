@@ -1,19 +1,8 @@
 // Headless : l'application dessine son écran et parle à Billing avec le jeton.
 
-import { createBillingClient } from '@2nm-studio/better-billing/client'
 import type { SubmitEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { billing } from './billing.js'
-
-/** Les mêmes requêtes qu'un navigateur enverrait ; ici le serveur est dans la page. */
-const remote = createBillingClient<typeof billing>({
-  api: {
-    'checkout.get': { method: 'GET', path: '/api/billing/checkout/get' },
-    'checkout.pay': { method: 'POST', path: '/api/billing/checkout/pay' },
-  },
-  fetch: async (url, init) => await billing.$handler(new Request(url, init), { caller: null }),
-  publicUrl: location.origin,
-})
+import { billingClient as remote } from '../factures/client.js'
 
 const read = async (sessionId: string, token: string) =>
   await remote.checkout.get({ sessionId }, { token })
@@ -127,19 +116,14 @@ export const HeadlessDemo = ({
     if (!session) {
       return
     }
-    await billing.payments.manual.confirm({ attemptId: attempt.current })
+    await remote.payments.manual.confirm({ attemptId: attempt.current })
     await refresh(session)
   }
   return (
-    <section>
-      <h2>Payer depuis votre propre écran</h2>
-      <p>
-        Votre application peut se passer de la page de Billing et dessiner la sienne (« headless »).
-        Ici, Awa paie par virement, sans quitter la page.
-      </p>
+    <>
       <p className="actions">
         <button onClick={open} type="button">
-          Essayer avec une nouvelle facture
+          Facturer Awa et ouvrir l’écran de paiement
         </button>
         {session && !shown ? (
           <button onClick={() => setShown(true)} type="button">
@@ -153,6 +137,6 @@ export const HeadlessDemo = ({
           Fermer
         </button>
       </dialog>
-    </section>
+    </>
   )
 }

@@ -34,7 +34,10 @@ export interface Input {
   readonly currency?: string
   readonly invoiceId?: string
   readonly number?: string
+  /** Le payeur peut verser une partie seulement. */
+  readonly partial?: boolean
   readonly quoteId?: string
+  readonly sessionId?: string
   readonly settlementId?: string
 }
 
@@ -58,17 +61,20 @@ const note = async (kind: 'credit-note' | 'debit-note', invoiceId: string) => {
 }
 
 interface Done {
+  readonly invoiceId?: string
   readonly message: string
   readonly note?: { id: string; number: string; type: 'credit-note' | 'debit-note' }
+  readonly quoteId?: string
+  readonly sessionId?: string
   readonly url?: string
 }
 
-const paymentLink = async (invoiceId: string): Promise<Done> => {
-  const { url } = await billing.checkout.createHostedSession({
-    partial: { minimumMinor: 10_000, mode: 'free' },
+const paymentLink = async (invoiceId: string, partial = true): Promise<Done> => {
+  const { sessionId, url } = await billing.checkout.createHostedSession({
+    ...(partial && { partial: { minimumMinor: 10_000, mode: 'free' as const } }),
     target: { id: invoiceId, type: 'invoice' },
   })
-  return { message: 'Lien de paiement prêt.', url }
+  return { message: 'Lien de paiement prêt.', sessionId, url }
 }
 
 export const actions: Record<string, (input: Input) => Promise<Done>> = {
@@ -90,7 +96,7 @@ export const actions: Record<string, (input: Input) => Promise<Done>> = {
   },
   convert: async ({ quoteId = '', number }) => {
     const invoice = await billing.invoicing.convertQuote({ idempotencyKey: key(), quoteId })
-    return { message: `${number} devient ${invoice.number}.` }
+    return { invoiceId: invoice.invoiceId, message: `${number} devient ${invoice.number}.` }
   },
   creditNote: ({ invoiceId = '' }) => note('credit-note', invoiceId),
   debitNote: ({ invoiceId = '' }) => note('debit-note', invoiceId),
@@ -101,17 +107,26 @@ export const actions: Record<string, (input: Input) => Promise<Done>> = {
       idempotencyKey: key(),
     })
     return {
+      invoiceId: invoice.invoiceId,
       message: `${invoice.number} émise : ${money(invoice.totalMinor, invoice.currency)}, dont TVA ${money(invoice.taxMinor, invoice.currency)}.`,
     }
   },
-  link: ({ invoiceId = '' }) => paymentLink(invoiceId),
-  phone: () => {
+  cancelLink: async ({ sessionId = '' }) => {
+    await billing.checkout.cancelSession({ sessionId })
+    return { message: 'Lien annulé : rouvrez-le pour voir ce qu’Awa voit.' }
+  },
+  link: ({ invoiceId = '', partial }) => paymentLink(invoiceId, partial),
+  phone: async () => {
     confirmOnPhone()
-    return Promise.resolve({ message: 'Paiement Notch Pay validé sur le téléphone simulé.' })
+    await billing.$runTask('payments.verify')
+    return { message: 'Awa a validé sur son téléphone ; le paiement est vérifié.' }
   },
   quote: async () => {
     const quote = await billing.invoicing.issueQuote({ ...stay, idempotencyKey: key() })
-    return { message: `${quote.number} proposé : ${money(quote.totalMinor, quote.currency)}.` }
+    return {
+      message: `${quote.number} proposé : ${money(quote.totalMinor, quote.currency)}.`,
+      quoteId: quote.quoteId,
+    }
   },
   refund: async ({ amountMinor = 0, currency = 'XAF', invoiceId, settlementId = '' }) => {
     const refund = await billing.invoicing.recordRefund({

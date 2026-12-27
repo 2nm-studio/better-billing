@@ -52,6 +52,8 @@ const Tools = () => {
         onClick={() =>
           start(async () => {
             await fetch('/app/reset', { method: 'POST' })
+            // Les scénarios en cours pointaient sur des données disparues.
+            localStorage.clear()
             location.reload()
           })
         }
