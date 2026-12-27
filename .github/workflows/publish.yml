@@ -53,7 +53,8 @@ jobs:
         run: pnpm typecheck
 
       - name: Test
-        run: pnpm test
+        # Turborepo ne transmet pas pnpm_config_registry aux tâches sans ce mode.
+        run: pnpm test --env-mode=loose
 
       # `publishConfig` vise le registre local et l'emporte sur toute option : on le réécrit ici.
       - name: Point the packages to npm
