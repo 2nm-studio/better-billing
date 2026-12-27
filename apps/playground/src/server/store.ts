@@ -60,6 +60,8 @@ export const erase = async (): Promise<void> => {
   mkdirSync(FILES, { recursive: true })
   for (const name of [
     'clock.json',
+    'hooks.json',
+    'receiver.json',
     'mailer.json',
     'organizations.json',
     'outbox.json',

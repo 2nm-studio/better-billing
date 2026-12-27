@@ -2,11 +2,10 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { JournalPage } from './composition/journal.js'
 import { serverComposition } from './composition/server.js'
 import { Layout } from './layout.js'
 import { AdminPage, ReferencePage, TemplatesPage } from './links.js'
-import { AccessPage, CompositionPage, DataPage, EventsPage, PaymentsPage } from './pages.js'
+import { AccessPage, CompositionPage, DataPage } from './pages.js'
 import './styles.css'
 
 // Une route par famille d'essais, au fil des capacités livrées.
@@ -16,9 +15,36 @@ const router = createBrowserRouter([
       { Component: CompositionPage, index: true },
       { Component: DataPage, path: 'donnees' },
       { Component: AccessPage, path: 'acces' },
-      { Component: PaymentsPage, path: 'paiements' },
-      { Component: EventsPage, path: 'evenements' },
-      { Component: JournalPage, path: 'journal' },
+      {
+        lazy: async () => {
+          const [{ PaymentsPage }, registry] = await Promise.all([
+            import('./scenarios/payments-page.js'),
+            serverComposition(),
+          ])
+          return { Component: PaymentsPage, handle: { app: 'Paiements', registry } }
+        },
+        path: 'paiements',
+      },
+      {
+        lazy: async () => {
+          const [{ EventsPage }, registry] = await Promise.all([
+            import('./scenarios/events-page.js'),
+            serverComposition(),
+          ])
+          return { Component: EventsPage, handle: { app: 'Événements', registry } }
+        },
+        path: 'evenements',
+      },
+      {
+        lazy: async () => {
+          const [{ JournalPage }, registry] = await Promise.all([
+            import('./scenarios/journal-page.js'),
+            serverComposition(),
+          ])
+          return { Component: JournalPage, handle: { app: 'Journal', registry } }
+        },
+        path: 'journal',
+      },
       { Component: TemplatesPage, path: 'apercu-gabarits' },
       { Component: AdminPage, path: 'portail-admin' },
       { Component: ReferencePage, path: 'reference-api' },

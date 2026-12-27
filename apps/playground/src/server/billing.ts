@@ -78,6 +78,8 @@ export const billing = createBilling({
   database: drizzleAdapter(drizzle(database, { schema }), { provider: 'pg', schema }),
   plugins: [
     webhooks({
+      // En développement seulement : la destination de la démonstration est sur ce poste.
+      allowInsecureUrls: true,
       receives: [notchPayWebhook(), notchPayWebhook({ id: 'notchpayDemo' })],
       secret: () => signing,
       sends: paymentEvents,
