@@ -26,6 +26,10 @@ jobs:
         # Dépôt en SHA-256 : actions/checkout ne retrouve pas le commit, on clone par le tag.
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
 
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
