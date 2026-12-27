@@ -56,7 +56,9 @@ export const Layout = () => {
           <p>
             {own ? `L'application de la page ${own.app}.` : "L'application partagée des essais."}
           </p>
-          <RegistryPanel key={own?.app} registry={own?.registry ?? billing.$registry} />
+          <div className="composed">
+            <RegistryPanel key={own?.app} registry={own?.registry ?? billing.$registry} />
+          </div>
         </aside>
         <div>
           <Outlet context={billing} />

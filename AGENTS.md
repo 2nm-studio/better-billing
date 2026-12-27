@@ -67,6 +67,7 @@ Si, en développant un module, une limite semble venir du cœur :
 - Playground : `pnpm --filter playground dev` sur le port 6050.
 - Base locale : `pnpm db:dev` sur `127.0.0.1:6433`, stockage git-ignoré dans `.pglite/`, `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:6433/postgres`.
 - E2E : `pnpm --filter @2nm-studio/e2e-suite run test:e2e` (tag `browser:fast`, cibles `moli-fast` et `moli-layout`).
+- La CI ne lance que les tests unitaires (`pnpm test`). Les tests E2E se lancent sur le poste, jamais dans la CI : ils épuisent les quotas.
 - Registre local : pnpr sur `127.0.0.1:7677`, voir `~/Projects/2nm-studio/ventures-apps/pnpr`. Le développement utilise ce registre via `.npmrc` ; la CI force le registre public.
 
 ## Ports

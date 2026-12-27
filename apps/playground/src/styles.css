@@ -8,7 +8,7 @@
   --muted: light-dark(oklch(0.45 0 0), oklch(0.74 0 0));
   --ok: light-dark(oklch(0.45 0.11 150), oklch(0.82 0.14 150));
   --error: light-dark(oklch(0.48 0.18 27), oklch(0.77 0.14 27));
-  --bar: 6rem;
+  --bar: 8.125rem;
   font:
     100% / 1.55 ui-sans-serif,
     system-ui,
@@ -147,16 +147,23 @@ pre {
   padding: 2rem 1.5rem 4rem;
 }
 
+/* La carte ne bouge pas avec la page : seule sa liste défile. */
 aside {
   position: sticky;
-  top: calc(var(--bar) + 1rem);
+  top: calc(var(--bar) + 2rem);
+  display: flex;
+  flex-direction: column;
   align-self: start;
-  /* 5rem : elle reste entière sous la barre jusqu'en bas de page. */
-  max-height: calc(100dvh - var(--bar) - 5rem);
+  max-height: calc(100dvh - var(--bar) - 6rem);
   padding: 1rem 1.25rem;
-  overflow-y: auto;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
+}
+
+.composed {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 aside ul {
@@ -432,7 +439,7 @@ th {
   aside {
     position: static;
     order: 2;
-    max-height: none;
+    max-height: 24rem;
   }
 
   .bar {
