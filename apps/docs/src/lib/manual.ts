@@ -1,5 +1,4 @@
 import { remarkHeading } from 'fumadocs-core/mdx-plugins/remark-heading'
-import { flattenTree } from 'fumadocs-core/page-tree'
 import { exportEpub } from 'fumadocs-epub'
 import rehypeStringify from 'rehype-stringify'
 import { remark } from 'remark'
@@ -40,26 +39,56 @@ const html = remark()
 
 const anchorOf = (url: string): string => `page${url.replaceAll('/', '-')}`
 const DOCS_LINK = /href="(?<url>\/docs[^"#]*)(?<hash>#[^"]*)?"/gu
+const LOCAL_ID = /(?<attribute>id="|href="#)(?!page-)/gu
+const SECTION_TITLE = /<h2 id="(?<id>[^"]*)">(?<title>[\s\S]*?)<\/h2>/gu
+
+type Node = ReturnType<typeof source.getPageTree>['children'][number]
+
+/** Le menu à plat : les rubriques et les pages, dans leur ordre. */
+const menu = (nodes: readonly Node[]): Node[] =>
+  nodes.flatMap((node) =>
+    node.type === 'folder' ? menu([...(node.index ? [node.index] : []), ...node.children]) : [node],
+  )
+
+/** Un chapitre et sa ligne de sommaire, avec ses sous-sections. */
+const chapterOf = async (page: Page, known: ReadonlySet<string>) => {
+  const anchor = anchorOf(page.url)
+  const body = String(await html.process(await markdownOf(page)))
+    // Deux chapitres peuvent avoir le même titre de section.
+    .replace(LOCAL_ID, `$<attribute>${anchor}-`)
+    // Un lien vers une page du manuel reste dans le PDF ; les autres perdent leur adresse.
+    .replace(DOCS_LINK, (_, url: string) => (known.has(url) ? `href="#${anchorOf(url)}"` : ''))
+  const sections = [...body.matchAll(SECTION_TITLE)]
+    .map((match) => `<li><a href="#${match.groups?.id}">${match.groups?.title}</a></li>`)
+    .join('')
+  return {
+    body: `<section id="${anchor}"><h1>${page.data.title}</h1>${body}</section>`,
+    entry: `<li><a class="chapter" href="#${anchor}">${page.data.title}</a><ul>${sections}</ul></li>`,
+  }
+}
 
 /** Le manuel en une seule page imprimable, avec son sommaire. */
 export const printableManual = async (): Promise<string> => {
-  const pages = flattenTree(source.getPageTree().children)
-    .map((node) => source.getNodePage(node))
-    .filter((page): page is Page => page !== undefined && inManual(page))
-  const known = new Set(pages.map((page) => page.url))
-  const chapters = await Promise.all(
-    pages.map(async (page) => {
-      const body = String(await html.process(await markdownOf(page)))
-      // Un lien vers une page du manuel reste dans le PDF ; les autres perdent leur adresse.
-      const linked = body.replace(DOCS_LINK, (_, url: string) =>
-        known.has(url) ? `href="#${anchorOf(url)}"` : '',
-      )
-      return `<section id="${anchorOf(page.url)}"><h1>${page.data.title}</h1>${linked}</section>`
+  const items = menu(source.getPageTree().children).map((node) => {
+    const page = source.getNodePage(node)
+    const heading = node.type === 'separator' ? String(node.name) : undefined
+    return { heading, page: page && inManual(page) ? page : undefined }
+  })
+  const known = new Set(items.flatMap(({ page }) => (page ? [page.url] : [])))
+  const parts = await Promise.all(
+    items.map(async ({ heading, page }) => {
+      if (page) {
+        return await chapterOf(page, known)
+      }
+      return { body: '', entry: heading ? `<li class="group">${heading}</li>` : '' }
     }),
   )
-  const contents = pages
-    .map((page) => `<li><a href="#${anchorOf(page.url)}">${page.data.title}</a></li>`)
-    .join('')
+  // Une rubrique sans chapitre du manuel derrière elle n'est pas écrite.
+  const entries = parts.filter(
+    ({ body }, index) => body !== '' || (parts[index + 1]?.body ?? '') !== '',
+  )
+  const contents = entries.map(({ entry }) => entry).join('')
+  const chapters = parts.map(({ body }) => body).join('')
   return `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${TITLE}</title>
 <style>
 @page { size: A4; margin: 18mm 16mm 20mm; @bottom-center { content: counter(page); font: 9pt sans-serif; color: #666 } }
@@ -67,6 +96,11 @@ body { font: 10.5pt/1.55 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif
 h1, h2, h3, h4 { line-height: 1.25; break-after: avoid }
 h1 { font-size: 20pt } h2 { font-size: 14pt; margin-top: 1.6em } h3 { font-size: 11.5pt }
 section { break-before: page }
+nav ul { list-style: none; padding-left: 0; margin: 0 }
+nav ul ul { padding-left: 14pt; font-size: 9pt; columns: 2 }
+nav li { break-inside: avoid }
+nav .chapter { display: inline-block; margin-top: 6pt; font-weight: 600 }
+nav .group { margin-top: 14pt; font-size: 9pt; font-weight: 700; text-transform: uppercase; color: #555 }
 pre { background: #f5f5f5; padding: 8pt; font-size: 8.5pt; white-space: pre-wrap; overflow-wrap: anywhere }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em }
 table { border-collapse: collapse; width: 100%; font-size: 9pt }
@@ -76,7 +110,7 @@ blockquote { margin: 1em 0; padding: .2em 1em; background: #f5f5f5; border-radiu
 a { color: #0b57d0; text-decoration: none }
 </style>
 <header><h1>${TITLE}</h1><p>Généré à partir de la documentation.</p></header>
-<nav><h2>Sommaire</h2><ol>${contents}</ol></nav>${chapters.join('')}`
+<nav><h2>Sommaire</h2><ul>${contents}</ul></nav>${chapters}`
 }
 
 export const writeEpub = (outputPath: string): Promise<unknown> =>
