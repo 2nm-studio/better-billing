@@ -20,7 +20,7 @@ Trois documents au départ : la **facture**, le **reçu** et le **devis**, chacu
 | Document | `document` | la forme remise d'une facture, d'un reçu ou d'un devis | la facture elle-même, qui continue de vivre (payée, annulée) |
 | Contenu figé | `content` | les données du document au moment où il devient définitif | l'état courant |
 | Gabarit | `template` | le fichier qui met le contenu en page : composant JSX ou fichier `.typ` | un calcul : il n'invente aucun montant |
-| Version de gabarit | `templateVersion` | le nom que porte un gabarit | la version du paquet |
+| Nom de gabarit | `templateName` | le nom du thème, ou du vôtre | une version |
 | Moteur de rendu | `renderer` | ce qui fabrique le fichier | le gabarit |
 | Fichier | `file` | le PDF conservé | une vue recalculée à chaque lecture |
 | Stockage | `storage` | où les PDF sont rangés (dossier, S3…) | la base de données |
@@ -92,12 +92,12 @@ Un gabarit est donné par son **format et sa valeur**, ou par un **fichier** don
 
 ```ts
 import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
-import { reactPdfRenderer } from '@2nm-studio/better-billing-react-pdf'
-import { typstRenderer } from '@2nm-studio/better-billing-typst'
+import { reactRenderer } from '@2nm-studio/better-billing-invoicing-templates/react-pdf'
+import { typstRenderer } from '@2nm-studio/better-billing-invoicing-templates/typst'
 import Receipt from './receipt.jsx'
 
 invoicing({
-  renderers: [typstRenderer(), reactPdfRenderer()], // ceux dont vous avez besoin
+  renderers: [typstRenderer(), reactRenderer()], // ceux dont vous avez besoin
   templates: {
     invoice: { file: './invoice.typ', version: 'clinique-2' },          // .typ : Typst
     receipt: { format: 'jsx', value: Receipt, version: 'clinique-1' },  // React PDF
@@ -176,7 +176,7 @@ Les deux empreintes utilisent Web Crypto : aucune dépendance.
 ```ts
 const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
 // { status: 'ready', fileName: 'FAC-000001.pdf', contentType: 'application/pdf',
-//   base64: '…', contentHash, fileHash, templateVersion }
+//   base64: '…', contentHash, fileHash, templateName }
 
 return new Response(Buffer.from(file.base64, 'base64'), {
   headers: { 'content-type': file.contentType },
@@ -203,7 +203,7 @@ erDiagram
 | | `content`, `contentHash` | contenu figé et son empreinte |
 | `billing_document_files` | `documentRowId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
 | | `storageKey`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
-| | `templateVersion`, `producedAt` | avec quoi il a été produit |
+| | `templateName`, `producedAt` | avec quoi il a été produit |
 
 ## Choix d'architecture
 

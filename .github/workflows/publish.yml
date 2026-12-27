@@ -79,5 +79,5 @@ jobs:
             --filter @2nm-studio/better-billing \
             --filter @2nm-studio/better-billing-admin-portal \
             --filter @2nm-studio/better-billing-notchpay \
-            --filter @2nm-studio/better-billing-react-pdf \
+            --filter @2nm-studio/better-billing-invoicing-templates \
             stage publish --no-git-checks --provenance

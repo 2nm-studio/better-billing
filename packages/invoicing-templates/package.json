@@ -1,0 +1,64 @@
+{
+  "name": "@2nm-studio/better-billing-invoicing-templates",
+  "version": "0.6.0",
+  "description": "Better Billing — les gabarits des documents, pour React PDF et Typst.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2nm-studio/better-billing.git",
+    "directory": "packages/invoicing-templates"
+  },
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    "./react-pdf": {
+      "types": "./dist/react-pdf/index.d.ts",
+      "import": "./dist/react-pdf/index.js"
+    },
+    "./typst": {
+      "types": "./dist/typst/index.d.ts",
+      "import": "./dist/typst/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "fonts",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing": "workspace:*",
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@react-pdf/renderer": "4.9.2",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "react": "19.3.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing": "workspace:^",
+    "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
+    "@react-pdf/renderer": "^4.9.2",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@myriaddreamin/typst-ts-node-compiler": {
+      "optional": true
+    },
+    "@react-pdf/renderer": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
+  }
+}

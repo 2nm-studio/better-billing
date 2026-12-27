@@ -27,7 +27,7 @@ afterEach(async () => {
 })
 
 const renderer = (): DocumentRenderer => {
-  const template = { format: 'jsx' as const, value: 'any', version: 'default-1' }
+  const template = { format: 'jsx' as const, value: 'any', name: 'default-1' }
   return {
     defaults: {
       'credit-note': template,

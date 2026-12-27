@@ -1,35 +1,41 @@
 // Les documents du playground : dessinés par le serveur de développement, gardés en mémoire.
 import type {
-  DocumentKind,
   DocumentRenderer,
   DocumentStorage,
   TemplateFormat,
 } from '@2nm-studio/better-billing/invoicing'
 
-const remote = (format: TemplateFormat): DocumentRenderer => {
-  const builtIn = (kind: DocumentKind) => ({ format, value: kind, version: 'default-1' })
-  return {
-    defaults: {
-      'credit-note': builtIn('credit-note'),
-      'debit-note': builtIn('debit-note'),
-      invoice: builtIn('invoice'),
-      quote: builtIn('quote'),
-      receipt: builtIn('receipt'),
-      refund: builtIn('refund'),
-    },
-    format,
-    render: async (template, data) => {
-      const response = await fetch(`/pdf/${format}/${String(template.value)}`, {
-        body: JSON.stringify(data),
-        method: 'POST',
-      })
-      if (!response.ok) {
-        throw new Error(`PDF : ${response.status}`)
-      }
-      return new Uint8Array(await response.arrayBuffer())
-    },
-  }
+const KINDS = ['invoice', 'quote', 'receipt', 'credit-note', 'debit-note', 'refund'] as const
+
+// La page ne dessine pas : un thème ne porte ici que les noms que le serveur connaît.
+const theme = (format: TemplateFormat, name: string) => ({
+  documents: Object.fromEntries(
+    KINDS.map((kind) => [kind, { format, name, value: `${name}/${kind}` }]),
+  ) as DocumentRenderer['defaults'],
+  name,
+})
+
+export const themes = {
+  aurora: theme('jsx', 'aurora'),
+  citrine: theme('typst', 'citrine'),
+  onyx: theme('typst', 'onyx'),
+  orion: theme('jsx', 'orion'),
 }
+
+const remote = (format: TemplateFormat): DocumentRenderer => ({
+  defaults: themes[format === 'jsx' ? 'aurora' : 'citrine'].documents,
+  format,
+  render: async (template, data) => {
+    const response = await fetch(`/pdf/${format}/${String(template.value)}`, {
+      body: JSON.stringify(data),
+      method: 'POST',
+    })
+    if (!response.ok) {
+      throw new Error(`PDF : ${response.status}`)
+    }
+    return new Uint8Array(await response.arrayBuffer())
+  },
+})
 
 export const react = remote('jsx')
 export const typst = remote('typst')

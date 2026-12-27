@@ -24,7 +24,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../composition/clock.js'
 import { ddl } from './ddl.js'
-import { memoryStorage, react, typst } from './documents.js'
+import { memoryStorage, react, themes, typst } from './documents.js'
 import { notchPayDemo, notchPaySandbox } from './notchpay-demo.js'
 import * as schema from './schema.js'
 
@@ -82,7 +82,7 @@ export const billing = createBilling({
       repository: { drizzle: drizzleInvoicing },
       storage: memoryStorage,
       taxes: { vat: { label: 'TVA', rateBp: 1925 } },
-      templates: { quote: { format: 'typst', value: 'quote', version: 'default-1' } },
+      templates: { invoice: themes.orion, quote: themes.onyx, receipt: themes.citrine },
       variables: { payment: 'Par Mobile Money ou à la caisse.', terms: 'Acompte à l’admission.' },
     }),
     workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] })]),

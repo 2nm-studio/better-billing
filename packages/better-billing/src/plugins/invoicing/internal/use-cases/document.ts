@@ -50,7 +50,7 @@ interface Produced {
   readonly bytes: number
   readonly fileHash: string
   readonly storageKey: string
-  readonly templateVersion: string
+  readonly templateName: string
   readonly version: Version
 }
 
@@ -94,7 +94,7 @@ const draw = async (options: InvoicingOptions, version: Version): Promise<Produc
     bytes: bytes.length,
     fileHash,
     storageKey,
-    templateVersion: drawer.template.version,
+    templateName: drawer.template.name,
     version,
   }
 }
@@ -105,7 +105,7 @@ const keep = async (ctx: Context, produced: readonly Produced[], again: boolean)
   }
   const producedAt = ctx.now().toISOString()
   await ctx.transaction(async (tx) => {
-    for (const { bytes, fileHash, storageKey, templateVersion, version } of produced) {
+    for (const { bytes, fileHash, storageKey, templateName, version } of produced) {
       // biome-ignore lint/performance/noAwaitInLoops: une transaction, écriture après écriture
       const last = await lastFile(tx, version.id)
       if (last && !again) {
@@ -118,7 +118,7 @@ const keep = async (ctx: Context, produced: readonly Produced[], again: boolean)
         producedAt,
         size: bytes,
         storageKey,
-        templateVersion,
+        templateName,
       })
       const { contentHash, documentId, documentType } = version
       await tx.publish(
@@ -183,7 +183,7 @@ export const getDocument = async (
     fileName: `${number.replaceAll(/[\\/]/gu, '-')}.pdf`,
     state,
     status: 'ready' as const,
-    templateVersion: file.templateVersion,
+    templateName: file.templateName,
     version,
   }
 }

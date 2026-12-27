@@ -10,7 +10,7 @@ export const t=(s:string)=>host.messages?.[locale]?.[s]??s
 export const money=(n:number,c:string)=>new Intl.NumberFormat(locale,{style:'currency',currency:c,currencyDisplay:'code'}).format(n)
 export const date=(v:string)=>new Date(v).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric'})
 export const day=(i=0)=>{let d=new Date();d.setDate(d.getDate()+i);return d.toLocaleDateString('sv-SE')}
-export const names=['Vue d’ensemble','Annuaire','Factures','Devis','Avoirs et débits','Encaissements','Paiements','Liens de paiement','Messages prestataires','Catalogue','Plans','Offres','Abonnements','Droits','Places','Consommations','Workflows','Exécutions','Journal','Remboursements']
+export const names=['Vue d’ensemble','Annuaire','Factures','Devis','Avoirs et débits','Encaissements','Paiements','Sessions Checkout','Messages prestataires','Catalogue','Plans','Offres','Abonnements','Droits','Places','Consommations','Workflows','Exécutions','Journal','Remboursements']
 export const ids='accueil clients factures devis corrections encaissements paiements liens messages catalogue plans offres abonnements droits places consommations workflows parcours journal remboursements'.split(' ')
 export const modules='home directory invoicing invoicing invoicing invoicing payments checkout payments catalog subscriptions subscriptions subscriptions entitlements entitlements entitlements workflows workflows auditor invoicing'.split(' ')
 export const allowed=(i:number)=>!host.hidden?.includes(ids[i])&&!host.absent?.includes(modules[i])

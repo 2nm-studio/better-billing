@@ -106,7 +106,7 @@ import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
 plugins: [directory(people), branding({ brand }), adminPortal()]
 ```
 
-Documents PDF : `@2nm-studio/better-billing-react-pdf`.
+Documents PDF : `@2nm-studio/better-billing-invoicing-templates`.
 
 Pour contribuer : [CONTRIBUTING](https://github.com/2nm-studio/better-billing/blob/develop/CONTRIBUTING.md).
 

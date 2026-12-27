@@ -484,6 +484,8 @@ export type {
   Signatory,
   Template,
   TemplateFormat,
+  Templates,
+  Theme,
 } from './documents.js'
 
 export {

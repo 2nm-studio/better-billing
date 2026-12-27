@@ -24,7 +24,7 @@ afterEach(async () => {
 
 /** Le « PDF » est la donnée reçue par le gabarit. */
 const fakeRenderer = () => {
-  const template = { format: 'jsx' as const, value: 'any', version: 'default-1' }
+  const template = { format: 'jsx' as const, value: 'any', name: 'default-1' }
   const renderer: DocumentRenderer & { broken: boolean } = {
     broken: false,
     defaults: {

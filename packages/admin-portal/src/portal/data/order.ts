@@ -2,7 +2,7 @@ import {Row} from './model'
 const groups:[string,string][]=[
  ['createDraft updateDraft replace createQuoteDraft updateQuoteDraft','recipient currency dueOn validUntil lines discount taxes issuer context'],
  ['issueCreditNote issueDebitNote','reason lines'],
- ['record declare startAttempt createSession','payer target amountMinor currency method provider reference expiresInDays partial fields returnUrl note'],
+ ['record declare startAttempt createSession','payer target amountMinor currency method provider reference partial expiresInDays fields returnUrl note'],
  ['recordPayment recordAdvance','recipient paymentId amountMinor currency context'],
  ['createProduct updateProduct addFeature','name kind productKey key type unit'],
  ['createPlan publishPlanVersion','name visibility products price every per seats existingSubscribers'],

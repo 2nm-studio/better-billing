@@ -24,12 +24,12 @@ const fakeRenderer = (): DocumentRenderer & { broken: boolean } => {
   const renderer: DocumentRenderer & { broken: boolean } = {
     broken: false,
     defaults: {
-      invoice: { format: 'jsx' as const, value: 'invoice', version: 'default-1' },
-      quote: { format: 'jsx' as const, value: 'quote', version: 'default-1' },
-      receipt: { format: 'jsx' as const, value: 'receipt', version: 'default-1' },
-      'credit-note': { format: 'jsx' as const, value: 'credit-note', version: 'default-1' },
-      'debit-note': { format: 'jsx' as const, value: 'debit-note', version: 'default-1' },
-      refund: { format: 'jsx' as const, value: 'refund', version: 'default-1' },
+      invoice: { format: 'jsx' as const, value: 'invoice', name: 'default-1' },
+      quote: { format: 'jsx' as const, value: 'quote', name: 'default-1' },
+      receipt: { format: 'jsx' as const, value: 'receipt', name: 'default-1' },
+      'credit-note': { format: 'jsx' as const, value: 'credit-note', name: 'default-1' },
+      'debit-note': { format: 'jsx' as const, value: 'debit-note', name: 'default-1' },
+      refund: { format: 'jsx' as const, value: 'refund', name: 'default-1' },
     },
     format: 'jsx' as const,
     render: (template: { value?: unknown }, data: unknown) => {
@@ -151,7 +151,7 @@ describe('the document of an invoice', () => {
       contentType: 'application/pdf',
       fileName: 'FAC-20270115-0001.pdf',
       status: 'ready',
-      templateVersion: 'default-1',
+      templateName: 'default-1',
     })
     expect(readBack(ready).data).toMatchObject({
       colors: { primary: '#4338CA' },
@@ -287,7 +287,7 @@ describe('when something is down or missing', () => {
 
   it('refuses at start a template no renderer can draw', () => {
     expect(() =>
-      invoicing({ templates: { invoice: { file: './invoice.typ', version: '1' } } }),
+      invoicing({ templates: { invoice: { file: './invoice.typ', name: '1' } } }),
     ).toThrow(refusal('SETTINGS_INVALID'))
   })
 })

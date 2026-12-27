@@ -1,0 +1,15 @@
+name: Bug
+description: Quelque chose ne marche pas comme prévu
+labels: [ bug ]
+body:
+  - type: input
+    attributes: { label: Version de Better Billing }
+    validations: { required: true }
+  - type: input
+    attributes: { label: "Base de données et adaptateur", placeholder: "PostgreSQL, Drizzle" }
+  - type: textarea
+    attributes: { label: Ce qui se passe, description: Et ce que vous attendiez. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Reproduction, description: Le plus petit code qui montre le problème. }
+    validations: { required: true }

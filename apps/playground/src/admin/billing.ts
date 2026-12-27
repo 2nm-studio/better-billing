@@ -20,8 +20,8 @@ import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
 import { webhooks } from '@2nm-studio/better-billing/webhooks'
 import { workflows } from '@2nm-studio/better-billing/workflows'
 import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
+import { reactRenderer } from '@2nm-studio/better-billing-invoicing-templates/react-pdf'
 import { notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
-import { reactPdfRenderer } from '@2nm-studio/better-billing-react-pdf'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { memoryStorage } from '../invoicing/documents.js'
@@ -53,7 +53,7 @@ export const billing = createBilling({
       defaultCurrency: 'XAF',
       defaultTaxes: { document: [], lines: ['vat'] },
       issuer: { details: { name: 'Clinique Akwa' }, ref: { id: 'akwa', type: 'company' } },
-      renderers: [reactPdfRenderer()],
+      renderers: [reactRenderer()],
       repository: { drizzle: drizzleInvoicing },
       storage: memoryStorage,
       taxes: { vat: { label: 'TVA', rateBp: 1925 } },

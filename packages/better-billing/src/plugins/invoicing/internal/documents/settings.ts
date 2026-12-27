@@ -9,6 +9,7 @@ import type {
   Logo,
   Template,
   TemplateFormat,
+  Templates,
 } from '../../contract/documents.js'
 
 export interface DocumentOptions {
@@ -27,7 +28,7 @@ export interface DocumentOptions {
     | undefined
   readonly renderers?: readonly DocumentRenderer[] | undefined
   readonly storage?: DocumentStorage | undefined
-  readonly templates?: Readonly<Partial<Record<DocumentKind, Template>>> | undefined
+  readonly templates?: Templates | undefined
   readonly variables?: Variables | undefined
 }
 
@@ -64,7 +65,11 @@ export const drawerOf = (
   { renderers = [], templates }: DocumentOptions,
   kind: DocumentKind,
 ): { readonly renderer: DocumentRenderer; readonly template: Template } | undefined => {
-  const template = templates?.[kind] ?? renderers[0]?.defaults[kind]
+  const chosen = templates?.[kind]
+  const template =
+    chosen && 'documents' in chosen
+      ? chosen.documents[kind]
+      : (chosen ?? renderers[0]?.defaults[kind])
   if (!template) {
     return
   }

@@ -2,6 +2,8 @@ import {Label} from '@/components/ui/label'
 import {Input} from '@/components/ui/input'
 import {Button} from '@/components/ui/button'
 import React,{useState} from 'react'
+import {Trash2} from 'lucide-react'
+import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from './ui/input-group'
 import {Combobox, ComboboxInput, ComboboxList, ComboboxItem, ComboboxContent,
  ComboboxEmpty, ComboboxChips, ComboboxChip, ComboboxChipsInput, useComboboxAnchor} from './ui/combobox'
 import {fuzzyMatch} from '../lib/fuzzy'
@@ -37,5 +39,11 @@ export function Picker({id,name,label,items,required,initial,multiple=false,onPi
  </div>
 }
 export function Amounts(){
-const [values,set]=useState(['',''])
-return <fieldset><legend>Échéances</legend>{values.map((x,i)=><Label key={i}>Montant {i+1}<Input name={'Tranche '+(i+1)} required type="number" min="0.01" step="0.01" value={x} onChange={e=>set(values.map((v,j)=>i===j?e.target.value:v))}/></Label>)}<Button variant="ghost" size="portal" type="button" onClick={()=>set([...values,''])}>Ajouter une échéance</Button>{values.length>2&&<Button variant="ghost" size="portal" type="button" onClick={()=>set(values.slice(0,-1))}>Retirer la dernière échéance</Button>}<input type="hidden" name="Échéances" value={values.join(',')}/></fieldset>}
+const [rows,set]=useState(()=>[0,1].map(id=>({id,value:''})))
+return <fieldset><legend>Échéances</legend>{rows.map((row,i)=><div key={row.id} className="installment">
+ <Label htmlFor={'installment-'+row.id}>Montant {i+1}</Label>
+ <InputGroup>
+  <InputGroupInput id={'installment-'+row.id} name={'Tranche '+(i+1)} required type="number" min="0.01" step="0.01" value={row.value} onChange={e=>{const value=e.target.value;set(all=>all.map(x=>x.id===row.id?{...x,value}:x))}}/>
+  <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={'Supprimer l’échéance '+(i+1)} title={rows.length>2?'Supprimer':'Il faut au moins deux échéances'} disabled={rows.length<=2} onClick={()=>set(all=>all.filter(x=>x.id!==row.id))}><Trash2/></InputGroupButton></InputGroupAddon>
+ </InputGroup>
+</div>)}<Button variant="ghost" size="portal" type="button" onClick={()=>set(all=>[...all,{id:all.at(-1)!.id+1,value:''}])}>Ajouter une échéance</Button><input type="hidden" name="Échéances" value={rows.map(x=>x.value).join(',')}/></fieldset>}

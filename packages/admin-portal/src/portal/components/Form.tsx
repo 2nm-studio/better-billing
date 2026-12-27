@@ -11,7 +11,7 @@ import {DatePicker} from './DatePicker'
 import {AppDialog} from './AppDialog'
 import React,{useEffect,useRef,useState} from 'react'
 import './plan-form.css'
-import {db,actions,Row,t,host,money,sourcesOf,unsettled} from '../data/model'
+import {db,actions,Row,t,host,money,sourcesOf,unsettled,date} from '../data/model'
 import {describeClient} from '../data/directory'
 import {execute} from '../data/execute'
 import {Details,go} from '../screens/Views'
@@ -38,7 +38,8 @@ const [title,fields]=actions[a]
 // Ce que la fiche donne déjà ne se saisit pas : sans rien d'autre, une seule confirmation.
 const given=(f:string)=>!!r&&(f==='key'&&a!=='addFeature'&&a!=='start'||['attemptId','invoiceId','quoteId','offerId','subscriptionId','periodId','planId','stepId','sessionId','productKey'].includes(f.replace('?',''))&&a!=='cancel'&&!(a==='activatePeriod'))
 const bare=fields.every(given),[review,R]=useState<Row|undefined>(()=>bare?{v:{},ls:[],ps:[],k:crypto.randomUUID()}:undefined),[error,E]=useState(''),[link,L]=useState(''),[copied,C]=useState(false)
-const [products,P]=useState<Row[]>(r?.Produits||[{}]),[partial,B]=useState(''),[details,D]=useState(false)
+const [products,P]=useState<Row[]>(r?.Produits||[{}]),[partial,B]=useState(''),[object,O]=useState(''),[details,D]=useState(false)
+const payable=db[2].find(x=>x.Facture===object)
 const plans=db[10].filter(x=>x.État==='Actif').map(x=>x.Nom+' · '+x.Version)
 const selects:Row={Genre:['Bien','Service'],Type:['Activation','Capacité','Consommable','Valeur'],Visibilité:['Public','Privé'],Attribution:['Manuelle','Automatique'],Réattribution:['Libre','Fin de période'],'Abonnés actuels':['Conserver la version','Migrer au renouvellement'],'Par place':['Oui','Non'],Rythme:['Jour','Semaine','Mois','Année'],Plan:plans,Workflow:db[16].map(x=>x.Workflow),Partiel:['Libre','Échéances'],Partage:['Par place','Places mises en commun','Par client'],'Remise à zéro':['Jour','Semaine','Mois','Année'],'Moyen de remboursement':['Espèces','Mobile Money','Virement','Autre']}
 if(a!=='produceDocument')selects.Version=plans
@@ -53,9 +54,9 @@ const refs:Row={Émetteur:directory,Client:directory,Bénéficiaire:r&&a==='rele
 const fieldId=(a==='createSession'?'payment-link':a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))+'-'+(({Client:'client',Bénéficiaire:'beneficiary',Produit:'product',Fonctionnalité:'feature',Objet:'object',Devise:'currency'} as Record<string,string>)[k]||k.normalize('NFD').replace(/[^a-zA-Z0-9]/g,'').toLowerCase())
 if(k==='Clé')return <Label key={name}>{t(k)}{required?' *':''}<Input name={name} data-od-id={fieldId} required={required} defaultValue={defaultValue} onBlur={e=>{e.currentTarget.value=slug(e.currentTarget.value)}}/></Label>
 if(a==='addFeature'&&k==='Unité')return <Label key={name}>{t(k)}<Input key={String(acceptsUnit(featureType))} name={name} data-od-id="add-feature-unit" disabled={!acceptsUnit(featureType)}/></Label>
-if(refs[k])return <Picker id={prefix?undefined:fieldId} key={name} name={name} label={t(k)} required={required} initial={defaultValue} items={refs[k]} multiple={['Taxes','Bénéficiaires'].includes(k)} describe={['Client','Bénéficiaire','Bénéficiaires','Émetteur'].includes(k)?(v:string)=>describeClient(v,db,host):undefined}/>
+if(refs[k])return <Picker id={prefix?undefined:fieldId} key={name} name={name} label={t(k)} required={required} initial={defaultValue} onPick={k==='Objet'?(value:string|null)=>O(value||''):undefined} items={refs[k]} multiple={['Taxes','Bénéficiaires'].includes(k)} describe={['Client','Bénéficiaire','Bénéficiaires','Émetteur'].includes(k)?(v:string)=>describeClient(v,db,host):undefined}/>
 if(type==='date'||type==='datetime-local')return <DatePicker key={name} label={t(k)} name={name} required={required} defaultValue={defaultValue} time={type==='datetime-local'}/>
-return <Label key={name}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value);if(a==='addFeature'&&k==='Type')setFeatureType(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
+return <Label key={name} className={k==='Adresse de retour'?'wide':undefined}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value);if(a==='addFeature'&&k==='Type')setFeatureType(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
 function group(k:string,data:Row[],set:any,keys:string[],required:boolean){
 return <fieldset><legend>{t(k)}</legend>{data.map((x,n)=><div key={n} className="fields">{keys.map(key=>input(key.replace('?',''),!key.endsWith('?')&&required,x[key.replace('?','')]??(key==='Quantité'?1:''),k+n+'|'))}{data.length>1&&<Button variant="ghost" size="portal" type="button" onClick={()=>set(data.slice(0,-1))}>{t('Retirer la dernière ligne')}</Button>}</div>)}<Button variant="ghost" size="portal" type="button" className="secondary" onClick={()=>set([...data,{}])}>{t(k==='Lignes'?'Ajouter une ligne':'Ajouter un produit')}</Button></fieldset>}
 function field(raw:string){
@@ -71,7 +72,7 @@ case 'every':if(offer)return <>{input('Fréquence',false,base?.Fréquence??caden
 return <>{input('Fréquence',required,required?1:'')}{input('Rythme',required)}</>
 case 'price':return <>{input('Prix',required,base?.Prix)}{input('Devise',required,base?.Devise||'XAF')}</>
 case 'releaseMoney':return Number(r?.Payé)>0?<Label className="wide"><Checkbox name="releaseMoney" value="oui" required/> {t('Je confirme : les')} {money(r.Payé,r.Devise)} {t('encaissés sur cette facture sont libérés et redeviennent disponibles pour')} {r.Client}.</Label>:null
-case 'partial':return <>{input('Partiel')}{partial==='Libre'?input('Minimum'):partial?<Amounts/>:null}</>
+case 'partial':return <>{input('Partiel')}{payable&&<dl className="wide object-detail">{[['Client',payable.Client],['Total',money(payable.Total,payable.Devise)],['Reste dû',money(payable['Reste dû'],payable.Devise)],['Échéance',payable.Échéance?date(payable.Échéance):'—']].map(([label,value])=><div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>}{partial==='Libre'?input('Minimum'):partial?<Amounts/>:null}</>
 }
 if(k==='invoiceId'&&!r)return input('Facture',true)
 return label?input(label,required,k==='workflow'?db[16][0].Workflow:k==='currency'?r?.Devise||'XAF':k==='quantity'?1:k==='source'?(r?.Facture||r?.Reçu||sourcesOf(r?.Client||'')[0]||''):k==='amountMinor'&&a==='recordRefund'?String(Number(r?.['Trop-perçu']||r?.Disponible||0)||''):k==='key'&&a==='addFeature'?'':r?.[label]??'','',k==='anchorOn'?'date':''):null}

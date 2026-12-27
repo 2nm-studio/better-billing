@@ -249,10 +249,15 @@ Factures, reçus et devis ont un PDF, rangé dans **votre** stockage. Installez 
 
 ```ts
 import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
-import { reactPdfRenderer } from '@2nm-studio/better-billing-react-pdf'
+import {
+  reactRenderer,
+  reactTemplates,
+} from '@2nm-studio/better-billing-invoicing-templates/react-pdf'
 
 invoicing({
-  renderers: [reactPdfRenderer()],
+  renderers: [reactRenderer()],
+  // Un thème par document ; sans ligne, c’est `aurora`.
+  templates: { quote: reactTemplates.orion },
   storage: folderStorage('./documents'),
   // facultatifs
   logo: 'https://exemple.com/logo.png', // ou data:, octets, ou ({ issuer }) => …

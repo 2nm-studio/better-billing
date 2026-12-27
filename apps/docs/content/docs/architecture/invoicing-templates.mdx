@@ -3,8 +3,8 @@ title: Gabarits et thèmes
 description: Un seul paquet pour les gabarits de documents, des thèmes importés et vérifiés par TypeScript.
 ---
 
-<Status type="warn">
-  **À valider, pas codé.** Aujourd’hui, les gabarits sont dans deux paquets, `better-billing-react-pdf` et `better-billing-typst`, et chacun n’a qu’un style. Voir [Documents PDF](/docs/architecture/invoicing-documents).
+<Status type="success">
+Validée et codée. Thèmes fournis : `aurora` et `orion` (React PDF), `citrine` et `onyx` (Typst).
 </Status>
 
 ## Ce que fait cette partie
@@ -22,13 +22,13 @@ invoicing({
   renderers: [typstRenderer(), reactRenderer()],
   storage,
   templates: {
-    refund: reactTemplates.default, // un thème fourni
+    refund: reactTemplates.orion, // un thème fourni
     invoice: { file: './invoice.typ', name: 'clinique' }, // votre fichier
   },
 });
 ```
 
-Ici, la facture vient de votre fichier, le remboursement du thème React PDF, et les quatre autres documents du thème `default` de Typst, le premier moteur.
+Ici, la facture vient de votre fichier, le remboursement du thème React PDF, et les quatre autres documents du thème `citrine` de Typst, le premier moteur.
 
 ## Vocabulaire
 
@@ -46,12 +46,19 @@ Un thème est un objet. Il porte son nom, son format et un gabarit par document 
 
 ```ts
 export const reactTemplates = {
-  default: theme('default', { invoice, quote, receipt, 'credit-note': creditNote /* … */ }),
-  aurora: theme('aurora', { invoice: auroraInvoice, quote: auroraQuote }),
+  aurora: theme('aurora', { invoice, quote, receipt /* … les six */ }),
+  orion: theme('orion', { invoice, quote, receipt /* … les six */ }),
 };
 ```
 
-`aurora` est un exemple : la première livraison n’apporte que `default`, dans chaque moteur, avec les six documents.
+| Thème | Moteur | Style |
+| --- | --- | --- |
+| `aurora` | React PDF | aéré, blocs arrondis |
+| `orion` | React PDF | registre : bandeau, tableau rayé |
+| `citrine` | Typst | lettre : centré, empattements, ocre |
+| `onyx` | Typst | grille : colonne d’identité, grandes graisses |
+
+Les quatre couvrent les six documents. Le premier de chaque moteur (`aurora`, `citrine`) dessine ce que vous ne choisissez pas. Un thème que vous écrivez peut n’en couvrir qu’une partie.
 
 Un thème ne dessine que ce qu’il couvre. Demander `refund: reactTemplates.aurora` est signalé par TypeScript, et l’application refuse de démarrer (`SETTINGS_INVALID`).
 
@@ -60,7 +67,7 @@ Un thème ne dessine que ce qu’il couvre. Demander `refund: reactTemplates.aur
 ```mermaid
 flowchart TD
   A[Un document à produire] --> B{Une ligne dans templates ?}
-  B -- non --> C[thème default du premier moteur]
+  B -- non --> C[premier thème du premier moteur]
   B -- oui --> D{Thème ou fichier ?}
   D -- fichier --> E[votre gabarit]
   D -- thème --> F{Couvre ce document ?}
@@ -142,7 +149,7 @@ C’est une rupture : une application existante change ses imports, ses options,
 
 ## Ce qui n’est pas dans cette étape
 
-Des thèmes au-delà de `default`, un thème appliqué à tous les documents en une ligne, des thèmes publiés par des tiers.
+Un thème appliqué à tous les documents en une ligne, des thèmes publiés par des tiers.
 
 ## Ordre de construction
 

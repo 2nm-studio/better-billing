@@ -28,12 +28,12 @@ pnpm add @2nm-studio/better-billing zod
 
 Tous portent la même version.
 
-| Paquet                                    | Ce qu'il ajoute                                           |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `@2nm-studio/better-billing`              | le cœur et les plugins ci-dessus                          |
-| `@2nm-studio/better-billing-admin-portal` | le portail d’administration, servi à `/api/billing/admin` |
-| `@2nm-studio/better-billing-notchpay`     | le prestataire de paiement Notch Pay                      |
-| `@2nm-studio/better-billing-react-pdf`    | le rendu PDF des documents                                |
+| Paquet                                           | Ce qu'il ajoute                                           |
+| ------------------------------------------------ | --------------------------------------------------------- |
+| `@2nm-studio/better-billing`                     | le cœur et les plugins ci-dessus                          |
+| `@2nm-studio/better-billing-admin-portal`        | le portail d’administration, servi à `/api/billing/admin` |
+| `@2nm-studio/better-billing-notchpay`            | le prestataire de paiement Notch Pay                      |
+| `@2nm-studio/better-billing-invoicing-templates` | les gabarits des documents (React PDF, Typst)             |
 
 ## L'idée
 

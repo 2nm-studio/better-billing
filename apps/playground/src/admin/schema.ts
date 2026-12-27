@@ -403,7 +403,7 @@ export const billing_document_files = pgTable(
     producedAt: timestamp('produced_at', { precision: 3 }).notNull(),
     size: integer('size').notNull(),
     storageKey: text('storage_key').notNull(),
-    templateVersion: text('template_version').notNull(),
+    templateName: text('template_name').notNull(),
   },
   (table) => [
     index('billing_document_files_document_row_id_index').on(table.documentRowId),

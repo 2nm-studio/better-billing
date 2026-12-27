@@ -250,6 +250,6 @@ export const DocumentOutput = z.object({
   fileName: Text.optional(),
   state: z.enum(['open', 'paid', 'voided']),
   status: z.enum(['pending', 'ready']),
-  templateVersion: Text.optional(),
+  templateName: Text.optional(),
   version: z.number().int(),
 })

@@ -306,6 +306,9 @@ importers:
       '@2nm-studio/better-billing-digest':
         specifier: workspace:*
         version: link:../../packages/digest
+      '@2nm-studio/better-billing-invoicing-templates':
+        specifier: workspace:*
+        version: link:../../packages/invoicing-templates
       '@2nm-studio/better-billing-notchpay':
         specifier: workspace:*
         version: link:../../packages/notchpay
@@ -315,6 +318,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 0.6.3
         version: 0.6.3
+      '@myriaddreamin/typst-ts-node-compiler':
+        specifier: 0.7.0
+        version: 0.7.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@prisma/client@7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))(typescript@7.1.2))(@types/pg@8.23.1)(mysql2@3.27.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(prisma@7.10.1(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2))
@@ -331,12 +337,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@2nm-studio/better-billing-react-pdf':
-        specifier: workspace:*
-        version: link:../../packages/react-pdf
-      '@2nm-studio/better-billing-typst':
-        specifier: workspace:*
-        version: link:../../packages/typst
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -592,27 +592,14 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
-  packages/notchpay:
+  packages/invoicing-templates:
     devDependencies:
       '@2nm-studio/better-billing':
         specifier: workspace:*
         version: link:../better-billing
-
-  packages/notes:
-    dependencies:
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@2nm-studio/better-billing':
-        specifier: workspace:*
-        version: link:../better-billing
-
-  packages/react-pdf:
-    devDependencies:
-      '@2nm-studio/better-billing':
-        specifier: workspace:*
-        version: link:../better-billing
+      '@myriaddreamin/typst-ts-node-compiler':
+        specifier: 0.7.0
+        version: 0.7.0
       '@react-pdf/renderer':
         specifier: 4.9.2
         version: 4.9.2(react@19.3.1)
@@ -632,6 +619,22 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/notchpay:
+    devDependencies:
+      '@2nm-studio/better-billing':
+        specifier: workspace:*
+        version: link:../better-billing
+
+  packages/notes:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@2nm-studio/better-billing':
+        specifier: workspace:*
+        version: link:../better-billing
+
   packages/scheduler-croner:
     dependencies:
       croner:
@@ -644,25 +647,6 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  packages/typst:
-    dependencies:
-      '@myriaddreamin/typst-ts-node-compiler':
-        specifier: 0.7.0
-        version: 0.7.0
-    devDependencies:
-      '@2nm-studio/better-billing':
-        specifier: workspace:*
-        version: link:../better-billing
-      '@types/node':
-        specifier: 26.6.12
-        version: 26.6.12
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))

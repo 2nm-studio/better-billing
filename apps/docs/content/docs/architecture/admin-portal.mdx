@@ -110,7 +110,7 @@ Ceux du layout fourni :
 | | Annuaire | `directory` |
 | Facturation | Factures, Devis, Avoirs et débits, Encaissements, Remboursements | `invoicing` |
 | Paiements | Paiements | `payments` |
-| Paiements | Liens de paiement | `checkout` |
+| Paiements | Sessions Checkout | `checkout` |
 | Offres et abonnements | Catalogue | `catalog` |
 | Offres et abonnements | Plans, Offres, Abonnements | `subscriptions` |
 | Accès | Droits, Places, Consommations | `entitlements` |
@@ -122,7 +122,7 @@ Ceux du layout fourni :
 - **Webhooks, dès la V1.** En entrée : l'adresse à donner à chaque prestataire, les appels reçus, leur état et ce qui est gardé en base. En sortie : enregistrer, modifier et retirer une destination, choisir ses événements, suivre chaque envoi.
 - **Une section, une liste, un détail.** La liste se cherche et se filtre ; le détail porte les actions permises.
 - **Une action, un formulaire** tiré du contrat de la fonction : ses champs sont ceux de la fonction.
-- **Liens de paiement.** On choisit ce qui se paie, la durée, le paiement en plusieurs fois et l'adresse de retour. Le montant, la devise et le payeur viennent de la cible : le formulaire ne les demande pas. Voir [checkout](./checkout).
+- **Sessions Checkout.** On choisit ce qui se paie, la durée, le paiement en plusieurs fois et l'adresse de retour. Le montant, la devise et le payeur viennent de la cible : le formulaire ne les demande pas. Voir [checkout](./checkout).
 - **Paiements.** Une tentative que personne ne confirme passe à « expirée » ; elle se distingue d'un échec.
 - **Facturation.** Le remboursement part d'un trop-perçu ou d'un encaissement, et donne sa pièce de caisse. Annuler ou remplacer une facture payée demande de libérer l'argent. Voir [invoicing](./invoicing).
 - **Annuaire.** La fiche montre les champs remplis et signale ceux qui manquent pour facturer. Voir [directory](./directory).

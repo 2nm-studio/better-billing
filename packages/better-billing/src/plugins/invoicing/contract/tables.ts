@@ -186,7 +186,7 @@ export const documentFilesTable = invoicingApi.table(
     producedAt: field.timestamp(),
     size: field.integer(),
     storageKey: field.string(),
-    templateVersion: field.string(),
+    templateName: field.string(),
   },
   { indexes: [{ fields: ['documentRowId', 'copy'], unique: true }] },
 )

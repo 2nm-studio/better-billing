@@ -11,9 +11,18 @@ export interface Template {
   readonly file?: string | undefined
   /** Absent : déduit de l'extension de `file`. */
   readonly format?: TemplateFormat | undefined
+  /** Le nom du thème, ou celui de votre gabarit : il est gardé avec chaque PDF. */
+  readonly name: string
   readonly value?: unknown
-  readonly version: string
 }
+
+/** Des gabarits d'un même style. Il ne dessine que les documents qu'il couvre. */
+export interface Theme<Covered extends DocumentKind = DocumentKind> {
+  readonly documents: Readonly<Record<Covered, Template> & Partial<Record<DocumentKind, Template>>>
+  readonly name: string
+}
+
+export type Templates = { readonly [Kind in DocumentKind]?: Template | Theme<Kind> | undefined }
 
 export interface DocumentRenderer {
   readonly defaults: Readonly<Record<DocumentKind, Template>>
