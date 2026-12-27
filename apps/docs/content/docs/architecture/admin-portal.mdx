@@ -4,9 +4,9 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Validé, en cours">
-**Fait** : vue d'ensemble avec ses graphiques (déplaçables, masquables), factures (annuler), devis, paiements (confirmer, refuser), abonnements, catalogue, clients, appels reçus, envois, automatisations, journal. Un écran n'apparaît que si son plugin est installé. **Reste** : droits d'usage, liens de paiement, les autres gestes (avoirs, remboursements, devis, renvois), thème, essais sur Hono, TanStack Start et Express, manuel.
+**Fait** : les écrans lisent les vraies données et leurs gestes agissent : annuaire, facturation, paiements, liens, catalogue, plans, offres, abonnements, droits, places, consommations, workflows, journal, vue d'ensemble. Un écran n'apparaît que si son plugin est installé et si vous avez le droit de le lire. **Reste** : adresses de réception et destinations des webhooks, thème, essais sur Hono, TanStack Start et Express, manuel.
 
-Le portail est rendu et servi par Billing, livré compilé dans son paquet. Vous ne donnez aucune adresse au navigateur : `basePath` et `relativePath` se règlent sur le serveur, comme pour la page de paiement.
+Le portail est servi par Billing, livré compilé dans son paquet. Vous ne donnez aucune adresse au navigateur : `basePath` et `relativePath` se règlent sur le serveur, comme pour la page de paiement.
 </Status>
 
 ## Ce que fait cette partie
@@ -55,33 +55,26 @@ Non installé, le portail ne pèse rien, ni sur le serveur ni dans le navigateur
 | Langue de repli | `fallbackLocale` | la langue que le layout sait toujours montrer | la même pour tous les layouts |
 | Appelant | `caller` | la personne que votre middleware reconnaît | un compte du portail |
 
-## Rendu côté serveur
-
+## Où s'exécute quoi
 <Mermaid
   chart={`sequenceDiagram
   participant N as Navigateur
-  participant A as Votre serveur
-  participant P as Admin portal
+  participant P as Admin portal (votre serveur)
   participant B as Better Billing
-  N->>A: GET .../admin/invoices
-  A->>P: $handler(requête, caller)
-  P->>B: billing.$as(caller).invoicing.list
-  B-->>P: les factures, ou un refus
-  P-->>N: HTML déjà rempli
-  N->>P: navigation suivante
-  P->>B: le même loader, sur le serveur
-  P-->>N: les données`}
+  N->>P: GET .../admin
+  P->>B: les lectures, au nom de la personne
+  B-->>P: les lignes, ou un refus
+  P-->>N: la page et ses lignes
+  N->>P: POST d'un geste
+  P->>B: la fonction, au nom de la personne
+  B-->>P: résultat ou refus
+  N->>P: relit les lignes`}
 />
 
-- **Tout s'exécute sur votre serveur** : les `loader` et les `action` de chaque écran. Le navigateur affiche, puis demande au serveur le résultat du loader suivant.
-- **React Router en mode « data »**, rendu serveur : `createStaticHandler` et `createStaticRouter`. L'adresse de montage (`basename`) est donnée à chaque démarrage, sans recompiler.
-- **Pré-construit** : le serveur et le navigateur du portail sont compilés à la publication.
-- **Aucun passe-droit** : un loader appelle `billing.$as(caller)`, sous `authorize`.
-- **Selon les plugins** : un plugin absent n'apparaît pas.
-
-Essai fait le 27/12 : deux adresses de montage, rendu HTML, liens, loader et action exécutés sur le serveur. Reste à prouver sur Hono, TanStack Start et Express, avec le plugin réel.
-
-Le mode « framework » de React Router fait la même chose, mais fixe l'adresse de montage à la compilation : écarté.
+- **Le serveur lit et agit.** Chaque lecture et chaque geste passent par `authorize`, au nom de la personne connectée.
+- **Le navigateur affiche.** L'interface React est compilée à la publication et livrée dans le paquet ; votre application n'installe rien et ne compile rien.
+- **Adresses réglées sur le serveur** : `basePath` et `relativePath`. Le navigateur n'en connaît aucune d'avance.
+- **Limite connue** : chaque écran charge ses lignes les plus récentes (500 au plus) ; recherche et filtres portent sur celles-là. Une pagination côté serveur sera nécessaire au-delà.
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
 
@@ -147,12 +140,8 @@ Ceux du layout fourni :
 Les choix de la personne restent dans son navigateur : `react-grid-layout` n'est qu'une préférence d'affichage.
 
 ### Chiffres et graphiques
-
-- Les calculs se font sur le serveur, en base, sans charger les lignes.
-- Chaque graphique est autonome : masqué, il n'est pas calculé. Des calculs proches peuvent partager une requête.
+- Ils se calculent dans le navigateur, à partir des lignes chargées, et ont donc la même limite.
 - Les montants ne se mélangent jamais d'une devise à l'autre. Une section absente ne propose aucun indicateur.
-- Les indicateurs de la maquette sont des exemples : la liste retenue sera écrite ici, tirée du vrai modèle de données.
-- Quand la maquette contredit le modèle ou se comprend mal, l'écran est réorganisé.
 
 ## Mode IA
 À venir, sans date. Une barre latérale de discussion : la personne demande, le portail agit.
@@ -187,41 +176,15 @@ Chaque layout annonce les langues qu'il connaît et sa langue de repli.
 
 Les dates, les nombres et les montants suivent la langue montrée. Les libellés de vos [types](./directory) aussi.
 
-## Ce qu'il manque aux plugins
+## Ce que le portail demande à `authorize`
+Une action refusée retire son bouton ; une lecture refusée retire son écran. Les lectures réservées à l'équipe ont leur propre nom d'action :
 
-| Plugin | À ouvrir ou à ajouter |
+| Action | Ce qu'elle ouvre |
 | --- | --- |
-| `invoicing` | en HTTP : brouillons, émission, annulation, remplacement, avoirs, débits, devis, règlements, avances, remboursements, production de document ; la liste des avoirs et des notes de débit |
-| `catalog` | en HTTP : lire, créer, modifier, publier et archiver |
-| `checkout` | en HTTP : créer un lien (`createHostedSession`) et l'annuler ; une liste des liens |
-| `subscriptions` | la liste des plans et des offres, privés compris |
-| `workflows` | en HTTP : tout (aucune route aujourd'hui) ; les champs demandés au démarrage dans `describe` |
-| `directory` | en HTTP : lire une fiche et les types (seule la recherche est ouverte) |
-| `branding` | en HTTP : lire la marque |
-| plusieurs | les références qui ont une activité ; les compteurs et les séries des graphiques |
-
-Déjà ouverts : droits et places, abonnements et offres, paiement manuel (déclarer, confirmer, refuser), messages reçus (`webhooks.listCalls`), journal.
-
-Ces fonctions restent fermées tant que `authorize` ne les ouvre pas.
-
-## Données et écrans
-
-La maquette mêle écrans et données factices. Le portail garde ses composants et ses styles, et remplace sa couche de données. Une section se décrit dans un seul fichier :
-
-```ts
-export const invoices = section({
-  id: 'invoices',
-  plugin: 'invoicing',
-  // runs on the server, as the caller
-  load: ({ billing }) => billing.invoicing.list({}),
-  row: (invoice) => ({ title: invoice.number, amount: invoice.totalMinor }),
-  actions: ['invoicing.void', 'invoicing.issueCreditNote'],
-});
-```
-
-- Un écran ne connaît aucune fonction de Billing : il reçoit des lignes et des actions permises.
-- Un champ change : on modifie la description de sa section. Les types viennent du serveur.
-- Les champs d'un formulaire viennent du contrat de la fonction.
+| `invoicing.list` | factures, et avoirs et notes de débit |
+| `subscriptions.manage` | tous les plans et les offres |
+| `checkout.list`, `checkout.cancel` | la liste des liens et leur annulation |
+| `workflows.read`, `workflows.manage` | lire les exécutions ; les lancer et les arrêter |
 
 ## Montage sur votre serveur
 
@@ -282,6 +245,8 @@ pages: {
 | fonctions | chaque appel passe de nouveau par `authorize` |
 
 ## Les statistiques
+**À venir**, quand les listes ne pourront plus être chargées en entier.
+
 
 Une statistique est une `query` comme une autre : pas de nouvelle notion.
 
@@ -310,8 +275,8 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
 | Livraison | paquet à part, pré-construit | des composants que vous assemblez | rien à compiler, quel que soit votre front | des écrans à mélanger avec les vôtres |
-| Rendu | sur le serveur, mode « data » | navigateur seul ; mode « framework » | code serveur, et adresse réglée à l'exécution | une adresse réglable à l'exécution en mode « framework » |
-| Accès aux données | loaders serveur, fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
+| Rendu | données et gestes au serveur, affichage au navigateur | pages rendues par le serveur | un seul code d'interface, réponse immédiate aux filtres | des listes trop longues pour être chargées |
+| Accès aux données | le serveur du portail appelle les fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
 | Retirer une section | configuration du développeur | un réglage à l'écran | rien à stocker ni à protéger | des clients sans développeur disponible |
 | Choix de la personne | dans son navigateur | une table du portail | aucune donnée nouvelle | le même tableau de bord attendu sur plusieurs appareils |
 | Mode IA | outils du plugin MCP | des outils propres au portail | une seule liste d'outils et une seule règle d'accès | des actions d'écran que les outils ne savent pas faire |
@@ -321,11 +286,5 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 ## Hors V1
 Écran des notifications, mode IA, second layout (« Bandeau » et son bouton de disposition).
 
-## Ensuite
-Des données d'essai réalistes (catalogue, plans, abonnements, factures) dans le playground, pour parcourir le portail.
-
-## Ce que la maquette doit changer
-| Écran | La maquette | À faire |
-| --- | --- | --- |
-| Créer un lien de paiement | demande montant, devise et payeur | les retirer : ils viennent de la cible |
-| Paiements | pas d'état « expirée » | l'ajouter |
+## Essayer
+Le playground sert le portail sur une base en mémoire, déjà remplie par une simulation de plusieurs mois d'activité. `POST /api/simulate?days=30` en ajoute.
