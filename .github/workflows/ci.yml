@@ -48,6 +48,10 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      # Avant le lint : il résout les imports entre paquets sur leurs sorties.
+      - name: Build
+        run: pnpm build
+
       - name: Lint
         run: pnpm check
 
@@ -65,9 +69,6 @@ jobs:
           name: allure-results
           path: packages/better-billing/allure-results
           if-no-files-found: ignore
-
-      - name: Build
-        run: pnpm build
 
   commits:
     name: Conventional Commits (commitlint)
