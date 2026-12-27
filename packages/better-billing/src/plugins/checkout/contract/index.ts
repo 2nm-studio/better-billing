@@ -60,6 +60,9 @@ export const sessionView = z.object({
   options: z.array(paymentOption.extend({ provider: z.string() })),
   paidMinor: z.number(),
   partial: partialPayment.nullable(),
+  /** Ce qu'on peut payer maintenant : le reste dû, moins ce qui est en vérification. */
+  payableMinor: z.number(),
+  pendingMinor: z.number(),
   payments: z.array(
     z.object({
       amountMinor: z.number(),

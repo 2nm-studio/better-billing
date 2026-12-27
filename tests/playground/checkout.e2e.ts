@@ -9,7 +9,7 @@ describe('apps/playground, le portail de paiement', { tags: ['browser:fast'] }, 
     await screen.getByRole('spinbutton', 'Montant', { exact: false }).fill('20000')
     await screen.getByLabel('Référence du virement').fill('VIR-1')
     await screen.getByRole('button', 'Payer 20', { exact: false }).tap()
-    await expect(screen.getByRole('heading', 'Vérification en cours')).toBeVisible()
+    await expect(screen.getByText('En vérification :', { exact: false })).toBeVisible()
 
     await app.back()
     await screen.getByRole('button', "Confirmer le paiement d'Awa").tap()
@@ -27,7 +27,7 @@ describe('apps/playground, Notch Pay simulé', { tags: ['browser:fast'] }, () =>
       await screen.getByRole('spinbutton', 'Montant', { exact: false }).fill('10000')
       await screen.getByLabel('Numéro Orange Money').fill('690000000')
       await screen.getByRole('button', 'Payer 10', { exact: false }).tap()
-      await expect(screen.getByRole('heading', 'Vérification en cours')).toBeVisible()
+      await expect(screen.getByText('En vérification :', { exact: false })).toBeVisible()
       await app.back()
     }
     await app.open('/paiement')

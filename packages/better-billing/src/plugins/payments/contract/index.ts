@@ -134,6 +134,7 @@ export const paymentProvider = paymentsApi.slot('provider', {
     openAttempt: {
       input: z.object({
         ...money,
+        alongside: z.boolean().optional(),
         method: z.string().min(1).optional(),
         note,
         payer: ref,
@@ -208,6 +209,8 @@ export const startAttempt = paymentsApi.command('startAttempt', {
   title: 'Lancer un essai de paiement',
   input: z.object({
     ...money,
+    /** Partir même si une autre tentative court : à l'appelant de borner le montant. */
+    alongside: z.boolean().optional(),
     fields: z.record(z.string(), z.string()).default({}),
     method: z.string().min(1),
     payer: ref,

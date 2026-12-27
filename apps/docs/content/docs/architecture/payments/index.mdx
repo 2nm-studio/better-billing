@@ -114,7 +114,7 @@ Le paiement emploie les mêmes catégories, avec un passage de plus : quand sa t
 />
 
 ## Les règles des paiements
-- **Une seule tentative en cours par cible.** Pas de double collecte.
+- **Une seule tentative en cours par cible**, par défaut : pas de double collecte. Un appelant qui borne lui-même le montant peut en ouvrir une de plus (`alongside`) ; [checkout](./checkout) le fait, dans la limite de ce qui reste hors vérification. Chacune a alors son paiement.
 - Un nouvel essai avec le même payeur, le même montant et la même monnaie rejoint le paiement ouvert. S'ils changent, l'ancien paiement passe à `failed` (remplacé) et un nouveau est créé.
 - **Une référence ne compte qu'une fois** par instance, hors tentatives échouées.
 - **Plusieurs paiements réussis par cible sont permis** : 10 000 puis 20 000 F.

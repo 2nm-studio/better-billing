@@ -117,6 +117,22 @@ const History = ({
   </>
 )
 
+/** Ce qu'on peut payer maintenant ; tout le dû quand tout est en vérification. */
+const headlineAmount = ({ currency, dueMinor, payableMinor }: SessionView) =>
+  money(payableMinor || dueMinor, currency)
+
+/** Ce qui explique que la somme à payer soit plus petite que la facture. */
+const Already = ({ view }: { readonly view: SessionView }) => (
+  <>
+    {view.paidMinor > 0 && view.state !== 'paid' ? (
+      <small>Déjà payé : {money(view.paidMinor, view.currency)}</small>
+    ) : null}
+    {view.pendingMinor > 0 && view.payableMinor > 0 ? (
+      <small>En vérification : {money(view.pendingMinor, view.currency)}</small>
+    ) : null}
+  </>
+)
+
 const useCheckout = (client: CheckoutClient) => {
   const [view, setView] = useState<SessionView>()
   const [failure, setFailure] = useState<string>()
@@ -136,14 +152,14 @@ const useCheckout = (client: CheckoutClient) => {
     client.get().then(setView, (error: unknown) => setFailure(messageOf(error)))
   }, [client])
   useEffect(() => {
-    if (view?.state !== 'processing') {
+    if (!view?.pendingMinor) {
       return
     }
     const timer = setInterval(() => {
       client.get().then(setView, (error: unknown) => setFailure(messageOf(error)))
     }, REFRESH_MS)
     return () => clearInterval(timer)
-  }, [client, view?.state])
+  }, [client, view?.pendingMinor])
   return { failure, pending, run, view }
 }
 
@@ -184,9 +200,8 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
               <p aria-live="polite" className="bb-headline">
                 {HEADLINES[view.state]}
               </p>
-              {view.state === 'paid' ? null : (
-                <p className="bb-due">{money(view.dueMinor, view.currency)}</p>
-              )}
+              {view.state === 'paid' ? null : <p className="bb-due">{headlineAmount(view)}</p>}
+              <Already view={view} />
               {payable ? <small>Lien valable jusqu'au {day(view.expiresAt)}</small> : null}
               <History actions={actions} view={view} />
               {view.returnUrl ? (
@@ -207,7 +222,7 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
           ) : null}
           {view && payable ? (
             <Options
-              key={view.paidMinor}
+              key={view.payableMinor}
               onPay={(chosen) =>
                 run(async () => {
                   const { redirectUrl } = await client.pay(chosen)

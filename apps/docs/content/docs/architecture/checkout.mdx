@@ -360,10 +360,15 @@ La page hosted et le mode headless lisent la même réponse.
 | --- | --- |
 | `state` | `open`, `processing`, `partially_paid`, `paid`, `expired`, `cancelled` |
 | `amountMinor`, `dueMinor`, `paidMinor`, `nextMinor`, `currency` | les montants |
+| `pendingMinor`, `payableMinor` | ce qui est en vérification, et ce qu'on peut payer maintenant : le dû moins la vérification |
 | `brand` | nom, logo, couleurs |
 | `options[]` | `provider`, `method`, `label`, `logo`, `fields[]`, `instructions` |
 | `invoice`, `payments[]` | la facture, les paiements et leurs reçus |
 | `partial`, `expiresAt`, `returnUrl` | les règles et la suite |
+
+<Callout>
+Un paiement en vérification ne bloque plus la page tant qu'il reste une somme à payer : le suivant est borné à ce reste, même depuis un autre lien sur la même cible. La page passe à `processing` quand tout ce qui reste dû est en vérification. Une tentative expirée ne compte plus ; si elle aboutit plus tard, le surplus reste au crédit du client. Deux envois à la même milliseconde peuvent encore passer tous les deux : la borne est vérifiée avant l'écriture.
+</Callout>
 
 ## Modèle de données
 <Mermaid

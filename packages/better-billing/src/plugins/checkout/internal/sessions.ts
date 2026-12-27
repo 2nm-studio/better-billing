@@ -199,21 +199,23 @@ export const cancelSession = async (ctx: Writing, sessionId: string) => {
 }
 
 /** Les paiements de la cible depuis l'ouverture de la session, guichet compris. */
-const paymentsSince = async (ctx: Reading, found: Session) => {
-  const listed = await ctx.use(listPayments)({ limit: PAGE, target: targetOf(found) })
-  return listed
+const paymentsOf = async (ctx: Reading, found: Session) =>
+  await ctx.use(listPayments)({ limit: PAGE, target: targetOf(found) })
+
+const paymentsSince = (found: Session, all: Awaited<ReturnType<typeof paymentsOf>>) =>
+  all
     .filter(
       ({ createdAt, currency }) => createdAt >= found.createdAt && currency === found.currency,
     )
     .reverse()
-}
 
 /** Le reste dû, borné par la facture : elle peut avoir été réglée ailleurs. */
 const situationOf = async (ctx: Reading, found: Session) => {
-  const [listed, invoice] = await Promise.all([
-    paymentsSince(ctx, found),
+  const [all, invoice] = await Promise.all([
+    paymentsOf(ctx, found),
     invoiceOf(ctx, targetOf(found)),
   ])
+  const listed = paymentsSince(found, all)
   const paid = listed
     .filter(({ status }) => status === 'succeeded')
     .reduce((sum, { amountMinor }) => sum + amountMinor, 0)
@@ -221,21 +223,27 @@ const situationOf = async (ctx: Reading, found: Session) => {
   if (invoice) {
     due = invoice.status === 'open' ? Math.min(due, invoice.dueMinor) : 0
   }
+  // L'argent en vérification est déjà promis, même envoyé par un autre lien.
+  const pending = all
+    .filter(({ currency, status }) => status === 'processing' && currency === found.currency)
+    .reduce((sum, { amountMinor }) => sum + amountMinor, 0)
+  const payable = Math.max(0, due - pending)
   const partial = found.partial ?? null
-  const next = due > 0 ? nextAmount(partial, { due, paid }) : 0
-  return { due, invoice, listed, next, paid, partial }
+  const next = payable > 0 ? nextAmount(partial, { due: payable, paid: paid + pending }) : 0
+  return { due, invoice, listed, next, paid, partial, payable, pending }
 }
 
 const stateOf = (
   now: Date,
   found: Session,
-  { due, listed, paid }: Awaited<ReturnType<typeof situationOf>>,
+  { due, paid, payable, pending }: Awaited<ReturnType<typeof situationOf>>,
 ): SessionView['state'] => {
   if (due === 0) {
     return 'paid'
   }
   // Un paiement en vérification ne disparaît pas sous les yeux du payeur.
-  if (listed.some(({ status }) => status === 'processing')) {
+  const closed = Boolean(found.cancelledAt) || now.toISOString() >= found.expiresAt
+  if (pending > 0 && (payable === 0 || closed)) {
     return 'processing'
   }
   if (found.cancelledAt) {
@@ -275,7 +283,7 @@ export const view = async (
 ): Promise<SessionView> => {
   const found = await find(ctx, sessionId)
   const situation = await situationOf(ctx, found)
-  const { due, invoice, next, paid, partial } = situation
+  const { due, invoice, next, paid, partial, payable, pending } = situation
   const state = stateOf(ctx.now(), found, situation)
   const declared = await ctx.use(getBrand)?.({
     payer: payerOf(found),
@@ -297,7 +305,7 @@ export const view = async (
           ...arrange(
             await ctx.use(listOptions)({
               // Montant libre : la page propose tout le reste, les consignes disent la même somme.
-              amountMinor: partial?.mode === 'free' ? due : next,
+              amountMinor: partial?.mode === 'free' ? payable : next,
               currency: found.currency,
             }),
           ),
@@ -305,6 +313,8 @@ export const view = async (
       : [],
     paidMinor: paid,
     partial,
+    payableMinor: payable,
+    pendingMinor: pending,
     payments: await shownPayments(ctx, situation.listed),
     returnUrl: found.returnUrl ?? null,
     state,
@@ -318,12 +328,14 @@ export const pay = async (ctx: Writing, { amountMinor, sessionId, ...chosen }: P
   if (!PAYABLE.includes(state)) {
     throw refusal('SESSION_CLOSED', state)
   }
-  const { due, next, partial } = situation
-  if (!acceptsAmount(partial, amountMinor, { due, next })) {
-    throw refusal('AMOUNT_REFUSED', `${amountMinor}: expected ${next}, at most ${due}`)
+  const { next, partial, payable } = situation
+  if (!acceptsAmount(partial, amountMinor, { due: payable, next })) {
+    throw refusal('AMOUNT_REFUSED', `${amountMinor}: expected ${next}, at most ${payable}`)
   }
   return await ctx.use(startAttempt)({
     ...chosen,
+    // Permis : le montant est borné à ce qui reste hors vérification.
+    alongside: true,
     amountMinor,
     currency: found.currency,
     payer: payerOf(found),
@@ -340,7 +352,7 @@ export const documentOfSession = async (
   const owned =
     type === 'invoice'
       ? found.targetType === 'invoice' && found.targetId === id
-      : (await shownPayments(ctx, await paymentsSince(ctx, found))).some(
+      : (await shownPayments(ctx, paymentsSince(found, await paymentsOf(ctx, found)))).some(
           ({ receipt }) => receipt?.settlementId === id,
         )
   if (!owned) {

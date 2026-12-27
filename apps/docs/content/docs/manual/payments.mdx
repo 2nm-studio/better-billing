@@ -108,7 +108,7 @@ on(PaymentSucceeded, async (ctx, event) => {
 ## Les refus
 | Code | Quand |
 | --- | --- |
-| `ATTEMPT_IN_PROGRESS` | une tentative court déjà pour cette cible |
+| `ATTEMPT_IN_PROGRESS` | une tentative court déjà pour cette cible, sans `alongside` |
 | `REFERENCE_USED` | cette référence compte déjà pour cette instance |
 | `CURRENCY_REFUSED` | la monnaie n'est pas acceptée |
 | `TRANSITION_REFUSED` | la tentative est déjà décidée |

@@ -14,11 +14,24 @@ import {
 import type { PaymentRow } from './publish.js'
 import { publishAttempt, publishFailure } from './publish.js'
 
-const openPaymentOf = async (
+const MAX_OPEN = 100
+
+/** Parmi les paiements ouverts de la cible, lesquels attendent une réponse, et un qui est libre. */
+const openPaymentsOf = async (
   tx: TransactionWriter,
   { id, type }: OpenAttemptInput['target'],
-): Promise<PaymentRow | null> =>
-  await tx.find(payments, { status: { in: OPEN }, targetId: id, targetType: type })
+): Promise<{ readonly busy: boolean; readonly idle: PaymentRow | undefined }> => {
+  const open = await tx.list(payments, {
+    limit: MAX_OPEN,
+    where: { status: { in: OPEN }, targetId: id, targetType: type },
+  })
+  const running = await Promise.all(
+    open.map(
+      async ({ id: paymentId }) => await tx.find(attempts, { paymentId, status: { in: OPEN } }),
+    ),
+  )
+  return { busy: running.some(Boolean), idle: open.find((_payment, index) => !running[index]) }
+}
 
 /** Le paiement ouvert de la cible, s'il dit la même chose ; l'ancien est remplacé sinon. */
 const paymentFor = async (
@@ -27,8 +40,8 @@ const paymentFor = async (
   status: PaymentStatus,
   at: string,
 ): Promise<PaymentRow> => {
-  const open = await openPaymentOf(tx, asked.target)
-  if (open && (await tx.find(attempts, { paymentId: open.id, status: { in: OPEN } }))) {
+  const { busy, idle: open } = await openPaymentsOf(tx, asked.target)
+  if (busy && !asked.alongside) {
     throw refusal('ATTEMPT_IN_PROGRESS', `${asked.target.type}/${asked.target.id}`)
   }
   if (open && sameDeal(open, asked)) {

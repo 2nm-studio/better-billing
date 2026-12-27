@@ -33,11 +33,11 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
   const scale = scaleOf(view.currency)
   const free = view.partial?.mode === 'free'
   // Le champ parle en FCFA ou en euros ; la bibliothèque, en unités mineures.
-  const [typed, setTyped] = useState(String(view.dueMinor / scale))
+  const [typed, setTyped] = useState(String(view.payableMinor / scale))
   const amount = free ? Math.round(Number(typed) * scale) : view.nextMinor
   // Les consignes annoncent tout le reste : elles suivent le montant saisi.
   const instructions = option.instructions?.value.replaceAll(
-    money(view.dueMinor, view.currency),
+    money(view.payableMinor, view.currency),
     money(amount, view.currency),
   )
   const submit = (data: FormData) => {
@@ -58,7 +58,7 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
         <span className="bb-group">
           <input
             inputMode="decimal"
-            max={view.dueMinor / scale}
+            max={view.payableMinor / scale}
             min={view.nextMinor / scale}
             onChange={(event) => setTyped(event.target.value)}
             readOnly={!free}

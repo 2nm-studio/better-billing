@@ -239,7 +239,7 @@ Hono, TanStack Start et Express confient la requête à `billing.$handler`, comm
 
 | Serveur | Ce qui couvre aussi les adresses profondes du portail |
 | --- | --- |
-| Hono | `app.all(`${prefix}/*`)` |
+| Hono | `app.all` sur chaque préfixe, suivi de `/*` |
 | TanStack Start | la route `$` écrite par `better-billing routes` |
 | Express, Node | `app.use(billing.$registry.mounts, …)` |
 

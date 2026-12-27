@@ -140,6 +140,46 @@ describe('paying from a link', () => {
     })
   })
 
+  it('counts what is being checked, and takes only the rest', async () => {
+    const { billing } = await start()
+    const asked = { ...direct, partial: { minimumMinor: 5000, mode: 'free' } as const }
+    const { sessionId } = await openOrder(billing, asked)
+    const second = await openOrder(billing, asked)
+
+    const first = await billing.checkout.pay(wire(sessionId, 10_000))
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 30_000,
+      payableMinor: 20_000,
+      pendingMinor: 10_000,
+      state: 'open',
+    })
+    // Another link to the same order sees the same pending money.
+    await expect(billing.checkout.get({ sessionId: second.sessionId })).resolves.toMatchObject({
+      payableMinor: 20_000,
+    })
+    await expect(billing.checkout.pay(wire(sessionId, 25_000, 'VIR-2'))).rejects.toMatchObject({
+      code: 'AMOUNT_REFUSED',
+    })
+
+    await billing.checkout.pay(wire(sessionId, 20_000, 'VIR-3'))
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      options: [],
+      payableMinor: 0,
+      state: 'processing',
+    })
+    await expect(billing.checkout.pay(wire(sessionId, 5000, 'VIR-4'))).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    })
+
+    await billing.payments.manual.confirm({ attemptId: first.attemptId })
+    await expect(billing.checkout.get({ sessionId })).resolves.toMatchObject({
+      dueMinor: 20_000,
+      paidMinor: 10_000,
+      pendingMinor: 20_000,
+      state: 'processing',
+    })
+  })
+
   it('closes on its date and when the application cancels it', async () => {
     const { billing, clock } = await start()
     const first = await openOrder(billing, { ...direct, expiresInDays: 1 })
