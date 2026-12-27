@@ -46,12 +46,13 @@ export function ProductForm({close}:{close:()=>void}){
    }
    return move(2)
   }
-  try{
-   const result=execute('createProduct',9,{},info,[],[])
-   for(const f of features)execute('addFeature',9,result.row,f,[],[])
-   close()
-   go(result.target,result.row)
-  }catch(err){setError((err as Error).message)}
+  create().catch((err:Error)=>setError(err.message))
+ }
+ async function create(){
+  const result=await execute('createProduct',9,{},info,[],crypto.randomUUID())
+  for(const f of features)await execute('addFeature',9,result.row!,f,[],crypto.randomUUID())
+  close()
+  go(result.target,result.row)
  }
  const footer=<>{error&&<p role="alert" className="error">{t(error)}</p>}
  <footer data-od-id="product-actions">

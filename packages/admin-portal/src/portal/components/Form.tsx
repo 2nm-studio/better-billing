@@ -112,11 +112,11 @@ if([v,...ls].some(x=>x.Remise&&x.Taux))return E(t('Choisissez une remise fixe ou
 if(v.Devise==='XAF'&&[v,...ls].some(x=>['Montant','Prix','Prix unitaire','Remise'].some(k=>x[k]&&!Number.isInteger(+x[k]))))return E(t('Les montants en XAF doivent être entiers.'))
 if(groups.issuer)v['Coordonnées émetteur']=groups.issuer
 if(groups.recipient)v['Coordonnées destinataire']=groups.recipient
-document.querySelector(".form-body")?.scrollTo(0,0);R({v,ls,ps});return}
-try{let result=execute(a,i,r,review.v,review.ls,review.ps)
+document.querySelector(".form-body")?.scrollTo(0,0);R({v,ls,ps,k:crypto.randomUUID()});return}
+execute(a,i,r,review.v,review.ls,review.k).then(result=>{
 if(result.url){L(result.url);return}
 close();go(result.target,result.row)
-}catch(err:any){E(err.message)}}
+}).catch((err:Error)=>E(err.message))}
 const ordered=order(a,fields)
 let controls=plan?[]:ordered.map(field)
 const back=()=>{E('');if(review)R(undefined);else if(plan&&step>first)setStep(step-1);else close()}

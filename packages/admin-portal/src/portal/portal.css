@@ -8,7 +8,7 @@ aside,.open aside{display:flex;flex-direction:column;overflow:hidden}
 .action-menu,.pick-pop{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:5px;box-shadow:0 10px 32px oklch(20% .02 245/.14);z-index:4}
 .action-menu{position:absolute;right:0;top:calc(100% + 6px);width:min(275px,88vw)}
 .action-menu .option{width:100%;justify-content:flex-start;text-align:left;padding:10px;font-size:14px;color:var(--fg)}
-.option:hover,.stream button:hover,.pick-pop [data-highlighted]{background:var(--soft);color:var(--fg)}
+.option:hover,.stream button:hover,.pick-pop [data-highlighted]{background:var(--hover);color:var(--fg)}
 .back{justify-self:start;margin-bottom:-18px;color:var(--ink);font-size:13px}
 .stream{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:2px 24px 16px}
 .stream button{width:100%;gap:18px;text-align:left;flex-wrap:wrap;padding:16px 18px;border:1px solid var(--border);border-radius:10px;overflow-wrap:anywhere;white-space:normal}

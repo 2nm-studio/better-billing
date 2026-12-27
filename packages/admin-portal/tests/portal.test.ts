@@ -1,5 +1,6 @@
 /** The admin portal is served by Billing, to whoever may open it (BB-29). */
 import { branding } from '@2nm-studio/better-billing/branding'
+import { catalog } from '@2nm-studio/better-billing/catalog'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testBilling } from '../../better-billing/tests/kit/index.js'
@@ -39,6 +40,66 @@ const start = async ({ basePath, name = 'Akwa Clinic', relativePath }: Moved = {
   return { open }
 }
 
+const awa = { emails: [{ address: 'awa@example.com' }], firstName: 'Awa', lastName: 'Ndiaye' }
+const patient = {
+  get: () => Promise.resolve(awa),
+  kind: 'user' as const,
+  label: { fr: 'Patient' },
+  search: () =>
+    Promise.resolve({
+      items: [
+        { ...awa, id: 'p-1' },
+        { ...awa, id: 'p-2' },
+      ],
+    }),
+}
+
+const product = { Clé: 'seat', Genre: 'Service', Nom: 'Seat' }
+
+const shop = async (authorize: (request: { action: string }) => boolean) => {
+  const kit = await testBilling({
+    authorize,
+    publicUrl: SITE,
+    plugins: [
+      branding({ brand: { name: 'Akwa' } }),
+      directory({ patient }),
+      catalog(),
+      adminPortal(),
+    ],
+  })
+  closers.push(kit.close)
+  const url = `${SITE}/api/billing/admin`
+  const ask = async (request: Request) => await kit.billing.$handler(request, { caller: staff })
+  return {
+    open: async () => {
+      const found = await ask(new Request(url, { headers: { 'x-admin-data': 'snapshot' } }))
+      return await found.json()
+    },
+    post: async (body: object, origin: string) =>
+      await ask(
+        new Request(url, {
+          body: JSON.stringify({ key: crypto.randomUUID(), ...body }),
+          headers: { 'content-type': 'application/json', origin },
+          method: 'POST',
+        }),
+      ),
+  }
+}
+
+const snapshotOf = async (authorize: (request: { action: string }) => boolean) => {
+  const kit = await testBilling({
+    authorize,
+    publicUrl: SITE,
+    plugins: [branding({ brand: { name: 'Akwa Clinic' } }), directory({ patient }), adminPortal()],
+  })
+  closers.push(kit.close)
+  const request = new Request(`${SITE}/api/billing/admin`, {
+    headers: { 'x-admin-data': 'snapshot' },
+  })
+  const response = await kit.billing.$handler(request, { caller: staff })
+  return await response.json()
+}
+
 describe('the admin portal', () => {
   it.each([
     [{}, '/api/billing/admin'],
@@ -62,6 +123,49 @@ describe('the admin portal', () => {
 
     await expect(open('/api/billing/admin', stranger)).resolves.toHaveProperty('status', 404)
     await expect(open('/api/billing/admin', null)).resolves.toHaveProperty('status', 401)
+  })
+
+  it('lists the directory, telling apart two people of the same name', async () => {
+    const snapshot = await snapshotOf(() => true)
+
+    expect(snapshot.rows.clients).toStrictEqual([
+      expect.objectContaining({
+        Client: 'Awa Ndiaye',
+        Genre: 'Personne',
+        Identifiant: 'p-1',
+        Libellé: 'Patient',
+      }),
+      expect.objectContaining({ Client: 'Awa Ndiaye (p-2)' }),
+    ])
+    expect(snapshot.host.absent).toContain('invoicing')
+    expect(snapshot.host.denied).toContain('invoicing.issue')
+  })
+
+  it('reads nothing the caller may not read', async () => {
+    const snapshot = await snapshotOf(({ action }) => action === 'admin.open')
+
+    expect(snapshot.rows.clients).toStrictEqual([])
+    expect(snapshot.host.hidden).toContain('clients')
+  })
+
+  it('acts for the signed-in person, and shows what was written', async () => {
+    const { open, post } = await shop(() => true)
+    const answer = await post({ action: 'createProduct', values: product }, SITE)
+
+    expect(answer.status).toBe(200)
+    await expect(answer.json()).resolves.toMatchObject({ screen: 'catalogue' })
+    await expect(open()).resolves.toMatchObject({
+      rows: { catalogue: [expect.objectContaining({ Clé: 'seat', État: 'Brouillon' })] },
+    })
+  })
+
+  it('refuses a gesture from another site, or not allowed', async () => {
+    const { post } = await shop(({ action }) => action !== 'catalog.manage')
+
+    const foreign = await post({ action: 'createProduct', values: product }, 'https://evil.example')
+    const denied = await post({ action: 'createProduct', values: product }, SITE)
+
+    expect([foreign.status, denied.status]).toStrictEqual([403, 404])
   })
 
   it('does not let a brand name close the script that carries it', async () => {

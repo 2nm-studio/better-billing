@@ -5,11 +5,16 @@
 import type { ServedRequest } from '@2nm-studio/better-billing/core'
 import { AccessError, publicFiles, staticFile } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
+import { asked, lookups, perform } from './actions.js'
 import { SCRIPT, STYLE } from './client-assets.gen.js'
+import { directoryOf, namesFrom } from './rows/directory.js'
+import { invoicesOf } from './rows/money.js'
+import { snapshotOf } from './snapshot.js'
 
 const script = staticFile('admin.js', SCRIPT)
 
 export interface Portal {
+  readonly actions: ReadonlyMap<string, string>
   readonly billing: ServedRequest['billing']
   readonly hidden: readonly string[]
   readonly subtitle: false | string | undefined
@@ -42,22 +47,52 @@ const policyOf = (nonce: string): string =>
     "form-action 'self'",
   ].join('; ')
 
+/**
+ * Le cœur exige déjà une origine de confiance sur un `POST` de page ; le JSON et la clé d'envoi
+ * ferment le formulaire d'un autre site.
+ */
+const act = async (portal: Portal, request: Request): Promise<Response> => {
+  const body = asked.safeParse(await request.json().catch(() => null))
+  if (!(request.headers.get('content-type')?.startsWith('application/json') && body.success)) {
+    return new Response(null, { status: 400 })
+  }
+  await hostOf(portal)
+  const people = await directoryOf(portal)
+  const invoices = await invoicesOf({ ...portal, nameOf: namesFrom(people) })
+  const numbers = new Map(
+    invoices.map((row) => [(row['_'] as { id: string }).id, String(row['Facture'])]),
+  )
+  return await perform({ ...lookups(people, numbers), call: portal.billing.call }, body.data)
+}
+
 export const render = async (
   portal: Portal,
   { basePath, request, rest }: ServedRequest,
 ): Promise<Response> => {
   // Les écrans sont dans le fragment (`#factures`) : une seule adresse sert la page.
+  if (rest === '' && request.method === 'POST') {
+    return await act(portal, request)
+  }
   if (rest !== '' || request.method !== 'GET') {
     return new Response(null, { status: 404 })
   }
   let host: Awaited<ReturnType<typeof hostOf>>
+  let snapshot: Awaited<ReturnType<typeof snapshotOf>>
   try {
     host = await hostOf(portal)
+    snapshot = await snapshotOf(portal)
   } catch (error) {
     if (error instanceof AccessError) {
       return new Response(null, { status: 404 })
     }
     throw error
+  }
+  // `no-store` : des noms et des montants ne restent dans aucun cache.
+  if (request.headers.get('x-admin-data') === 'snapshot') {
+    return Response.json(
+      { host: { ...host, ...snapshot.host }, rows: snapshot.rows },
+      { headers: { 'cache-control': 'no-store' } },
+    )
   }
   const nonce = crypto.randomUUID().replaceAll('-', '')
   const html = `<!doctype html>
@@ -71,7 +106,7 @@ export const render = async (
 </head>
 <body>
 <div id="root"></div>
-<script nonce="${nonce}">window.billing=${embedded(host)}</script>
+<script nonce="${nonce}">window.billing=${embedded({ ...host, ...snapshot.host, rows: snapshot.rows })}</script>
 <script type="module" src="${publicFiles.addressOf(script, basePath)}"></script>
 </body>
 </html>
@@ -79,6 +114,7 @@ export const render = async (
   return new Response(html, {
     headers: {
       'content-security-policy': policyOf(nonce),
+      'cache-control': 'no-store',
       'content-type': 'text/html; charset=utf-8',
     },
   })

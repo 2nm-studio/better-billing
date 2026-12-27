@@ -61,7 +61,18 @@ export const adminPortal = ({
         action: 'admin.open',
         path: '*',
         serve: async (served) =>
-          await render({ billing: served.billing, hidden, subtitle, title }, served),
+          await render(
+            {
+              actions: new Map(
+                served.registry.actions.map(({ action, operation }) => [operation, action]),
+              ),
+              billing: served.billing,
+              hidden,
+              subtitle,
+              title,
+            },
+            served,
+          ),
       },
     },
     requires: [getBrand, searchProfiles],

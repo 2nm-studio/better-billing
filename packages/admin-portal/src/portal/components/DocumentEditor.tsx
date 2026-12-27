@@ -83,7 +83,7 @@ function submit(e:React.FormEvent){
  if(ls.some(x=>!x.Quantité||!x.Description||!x['Prix unitaire']&&x['Prix unitaire']!==0))return report('Complétez la description et le prix de chaque ligne.')
  if(unit==='XAF'&&[values,...ls].some(x=>['Prix unitaire','Remise'].some(k=>x[k]&&!Number.isInteger(+x[k]))))return report('Les montants en XAF doivent être entiers.')
  if(!review){show(true);document.querySelector('.form-body')?.scrollTo(0,0);return}
- try{const result=execute(a,correction?2:i,correction?invoice:r,values,ls,[]);close();go(result.target,result.row)}catch(e:any){report(e.message)}
+ execute(a,correction?2:i,correction?invoice:r,values,ls,crypto.randomUUID()).then(result=>{close();go(result.target,result.row)}).catch((e:Error)=>report(e.message))
 }
 function party(k:string){return <Picker name={k} label={k==='Client'?'Destinataire':'Émetteur'} items={directory} required={k==='Client'} describe={describe} initial={v[k]} onPick={(name:string)=>change(k,name)}/>}
 const footerNode=<>{(error||warning)&&<p role="alert" className="error">{warning||error}</p>}
