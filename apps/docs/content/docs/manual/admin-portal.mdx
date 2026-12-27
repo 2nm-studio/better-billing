@@ -1,0 +1,66 @@
+---
+title: Portail d’administration
+description: Monter l’interface de votre équipe sur votre serveur, avec votre authentification.
+---
+
+Le portail est un plugin. Votre serveur le sert, sous `authorize` ; vous n’écrivez aucun écran.
+
+## Installer
+```bash
+pnpm add @2nm-studio/better-billing-admin-portal
+```
+
+## Brancher
+`directory` et `branding` sont obligatoires : sans eux, Billing refuse de démarrer. Les autres plugins sont facultatifs, et un plugin absent n’a pas d’écran.
+
+```ts
+import { branding } from '@2nm-studio/better-billing/branding';
+import { directory } from '@2nm-studio/better-billing/directory';
+import { adminPortal } from '@2nm-studio/better-billing-admin-portal';
+
+createBilling({
+  database,
+  publicUrl: 'https://app.example',
+  plugins: [
+    ...yourBillingPlugins,
+    directory(people),
+    branding({ brand }),
+    adminPortal({ title: 'Acme' }),
+  ],
+  authorize,
+});
+```
+
+| Option | Effet |
+| --- | --- |
+| `title`, `subtitle` | les libellés en haut du menu ; `false` les retire |
+| `modules` | `{ quotes: false }` retire une section |
+| `relativePath` | l’adresse sous `basePath` ; `/admin` sinon |
+
+## Servir
+Le portail s’ouvre à `/api/billing/admin`. Confiez à `billing.$handler` toutes les requêtes sous `/api/billing`, adresses profondes comprises, **avec la personne connectée** :
+
+```ts
+billing.$handler(request, { caller });
+```
+
+Les formes pour Hono et TanStack Start sont dans [les adresses](./addresses). Dans votre application, un simple lien vers `/api/billing/admin` suffit : la session que votre serveur lit déjà identifie la personne.
+
+## Autoriser
+| Situation | Réponse |
+| --- | --- |
+| pas d’appelant | 401 |
+| `authorize` refuse `admin.open` | 404 |
+| lecture refusée | l’écran disparaît |
+| action refusée | le bouton disparaît |
+
+```ts
+authorize: async ({ caller }) => await isStaff(caller.id),
+```
+
+Chaque geste passe de nouveau par `authorize`, et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
+
+## À savoir
+- Les écrans sont en français.
+- Chaque liste charge au plus les 500 lignes les plus récentes.
+- Télécharger une pièce demande un `renderers` et un `storage` sur `invoicing`.

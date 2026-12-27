@@ -7,6 +7,8 @@ import { docsRoute } from './shared'
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
+    // Sans ce réglage, les fichiers pour les IA ne portent que les titres.
+    postprocess: { includeProcessedMarkdown: true },
     // Un bloc ```mermaid devient le composant `Mermaid`, comme écrit à la main.
     // `applyMdxPreset` garde les réglages de Fumadocs (ancres, sommaire, code).
     mdxOptions: applyMdxPreset({ remarkPlugins: (plugins) => [remarkMdxMermaid, ...plugins] }),
