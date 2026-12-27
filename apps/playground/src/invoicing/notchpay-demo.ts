@@ -1,23 +1,27 @@
 // Le **vrai** prestataire Notch Pay, avec un réseau simulé : aucun appel ne sort.
 import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 
-/** Ce que « Notch Pay » répondra à la prochaine vérification. */
-const phone = new Map([['status', 'processing']])
+/** Les références qu'Awa a validées ; les autres restent en attente, comme chez Notch Pay. */
+const validated = new Set<string>()
+let latest = ''
 
+/** Awa valide sur son téléphone : seul le dernier paiement demandé. */
 export const confirmOnPhone = () => {
-  phone.set('status', 'complete')
+  validated.add(latest)
 }
 
 const options = {
-  fetch: (_url: string, { method }: RequestInit) =>
-    Promise.resolve(
-      Response.json({
-        transaction:
-          method === 'GET'
-            ? { status: phone.get('status') }
-            : { reference: `demo-${crypto.randomUUID()}` },
-      }),
-    ),
+  fetch: (url: string, { method }: RequestInit) => {
+    if (method === 'POST') {
+      latest = `demo-${crypto.randomUUID()}`
+      return Promise.resolve(Response.json({ transaction: { reference: latest } }))
+    }
+    if (method !== 'GET') {
+      return Promise.resolve(Response.json({}))
+    }
+    const status = validated.has(url.slice(url.lastIndexOf('/') + 1)) ? 'complete' : 'processing'
+    return Promise.resolve(Response.json({ transaction: { status } }))
+  },
   publicKey: 'pk_test_demo',
 }
 
