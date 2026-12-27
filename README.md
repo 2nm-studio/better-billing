@@ -76,6 +76,8 @@ pnpm build && pnpm test
 
 La documentation est dans `apps/docs/content/docs` : des guides, puis les choix d'architecture.
 
+Pour contribuer : [CONTRIBUTING](CONTRIBUTING.md).
+
 ## Licence
 
 [MIT](LICENSE) © 2NM Studio

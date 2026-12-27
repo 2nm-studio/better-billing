@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [ main ]
+    branches: [ main, develop ]
 
 permissions:
   contents: read
@@ -21,10 +21,16 @@ jobs:
       # du dépôt, qui reste celle du développement. pnpm ne lit pas `npm_config_*`.
       pnpm_config_registry: https://registry.npmjs.org/
     steps:
+      # Dépôt en SHA-256 : actions/checkout ne retrouve pas les commits, on clone puis on prend la référence.
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        run: |
+          git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -70,10 +76,16 @@ jobs:
     env:
       pnpm_config_registry: https://registry.npmjs.org/
     steps:
+      # Dépôt en SHA-256 : actions/checkout ne retrouve pas les commits, on clone puis on prend la référence.
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        run: |
+          git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
 
       - name: Set up Node
         uses: actions/setup-node@v4

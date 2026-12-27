@@ -1,15 +1,67 @@
 # @2nm-studio/better-billing-admin-portal
 
-Le portail d’administration de [Better Billing](https://github.com/2nm-studio/better-billing), servi par votre serveur sous `authorize`.
+Le portail d’administration de [Better Billing](https://github.com/2nm-studio/better-billing). C’est un plugin : votre serveur le sert, avec votre authentification. Vous n’écrivez aucun écran.
+
+## Installer
+
+```sh
+pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-admin-portal
+```
+
+## Brancher
 
 ```ts
+import { createBilling } from '@2nm-studio/better-billing'
+import { branding } from '@2nm-studio/better-billing/branding'
+import { directory } from '@2nm-studio/better-billing/directory'
 import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
 
-createBilling({
+export const billing = createBilling({
   database,
-  authorize,
-  plugins: [directory(people), branding({ brand }), adminPortal()],
+  publicUrl: 'https://app.example',
+  plugins: [...yourPlugins, directory(people), branding({ brand }), adminPortal({ title: 'Acme' })],
+  authorize: async ({ caller }) => await isStaff(caller.id),
 })
 ```
 
-`directory` et `branding` sont obligatoires. Le portail s’ouvre à `/api/billing/admin`.
+`directory` et `branding` sont obligatoires. Les autres plugins sont facultatifs : un plugin absent n’a pas d’écran.
+
+## Servir
+
+Confiez à `billing.$handler` toutes les requêtes sous `/api/billing`, avec la personne connectée. Le portail s’ouvre à `/api/billing/admin` ; un simple lien suffit.
+
+```ts
+billing.$handler(request, { caller })
+```
+
+## Options
+
+| Option              | Effet                                             |
+| ------------------- | ------------------------------------------------- |
+| `title`, `subtitle` | les libellés en haut du menu ; `false` les retire |
+| `modules`           | `{ quotes: false }` retire une section            |
+| `relativePath`      | l’adresse sous `basePath` ; `/admin` sinon        |
+
+Sections : `audit`, `calls`, `customers`, `invoices`, `payments`, `products`, `quotes`, `runs`, `subscriptions`.
+
+## Ce qu’on voit et ce qu’on peut faire
+
+Un tableau de bord, puis les listes des plugins branchés : clients, factures, devis, encaissements, paiements, catalogue, abonnements, droits, parcours, journal.
+
+| Situation                       | Réponse             |
+| ------------------------------- | ------------------- |
+| pas d’appelant                  | 401                 |
+| `authorize` refuse `admin.open` | 404                 |
+| lecture refusée                 | l’écran disparaît   |
+| action refusée                  | le bouton disparaît |
+
+Chaque geste repasse par `authorize` et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
+
+## Limites
+
+- Écrans en français.
+- Chaque liste est chargée en entier : au-delà de quelques milliers de lignes, l’ouverture ralentit.
+- Les notifications et les webhooks sortants n’ont pas encore d’écran.
+- Télécharger une pièce demande `renderers` et `storage` sur `invoicing`.
+
+[Manuel](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/admin-portal.mdx) · © 2NM Studio

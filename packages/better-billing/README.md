@@ -73,21 +73,29 @@ pnpm exec better-billing client -u https://votre-serveur/api/billing/openapi/doc
 
 `createBillingClient` (`@2nm-studio/better-billing/client`) donne alors les mêmes appels, typés.
 
-## Les plugins
+## Tour des fonctionnalités
 
-| Plugin                             | Ce qu'il fait                                                     |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| `catalog`                          | vos produits et ce qu'ils permettent                              |
-| `subscriptions`                    | plans versionnés, périodes, changements de plan                   |
-| `entitlements`                     | droits, quotas, places et dépassements                            |
-| `payments`                         | paiements et prestataires : manuel, Notch Pay                     |
-| `invoicing`                        | factures, avoirs, numérotation, relances                          |
-| `checkout`                         | page de paiement, avec des composants React                       |
-| `notifications`, `workflows`       | messages et enchaînements                                         |
-| `directory`, `branding`            | les clients et l’identité visuelle, fournis par votre application |
-| `webhooks`                         | appels entrants et sortants                                       |
-| `auditor`                          | qui a fait quoi                                                   |
-| `openapi`, `asyncapi`, `reference` | la documentation de votre API                                     |
+| Domaine                                                                                                                              | Plugin                             | Ce qu’il fait                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [Catalogue](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/catalog.mdx)                     | `catalog`                          | produits et features (quatre types), publication, page de tarifs                                      |
+| [Abonnements](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/subscriptions.mdx)             | `subscriptions`                    | plans versionnés, périodes, renouvellement, changement de prix, offres privées, plan gratuit et essai |
+| [Droits et usage](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/entitlements.mdx)          | `entitlements`                     | places, vérification d’un droit, consommation, accords à la main, facturation à l’usage               |
+| [Paiements](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/payments.mdx)                    | `payments`                         | paiement manuel (espèces, virement, chèque) et prestataires, validation, vérification                 |
+| [Facturation](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/invoicing.mdx)                 | `invoicing`                        | devis, factures, avoirs, remboursements, PDF, envoi par e-mail et relances                            |
+| [Paiement par lien](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/checkout-portal.mdx)     | `checkout`                         | page de paiement sans compte, paiement en plusieurs fois, reçus, composants React                     |
+| [Annuaire et marque](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/directory-branding.mdx) | `directory`, `branding`            | qui se cache derrière une référence, à quoi ressemble votre entreprise                                |
+| [Notifications](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/notifications.mdx)           | `notifications`                    | messages envoyés une seule fois, par le moteur de votre choix                                         |
+| [Workflows](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/workflows.mdx)                   | `workflows`                        | actions enchaînées à des dates précises, arrêtées quand c’est réglé                                   |
+| [Webhooks](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/webhooks.mdx)                     | `webhooks`                         | appels entrants vérifiés, envoi de vos événements                                                     |
+| [Journal](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/auditor.mdx)                       | `auditor`                          | qui a fait quoi                                                                                       |
+| [Référence d’API](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/api-reference.mdx)         | `openapi`, `asyncapi`, `reference` | les documents de vos API et la page qui les affiche                                                   |
+
+Et pour tous les plugins :
+
+- [composer les vôtres](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/composition.mdx) : un contrat, un plugin, des événements ;
+- [stocker leurs données](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/data.mdx) avec Drizzle ou Prisma ;
+- [planifier des tâches](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/scheduled-tasks.mdx) ;
+- [choisir les adresses et brancher Hono, TanStack Start ou Express](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/addresses.mdx).
 
 ## Portail d’administration
 
@@ -99,6 +107,8 @@ plugins: [directory(people), branding({ brand }), adminPortal()]
 ```
 
 Documents PDF : `@2nm-studio/better-billing-react-pdf`.
+
+Pour contribuer : [CONTRIBUTING](https://github.com/2nm-studio/better-billing/blob/develop/CONTRIBUTING.md).
 
 ## Licence
 
