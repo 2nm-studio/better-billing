@@ -70,7 +70,7 @@ const chapterOf = async (page: Page, known: ReadonlySet<string>) => {
 /** Le manuel en une seule page imprimable, avec son sommaire. */
 export const printableManual = async (): Promise<string> => {
   const items = menu(source.getPageTree().children).map((node) => {
-    const page = source.getNodePage(node)
+    const page = node.type === 'page' ? source.getNodePage(node) : undefined
     const heading = node.type === 'separator' ? String(node.name) : undefined
     return { heading, page: page && inManual(page) ? page : undefined }
   })
