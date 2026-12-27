@@ -33,7 +33,7 @@ import { typstRenderer, typstTemplates } from '@2nm-studio/better-billing-invoic
 import { notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { drizzle } from 'drizzle-orm/pglite'
 import { clock } from '../admin/clock.js'
-import { patient, staff } from '../admin/people.js'
+import { company, patient, staff } from '../admin/people.js'
 import * as schema from '../admin/schema.js'
 import { notchPayDemo, notchPaySandbox } from '../invoicing/notchpay-demo.js'
 import { database, diskStorage, readJson, writeJson } from './store.js'
@@ -83,7 +83,7 @@ export const billing = createBilling({
       sends: paymentEvents,
     }),
     notifications({ channels: [email], from: 'facturation@clinique.example' }),
-    directory({ patient, user: staff }),
+    directory({ company, patient, user: staff }),
     invoicing({
       // La facture et le reçu partent par e-mail avec leur PDF.
       delivery: {},

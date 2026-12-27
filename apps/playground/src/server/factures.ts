@@ -36,11 +36,15 @@ export interface Input {
   readonly customer?: string
   readonly feature?: string
   readonly invoiceId?: string
+  readonly key?: string
+  readonly mode?: 'down' | 'refuses' | 'up'
   readonly number?: string
   /** Le payeur peut verser une partie seulement. */
   readonly partial?: boolean
   readonly person?: string
   readonly quoteId?: string
+  readonly recipient?: string
+  readonly sector?: string
   readonly sessionId?: string
   readonly settlementId?: string
 }
@@ -67,6 +71,7 @@ const note = async (kind: 'credit-note' | 'debit-note', invoiceId: string) => {
 export interface Done {
   readonly customer?: string
   readonly invoiceId?: string
+  readonly key?: string
   readonly message: string
   readonly note?: { id: string; number: string; type: 'credit-note' | 'debit-note' }
   readonly quoteId?: string

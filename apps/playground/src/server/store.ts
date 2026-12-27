@@ -58,7 +58,15 @@ export const erase = async (): Promise<void> => {
   await database.exec(`drop schema public cascade; create schema public; ${ddl}`)
   rmSync(FILES, { force: true, recursive: true })
   mkdirSync(FILES, { recursive: true })
-  for (const name of ['clock.json', 'mailer.json', 'outbox.json', 'seeded.json', 'studio.json']) {
+  for (const name of [
+    'clock.json',
+    'mailer.json',
+    'organizations.json',
+    'outbox.json',
+    'people.json',
+    'seeded.json',
+    'studio.json',
+  ]) {
     rmSync(`${ROOT}${name}`, { force: true })
   }
 }

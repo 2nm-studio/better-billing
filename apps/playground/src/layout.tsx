@@ -8,6 +8,7 @@ import { RegistryPanel } from './composition/registry-panel.js'
 /** Une page par famille d'essais ; toutes partagent la même application et la même base. */
 const PAGES = [
   { label: 'Composition', to: '/' },
+  { label: 'Annuaire', to: '/annuaire' },
   { label: 'Données', to: '/donnees' },
   { label: 'Accès et HTTP', to: '/acces' },
   { label: 'Paiements', to: '/paiements' },

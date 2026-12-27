@@ -2,8 +2,10 @@
 import { BillingError } from '@2nm-studio/better-billing'
 import { answer } from '../admin/demo.js'
 import { subscriptionActions, subscriptionState } from './abonnements.js'
+import { directoryActions, directoryState } from './annuaire.js'
 import { billing } from './billing.js'
 import { actions, paymentLink, state } from './factures.js'
+import { messageActions, messageState } from './messages.js'
 import { erase } from './store.js'
 
 /** La composition, telle que le panneau de gauche la montre. */
@@ -23,7 +25,9 @@ const PAY = /^\/payer\/(?<invoiceId>[^/]+)$/u
 const ACTION = /^\/app\/do\/(?<name>[a-zA-Z]+)$/u
 
 const act = async (name: string, request: Request): Promise<Response> => {
-  const action = { ...actions, ...subscriptionActions }[name]
+  const action = { ...actions, ...directoryActions, ...messageActions, ...subscriptionActions }[
+    name
+  ]
   if (!action) {
     return new Response(null, { status: 404 })
   }
@@ -53,6 +57,12 @@ export const serve = async (request: Request): Promise<Response> => {
   }
   if (url.pathname === '/app/subscription') {
     return Response.json(await subscriptionState(url.searchParams.get('customer') ?? ''))
+  }
+  if (url.pathname === '/app/directory') {
+    return Response.json(directoryState())
+  }
+  if (url.pathname === '/app/message') {
+    return Response.json(await messageState(url.searchParams.get('key') ?? ''))
   }
   if (url.pathname === '/app/composition') {
     return Response.json(composition())

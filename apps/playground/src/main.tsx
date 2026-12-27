@@ -4,16 +4,10 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { JournalPage } from './composition/journal.js'
 import { serverComposition } from './composition/server.js'
-import type { Own } from './layout.js'
 import { Layout } from './layout.js'
 import { AdminPage, ReferencePage, TemplatesPage } from './links.js'
 import { AccessPage, CompositionPage, DataPage, EventsPage, PaymentsPage } from './pages.js'
 import './styles.css'
-
-const own = (app: string, billing: { readonly $registry: Own['registry'] }): Own => ({
-  app,
-  registry: billing.$registry,
-})
 
 // Une route par famille d'essais, au fil des capacités livrées.
 const router = createBrowserRouter([
@@ -28,6 +22,16 @@ const router = createBrowserRouter([
       { Component: TemplatesPage, path: 'apercu-gabarits' },
       { Component: AdminPage, path: 'portail-admin' },
       { Component: ReferencePage, path: 'reference-api' },
+      {
+        lazy: async () => {
+          const [{ DirectoryPage }, registry] = await Promise.all([
+            import('./scenarios/directory-page.js'),
+            serverComposition(),
+          ])
+          return { Component: DirectoryPage, handle: { app: 'Annuaire', registry } }
+        },
+        path: 'annuaire',
+      },
       {
         // Branchée au serveur : la composition vient de lui.
         lazy: async () => {
@@ -51,11 +55,11 @@ const router = createBrowserRouter([
       },
       {
         lazy: async () => {
-          const [{ NotificationsPage }, { billing }] = await Promise.all([
+          const [{ NotificationsPage }, registry] = await Promise.all([
             import('./notifications/page.js'),
-            import('./notifications/billing.js'),
+            serverComposition(),
           ])
-          return { Component: NotificationsPage, handle: own('Notifications', billing) }
+          return { Component: NotificationsPage, handle: { app: 'Notifications', registry } }
         },
         path: 'notifications',
       },

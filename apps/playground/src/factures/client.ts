@@ -13,6 +13,7 @@ export const billingClient = createBillingClient<typeof Billing>({
 export interface Done {
   readonly customer?: string
   readonly invoiceId?: string
+  readonly key?: string
   readonly message: string
   readonly note?: { id: string; number: string; type: 'credit-note' | 'debit-note' }
   readonly quoteId?: string

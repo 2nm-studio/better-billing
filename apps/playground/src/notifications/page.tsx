@@ -1,187 +1,152 @@
-import { BillingError } from '@2nm-studio/better-billing'
-import { useState, useTransition } from 'react'
-import { advanceClock } from '../composition/clock.js'
-import { mailer, requestFor, requests } from './application.js'
-import { billing } from './billing.js'
+// Notifications : trois situations, sur l'application serveur.
+import { useEffect, useState } from 'react'
+import { act, read } from '../factures/client.js'
+import { CHANGED, Said, Scenario, Step, useRun, useStored } from '../scenarios/scenario.js'
+import type { Sent } from '../server/billing.js'
 
-const PAGE = 20
-const HOUR = 3_600_000
-
-const MODES = [
-  { label: 'fonctionne', value: 'up' },
-  { label: 'est en panne', value: 'down' },
-  { label: "refuse l'adresse", value: 'refuses' },
-] as const
+interface Notification {
+  readonly attempts: number
+  readonly error?: string | null
+  readonly status: 'failed' | 'pending' | 'rejected' | 'sent'
+  readonly to: string
+}
 
 const STATUS = {
-  failed: 'échec, à réessayer',
+  failed: 'échec : à renvoyer',
   pending: 'en cours',
-  rejected: 'refusé',
+  rejected: 'refusé par la messagerie',
   sent: 'envoyé',
 }
 
-const read = async () => ({
-  notifications: await billing.notifications.list({ limit: PAGE }),
-  received: [...mailer.received],
-})
-
-type Data = Awaited<ReturnType<typeof read>>
-
-/** Un appel, puis les listes relues : le refus ou la panne s'affiche tel quel. */
-const useCalls = () => {
-  const [data, setData] = useState<Data>({ notifications: [], received: [] })
-  const [message, setMessage] = useState<{ failed: boolean; text: string }>()
-  const [pending, start] = useTransition()
-  const run = (call: () => Promise<string>) => {
-    start(async () => {
-      try {
-        setMessage({ failed: false, text: await call() })
-      } catch (error) {
-        if (!(error instanceof Error)) {
-          throw error
-        }
-        const code = error instanceof BillingError ? `${error.code} : ` : ''
-        setMessage({ failed: true, text: `${code}${error.message}` })
-      }
-      setData(await read())
-    })
-  }
-  return { data, message, pending, run }
+const State = ({ name }: { name: string }) => {
+  const [sent, setSent] = useState<Notification | null>(null)
+  useEffect(() => {
+    const load = async () => setSent(await read<Notification | null>(`/app/message?key=${name}`))
+    load()
+    addEventListener(CHANGED, load)
+    return () => removeEventListener(CHANGED, load)
+  }, [name])
+  return sent ? (
+    <p className="card">
+      À {sent.to} : <strong>{STATUS[sent.status]}</strong>, {sent.attempts} essai(s)
+      {sent.error ? ` · ${sent.error}` : ''}
+    </p>
+  ) : null
 }
 
-export const NotificationsPage = () => {
-  const { data, message, pending, run } = useCalls()
-  const [mode, setMode] = useState(mailer.mode)
-  const [count, setCount] = useState(1)
+const Broken = ({ mode, name }: { mode: 'down' | 'refuses'; name: string }) => {
+  const calls = useRun()
+  const { pending, run } = calls
+  const [key, setKey] = useStored(name)
+  const send = (same: boolean) =>
+    run(async () => {
+      const done = await act('send', same ? { key } : {})
+      setKey(done.key ?? '')
+      return done
+    })
+  return (
+    <ol className="steps">
+      <Step
+        what={
+          mode === 'down' ? 'La messagerie tombe en panne.' : 'La messagerie rejette l’adresse.'
+        }
+      >
+        <button disabled={pending} onClick={() => run(() => act('mailer', { mode }))} type="button">
+          {mode === 'down' ? 'Mettre en panne' : 'Faire rejeter'}
+        </button>
+      </Step>
+      <Step what="Votre application envoie son message.">
+        <button disabled={pending} onClick={() => send(false)} type="button">
+          Envoyer le rappel de rendez-vous
+        </button>
+        {key ? <State name={key} /> : null}
+      </Step>
+      <Step what="La messagerie revient. Redemandez avec la même clé : il part une fois, jamais deux.">
+        <button
+          disabled={pending}
+          onClick={() => run(() => act('mailer', { mode: 'up' }))}
+          type="button"
+        >
+          Réparer la messagerie
+        </button>
+        <button disabled={pending || !key} onClick={() => send(true)} type="button">
+          Redemander le même envoi
+        </button>
+        <Said said={calls.said} />
+      </Step>
+    </ol>
+  )
+}
 
+const Automatic = () => {
+  const calls = useRun()
+  const { pending, run } = calls
+  const [sent, setSent] = useState<Sent[]>([])
   return (
     <>
-      <h1>Notifications</h1>
-      <p>
-        Le plugin officiel <code>notifications</code> : un module de l'application émet une facture,
-        puis envoie un e-mail à Awa depuis son écouteur. La messagerie est simulée, rien ne part.
-      </p>
-      <section aria-labelledby="send-title">
-        <h2 id="send-title">Émettre et envoyer</h2>
-        <fieldset>
-          <legend>La messagerie</legend>
-          {MODES.map(({ label, value }) => (
-            <label className="switch" key={value}>
-              <input
-                checked={mode === value}
-                name="mailer"
-                onChange={() => {
-                  mailer.mode = value
-                  setMode(value)
-                }}
-                type="radio"
-              />
-              {label}
-            </label>
+      <button
+        disabled={pending}
+        onClick={() =>
+          run(async () => {
+            const done = await act('issue')
+            setSent((await read<{ sent: Sent[] }>('/app/state')).sent.slice(0, 3))
+            return done
+          })
+        }
+        type="button"
+      >
+        Émettre une facture
+      </button>
+      <Said said={calls.said} />
+      {sent.length > 0 ? (
+        <ul>
+          {sent.map(({ attachment, key, subject, to }) => (
+            <li key={key}>
+              {subject}, à {to}
+              {attachment ? ` · pièce jointe ${attachment}` : ''}
+            </li>
           ))}
-        </fieldset>
-        <button
-          disabled={pending}
-          onClick={() => {
-            const number = `F-${String(count).padStart(4, '0')}`
-            setCount(count + 1)
-            run(async () => {
-              await billing.bills.issue({ number })
-              return `${number} émise. L'envoi est noté dans le tableau.`
-            })
-          }}
-          type="button"
-        >
-          Émettre une facture
-        </button>
-        <button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              advanceClock(HOUR)
-              const report = await billing.$processEvents()
-              return `Une heure plus tard : ${report.processed} envoi(s) repris avec succès, ${report.failed.length} encore en échec.`
-            })
-          }
-          type="button"
-        >
-          Avancer d'une heure et réessayer
-        </button>
-        {message ? (
-          <output className={message.failed ? 'result result-error' : 'result'}>
-            {message.text}
-          </output>
-        ) : (
-          <output className="result muted">Pas encore appelé.</output>
-        )}
-      </section>
-      <section aria-labelledby="sends-title">
-        <h2 id="sends-title">Envois</h2>
-        {data.notifications.length === 0 ? (
-          <p className="result muted">Aucun envoi.</p>
-        ) : (
-          <div className="events">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">facture</th>
-                  <th scope="col">à</th>
-                  <th scope="col">état</th>
-                  <th scope="col">essais</th>
-                  <th scope="col">dernière erreur</th>
-                  <th scope="col">même clé</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.notifications.map(({ attempts, error, key, status, to }) => {
-                  const number = requests.get(key)?.number ?? ''
-                  return (
-                    <tr key={key}>
-                      <td>{number}</td>
-                      <td>{to}</td>
-                      <td>{STATUS[status]}</td>
-                      <td>{attempts}</td>
-                      <td>{error}</td>
-                      <td>
-                        <button
-                          aria-label={`Demander à nouveau l'envoi de ${number}`}
-                          disabled={pending}
-                          onClick={() =>
-                            run(async () => {
-                              const before = mailer.received.length
-                              await billing.notifications.send(requestFor(key, number))
-                              return mailer.received.length === before
-                                ? `${number} : rien n'est reparti.`
-                                : `${number} : envoyé.`
-                            })
-                          }
-                          type="button"
-                        >
-                          Redemander
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      <section aria-labelledby="inbox-title">
-        <h2 id="inbox-title">Ce que la messagerie a pris</h2>
-        {data.received.length === 0 ? (
-          <p className="result muted">Rien.</p>
-        ) : (
-          <ul>
-            {data.received.map(({ content, key, to }) => (
-              <li key={key}>
-                {content.subject}, à {to} : {content.text}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </ul>
+      ) : null}
     </>
   )
 }
+
+export const NotificationsPage = () => (
+  <>
+    <h1>Notifications</h1>
+    <p>
+      Le plugin <code>notifications</code> : un envoi noté, suivi, jamais doublé. La messagerie est
+      simulée, rien ne part de votre poste.
+    </p>
+    <Scenario
+      admin="messages"
+      code={`invoicing({ delivery: {} }) // la facture part avec son PDF
+notifications({ channels: [email], from })`}
+      story="Vous émettez une facture : le client la reçoit, sans code en plus."
+      title="Une facture part toute seule"
+    >
+      <Automatic />
+    </Scenario>
+    <Scenario
+      admin="messages"
+      code={`const appointment = defineMessage({ id, channel: 'email', input, build })
+await billing.notifications.send({
+  ...appointment.compose({ day: 'lundi' }), to,
+  key: 'rdv-awa-lundi', // même clé : jamais envoyé deux fois
+})`}
+      story="Votre fournisseur d’e-mails ne répond plus."
+      title="La messagerie tombe en panne"
+    >
+      <Broken mode="down" name="notify.down" />
+    </Scenario>
+    <Scenario
+      admin="messages"
+      code={`send: () => Promise.resolve({ outcome: 'rejected', reason: 'adresse inconnue' })`}
+      story="L’adresse n’existe pas : insister ne sert à rien."
+      title="Une adresse refusée"
+    >
+      <Broken mode="refuses" name="notify.refused" />
+    </Scenario>
+  </>
+)
