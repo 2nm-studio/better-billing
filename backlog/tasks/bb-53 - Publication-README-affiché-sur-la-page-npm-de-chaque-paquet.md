@@ -4,10 +4,10 @@ title: 'Publication : README affiché sur la page npm de chaque paquet'
 status: In Progress
 assignee: []
 created_date: '2026-12-27T19:07:08Z'
-updated_date: '2026-12-27T21:15:08Z'
+updated_date: '2026-12-27T22:23:37Z'
 field_updated_at:
   status: '2026-12-27T21:15:08.518Z'
-  content: '2026-12-27T21:15:08.518Z'
+  content: '2026-12-27T22:23:37.849Z'
 labels: []
 dependencies: []
 type: bug
@@ -39,5 +39,5 @@ npm affiche « This package does not have a README » pour les quatre paquets pu
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Cause réelle : bogue du registre npm avec 'stage publish' (npm/cli#9405) : la fiche contient le README, la page ne l'affiche pas. embedReadme n'y changeait rien, retiré.
+0.8.1 publiée en direct : pas de README visible non plus sur la page de better-billing juste après, fiche vide. La publication directe n'est pas un contournement. npmjs.com affiche certains README avec retard (notchpay 0.7.0). Recontrôler le 2026-12-28, puis écrire au support npm.
 <!-- SECTION:NOTES:END -->

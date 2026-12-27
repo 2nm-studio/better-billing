@@ -2,7 +2,7 @@
 
 ## 0.8.1
 
-- Publication directe : la page npm de chaque paquet affiche son README.
+- Publication directe depuis un poste, sans changement de code.
 
 ## 0.8.0
 

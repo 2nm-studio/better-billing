@@ -1,6 +1,6 @@
 #!/bin/sh
-# Publication directe sur npm, depuis un poste, avec la 2FA : la publication en attente
-# d'approbation n'affiche pas le README (npm/cli#9405).
+# Publication directe sur npm, depuis un poste, avec la 2FA. Elle ne garantit pas
+# l'affichage du README sur npmjs.com (voir BB-53).
 #   sh scripts/publish-direct.sh better-billing [admin-portal notchpay invoicing-templates]
 #   DRY_RUN=1 sh scripts/publish-direct.sh better-billing      # n'envoie rien
 set -eu
