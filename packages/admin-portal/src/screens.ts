@@ -15,6 +15,13 @@ export const MODULES = [
 export const SCREEN_READS: Readonly<Record<string, string>> = {
   abonnements: 'subscriptions.list',
   catalogue: 'catalog.listProducts',
+  consommations: 'entitlements.listConsumptions',
+  corrections: 'invoicing.listAdjustments',
+  droits: 'entitlements.list',
+  liens: 'checkout.listSessions',
+  offres: 'subscriptions.listOffers',
+  places: 'entitlements.listSeatPools',
+  plans: 'subscriptions.listPlans',
   clients: 'directory.search',
   devis: 'invoicing.listQuotes',
   encaissements: 'invoicing.listSettlements',

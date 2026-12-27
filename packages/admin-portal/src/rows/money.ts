@@ -285,3 +285,65 @@ export const paymentsOf = async (
     }),
   )
 }
+
+const adjustment = z.object({
+  adjustmentId: z.string(),
+  invoiceId: z.string(),
+  issuedAt: z.string(),
+  kind: z.enum(['credit', 'debit']),
+  number: z.string(),
+  reason: z.string(),
+  totalMinor: z.number(),
+})
+const session = z.object({
+  amountMinor: z.number(),
+  cancelledAt: z.string().nullable(),
+  createdAt: z.string(),
+  currency: z.string(),
+  expiresAt: z.string(),
+  partial: z.boolean(),
+  payer: ref,
+  sessionId: z.string(),
+  target: ref,
+})
+
+/** `invoices` : la devise et le numéro d'une facture, derrière son identifiant. */
+export const adjustmentsOf = async (
+  reading: Reading,
+  invoices: ReadonlyMap<string, Row>,
+): Promise<readonly Row[]> => {
+  const found = await readAll(paged(reading, 'invoicing.listAdjustments', adjustment))
+  return found.map((one) => {
+    const billed = invoices.get(one.invoiceId)
+    const currency = String(billed?.Devise ?? 'XAF')
+    return {
+      Numéro: one.number,
+      Genre: one.kind === 'credit' ? 'Avoir' : 'Débit',
+      Facture: String(billed?.Facture ?? one.invoiceId),
+      Total: major(one.totalMinor, currency),
+      Devise: currency,
+      Motif: one.reason,
+      Date: one.issuedAt.slice(0, 10),
+      _: { id: one.adjustmentId },
+    }
+  })
+}
+
+export const sessionsOf = async (
+  reading: Reading,
+  numbers: ReadonlyMap<string, string>,
+): Promise<readonly Row[]> => {
+  const found = await readAll(paged(reading, 'checkout.listSessions', session))
+  return found.map((one) => ({
+    Lien: `L-${one.sessionId.slice(-6)}`,
+    Client: reading.nameOf(one.payer),
+    Objet: numbers.get(one.target.id) ?? one.target.id,
+    Montant: major(one.amountMinor, one.currency),
+    Devise: one.currency,
+    Expiration: one.expiresAt.slice(0, 10),
+    Création: one.createdAt.slice(0, 10),
+    Partiel: one.partial ? 'Oui' : 'Non',
+    Annulation: one.cancelledAt?.slice(0, 10),
+    _: { id: one.sessionId },
+  }))
+}

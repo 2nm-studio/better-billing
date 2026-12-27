@@ -3,9 +3,19 @@
  * ne peut pas faire.
  */
 import type { Reading, Row } from './context.js'
+import { accessOf } from './rows/access.js'
 import { directoryOf, namesFrom } from './rows/directory.js'
-import { invoicesOf, paymentsOf, quotesOf, refundsOf, settlementsOf } from './rows/money.js'
+import {
+  adjustmentsOf,
+  invoicesOf,
+  paymentsOf,
+  quotesOf,
+  refundsOf,
+  sessionsOf,
+  settlementsOf,
+} from './rows/money.js'
 import { journalOf, messagesOf, productsOf, runsOf, workflowsOf } from './rows/operations.js'
+import { offersOf, planRow, plansOf, subscriptionsOf } from './rows/subscriptions.js'
 import { MODULES, PERMISSIONS, SCREEN_READS } from './screens.js'
 
 export interface Settings {
@@ -38,37 +48,48 @@ export const snapshotOf = async (settings: Settings) => {
   const numbers = new Map(
     factures.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
-  const [
-    devis,
-    encaissements,
-    remboursements,
-    paiements,
-    catalogue,
-    workflows,
-    parcours,
-    journal,
-    messages,
-  ] = await Promise.all([
-    quotesOf(reading),
-    settlementsOf(reading, numbers),
-    refundsOf(reading, numbers),
-    paymentsOf(reading, numbers),
-    productsOf(reading),
-    workflowsOf(reading),
-    runsOf(reading, numbers),
-    journalOf(reading),
-    messagesOf(reading),
+  const byId = new Map(factures.map((row) => [(row._ as { id: string }).id, row]))
+  const plans = await plansOf(reading)
+  const [ledger, commerce, operations, access] = await Promise.all([
+    Promise.all([
+      quotesOf(reading),
+      settlementsOf(reading, numbers),
+      refundsOf(reading, numbers),
+      paymentsOf(reading, numbers),
+      adjustmentsOf(reading, byId),
+      sessionsOf(reading, numbers),
+    ]),
+    Promise.all([productsOf(reading), offersOf(reading), subscriptionsOf(reading, plans)]),
+    Promise.all([
+      workflowsOf(reading),
+      runsOf(reading, numbers),
+      journalOf(reading),
+      messagesOf(reading),
+    ]),
+    accessOf(
+      reading,
+      people.map(({ ref }) => ref),
+    ),
   ])
+  const [devis, encaissements, remboursements, paiements, corrections, liens] = ledger
+  const [catalogue, offres, abonnements] = commerce
+  const [workflows, parcours, journal, messages] = operations
   const rows: Record<string, readonly Row[]> = {
+    ...access,
+    abonnements,
     catalogue,
     clients: people.map(({ row }) => row),
+    corrections,
     devis,
     encaissements,
     factures,
     journal,
+    liens,
     messages,
+    offres,
     paiements,
     parcours,
+    plans: plans.map(planRow),
     remboursements,
     workflows,
   }

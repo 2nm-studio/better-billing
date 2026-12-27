@@ -1,7 +1,7 @@
 import {db,ids,refresh,t,host,Row} from './model'
 // Le geste part au serveur, au nom de la personne ; les lignes sont relues ensuite.
-export async function execute(a:string,i:number,r:Row,v:Row,lines:Row[],key:string){
-const response=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:a,key,lines,row:r?._||{},values:a==='produceDocument'&&i===3?{...v,Document:'quote'}:v})})
+export async function execute(a:string,i:number,r:Row,v:Row,lines:Row[],key:string,products:Row[]=[]){
+const response=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:a,key,lines,products,row:r?._||{},values:a==='produceDocument'&&i===3?{...v,Document:'quote'}:v})})
 const done=await response.json().catch(()=>({}))
 if(!response.ok)throw Error(t(done.message||'Le geste a échoué.'))
 await refresh()

@@ -1,20 +1,24 @@
 /** Un bouton d'un écran devient une fonction de Billing, au nom de la personne. */
 import { AccessError, BillingError, ValidationError } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
+import { COMMERCE } from './commerce.js'
 import type { Ref } from './context.js'
 import { minor } from './context.js'
+import { need, numberOf, rowId, text } from './values.js'
 
 export const asked = z.object({
   action: z.string(),
   /** Une clé par envoi : le même clic rejoué n'écrit pas deux fois. */
   key: z.uuid(),
   lines: z.array(z.record(z.string(), z.unknown())).default([]),
+  products: z.array(z.record(z.string(), z.unknown())).default([]),
   /** Les identifiants de la fiche ouverte. */
   row: z
     .object({
       attemptId: z.string().optional(),
       id: z.string().optional(),
       key: z.string().optional(),
+      periodId: z.string().optional(),
       stepId: z.string().optional(),
       workflow: z.string().optional(),
     })
@@ -27,6 +31,8 @@ export interface Acting {
   readonly call: (operation: string, input: unknown) => Promise<unknown>
   /** L'identifiant derrière un numéro de facture. */
   readonly invoiceOf: (number: string) => string
+  /** La version derrière `Nom · 2`. */
+  readonly planOf: (label: string) => string
   /** La référence derrière un nom affiché. */
   readonly refOf: (name: string) => Ref
 }
@@ -37,20 +43,6 @@ export interface Done {
   readonly screen?: string | undefined
   readonly url?: string | undefined
 }
-
-const text = (value: unknown): string | undefined =>
-  typeof value === 'string' && value !== '' ? value : undefined
-
-const need = (value: unknown, label: string): string => {
-  const given = text(value)
-  if (given === undefined) {
-    throw new BillingError('FIELD_REQUIRED', label)
-  }
-  return given
-}
-
-const numberOf = (value: unknown): number | undefined =>
-  text(value) === undefined && typeof value !== 'number' ? undefined : Number(value)
 
 const METHODS: Readonly<Record<string, string>> = {
   Autre: 'other',
@@ -122,8 +114,6 @@ const quoteBody = (acting: Acting, request: Asked) => {
   return { ...documentOf(acting, request), ...(validUntil && { validUntil }) }
 }
 
-const rowId = ({ row }: Asked): string => need(row.id, 'id')
-
 const money = (request: Asked, value: unknown = request.values.Montant) => {
   const currency = currencyOf(request)
   return { amountMinor: minor(numberOf(value) ?? 0, currency), currency }
@@ -131,7 +121,7 @@ const money = (request: Asked, value: unknown = request.values.Montant) => {
 
 const idOf = (name: string) => z.object({ [name]: z.string() })
 
-type Gesture = (acting: Acting, request: Asked) => Promise<Done>
+export type Gesture = (acting: Acting, request: Asked) => Promise<Done>
 
 const issuing =
   (operation: string, idName: 'invoiceId' | 'quoteId', screen: string): Gesture =>
@@ -209,6 +199,7 @@ const onRun =
   }
 
 export const GESTURES: Readonly<Record<string, Gesture>> = {
+  ...COMMERCE,
   addFeature: async (acting, request) => {
     const { values } = request
     const unit = text(values.Unité)
@@ -421,11 +412,13 @@ export const perform = async (acting: Acting, request: Asked): Promise<Response>
 export const lookups = (
   people: readonly { readonly name: string; readonly ref: Ref }[],
   invoices: ReadonlyMap<string, string>,
-): Pick<Acting, 'invoiceOf' | 'refOf'> => {
+  plans: ReadonlyMap<string, string>,
+): Pick<Acting, 'invoiceOf' | 'planOf' | 'refOf'> => {
   const refs = new Map(people.map((person) => [person.name, person.ref]))
   const ids = new Map([...invoices].map(([id, number]) => [number, id]))
   return {
     invoiceOf: (number) => ids.get(number) ?? number,
+    planOf: (label) => plans.get(label) ?? label,
     refOf: (name) => {
       const found = refs.get(name)
       if (!found) {

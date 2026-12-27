@@ -9,6 +9,7 @@ import { asked, lookups, perform } from './actions.js'
 import { SCRIPT, STYLE } from './client-assets.gen.js'
 import { directoryOf, namesFrom } from './rows/directory.js'
 import { invoicesOf } from './rows/money.js'
+import { planLabel, plansOf } from './rows/subscriptions.js'
 import { snapshotOf } from './snapshot.js'
 
 const script = staticFile('admin.js', SCRIPT)
@@ -62,7 +63,12 @@ const act = async (portal: Portal, request: Request): Promise<Response> => {
   const numbers = new Map(
     invoices.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
-  return await perform({ ...lookups(people, numbers), call: portal.billing.call }, body.data)
+  const plans = await plansOf({ ...portal, nameOf: namesFrom(people) })
+  const versions = new Map(plans.map((one) => [planLabel(one), one.planVersionId]))
+  return await perform(
+    { ...lookups(people, numbers, versions), call: portal.billing.call },
+    body.data,
+  )
 }
 
 export const render = async (

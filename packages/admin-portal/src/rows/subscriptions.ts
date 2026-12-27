@@ -1,0 +1,174 @@
+/** Plans, offres et abonnements. */
+import { z } from 'zod'
+import type { Reading, Row } from '../context.js'
+import { major, read, ref } from '../context.js'
+
+export const UNIT = { day: 'Jour', month: 'Mois', week: 'Semaine', year: 'Année' } as const
+export const ALLOCATION = {
+  'per-customer': 'Par client',
+  'per-seat': 'Par place',
+  'per-seat-pooled': 'Places mises en commun',
+} as const
+const OFFER_STATE = {
+  accepted: 'Acceptée',
+  expired: 'Expirée',
+  open: 'Ouverte',
+  replaced: 'Remplacée',
+  withdrawn: 'Retirée',
+} as const
+const SUBSCRIPTION_STATE = {
+  active: 'Actif',
+  expired: 'Expiré',
+  pending: 'En attente',
+  trialing: 'Essai',
+} as const
+
+const unit = z.enum(['day', 'week', 'month', 'year'])
+const money = z.object({ amountMinor: z.number(), currency: z.string() })
+const plan = z.object({
+  every: z.object({ count: z.number(), unit }),
+  name: z.string(),
+  number: z.number(),
+  per: z.literal('seat').nullable(),
+  planId: z.string(),
+  planStatus: z.enum(['active', 'archived']),
+  planVersionId: z.string(),
+  price: money,
+  products: z.array(
+    z.object({
+      includes: z.record(
+        z.string(),
+        z.object({
+          allocation: z.enum(['per-seat', 'per-seat-pooled', 'per-customer']),
+          reset: unit.nullable(),
+          value: z.union([z.boolean(), z.number(), z.string()]),
+        }),
+      ),
+      key: z.string(),
+    }),
+  ),
+  visibility: z.enum(['public', 'private']),
+})
+type Plan = z.output<typeof plan>
+const offer = z.object({
+  id: z.string(),
+  plan,
+  status: z.enum(['open', 'accepted', 'replaced', 'withdrawn', 'expired']),
+  subscriber: ref,
+  validUntil: z.string(),
+})
+const period = z.object({
+  amount: money,
+  endsAt: z.string().nullable(),
+  id: z.string(),
+  kind: z.string(),
+  startsAt: z.string().nullable(),
+  status: z.enum(['due', 'paid', 'void']),
+})
+const subscription = z.object({
+  cancelledAt: z.string().nullable(),
+  duePeriod: period.nullable(),
+  id: z.string(),
+  overagesDue: z.array(period),
+  paidUntil: z.string().nullable(),
+  planVersionId: z.string(),
+  quantity: z.number(),
+  status: z.enum(['pending', 'trialing', 'active', 'expired']),
+  subscriber: ref,
+})
+
+export const planLabel = ({ name, number }: { name: string; number: number }): string =>
+  `${name} · ${number}`
+
+const rightsOf = ({ products }: Plan) =>
+  products.flatMap(({ includes, key }) => [
+    { Clé: key },
+    ...Object.entries(includes).map(([feature, { allocation, reset, value }]) => ({
+      Clé: key,
+      Fonctionnalité: feature,
+      Valeur: value,
+      Partage: ALLOCATION[allocation],
+      ...(reset && { 'Remise à zéro': UNIT[reset] }),
+    })),
+  ])
+
+const termsOf = (one: Plan) => ({
+  Prix: major(one.price.amountMinor, one.price.currency),
+  Devise: one.price.currency,
+  Rythme: UNIT[one.every.unit],
+  Fréquence: one.every.count,
+  Produits: rightsOf(one),
+})
+
+const PAGE = { limit: 100, offset: 0 }
+const pageOf = <Item extends z.ZodType>(item: Item) => z.object({ rows: z.array(item) })
+
+export const plansOf = async (reading: Reading) => {
+  const found = await read(reading, 'subscriptions.listPlans', PAGE, pageOf(plan))
+  return found?.rows ?? []
+}
+
+export const planRow = (one: Plan): Row => ({
+  Nom: one.name,
+  Version: one.number,
+  ...termsOf(one),
+  Visibilité: one.visibility === 'public' ? 'Public' : 'Privé',
+  'Par place': one.per ? 'Oui' : 'Non',
+  État: one.planStatus === 'active' ? 'Actif' : 'Archivé',
+  _: { id: one.planVersionId, key: one.planId },
+})
+
+export const offersOf = async (reading: Reading): Promise<readonly Row[]> => {
+  const found = await read(reading, 'subscriptions.listOffers', PAGE, pageOf(offer))
+  return (found?.rows ?? []).map((one) => ({
+    Plan: planLabel(one.plan),
+    Client: reading.nameOf(one.subscriber),
+    ...termsOf(one.plan),
+    Validité: one.validUntil.slice(0, 10),
+    État: OFFER_STATE[one.status],
+    _: { id: one.id, ref: one.subscriber },
+  }))
+}
+
+const periodRow = (one: z.output<typeof period>) => ({
+  Période: one.kind,
+  État: one.status === 'paid' ? 'Payée' : 'Due',
+  Montant: major(one.amount.amountMinor, one.amount.currency),
+  Devise: one.amount.currency,
+  Début: one.startsAt?.slice(0, 10),
+  Fin: one.endsAt?.slice(0, 10),
+})
+
+export const subscriptionsOf = async (
+  reading: Reading,
+  plans: readonly Plan[],
+): Promise<readonly Row[]> => {
+  const found = await read(reading, 'subscriptions.list', PAGE, pageOf(subscription))
+  const versions = new Map(plans.map((one) => [one.planVersionId, one]))
+  return await Promise.all(
+    (found?.rows ?? []).map(async (one) => {
+      // Une version ancienne n'est plus dans la liste des plans : elle se lit à part.
+      const version =
+        versions.get(one.planVersionId) ??
+        (await read(
+          reading,
+          'subscriptions.getPlanVersion',
+          { planVersionId: one.planVersionId },
+          plan.nullable(),
+        ))
+      const client = reading.nameOf(one.subscriber)
+      const due = [...(one.duePeriod ? [one.duePeriod] : []), ...one.overagesDue]
+      return {
+        Abonnement: `${version?.name ?? 'Plan'} · ${client}`,
+        Client: client,
+        Version: version ? planLabel(version) : '',
+        Quantité: one.quantity,
+        'Payé jusqu’au': one.paidUntil?.slice(0, 10),
+        Résiliation: one.cancelledAt?.slice(0, 10),
+        État: SUBSCRIPTION_STATE[one.status],
+        Périodes: due.map(periodRow),
+        _: { id: one.id, periodId: due[0]?.id, ref: one.subscriber },
+      }
+    }),
+  )
+}
