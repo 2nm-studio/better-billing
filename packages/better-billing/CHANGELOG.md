@@ -1,5 +1,9 @@
 # Changements
 
+## 0.8.1
+
+- Publication directe : la page npm de chaque paquet affiche son README.
+
 ## 0.8.0
 
 - Chaque paquet publié a son README complet, affiché sur sa page npm.
