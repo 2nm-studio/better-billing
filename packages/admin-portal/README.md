@@ -5,7 +5,7 @@ Le portail d’administration de [Better Billing](https://github.com/2nm-studio/
 ## Installer
 
 ```sh
-pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-admin-portal
+pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-admin-portal zod
 ```
 
 ## Brancher

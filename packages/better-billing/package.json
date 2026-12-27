@@ -188,8 +188,7 @@
     "@clack/prompts": "1.9.0",
     "@mrleebo/prisma-ast": "0.16.0",
     "commander": "15.1.0",
-    "jiti": "2.7.0",
-    "zod": "4.6.7"
+    "jiti": "2.7.0"
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",
@@ -221,11 +220,13 @@
     "react-international-phone": "4.8.0",
     "react-router": "8.5.5",
     "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@prisma/client": "^7.10.1",
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "@prisma/client": {

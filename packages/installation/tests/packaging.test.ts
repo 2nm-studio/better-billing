@@ -177,8 +177,9 @@ describe('les paquets installés dans un projet à part', () => {
       '@mrleebo/prisma-ast',
       'commander',
       'jiti',
-      'zod',
     ])
+    // L'application et la bibliothèque doivent partager le même Zod.
+    expect(manifest.peerDependencies.zod).toBe('^4.6.7')
     expect(Object.keys(manifest.exports)).toStrictEqual([
       '.',
       './core',

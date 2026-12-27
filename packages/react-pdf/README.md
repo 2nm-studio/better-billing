@@ -5,7 +5,7 @@ Les documents PDF de [Better Billing](https://github.com/2nm-studio/better-billi
 ## Installer
 
 ```sh
-pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-react-pdf
+pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-react-pdf zod @react-pdf/renderer react
 ```
 
 ## Brancher

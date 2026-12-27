@@ -5,7 +5,7 @@ Prestataire Notch Pay : Orange Money et MTN MoMo au Cameroun.
 ## Installer
 
 ```sh
-pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-notchpay
+pnpm add @2nm-studio/better-billing @2nm-studio/better-billing-notchpay zod
 ```
 
 ## Brancher
