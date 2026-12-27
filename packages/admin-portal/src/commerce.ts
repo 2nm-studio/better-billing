@@ -16,6 +16,8 @@ const ALLOCATIONS: Readonly<Record<string, string>> = {
   'Places mises en commun': 'per-seat-pooled',
 }
 
+const FREE = 'Plan gratuit : '
+
 type Values = Readonly<Record<string, unknown>>
 
 const includedOf = (value: unknown): boolean | number | string => {
@@ -164,7 +166,17 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     return { screen: 'plans' }
   },
   assignSeat: onSeat('entitlements.assignSeat'),
-  cancel: onSubscription('subscriptions.cancel'),
+  cancel: async (acting, request) => {
+    // « Règle du plan » n'envoie rien ; « Tout arrêter » écarte le plan de repli.
+    const next = text(request.values.Suite) ?? ''
+    const free = next.startsWith(FREE) ? acting.planIdOf(next.slice(FREE.length)) : undefined
+    await acting.call('subscriptions.cancel', {
+      subscriptionId: rowId(request),
+      ...(free && { fallbackPlanId: free }),
+      ...(next === 'Tout arrêter' && { fallbackPlanId: null }),
+    })
+    return { id: rowId(request), screen: 'abonnements' }
+  },
   cancelSession: async (acting, request) => {
     await acting.call('checkout.cancelSession', { sessionId: rowId(request) })
     return { screen: 'liens' }
@@ -210,9 +222,11 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
   },
   createPlan: async (acting, request) => {
     const { values } = request
+    const fallback = text(values['Plan de repli'])
     const perSeat = values['Par place'] === 'Oui'
     await acting.call('subscriptions.createPlan', {
       ...termsOf(values, request.products),
+      ...(fallback && { fallbackPlanId: acting.planIdOf(fallback) }),
       name: need(values.Nom, 'Nom'),
       visibility: values.Visibilité === 'Privé' ? 'private' : 'public',
       ...(perSeat && {
@@ -234,7 +248,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     })
     return { screen: 'plans' }
   },
-  record: usage('entitlements.record'),
+  recordUsage: usage('entitlements.record'),
   release: async (acting, request) => {
     await acting.call('entitlements.release', {
       operationKey: need(request.row.key, 'operationKey'),
@@ -266,7 +280,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     const endsAt = text(values.Fin)
     await acting.call('entitlements.grant', {
       customer: acting.refOf(need(values.Client, 'Client')),
-      key: need(values.Clé, 'Clé'),
+      key: request.key,
       product: need(values.Produit, 'Produit'),
       ...(beneficiary && { beneficiary: acting.refOf(beneficiary) }),
       ...(feature && { feature }),

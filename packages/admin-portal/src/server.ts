@@ -7,8 +7,9 @@ import { AccessError, publicFiles, staticFile } from '@2nm-studio/better-billing
 import { z } from 'zod'
 import { asked, lookups, perform } from './actions.js'
 import { SCRIPT, STYLE } from './client-assets.gen.js'
+import type { Row } from './context.js'
 import { directoryOf, namesFrom } from './rows/directory.js'
-import { invoicesOf } from './rows/money.js'
+import { invoicesOf, paymentsOf, settlementsOf } from './rows/money.js'
 import { planLabel, plansOf } from './rows/subscriptions.js'
 import { snapshotOf } from './snapshot.js'
 
@@ -67,9 +68,25 @@ const act = async (portal: Portal, request: Request): Promise<Response> => {
       .map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
   const plans = await plansOf({ ...portal, nameOf: namesFrom(people) })
-  const versions = new Map(plans.map((one) => [planLabel(one), one.planVersionId]))
+  const reading = { ...portal, nameOf: namesFrom(people) }
+  const numbered = new Map(numbers)
+  const [payments, settlements] = await Promise.all([
+    paymentsOf(reading, numbered),
+    settlementsOf(reading, numbered),
+  ])
+  const byLabel = (rows: readonly Row[], column: string) =>
+    new Map(rows.map((row) => [String(row[column]), (row._ as { id: string }).id]))
   return await perform(
-    { ...lookups(people, numbers, versions), call: portal.billing.call },
+    {
+      ...lookups(people, {
+        invoices: new Map([...numbers].map(([id, number]) => [number, id])),
+        payments: byLabel(payments, 'Paiement'),
+        planIds: new Map(plans.map((one) => [planLabel(one), one.planId])),
+        receipts: byLabel(settlements, 'Reçu'),
+        versions: new Map(plans.map((one) => [planLabel(one), one.planVersionId])),
+      }),
+      call: portal.billing.call,
+    },
     body.data,
   )
 }

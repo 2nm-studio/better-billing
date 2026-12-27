@@ -126,7 +126,7 @@ export const offersOf = async (reading: Reading): Promise<readonly Row[]> => {
     ...termsOf(one.plan),
     Validité: one.validUntil.slice(0, 10),
     État: OFFER_STATE[one.status],
-    _: { id: one.id, ref: one.subscriber },
+    _: { id: one.id, plan: one.plan.planId, ref: one.subscriber },
   }))
 }
 

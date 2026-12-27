@@ -93,6 +93,7 @@ const usedBy = <const Definitions extends readonly Workflow[]>(
 
 /** Lire les parcours : réservé à qui les suit. */
 const reading = { action: 'workflows.read' } as const
+const managing = { action: 'workflows.manage' } as const
 
 export const workflows = <
   const Definitions extends readonly Workflow[],
@@ -121,14 +122,17 @@ export const workflows = <
     schema,
     commands: {
       runStep: {
+        access: managing,
         target: ({ stepId }) => ({ id: stepId, type: 'workflow-step' }),
         handler: async (ctx, { stepId }) => await wake(ctx, engine, stepId),
       },
       start: {
+        access: managing,
         target: ({ key, workflow }) => ({ id: `${workflow}/${key}`, type: 'workflow' }),
         handler: async (ctx, input) => await start(ctx, engine, input),
       },
       stop: {
+        access: managing,
         target: ({ key, workflow }) => ({ id: `${workflow}/${key}`, type: 'workflow' }),
         handler: async (ctx, { key, workflow }) => ({
           stopped: await stop(ctx, key, workflow),

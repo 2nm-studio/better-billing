@@ -11,7 +11,7 @@ import {DatePicker} from './DatePicker'
 import {AppDialog} from './AppDialog'
 import React,{useEffect,useRef,useState} from 'react'
 import './plan-form.css'
-import {db,actions,Row,t,host,money,sourcesOf} from '../data/model'
+import {db,actions,Row,t,host,money,sourcesOf,unsettled} from '../data/model'
 import {describeClient} from '../data/directory'
 import {execute} from '../data/execute'
 import {Details,go} from '../screens/Views'
@@ -45,7 +45,7 @@ let type=kind||(numeric?'number':['Validité','Échéance'].includes(k)?'date':k
 const directory=db[1].map(x=>x.Client)
 if(k==='Client'&&r&&[11,12].includes(i)&&['setBeneficiaries','removeBeneficiary'].includes(a))return <Label key={name}>Client<Input name={name} readOnly value={r.Client}/></Label>
 const invoices=db[2].filter(x=>x.État==='Ouverte').map(x=>x.Facture)
-const refs:Row={Émetteur:directory,Client:directory,Bénéficiaire:r&&a==='releaseSeat'?r.Titulaires.map((x:Row)=>x.Bénéficiaire):r&&a==='assignSeat'?directory.filter(name=>!r.Titulaires.some((x:Row)=>x.Bénéficiaire===name)):r&&a==='removeBeneficiary'?db[1].find(x=>x.Client===r.Client)?.Bénéficiaires||[]:directory,Bénéficiaires:directory,Objet:invoices,Facture:invoices,Paiement:db[6].filter(x=>x.État==='Réussi').map(x=>x.Paiement),Produit:db[9].map(x=>x.Clé),Fonctionnalité:db[9].flatMap(x=>x.Fonctionnalités?.map((f:Row)=>f.Clé)||[]),Devise:['XAF','EUR'],Taxes:Object.keys(host.taxes||{}),Plan:plans,Workflow:selects.Workflow,Version:selects.Version,Source:r?.Facture?[r.Facture]:r?.Reçu?[r.Reçu]:r?.Client?sourcesOf(r.Client):[]}
+const refs:Row={Émetteur:directory,Client:directory,Bénéficiaire:r&&a==='releaseSeat'?r.Titulaires.map((x:Row)=>x.Bénéficiaire):r&&a==='assignSeat'?directory.filter(name=>!r.Titulaires.some((x:Row)=>x.Bénéficiaire===name)):r&&a==='removeBeneficiary'?db[1].find(x=>x.Client===r.Client)?.Bénéficiaires||[]:directory,Bénéficiaires:directory,Objet:invoices,Facture:invoices,Paiement:unsettled().map(x=>x.Paiement),Produit:db[9].map(x=>x.Clé),Fonctionnalité:db[9].flatMap(x=>x.Fonctionnalités?.map((f:Row)=>f.Clé)||[]),Devise:['XAF','EUR'],Taxes:Object.keys(host.taxes||{}),Plan:plans,Workflow:selects.Workflow,Version:selects.Version,Source:r?.Facture?[r.Facture]:r?.Reçu?[r.Reçu]:r?.Client?sourcesOf(r.Client):[]}
 
 const fieldId=(a==='createSession'?'payment-link':a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))+'-'+(({Client:'client',Bénéficiaire:'beneficiary',Produit:'product',Fonctionnalité:'feature',Objet:'object',Devise:'currency'} as Record<string,string>)[k]||k.normalize('NFD').replace(/[^a-zA-Z0-9]/g,'').toLowerCase())
 if(k==='Clé')return <Label key={name}>{t(k)}{required?' *':''}<Input name={name} data-od-id={fieldId} required={required} defaultValue={defaultValue} onBlur={e=>{e.currentTarget.value=slug(e.currentTarget.value)}}/></Label>
@@ -59,7 +59,7 @@ function field(raw:string){
 let k=raw.replace('?',''),required=k===raw,label=labels[k]
 if(a==='cancel'&&k==='subscriptionId')return <CancelChoice key="suite" r={r}/>
 if(k==='input')return <>{(host.workflowFields||[{name:'Facture',required:true,type:'text'}]).map((x:Row)=>input(x.name,x.required,'','',x.type))}</>
-if(a==='produceDocument'&&k==='type'||k==='workflow'&&r||a==='stop'||k==='key'&&a!=='start'&&r&&a!=='addFeature')return null
+if(a==='produceDocument'&&k==='type'||a==='start'&&k==='key'||a==='grant'&&k==='key'||k==='workflow'&&r||a==='stop'||k==='key'&&a!=='start'&&r&&a!=='addFeature')return null
 switch(k){
 case 'products':return plan?<RightsEditor step={step} offer={offer} key={source||'rights'} initial={base?.Produits||[]} trial={r?.Essai} repli={r?.['Plan de repli']}/>:group('Produits',products,P,['Produit','Fonctionnalité?','Valeur?','Partage?','Remise à zéro?','Dépassement?','Devise?'],required)
 case 'discount':return <fieldset><legend>{t('Remise globale')}</legend>{input('Remise')}{input('Taux')}{input('Libellé')}</fieldset>
@@ -70,6 +70,7 @@ case 'price':return <>{input('Prix',required,base?.Prix)}{input('Devise',require
 case 'releaseMoney':return Number(r?.Payé)>0?<Label className="wide"><Checkbox name="releaseMoney" value="oui" required/> {t('Je confirme : les')} {money(r.Payé,r.Devise)} {t('encaissés sur cette facture sont libérés et redeviennent disponibles pour')} {r.Client}.</Label>:null
 case 'partial':return <>{input('Partiel')}{partial==='Libre'?input('Minimum'):partial?<Amounts/>:null}</>
 }
+if(k==='invoiceId'&&!r)return input('Facture',true)
 return label?input(label,required,k==='workflow'?db[16][0].Workflow:k==='currency'?r?.Devise||'XAF':k==='quantity'?1:k==='source'?(r?.Facture||r?.Reçu||sourcesOf(r?.Client||'')[0]||''):k==='amountMinor'&&a==='recordRefund'?String(Number(r?.['Trop-perçu']||r?.Disponible||0)||''):k==='key'&&a==='addFeature'?'':r?.[label]??'','',k==='anchorOn'?'date':''):null}
 function submit(e:React.FormEvent<HTMLFormElement>){
 e.preventDefault();E('')
@@ -114,6 +115,7 @@ if(groups.issuer)v['Coordonnées émetteur']=groups.issuer
 if(groups.recipient)v['Coordonnées destinataire']=groups.recipient
 document.querySelector(".form-body")?.scrollTo(0,0);R({v,ls,ps,k:crypto.randomUUID()});return}
 execute(a,i,r,review.v,review.ls,review.k,review.ps).then(result=>{
+if(result.url?.startsWith('data:')){const file=document.createElement('a');file.href=result.url;file.download='document.pdf';file.click();close();return}
 if(result.url){L(result.url);return}
 close();go(result.target,result.row)
 }).catch((err:Error)=>E(err.message))}

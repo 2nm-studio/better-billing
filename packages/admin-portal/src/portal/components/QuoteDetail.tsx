@@ -1,14 +1,13 @@
 import {Button} from '@/components/ui/button'
 import React from 'react'
-import {FileText,Download} from 'lucide-react'
-import {Row,t,money,documentUrl} from '../data/model'
+import {Download} from 'lucide-react'
+import {Row,t,money} from '../data/model'
 import {val,Details} from '../screens/Views'
 import './quote.css'
 
 export default function QuoteDetail({r,produce}:{r:Row,produce?:()=>void}){
  const {Devis,Client,État,Validité,Lignes=[],Total,Devise,Document,...rest}=r
  const columns=['Description','Quantité','Prix unitaire','Total']
- const ready=Document==='Prêt'
  return <section className="box quote-sheet" data-od-id="quote-sheet">
   <div className="quote-meta">
    <div><small>{t('Client')}</small><strong>{Client}</strong></div>
@@ -26,10 +25,8 @@ export default function QuoteDetail({r,produce}:{r:Row,produce?:()=>void}){
     </div>})}
   </div>
   <div className="quote-total"><span>{t('Total')}</span><b>{money(Number(Total),Devise)}</b></div>
-  {(produce||Document)&&<div className="quote-doc">
-   {Document&&!ready&&<span role="status">{t(Document)}</span>}
-   {ready&&<a href={documentUrl(r)} download={Devis+'.txt'}><Download/>{t('Télécharger le document')}</a>}
-   {produce&&<Button variant="ghost" size="portal" data-od-id="quote-produce" onClick={produce}><FileText/>{t('Produire un document')}</Button>}
+  {produce&&<div className="quote-doc">
+   <Button variant="ghost" size="portal" data-od-id="quote-produce" onClick={produce}><Download/>{t('Télécharger le document')}</Button>
   </div>}
  </section>
 }

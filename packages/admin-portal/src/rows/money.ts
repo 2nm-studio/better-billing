@@ -222,7 +222,7 @@ export const settlementsOf = async (
       Facture: numbers.get(part.invoiceId) ?? part.invoiceId,
       Montant: major(part.amountMinor, one.currency),
     })),
-    _: { id: one.settlementId, ref: one.recipient },
+    _: { id: one.settlementId, paymentId: one.paymentId, ref: one.recipient },
   }))
 }
 

@@ -31,8 +31,13 @@ export interface Acting {
   readonly call: (operation: string, input: unknown) => Promise<unknown>
   /** L'identifiant derrière un numéro de facture. */
   readonly invoiceOf: (number: string) => string
+  /** L'identifiant derrière `PAY-…` et derrière un numéro de reçu. */
+  readonly paymentOf: (label: string) => string
+  /** Le plan derrière `Nom · 2`. */
+  readonly planIdOf: (label: string) => string
   /** La version derrière `Nom · 2`. */
   readonly planOf: (label: string) => string
+  readonly receiptOf: (label: string) => string
   /** La référence derrière un nom affiché. */
   readonly refOf: (name: string) => Ref
 }
@@ -119,6 +124,10 @@ const money = (request: Asked, value: unknown = request.values.Montant) => {
   return { amountMinor: minor(numberOf(value) ?? 0, currency), currency }
 }
 
+/** Un montant laissé vide : la bibliothèque le lit sur le paiement. */
+const typedMoney = (request: Asked) =>
+  numberOf(request.values.Montant) === undefined ? {} : money(request)
+
 const idOf = (name: string) => z.object({ [name]: z.string() })
 
 export type Gesture = (acting: Acting, request: Asked) => Promise<Done>
@@ -160,7 +169,6 @@ const startPayment =
     const made = idOf('paymentId').parse(
       await acting.call(operation, {
         ...money(request),
-        method: need(values.Moyen, 'Moyen'),
         payer: acting.refOf(need(values.Client, 'Client')),
         target: {
           id: acting.invoiceOf(need(values.Objet, 'Objet')),
@@ -215,10 +223,12 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   cancelQuote: onQuote('invoicing.cancelQuote'),
   confirm: decide('payments.manual.confirm'),
   convertQuote: async (acting, request) => {
+    const dueOn = text(request.values.Échéance)
     const made = idOf('invoiceId').parse(
       await acting.call('invoicing.convertQuote', {
         idempotencyKey: request.key,
         quoteId: rowId(request),
+        ...(dueOn && { dueOn }),
       }),
     )
     return { id: made.invoiceId, screen: 'factures' }
@@ -279,18 +289,19 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   record: startPayment('payments.manual.record'),
   recordAdvance: async (acting, request) => {
     await acting.call('invoicing.recordAdvance', {
-      ...money(request),
+      ...typedMoney(request),
       idempotencyKey: request.key,
-      paymentId: need(request.values.Paiement, 'Paiement'),
+      paymentId: acting.paymentOf(need(request.values.Paiement, 'Paiement')),
       recipient: acting.refOf(need(request.values.Client, 'Client')),
     })
     return { screen: 'encaissements' }
   },
   recordPayment: async (acting, request) => {
     await acting.call('invoicing.recordPayment', {
+      ...typedMoney(request),
       idempotencyKey: request.key,
       invoiceId: rowId(request),
-      paymentId: need(request.values.Paiement, 'Paiement'),
+      paymentId: acting.paymentOf(need(request.values.Paiement, 'Paiement')),
     })
     return { id: rowId(request), screen: 'factures' }
   },
@@ -303,10 +314,9 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
       idempotencyKey: request.key,
       method: METHODS[need(values['Moyen de remboursement'], 'Moyen de remboursement')],
       reason: need(values.Motif, 'Motif'),
-      // La fiche ouverte est un encaissement : sa source est lui-même.
       source:
         acting.invoiceOf(source) === source
-          ? { settlementId: rowId(request) }
+          ? { settlementId: acting.receiptOf(source) }
           : { invoiceId: acting.invoiceOf(source) },
       ...(reference && { reference }),
     })
@@ -326,6 +336,9 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   createSession: async (acting, { values }) => {
     const currency = text(values.Devise) ?? 'XAF'
     const minimum = numberOf(values.Minimum)
+    const tranches = Object.entries(values)
+      .filter(([name]) => name.startsWith('Tranche '))
+      .map(([, amount]) => minor(Number(amount), currency))
     const returnUrl = text(values['Adresse de retour'])
     const made = z.object({ url: z.string() }).parse(
       await acting.call('checkout.createHostedSession', {
@@ -336,6 +349,9 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
             mode: 'free',
             ...(minimum !== undefined && { minimumMinor: minor(minimum, currency) }),
           },
+        }),
+        ...(values.Partiel === 'Échéances' && {
+          partial: { amountsMinor: tranches, mode: 'installments' },
         }),
         ...(returnUrl && { returnUrl }),
       }),
@@ -410,16 +426,30 @@ export const perform = async (acting: Acting, request: Asked): Promise<Response>
   }
 }
 
+type Labels = ReadonlyMap<string, string>
+
+/** Ce que les formulaires nomment, retrouvé : `libellé → identifiant`. */
 export const lookups = (
   people: readonly { readonly name: string; readonly ref: Ref }[],
-  invoices: ReadonlyMap<string, string>,
-  plans: ReadonlyMap<string, string>,
-): Pick<Acting, 'invoiceOf' | 'planOf' | 'refOf'> => {
+  labels: {
+    readonly invoices: Labels
+    readonly payments: Labels
+    readonly planIds: Labels
+    readonly receipts: Labels
+    readonly versions: Labels
+  },
+): Pick<Acting, 'invoiceOf' | 'paymentOf' | 'planIdOf' | 'planOf' | 'receiptOf' | 'refOf'> => {
   const refs = new Map(people.map((person) => [person.name, person.ref]))
-  const ids = new Map([...invoices].map(([id, number]) => [number, id]))
+  const from =
+    (found: Labels) =>
+    (label: string): string =>
+      found.get(label) ?? label
   return {
-    invoiceOf: (number) => ids.get(number) ?? number,
-    planOf: (label) => plans.get(label) ?? label,
+    invoiceOf: from(labels.invoices),
+    paymentOf: from(labels.payments),
+    planIdOf: from(labels.planIds),
+    planOf: from(labels.versions),
+    receiptOf: from(labels.receipts),
     refOf: (name) => {
       const found = refs.get(name)
       if (!found) {

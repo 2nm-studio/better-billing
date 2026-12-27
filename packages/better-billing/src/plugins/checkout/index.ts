@@ -92,6 +92,7 @@ export const checkout = <
     schema,
     commands: {
       cancelSession: {
+        access: { action: 'checkout.cancel' },
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         handler: async (ctx, { sessionId }) => await sessions.cancelSession(ctx, sessionId),
       },

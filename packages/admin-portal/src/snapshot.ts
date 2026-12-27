@@ -77,6 +77,9 @@ export const snapshotOf = async (settings: Settings) => {
   const [devis, encaissements, remboursements, paiements, corrections, liens] = ledger
   const [catalogue, offres, abonnements] = commerce
   const [workflows, parcours, journal, messages] = operations
+  const offered = new Set(offres.map((row) => (row._ as { plan?: string }).plan))
+  // Un paiement déjà encaissé ne se rattache pas une seconde fois.
+  const settled = new Set(encaissements.map((row) => (row._ as { paymentId?: string }).paymentId))
   const rows: Record<string, readonly Row[]> = {
     ...access,
     abonnements,
@@ -90,9 +93,13 @@ export const snapshotOf = async (settings: Settings) => {
     liens,
     messages,
     offres,
-    paiements,
+    paiements: paiements.map((row) => ({
+      ...row,
+      Encaissé: settled.has((row._ as { id: string }).id) ? 'Oui' : 'Non',
+    })),
     parcours,
-    plans: plans.map(planRow),
+    // Une offre écrit son propre plan : il se lit dans l'écran des offres, pas ici.
+    plans: plans.filter(({ planId }) => !offered.has(planId)).map(planRow),
     remboursements,
     workflows,
   }
