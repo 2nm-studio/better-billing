@@ -29,6 +29,13 @@ body{margin:0;font-family:system-ui,sans-serif;background:light-dark(oklch(.97 .
 .bb-admin button:disabled{opacity:.55;cursor:progress}
 .bb-admin :focus-visible{outline:2px solid var(--bb-primary);outline-offset:2px}
 .bb-error{color:light-dark(oklch(.48 .17 25),oklch(.76 .13 25))}
+.bb-dashboard{margin-top:1.5rem;min-width:0}
+.bb-chart{display:flex;flex-direction:column;background:var(--bb-surface);border:1px solid var(--bb-line);border-radius:.75rem;padding:.75rem 1rem;overflow:hidden}
+.bb-chart header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.bb-chart h2{margin:0;font-size:.9375rem;flex:1;cursor:grab}
+.bb-plot{flex:1;min-height:0;display:flex;gap:1rem}
+.bb-plot figure{flex:1;min-width:0;margin:.5rem 0 0}
+.bb-hidden{display:flex;gap:.5rem;flex-wrap:wrap}
 .bb-empty{color:var(--bb-muted);max-width:65ch}
 .bb-todo{padding:0;list-style:none;display:flex;flex-direction:column;gap:.5rem}
 @media (max-width:48rem){.bb-admin{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.bb-admin aside{border-right:0;border-bottom:1px solid var(--bb-line)}.bb-admin nav{flex-direction:row;overflow-x:auto}.bb-admin nav a{white-space:nowrap}.bb-admin thead{position:absolute;left:-9999px}.bb-admin table,.bb-admin tbody,.bb-admin tr{display:block}.bb-admin tr{padding:.5rem 0;border-bottom:1px solid var(--bb-line)}.bb-admin tbody tr:last-child{border-bottom:0}.bb-admin td{display:flex;justify-content:space-between;align-items:center;gap:1rem;border:0;padding:.25rem 1rem;white-space:normal}.bb-admin td::before{content:attr(data-label);color:var(--bb-muted);font-size:.8125rem}.bb-admin td:empty{display:none}}

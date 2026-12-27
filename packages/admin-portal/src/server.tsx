@@ -4,13 +4,14 @@ import { AccessError, BillingError, publicFiles, staticFile } from '@2nm-studio/
 import { renderToString } from 'react-dom/server'
 import type { LoaderFunction } from 'react-router'
 import { createStaticHandler, createStaticRouter, StaticRouterProvider } from 'react-router'
+import { z } from 'zod'
 import type { RouteId } from './app/routes.js'
 import { routesWith } from './app/routes.js'
 import { STYLES } from './app/styles.js'
-import { SCRIPT } from './client-assets.gen.js'
+import { SCRIPT, STYLE } from './client-assets.gen.js'
 import { DATA_HEADER } from './data.js'
 import type { Portal } from './loaders.js'
-import { customers, decide, invoices, overview, payments, shell } from './loaders.js'
+import { CHARTS, customers, decide, invoices, overview, payments, shell } from './loaders.js'
 
 const script = staticFile('admin.js', SCRIPT)
 
@@ -65,6 +66,25 @@ const json = (body: unknown, status = 200): Response =>
     status,
   })
 
+const CHART = 'chart.'
+
+const chartIds = z.enum(['invoices', 'payments', 'receivables'])
+
+const chartAnswer = async (portal: Portal, id: string): Promise<Response> => {
+  const known = chartIds.safeParse(id)
+  if (!known.success) {
+    return json(null, 404)
+  }
+  try {
+    return json(await guarded(async () => await CHARTS[known.data].load(portal)))
+  } catch (error) {
+    if (error instanceof Response) {
+      return json(null, error.status)
+    }
+    throw error
+  }
+}
+
 const routerOf = (portal: Portal, address: string) =>
   createStaticHandler(
     routesWith({
@@ -84,6 +104,9 @@ export const render = async (
 ): Promise<Response> => {
   const handler = routerOf(portal, address)
   const asked = request.headers.get(DATA_HEADER)
+  if (asked?.startsWith(CHART)) {
+    return await chartAnswer(portal, asked.slice(CHART.length))
+  }
   if (asked !== null) {
     if (!Object.hasOwn(LOADERS, asked)) {
       return json(null, 404)
@@ -115,7 +138,7 @@ export const render = async (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Administration</title>
-<style>${STYLES}</style>
+<style>${Buffer.from(STYLE, 'base64').toString()}${STYLES}</style>
 </head>
 <body>
 <div id="root" data-address="${address}">${body}</div>

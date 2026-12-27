@@ -106,6 +106,19 @@ describe('the admin portal', () => {
     await expect(billing.payments.list({})).resolves.toMatchObject([{ status: 'succeeded' }])
   })
 
+  it('computes each chart on the server, only for whoever may see it', async () => {
+    const { open } = await start()
+    const chart = async (id: string, caller = staff) =>
+      await open('/api/billing/admin', caller, { headers: { 'x-admin-data': `chart.${id}` } })
+
+    await expect((await chart('payments')).json()).resolves.toStrictEqual({
+      groups: [{ rows: [{ label: 'En vérification', value: 1 }], unit: null }],
+    })
+    expect((await chart('receivables')).status).toBe(404)
+    expect((await chart('payments', stranger)).status).toBe(404)
+    await expect((await open('/api/billing/admin')).text()).resolves.toContain('data-charts')
+  })
+
   it('gives the browser the same data the server renders from', async () => {
     const { open } = await start()
 

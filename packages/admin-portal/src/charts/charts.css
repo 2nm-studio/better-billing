@@ -1,0 +1,15 @@
+/* Sans remise à zéro : la feuille du portail garde la main sur le reste de la page. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "react-grid-layout/css/styles.css";
+@source "./";
+
+@theme inline {
+  --color-background: var(--bb-surface);
+  --color-foreground: light-dark(oklch(0.22 0.02 265), oklch(0.93 0.005 265));
+  --color-muted: var(--bb-line);
+  --color-muted-foreground: var(--bb-muted);
+  --color-border: var(--bb-line);
+  --color-primary: var(--bb-primary);
+}

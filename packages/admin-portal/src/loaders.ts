@@ -1,7 +1,10 @@
 /** Ce que chaque écran lit, sur le serveur, au nom de la personne connectée. */
 import type { ServedBilling } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
+import { statusLabel } from './app/format.js'
 import type {
+  ChartData,
+  ChartId,
   CustomerRowData,
   InvoiceRowData,
   OverviewData,
@@ -201,15 +204,75 @@ export const customers = async (portal: Portal) => {
   return { rows }
 }
 
+const countsOf = z.array(z.object({ count: z.number(), status: z.string() }))
+
+const byStatus =
+  (operation: string) =>
+  async (portal: Portal): Promise<ChartData> => {
+    const rows = countsOf
+      .parse(await portal.billing.call(operation, {}))
+      .map(({ count, status }) => ({ label: statusLabel(status), value: count }))
+    return { groups: rows.length > 0 ? [{ rows, unit: null }] : [] }
+  }
+
+const BIGGEST = 8
+
+/** Le reste dû par client, les plus gros d'abord, une série par devise. */
+const receivables = async (portal: Portal): Promise<ChartData> => {
+  const found = z
+    .array(z.object({ currency: z.string(), dueMinor: z.number(), recipient: ref }))
+    .parse(await portal.billing.call('invoicing.receivables', { limit: 100 }))
+  const nameFor = await namesOf(
+    portal,
+    found.map(({ recipient }) => recipient),
+  )
+  const currencies = [...new Set(found.map(({ currency }) => currency))]
+  return {
+    groups: currencies.map((unit) => ({
+      rows: found
+        .filter(({ currency }) => currency === unit)
+        .sort((a, b) => b.dueMinor - a.dueMinor)
+        .slice(0, BIGGEST)
+        .map(({ dueMinor, recipient }) => ({ label: nameFor(recipient), value: dueMinor })),
+      unit,
+    })),
+  }
+}
+
+/** Chaque graphique est autonome : masqué, le navigateur ne le demande pas. */
+export const CHARTS: Readonly<
+  Record<
+    ChartId,
+    { readonly load: (portal: Portal) => Promise<ChartData>; readonly operation: string }
+  >
+> = {
+  invoices: { load: byStatus('invoicing.statusCounts'), operation: 'invoicing.statusCounts' },
+  payments: { load: byStatus('payments.statusCounts'), operation: 'payments.statusCounts' },
+  receivables: { load: receivables, operation: 'invoicing.receivables' },
+}
+
+const chartsOf = async (portal: Portal, sections: readonly SectionId[]) => {
+  const open = await Promise.all(
+    (['receivables', 'payments', 'invoices'] as const).map(async (id) =>
+      sections.includes(id === 'payments' ? 'payments' : 'invoices') &&
+      (await allowed(portal, CHARTS[id].operation))
+        ? [id]
+        : [],
+    ),
+  )
+  return open.flat()
+}
+
 export const overview = async (portal: Portal): Promise<OverviewData> => {
   const sections = await sectionsOf(portal)
+  const charts = await chartsOf(portal, sections)
   if (!sections.includes('payments')) {
-    return { counts: [] }
+    return { charts, counts: [] }
   }
   const waiting = z
     .array(paymentOf)
     .parse(await portal.billing.call('payments.list', { limit: PAGE, status: 'processing' })).length
-  return { counts: waiting > 0 ? [{ section: 'payments', waiting }] : [] }
+  return { charts, counts: waiting > 0 ? [{ section: 'payments', waiting }] : [] }
 }
 
 const decision = z.object({

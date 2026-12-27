@@ -42,7 +42,19 @@ export interface CustomerRowData {
   readonly type: string
 }
 
+export type ChartId = 'invoices' | 'payments' | 'receivables'
+
+/** Un groupe par unité : les montants de deux devises ne se mélangent jamais. */
+export interface ChartData {
+  readonly groups: readonly {
+    readonly rows: readonly { readonly label: string; readonly value: number }[]
+    /** La devise des montants en unités mineures ; `null` pour un nombre. */
+    readonly unit: string | null
+  }[]
+}
+
 export interface OverviewData {
+  readonly charts: readonly ChartId[]
   readonly counts: readonly { readonly section: SectionId; readonly waiting: number }[]
 }
 

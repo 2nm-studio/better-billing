@@ -1,7 +1,9 @@
 /** Les écrans : ils reçoivent des données prêtes et ne connaissent aucune fonction de Billing. */
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Form, useActionData, useLoaderData, useNavigation } from 'react-router'
 import type {
+  ChartId,
   CustomerRowData,
   InvoiceRowData,
   Listed,
@@ -166,8 +168,25 @@ export const Customers = () => {
   )
 }
 
+/** Fourni par le navigateur : le serveur ne charge pas les graphiques. */
+export const DashboardContext = createContext<ComponentType<{
+  readonly charts: readonly ChartId[]
+}> | null>(null)
+
+const Charts = ({ charts }: { readonly charts: readonly ChartId[] }) => {
+  const Dashboard = useContext(DashboardContext)
+  // Après la reprise seulement : le premier rendu doit être celui du serveur.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  return (
+    <div data-charts={charts.join(' ')}>
+      {Dashboard && mounted ? <Dashboard charts={charts} /> : null}
+    </div>
+  )
+}
+
 export const Overview = () => {
-  const { counts } = useLoaderData<OverviewData>()
+  const { charts, counts } = useLoaderData<OverviewData>()
   return (
     <section>
       <h1>Vue d'ensemble</h1>
@@ -182,6 +201,7 @@ export const Overview = () => {
           ))}
         </ul>
       )}
+      <Charts charts={charts} />
     </section>
   )
 }
