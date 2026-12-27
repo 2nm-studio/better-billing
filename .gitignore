@@ -41,3 +41,4 @@ e2e-report/
 
 # Fichiers temporaires des tests de génération
 **/.generated-*/
+**/client-assets.gen.ts

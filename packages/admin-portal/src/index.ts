@@ -1,0 +1,67 @@
+/** Le portail d'administration : un plugin qui ne fait que montrer et appeler. */
+import { brand, getBrand } from '@2nm-studio/better-billing/branding/contract'
+import { contract, definePlugin } from '@2nm-studio/better-billing/core'
+import { searchProfiles } from '@2nm-studio/better-billing/directory/contract'
+import { z } from 'zod'
+import { render } from './server.js'
+
+const adminApi = contract('admin', 1, {
+  title: 'Administration',
+  description: 'Le portail de votre équipe.',
+})
+
+/** La marque n'est pas ouverte à tous : le portail la prête à qui peut l'ouvrir. */
+const getAdminBrand = adminApi.query('brand', { input: z.object({}), output: brand })
+
+export type Section = 'customers' | 'invoices' | 'payments'
+
+export interface AdminPortalOptions {
+  /** `false` retire une section : ni écran, ni lien. */
+  readonly modules?: Partial<Readonly<Record<Section, boolean>>>
+  /** L'adresse sous `basePath` ; `/admin` sinon. */
+  readonly relativePath?: string
+  /** `false` le retire. */
+  readonly subtitle?: false | string
+  /** Le nom de la marque sinon ; `false` le retire. */
+  readonly title?: false | string
+}
+
+export const adminPortal = ({
+  modules = {},
+  relativePath,
+  subtitle = 'Administration',
+  title,
+}: AdminPortalOptions = {}) => {
+  const hidden = new Set(
+    Object.entries(modules).flatMap(([section, shown]) => (shown ? [] : [section])),
+  )
+  return definePlugin(adminApi.define([getAdminBrand]), {
+    ...(relativePath && { relativePath }),
+    queries: {
+      brand: {
+        access: { action: 'admin.open' },
+        handler: async (ctx) => await ctx.use(getBrand)({ portal: 'admin' }),
+      },
+    },
+    pages: {
+      app: {
+        action: 'admin.open',
+        path: '*',
+        serve: async (served) =>
+          await render(
+            {
+              actions: new Map(
+                served.registry.actions.map(({ action, operation }) => [operation, action]),
+              ),
+              billing: served.billing,
+              hidden,
+              subtitle,
+              title,
+            },
+            served,
+          ),
+      },
+    },
+    requires: [getBrand, searchProfiles],
+  })
+}

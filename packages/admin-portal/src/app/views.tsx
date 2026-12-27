@@ -1,0 +1,175 @@
+/** Les écrans : ils reçoivent des données prêtes et ne connaissent aucune fonction de Billing. */
+import type { ReactNode } from 'react'
+import { Form, useActionData, useLoaderData, useNavigation } from 'react-router'
+import type {
+  CustomerRowData,
+  InvoiceRowData,
+  Listed,
+  OverviewData,
+  PaymentRowData,
+  SectionId,
+} from '../data.js'
+import { day, money, statusLabel } from './format.js'
+
+export const SECTIONS: Readonly<Record<SectionId, { label: string; path: string }>> = {
+  customers: { label: 'Clients', path: '/customers' },
+  invoices: { label: 'Factures', path: '/invoices' },
+  overview: { label: "Vue d'ensemble", path: '/' },
+  payments: { label: 'Paiements', path: '/payments' },
+}
+
+const Table = ({
+  children,
+  columns,
+  empty,
+  rows,
+  title,
+}: {
+  readonly children: ReactNode
+  readonly columns: readonly string[]
+  readonly empty: string
+  readonly rows: number
+  readonly title: string
+}) => (
+  <section>
+    <h1>{title}</h1>
+    {rows === 0 ? (
+      <p className="bb-empty">{empty}</p>
+    ) : (
+      <div className="bb-scroll">
+        <table>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} scope="col">
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    )}
+  </section>
+)
+
+const Status = ({ status }: { readonly status: string }) => (
+  <span className="bb-status" data-status={status}>
+    {statusLabel(status)}
+  </span>
+)
+
+const Decision = ({ row }: { readonly row: PaymentRowData }) => {
+  const busy = useNavigation().state !== 'idle'
+  return row.checking ? (
+    <Form className="bb-actions" method="post">
+      <input name="attemptId" type="hidden" value={row.checking.attemptId} />
+      <input name="provider" type="hidden" value={row.checking.provider} />
+      <button className="bb-primary" disabled={busy} name="decision" type="submit" value="confirm">
+        Confirmer
+      </button>
+      <button disabled={busy} name="decision" type="submit" value="reject">
+        Refuser
+      </button>
+    </Form>
+  ) : null
+}
+
+export const Payments = () => {
+  const { rows } = useLoaderData<Listed<PaymentRowData>>()
+  const answer = useActionData<{ readonly refused?: string }>()
+  return (
+    <>
+      {answer?.refused ? (
+        <p className="bb-error" role="alert">
+          Décision refusée ({answer.refused}). Rechargez la page pour voir l'état actuel.
+        </p>
+      ) : null}
+      <Table
+        columns={['Payeur', 'Date', 'Montant', 'État', 'Action']}
+        empty="Aucun paiement pour l'instant."
+        rows={rows.length}
+        title="Paiements"
+      >
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td>{row.payer}</td>
+            <td>{day(row.createdAt)}</td>
+            <td className="bb-amount">{money(row.amountMinor, row.currency)}</td>
+            <td>
+              <Status status={row.status} />
+            </td>
+            <td>
+              <Decision row={row} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </>
+  )
+}
+
+export const Invoices = () => {
+  const { rows } = useLoaderData<Listed<InvoiceRowData>>()
+  return (
+    <Table
+      columns={['Numéro', 'Client', 'Total', 'Reste dû', 'État']}
+      empty="Aucune facture pour l'instant."
+      rows={rows.length}
+      title="Factures"
+    >
+      {rows.map((row) => (
+        <tr key={row.id}>
+          <td>{row.number ?? 'Brouillon'}</td>
+          <td>{row.recipient}</td>
+          <td className="bb-amount">{money(row.totalMinor, row.currency)}</td>
+          <td className="bb-amount">{money(row.dueMinor, row.currency)}</td>
+          <td>
+            <Status status={row.status} />
+          </td>
+        </tr>
+      ))}
+    </Table>
+  )
+}
+
+export const Customers = () => {
+  const { rows } = useLoaderData<Listed<CustomerRowData>>()
+  return (
+    <Table
+      columns={['Nom', 'E-mail', 'Type']}
+      empty="Aucun client à montrer. Déclarez `search` sur vos sources de l'annuaire."
+      rows={rows.length}
+      title="Clients"
+    >
+      {rows.map((row) => (
+        <tr key={`${row.type}/${row.id}`}>
+          <td>{row.name}</td>
+          <td>{row.email ?? '—'}</td>
+          <td>{row.type}</td>
+        </tr>
+      ))}
+    </Table>
+  )
+}
+
+export const Overview = () => {
+  const { counts } = useLoaderData<OverviewData>()
+  return (
+    <section>
+      <h1>Vue d'ensemble</h1>
+      {counts.length === 0 ? (
+        <p className="bb-empty">Rien n'attend votre décision.</p>
+      ) : (
+        <ul className="bb-todo">
+          {counts.map(({ section, waiting }) => (
+            <li key={section}>
+              <strong>{waiting}</strong> à traiter dans {SECTIONS[section].label.toLowerCase()}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
