@@ -1,27 +1,101 @@
 import { useEffect, useState, useTransition } from 'react'
-import { NavLink, Outlet, ScrollRestoration, useMatches, useOutletContext } from 'react-router'
+import {
+  Link,
+  NavLink,
+  Outlet,
+  ScrollRestoration,
+  useLocation,
+  useMatches,
+  useOutletContext,
+} from 'react-router'
 import type { Billing } from './composition/compose.js'
 import { compose } from './composition/compose.js'
 import type { Composed } from './composition/registry-panel.js'
 import { RegistryPanel } from './composition/registry-panel.js'
 
-/** Une page par famille d'essais ; toutes partagent la même application et la même base. */
-const PAGES = [
-  { label: 'Composition', to: '/' },
-  { label: 'Annuaire', to: '/annuaire' },
-  { label: 'Données', to: '/donnees' },
-  { label: 'Accès et HTTP', to: '/acces' },
-  { label: 'Paiements', to: '/paiements' },
-  { label: 'Événements', to: '/evenements' },
-  { label: 'Factures', to: '/factures' },
-  { label: 'Portail de paiement', to: '/paiement' },
-  { label: 'Notifications', to: '/notifications' },
-  { label: 'Abonnements', to: '/abonnements' },
-  { label: 'Journal', to: '/journal' },
-  { label: 'Gabarits', to: '/apercu-gabarits' },
-  { label: 'Portail d’administration', to: '/portail-admin' },
-  { label: 'Référence API', to: '/reference-api' },
-] as const
+/** En haut : le cœur puis les familles de plugins. Dessous : les pages de la famille. */
+const FAMILIES = [
+  {
+    label: 'Cœur',
+    packages: 'core, api-reference',
+    pages: [
+      { label: 'Composition', to: '/' },
+      { label: 'Données', to: '/donnees' },
+      { label: 'Accès et HTTP', to: '/acces' },
+      { label: 'Événements et tâches', to: '/evenements' },
+      { label: 'Référence API', to: '/reference-api' },
+    ],
+  },
+  {
+    label: 'Facturation',
+    packages: 'invoicing, invoicing-templates',
+    pages: [
+      { label: 'Devis et factures', to: '/factures' },
+      { label: 'Gabarits', to: '/apercu-gabarits' },
+    ],
+  },
+  {
+    label: 'Paiements',
+    packages: 'payments, notchpay, checkout-portal',
+    pages: [
+      { label: 'Prestataires et moyens', to: '/paiements' },
+      { label: 'Portail de paiement', to: '/paiement' },
+    ],
+  },
+  {
+    label: 'Abonnements',
+    packages: 'catalog, subscriptions, entitlements',
+    pages: [{ label: 'Offres et droits', to: '/abonnements' }],
+  },
+  {
+    label: 'Clients et messages',
+    packages: 'directory, notifications',
+    pages: [
+      { label: 'Annuaire', to: '/annuaire' },
+      { label: 'Notifications', to: '/notifications' },
+    ],
+  },
+  {
+    label: 'Exploitation',
+    packages: 'admin-portal, auditor',
+    pages: [
+      { label: 'Portail d’administration', to: '/portail-admin' },
+      { label: 'Journal', to: '/journal' },
+    ],
+  },
+]
+
+const Menu = () => {
+  const { pathname } = useLocation()
+  const current = FAMILIES.find(({ pages }) => pages.some(({ to }) => to === pathname))
+  return (
+    <>
+      <nav aria-label="Familles">
+        {FAMILIES.map((family) => (
+          <Link
+            aria-current={family === current ? 'true' : undefined}
+            key={family.label}
+            to={family.pages[0]?.to ?? '/'}
+          >
+            {family.label}
+          </Link>
+        ))}
+      </nav>
+      {current ? (
+        <div className="subbar">
+          <nav aria-label={`Pages : ${current.label}`}>
+            {current.pages.map(({ label, to }) => (
+              <NavLink end key={to} to={to}>
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <code>{current.packages}</code>
+        </div>
+      ) : null}
+    </>
+  )
+}
 
 /** Ce qu'une page à part dit de son application ; les autres partagent la même. */
 export interface Own {
@@ -78,13 +152,7 @@ export const Layout = () => {
           <span className="brand-tag">playground</span>
           <Tools />
         </div>
-        <nav aria-label="Essais">
-          {PAGES.map(({ label, to }) => (
-            <NavLink end key={to} to={to}>
-              {label}
-            </NavLink>
-          ))}
-        </nav>
+        <Menu />
       </header>
       <main className="layout">
         <aside aria-label="Composition">
