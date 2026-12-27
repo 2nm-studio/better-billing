@@ -1,0 +1,152 @@
+---
+title: Gabarits et thèmes
+description: Un seul paquet pour les gabarits de documents, des thèmes importés et vérifiés par TypeScript.
+---
+
+<Status type="warn">
+  **À valider, pas codé.** Aujourd’hui, les gabarits sont dans deux paquets, `better-billing-react-pdf` et `better-billing-typst`, et chacun n’a qu’un style. Voir [Documents PDF](/docs/architecture/invoicing-documents).
+</Status>
+
+## Ce que fait cette partie
+
+Vous choisissez l’apparence de chaque document : un thème fourni, ou votre propre fichier. Les six documents sont concernés : facture, devis, reçu, avoir, note de débit, remboursement.
+
+```ts
+import {
+  reactRenderer,
+  reactTemplates,
+} from '@2nm-studio/better-billing-invoicing-templates/react-pdf';
+import { typstRenderer } from '@2nm-studio/better-billing-invoicing-templates/typst';
+
+invoicing({
+  renderers: [typstRenderer(), reactRenderer()],
+  storage,
+  templates: {
+    refund: reactTemplates.default, // un thème fourni
+    invoice: { file: './invoice.typ', name: 'clinique' }, // votre fichier
+  },
+});
+```
+
+Ici, la facture vient de votre fichier, le remboursement du thème React PDF, et les quatre autres documents du thème `default` de Typst, le premier moteur.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c’est | Ce que ce n’est pas |
+| --- | --- | --- | --- |
+| Gabarit | `template` | la mise en page d’**un** document | un calcul : il n’invente aucun montant |
+| Thème | `theme` | des gabarits d’un même style, sous un nom | forcément les six documents |
+| Nom | `name` | ce qui identifie un thème ou votre gabarit | un numéro de version |
+| Couverture | `documents` | les documents qu’un thème sait dessiner | une promesse sur les autres |
+| Moteur de rendu | `renderer` | ce qui fabrique le PDF | le gabarit |
+
+## Un thème
+
+Un thème est un objet. Il porte son nom, son format et un gabarit par document couvert.
+
+```ts
+export const reactTemplates = {
+  default: theme('default', { invoice, quote, receipt, 'credit-note': creditNote /* … */ }),
+  aurora: theme('aurora', { invoice: auroraInvoice, quote: auroraQuote }),
+};
+```
+
+`aurora` est un exemple : la première livraison n’apporte que `default`, dans chaque moteur, avec les six documents.
+
+Un thème ne dessine que ce qu’il couvre. Demander `refund: reactTemplates.aurora` est signalé par TypeScript, et l’application refuse de démarrer (`SETTINGS_INVALID`).
+
+## Choisir le gabarit d’un document
+
+```mermaid
+flowchart TD
+  A[Un document à produire] --> B{Une ligne dans templates ?}
+  B -- non --> C[thème default du premier moteur]
+  B -- oui --> D{Thème ou fichier ?}
+  D -- fichier --> E[votre gabarit]
+  D -- thème --> F{Couvre ce document ?}
+  F -- non --> G[refus au démarrage]
+  F -- oui --> H[gabarit du thème]
+  C --> I[moteur du même format]
+  E --> I
+  H --> I
+```
+
+Le format choisit le moteur. Si aucun moteur de `renderers` ne le dessine, l’application refuse de démarrer.
+
+## Des noms, pas de versions
+
+- Un thème publié ne change plus d’apparence. Une nouvelle mouture prend un nouveau nom, par exemple `auroraV2`.
+- Votre gabarit reçoit un `name` à la place du `version` actuel.
+- Chaque PDF garde le nom qui l’a dessiné. Les PDF déjà produits ne sont jamais réécrits.
+
+## Le paquet
+
+`@2nm-studio/better-billing-invoicing-templates`, avec une entrée par moteur :
+
+| Entrée | Exporte | À installer par l’application |
+| --- | --- | --- |
+| `/react-pdf` | `reactRenderer`, `reactTemplates` | `@react-pdf/renderer`, `react` |
+| `/typst` | `typstRenderer`, `typstTemplates` | `@myriaddreamin/typst-ts-node-compiler` |
+
+Les trois bibliothèques sont des **dépendances paires optionnelles** : seule celle du moteur importé est nécessaire. Importer une entrée ne charge jamais l’autre. Le paquet ne contient que les gabarits et les polices ; le moteur Typst, environ 50 Mo, n’est téléchargé que si vous l’installez.
+
+```mermaid
+flowchart LR
+  App --> T[invoicing-templates]
+  App --> B[better-billing]
+  T --> B
+  T -. optionnel .-> R["@react-pdf/renderer"]
+  T -. optionnel .-> Y[typst-ts-node-compiler]
+```
+
+`invoicing` ne dépend pas du paquet : il fonctionne sans, et fige alors le contenu sans produire de PDF.
+
+## Modèle de données
+
+| Table | Colonne aujourd’hui | Devient | Contenu |
+| --- | --- | --- | --- |
+| `billing_document_files` | `templateVersion` | `templateName` | le nom du thème ou de votre gabarit |
+
+`getDocument` rend le même champ sous son nouveau nom.
+
+```mermaid
+erDiagram
+  billing_documents ||--o{ billing_document_files : "donne"
+  billing_document_files {
+    string templateName
+    string fileHash
+    string storageKey
+  }
+```
+
+## Ce qui change pour vous
+
+| Aujourd’hui | Demain |
+| --- | --- |
+| `better-billing-react-pdf` | `better-billing-invoicing-templates/react-pdf` |
+| `better-billing-typst` (jamais publié) | `better-billing-invoicing-templates/typst` |
+| `reactPdfRenderer()` | `reactRenderer()` |
+| `version: 'clinique-2'` | `name: 'clinique2'` |
+
+C’est une rupture : une application existante change ses imports, ses options, et renomme une colonne. Better Billing n’en est qu’à ses premières publications, le coût est au plus bas.
+
+## Choix d’architecture
+
+| Sujet | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Rangement | un paquet, une entrée par moteur | un paquet par moteur | les gabarits vivent ensemble, un thème peut exister dans les deux | un moteur qui impose son propre rythme de publication |
+| | | dans `better-billing` | qui ne fait pas de PDF ne télécharge pas gabarits et polices | presque tout le monde produit des PDF |
+| Choix d’un thème | un objet importé | un texte `'react-pdf:aurora'` | TypeScript vérifie le nom et la couverture | des thèmes choisis à l’exécution, depuis une base |
+| Couverture | partielle, déclarée | six documents obligatoires | un thème peut ne dessiner qu’une facture | des thèmes partiels source d’erreurs |
+| Version | dans le nom | un numéro à part | une seule chose à lire | — |
+
+## Ce qui n’est pas dans cette étape
+
+Des thèmes au-delà de `default`, un thème appliqué à tous les documents en une ligne, des thèmes publiés par des tiers.
+
+## Ordre de construction
+
+1. Tests : couverture, refus au démarrage, nom gardé avec le PDF, une entrée qui ne charge pas l’autre moteur.
+2. `invoicing` : un thème accepté dans `templates`, `name` à la place de `version`.
+3. Le nouveau paquet, qui reprend les gabarits des deux anciens.
+4. Playground, manuel, README, publication ; retrait des anciens paquets.
