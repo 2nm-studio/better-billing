@@ -1,6 +1,6 @@
 {
   "name": "@2nm-studio/better-billing-invoicing-templates",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Better Billing — les gabarits des documents, pour React PDF et Typst.",
   "repository": {
     "type": "git",

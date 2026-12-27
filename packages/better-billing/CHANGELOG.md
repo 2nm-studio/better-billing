@@ -1,5 +1,14 @@
 # Changements
 
+## 0.7.0
+
+- Gabarits des documents : paquet `@2nm-studio/better-billing-invoicing-templates`, quatre thèmes (`aurora`, `orion`, `citrine`, `onyx`).
+- **Rupture :** `better-billing-react-pdf` est remplacé par `invoicing-templates/react-pdf` ; `reactPdfRenderer()` devient `reactRenderer()`.
+- **Rupture :** un gabarit porte un `name` au lieu d’une `version` ; la colonne `templateVersion` devient `templateName`. Regénérez votre schéma et renommez la colonne.
+- `invoicing.templates` accepte un thème importé ou votre fichier.
+- **À installer vous-même :** `zod` est une dépendance paire.
+- Portail d’administration : « Sessions Checkout », détails de la facture et échéances supprimables une à une.
+
 ## 0.6.0
 
 - Listes pour l'administration : `invoicing.listAdjustments`, `subscriptions.listPlans` et `listOffers`, `checkout.listSessions`.
