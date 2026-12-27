@@ -4,9 +4,9 @@ title: 'Admin Portal : spécification, design puis plugin'
 status: Shaping
 assignee: []
 created_date: '2026-12-25T06:00:39Z'
-updated_date: '2026-12-25T07:49:38Z'
+updated_date: '2026-12-27T00:10:14Z'
 field_updated_at:
-  content: '2026-12-25T07:49:38.469Z'
+  content: '2026-12-27T00:10:14.242Z'
 labels: []
 dependencies: []
 ordinal: 52000
@@ -29,4 +29,6 @@ Spécification et annexe déplacées dans design/admin-portal/.
 Dossier de travail : design/better-billing-admin-portal/ (spécification dans spec/).
 
 Dossier définitif : design-better-billing-admin-portal/specs/.
+
+27/12 : rendu serveur (React Router, mode data), paquets admin-portal et checkout-portal séparés, webhooks entrants et sortants en V1. Essai de montage fait avec deux basename.
 <!-- SECTION:NOTES:END -->

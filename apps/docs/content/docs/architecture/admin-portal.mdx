@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider, relue le 27/12 face à la maquette et au code. Les ajouts au cœur décrits plus bas sont construits ; le portail ne l'est pas.
+Page à valider. Rien n'est codé. Le portail est rendu côté serveur, dans son propre paquet ; il demande deux ajouts au cœur, décrits plus bas, qui attendent votre accord.
 </Status>
 
 ## Ce que fait cette partie
@@ -12,6 +12,8 @@ Page à valider, relue le 27/12 face à la maquette et au code. Les ajouts au c�
 Votre équipe vend, facture, encaisse et vérifie sans développer ces écrans. Le portail est servi par votre serveur ; votre application y renvoie depuis ses menus, sous le nom qu'elle veut.
 
 ```ts
+import { adminPortal } from '@2nm-studio/better-billing-admin-portal';
+
 createBilling({
   database,
   plugins: [
@@ -19,16 +21,36 @@ createBilling({
     directory(people),
     branding({ brand }),
     adminPortal({
-      modules: { quotes: false }, // retire une section
-      locale: () => currentLanguage(), // ou une valeur fixe : 'en'
+      title: 'Acme', // default: the brand name; false hides it
+      subtitle: false, // default: 'Admin Portal'
+      modules: { quotes: false }, // removes a section
+      locale: () => currentLanguage(), // or a fixed value: 'en'
     }),
   ],
   authorize,
 });
 
-const serveBilling = (c) => billing.$handler(c.req.raw, { caller: c.get('caller') });
-app.all('/api/billing/*', serveBilling);
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
+
+## Deux paquets à part
+
+| Paquet | Contient |
+| --- | --- |
+| `@2nm-studio/better-billing-admin-portal` | le plugin `adminPortal`, ses écrans, ses calculs |
+| `@2nm-studio/better-billing-checkout-portal` | la page de paiement, aujourd'hui dans le paquet principal |
+
+Non installé, un portail ne pèse rien : ni sur le serveur, ni dans le navigateur. On ne s'en remet pas au tree shaking. React est compilé dans ces paquets ; votre application n'installe ni React ni routeur.
+
+La page de paiement se branche sur `checkout`, qui continue de fabriquer le lien :
+
+```ts
+import { hostedCheckout } from '@2nm-studio/better-billing-checkout-portal';
+
+checkout({ portal: hostedCheckout() }); // or page: '/pay' for your own screen
+```
+
+Sans `portal` ni `page`, `createHostedSession` est refusé avec un message qui nomme le paquet.
 
 ## Vocabulaire
 
@@ -43,29 +65,43 @@ app.all('/api/billing/*', serveBilling);
 | Langue de repli | `fallbackLocale` | la langue que le layout sait toujours montrer | la même pour tous les layouts |
 | Appelant | `caller` | la personne que votre middleware reconnaît | un compte du portail |
 
-## Comment ça marche
+## Rendu côté serveur
 
 <Mermaid
   chart={`sequenceDiagram
   participant N as Navigateur
-  participant A as Votre application
+  participant A as Votre serveur
+  participant P as Admin portal
   participant B as Better Billing
-  N->>A: ouvre le portail
-  A->>A: qui est connecté ?
-  A->>B: $handler(requête, caller)
-  B-->>N: la page, déjà construite
-  N->>A: invoicing.list
-  A->>B: $handler(requête, caller)
-  B->>B: authorize invoicing.list
-  B-->>N: les factures`}
+  N->>A: GET .../admin/invoices
+  A->>P: $handler(requête, caller)
+  P->>B: billing.$as(caller).invoicing.list
+  B-->>P: les factures, ou un refus
+  P-->>N: HTML déjà rempli
+  N->>P: navigation suivante
+  P->>B: le même loader, sur le serveur
+  P-->>N: les données`}
 />
 
-- **Pré-construit.** L'interface (React, React Router, Vite) est construite à la publication. Votre application ne compile rien.
-- **Aucune session.** Chaque requête passe par votre middleware, qui dit qui appelle.
-- **Aucun passe-droit.** Le portail appelle les mêmes adresses HTTP que le SDK client, avec la même vérification.
-- **Selon les plugins.** Un plugin absent n'apparaît pas.
+- **Tout s'exécute sur votre serveur** : les `loader` et les `action` de chaque écran. Le navigateur affiche, puis demande au serveur le résultat du loader suivant.
+- **React Router en mode « data »**, rendu serveur : `createStaticHandler` et `createStaticRouter`. L'adresse de montage (`basename`) est donnée à chaque démarrage, sans recompiler.
+- **Pré-construit** : le serveur et le navigateur du portail sont compilés à la publication.
+- **Aucun passe-droit** : un loader appelle `billing.$as(caller)`, sous `authorize`.
+- **Selon les plugins** : un plugin absent n'apparaît pas.
+
+Essai fait le 27/12 : deux adresses de montage, rendu HTML, liens, loader et action exécutés sur le serveur. Reste à prouver sur Hono, TanStack Start et Express, avec le plugin réel.
+
+Le mode « framework » de React Router fait la même chose, mais fixe l'adresse de montage à la compilation : écarté.
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
+
+## Marque et thème
+
+- La couleur principale et la secondaire viennent de `branding`. Sans secondaire, `branding` la calcule : la même entrée donne toujours la même couleur.
+- Survol, accent et graphiques dérivent de ces deux couleurs. Le vert et le survol de la maquette sont abandonnés.
+- Le logo de la marque remplace l'icône de la barre latérale.
+- `title` et `subtitle` se redéfinissent ou se retirent avec `false`.
+- Composants animés : Animate UI. Graphiques : EvilCharts (sur Recharts).
 
 ## Les layouts
 **V1 : un seul layout fourni, et seul le thème se modifie.** Ce qui suit est la direction pour plus tard.
@@ -91,14 +127,16 @@ Ceux du layout fourni :
 | | Annuaire | `directory` |
 | Facturation | Factures, Devis, Avoirs et débits, Encaissements, Remboursements | `invoicing` |
 | Paiements | Paiements | `payments` |
-| Paiements | Messages prestataires | `webhooks` |
 | Paiements | Liens de paiement | `checkout` |
 | Offres et abonnements | Catalogue | `catalog` |
 | Offres et abonnements | Plans, Offres, Abonnements | `subscriptions` |
 | Accès | Droits, Places, Consommations | `entitlements` |
 | Suivi | Workflows, Exécutions | `workflows` |
+| Webhooks | Adresses de réception, Appels reçus | `webhooks` |
+| Webhooks | Destinations, Envois | `webhooks` |
 | Suivi | Journal | `auditor` |
 
+- **Webhooks, dès la V1.** En entrée : l'adresse à donner à chaque prestataire, les appels reçus, leur état et ce qui est gardé en base. En sortie : enregistrer, modifier et retirer une destination, choisir ses événements, suivre chaque envoi.
 - **Une section, une liste, un détail.** La liste se cherche et se filtre ; le détail porte les actions permises.
 - **Une action, un formulaire** tiré du contrat de la fonction : ses champs sont ceux de la fonction.
 - **Liens de paiement.** On choisit ce qui se paie, la durée, le paiement en plusieurs fois et l'adresse de retour. Le montant, la devise et le payeur viennent de la cible : le formulaire ne les demande pas. Voir [checkout](./checkout).
@@ -116,9 +154,15 @@ Ceux du layout fourni :
 | thème | la personne | un bouton dans la barre, pour elle seule |
 | tableau de bord | la personne | indicateurs et graphiques choisis, déplacés, redimensionnés |
 
-Les choix de la personne restent dans son navigateur.
+Les choix de la personne restent dans son navigateur : `react-grid-layout` n'est qu'une préférence d'affichage.
 
-Le tableau de bord propose des compteurs (factures en retard, paiements à vérifier, abonnements à renouveler…) et des graphiques (encaissements, sommes dues, ancienneté des impayés…), sur la période choisie. Les montants ne se mélangent jamais d'une devise à l'autre. Un indicateur d'une section absente n'est pas proposé.
+### Chiffres et graphiques
+
+- Les calculs se font sur le serveur, en base, sans charger les lignes.
+- Chaque graphique est autonome : masqué, il n'est pas calculé. Des calculs proches peuvent partager une requête.
+- Les montants ne se mélangent jamais d'une devise à l'autre. Une section absente ne propose aucun indicateur.
+- Les indicateurs de la maquette sont des exemples : la liste retenue sera écrite ici, tirée du vrai modèle de données.
+- Quand la maquette contredit le modèle ou se comprend mal, l'écran est réorganisé.
 
 ## Mode IA
 À venir, sans date. Une barre latérale de discussion : la personne demande, le portail agit.
@@ -172,41 +216,26 @@ Ces fonctions restent fermées tant que `authorize` ne les ouvre pas.
 
 ## Données et écrans
 
-La maquette mêle écrans et données factices. Le portail garde ses composants et ses styles, et remplace sa couche de données. Trois étages, chacun ignore celui du dessus :
-
-<Mermaid
-  chart={`flowchart TD
-  E[Écrans : liste, détail, formulaire] --> S[Description d'une section]
-  S --> H[useBilling]
-  H --> C[SDK client]
-  C --> B[billing.$handler]`}
-/>
-
-Un écran ne connaît aucune fonction de Billing. Une section se décrit dans un seul fichier :
+La maquette mêle écrans et données factices. Le portail garde ses composants et ses styles, et remplace sa couche de données. Une section se décrit dans un seul fichier :
 
 ```ts
 export const invoices = section({
   id: 'invoices',
   plugin: 'invoicing',
-  list: { call: 'invoicing.list', row: (invoice) => ({ title: invoice.number, amount: invoice.totalMinor }) },
-  detail: { call: 'invoicing.get' },
+  // runs on the server, as the caller
+  load: ({ billing }) => billing.invoicing.list({}),
+  row: (invoice) => ({ title: invoice.number, amount: invoice.totalMinor }),
   actions: ['invoicing.void', 'invoicing.issueCreditNote'],
 });
-
-// Dans un composant, hors de ce que la section décrit déjà :
-const billing = useBilling();
-await billing.invoicing.void({ invoiceId });
 ```
 
-- Un champ change : on modifie la description de sa section, pas l'écran. Les types viennent du serveur : un champ renommé fait échouer la compilation.
+- Un écran ne connaît aucune fonction de Billing : il reçoit des lignes et des actions permises.
+- Un champ change : on modifie la description de sa section. Les types viennent du serveur.
 - Les champs d'un formulaire viennent du contrat de la fonction.
-- Le chargement passe par les `loader` de React Router, qui s'exécutent **dans le navigateur**. Il n'y a pas de rendu côté serveur : il faudrait le mode « framework », compilé avec votre application.
 
 ## Montage sur votre serveur
 
-Hono, TanStack Start et Express confient tous la requête à `billing.$handler`, comme décrit dans [les adresses](../manual/addresses) ; le portail n'a rien de propre à un serveur.
-
-La page d'entrée, gardée par `admin.open`, reçoit du serveur ce que le navigateur ne peut pas deviner : son adresse de montage et l'adresse de chaque fonction, lues dans le registre. Un `basePath` ou un `relativePath` changé n'oblige à rien recompiler.
+Hono, TanStack Start et Express confient la requête à `billing.$handler`, comme décrit dans [les adresses](../manual/addresses). Le portail lit son adresse de montage à chaque requête.
 
 | Serveur | Ce qui couvre aussi les adresses profondes du portail |
 | --- | --- |
@@ -214,7 +243,7 @@ La page d'entrée, gardée par `admin.open`, reçoit du serveur ce que le naviga
 | TanStack Start | la route `$` écrite par `better-billing routes` |
 | Express, Node | `app.use(billing.$registry.mounts, …)` |
 
-Un proxy qui retire un début d'adresse avant votre serveur casse ce calcul : `basePath` doit être celui que voit le navigateur. À prouver par un test sur les trois serveurs, adresse profonde rechargée et `relativePath` changé.
+Un proxy qui retire un début d'adresse avant votre serveur casse ce calcul : `basePath` doit être celui que voit le navigateur.
 
 ## Les adresses
 | Quoi | Adresse | Réglage |
@@ -228,33 +257,39 @@ Un seul mécanisme d'adresses : les pages sont à côté des fonctions de leur p
 app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller })
 ```
 
-## Deux ajouts au cœur
+## Deux ajouts au cœur, à décider
 
-Construits ; [comment les utiliser](../manual/addresses). Depuis, le cœur sait aussi servir des fichiers publics (`staticFile` : images, `js`, `css`) et des pages `public: true` : le portail peut reprendre la technique de la page de paiement, compilée à la publication.
-
-**Des pages à chemin libre.** Aujourd'hui une page a une adresse exacte et un contenu texte. Un portail fabrique ses adresses dans le navigateur : recharger `/api/billing/admin/invoices/inv_12` doit rendre l'application, et ses images et polices sont binaires.
+**1. Une page servie sur requête.** Aujourd'hui une page rend un contenu d'après le registre seul, en lecture, sans savoir qui appelle. Le rendu serveur demande la requête, l'appelant et ses fonctions, et les envois de formulaire.
 
 ```ts
 pages: {
   app: {
     action: 'admin.open',
-    path: '*', // tout ce qui suit
-    respond: ({ rest }) => files.get(rest) ?? indexHtml, // texte ou octets
+    path: '*',
+    methods: ['GET', 'POST'],
+    serve: ({ request, basePath, billing }) => render(request, { basePath, billing }),
+    // billing: the server functions, already bound to the caller
   },
 }
 ```
 
-Un fichier dont le nom porte une empreinte peut être gardé en cache par le navigateur ; la page elle-même ne l'est pas.
+Sans lui : un second point d'entrée à monter vous-même, à côté de `$handler`.
 
-**Savoir d'avance ce que l'on a le droit de faire.** La fonction exécute `authorize`, sans exécuter l'action.
+**2. Des sommes groupées.** La base ne sait que lister, trouver et compter. Un chiffre d'affaires par mois demanderait de lire toutes les factures.
 
 ```ts
-await billing.$as(awa).can([
-  { action: 'catalog.manage' }, // 'yes'
-  { action: 'invoicing.void', input: { invoiceId: 'inv_12' } }, // 'no'
-  { action: 'invoicing.get' }, // 'depends'
-]);
+await ctx.db.aggregate(invoices, {
+  where: { status: 'open' },
+  groupBy: ['currency'],
+  sum: ['dueMinor'],
+});
 ```
+
+Le calcul reste dans le plugin qui possède la table (`invoicing` sait ce que « dû » veut dire) ; il l'expose en fonction, et le portail compose les graphiques. Écarté : le portail lit les tables des autres plugins, et casse à chaque changement de leur modèle.
+
+## Déjà construit dans le cœur
+
+Les pages à chemin libre et `billing.$as(caller).can([...])`, qui dit d'avance ce qu'un appelant peut faire ([les adresses](../manual/addresses)).
 
 | Réponse | Sens |
 | --- | --- |
@@ -262,7 +297,7 @@ await billing.$as(awa).can([
 | `no` | elle dit non, elle n'est pas enregistrée, l'appelant manque, ou l'objet est introuvable |
 | `depends` | sans `input`, elle a voulu lire l'entrée ou la ressource |
 
-Le portail cache une section ou un bouton sur `no`. Au clic, le droit est vérifié à nouveau : `can` ne donne aucun droit. L'état d'un objet (facture déjà réglée) n'en fait pas partie.
+Le portail cache un bouton sur `no`. Au clic, le droit est vérifié à nouveau.
 
 ## Modèle de données
 
@@ -272,19 +307,20 @@ Aucune table propre. Les objets montrés sont ceux des plugins installés. Le mo
 
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
-| Livraison | interface pré-construite dans le paquet | des composants que vous assemblez | rien à compiler, quel que soit votre front | des écrans à mélanger avec les vôtres |
-| Routage | React Router, mode « data » | mode « framework » | l'adresse de montage se règle à l'exécution | un rendu côté serveur devenu nécessaire |
-| Accès aux données | HTTP, fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
+| Livraison | paquet à part, pré-construit | des composants que vous assemblez | rien à compiler, quel que soit votre front | des écrans à mélanger avec les vôtres |
+| Rendu | sur le serveur, mode « data » | navigateur seul ; mode « framework » | code serveur, et adresse réglée à l'exécution | une adresse réglable à l'exécution en mode « framework » |
+| Accès aux données | loaders serveur, fonctions de chaque plugin | des adresses propres au portail | une seule API et une seule règle d'accès | des écrans qui multiplient les appels |
 | Retirer une section | configuration du développeur | un réglage à l'écran | rien à stocker ni à protéger | des clients sans développeur disponible |
 | Choix de la personne | dans son navigateur | une table du portail | aucune donnée nouvelle | le même tableau de bord attendu sur plusieurs appareils |
 | Mode IA | outils du plugin MCP | des outils propres au portail | une seule liste d'outils et une seule règle d'accès | des actions d'écran que les outils ne savent pas faire |
 | Layouts | des templates installables | un seul gabarit à options | une équipe peut changer toute l'interface | personne n'en écrit un second |
 | Langues | déclarées par layout | une liste commune | un layout peut être moins traduit | des traductions toujours alignées |
 
-## À confirmer avec vous
-1. La maquette dessine ses graphiques avec des composants copiés (EvilCharts) sur Recharts, et sa grille avec `react-grid-layout` : ce sont de nouvelles dépendances.
-2. « Volet » comme layout de la V1 ; « Bandeau », aussi dessiné dans la maquette, attendrait, et son bouton de disposition avec lui.
-3. Les webhooks sortants (destinations, envois) et les notifications n'ont pas d'écran dans la maquette : hors V1 ?
+## Hors V1
+Écran des notifications, mode IA, second layout (« Bandeau » et son bouton de disposition).
+
+## Ensuite
+Des données d'essai réalistes (catalogue, plans, abonnements, factures) dans le playground, pour parcourir le portail.
 
 ## Ce que la maquette doit changer
 | Écran | La maquette | À faire |
