@@ -25,7 +25,8 @@ const stay = {
 
 const DAY = 86_400_000
 /** À payer dans dix jours : les trois rappels sont encore à venir. */
-const dueIn10Days = () => new Date(clock().getTime() + 10 * DAY).toISOString().slice(0, 10)
+// Le rappel part à 09:00 UTC, 3 jours avant : à 9 jours, une semaine le dépasse à toute heure.
+const dueIn9Days = () => new Date(clock().getTime() + 9 * DAY).toISOString().slice(0, 10)
 
 const money = (amount: number, currency: string) => `${amount.toLocaleString('fr')} ${currency}`
 
@@ -342,7 +343,7 @@ export const InvoicingPage = () => {
             run(async () => {
               const invoice = await billing.invoicing.issue({
                 ...stay,
-                dueOn: dueIn10Days(),
+                dueOn: dueIn9Days(),
                 idempotencyKey: key(),
               })
               return `${invoice.number} émise : ${money(invoice.totalMinor, invoice.currency)}, dont TVA ${money(invoice.taxMinor, invoice.currency)}.`

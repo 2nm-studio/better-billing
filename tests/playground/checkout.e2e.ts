@@ -22,11 +22,11 @@ describe('apps/playground, le portail de paiement', { tags: ['browser:fast'] }, 
 describe('apps/playground, sans la page de Billing', { tags: ['browser:fast'] }, () => {
   test('pays through the client SDK with the session token', async ({ app, screen }) => {
     await app.open('/paiement')
-    await screen.getByRole('button', 'Ouvrir une session headless').tap()
-    await expect(screen.getByText('Reste dû :', { exact: false })).toBeVisible()
-    await screen.getByLabel('Référence du virement').fill('VIR-H1')
-    await screen.getByRole('button', 'Déclarer le virement').tap()
-    await expect(screen.getByText('En vérification', { exact: false })).toBeVisible()
+    await screen.getByRole('button', 'Essayer avec une nouvelle facture').tap()
+    await expect(screen.getByText('À payer :', { exact: false })).toBeVisible()
+    await screen.getByLabel('Référence donnée par votre banque').fill('VIR-H1')
+    await screen.getByRole('button', "J'ai fait le virement").tap()
+    await expect(screen.getByText('Virement déclaré', { exact: false })).toBeVisible()
   })
 
   test('lets an attempt expire and be paid again', async ({ app, screen }) => {

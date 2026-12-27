@@ -26,6 +26,43 @@ interface Session {
   readonly view: View
 }
 
+const Transfer = ({
+  onDeclare,
+  view,
+}: {
+  readonly onDeclare: (event: SubmitEvent<HTMLFormElement>) => Promise<void>
+  readonly view: View
+}) => {
+  if (view.state === 'processing') {
+    return (
+      <output className="result">
+        Virement déclaré. La facture sera réglée quand la clinique l'aura vérifié.
+      </output>
+    )
+  }
+  const transfer = view.options.find(({ method }) => method.startsWith('bank_transfer'))
+  return transfer ? (
+    <>
+      <p>
+        <strong>
+          À payer :{' '}
+          {new Intl.NumberFormat('fr-FR', { currency: view.currency, style: 'currency' }).format(
+            view.dueMinor,
+          )}
+        </strong>
+      </p>
+      <p>{transfer.instructions?.value}</p>
+      <form onSubmit={onDeclare}>
+        <label>
+          Référence donnée par votre banque
+          <input name="reference" placeholder="Exemple : VIR-2026-0142" required type="text" />
+        </label>
+        <button type="submit">J'ai fait le virement</button>
+      </form>
+    </>
+  ) : null
+}
+
 export const HeadlessDemo = ({
   create,
 }: {
@@ -61,31 +98,18 @@ export const HeadlessDemo = ({
   }
   return (
     <section>
-      <h2>Votre propre écran</h2>
-      <p>Aucune page de Billing : le serveur ouvre une session, cet écran la paie par le SDK.</p>
+      <h2>Payer depuis votre propre écran</h2>
+      <p>
+        Votre application peut se passer de la page de Billing et dessiner la sienne (« headless »).
+        Ici, Awa paie par virement : elle l'envoie depuis sa banque, puis donne sa référence pour
+        que la clinique le retrouve.
+      </p>
       <p className="actions">
         <button onClick={open} type="button">
-          Ouvrir une session headless
+          Essayer avec une nouvelle facture
         </button>
       </p>
-      {session ? (
-        <>
-          <p>
-            Reste dû : {session.view.dueMinor} {session.view.currency}
-          </p>
-          {session.view.state === 'processing' ? (
-            <p>En vérification.</p>
-          ) : (
-            <form onSubmit={declare}>
-              <label>
-                Référence du virement
-                <input name="reference" required />
-              </label>
-              <button type="submit">Déclarer le virement</button>
-            </form>
-          )}
-        </>
-      ) : null}
+      {session ? <Transfer onDeclare={declare} view={session.view} /> : null}
     </section>
   )
 }
