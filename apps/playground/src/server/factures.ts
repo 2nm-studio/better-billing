@@ -30,12 +30,16 @@ const money = (amount: number, currency: string) => `${amount.toLocaleString('fr
 const key = () => crypto.randomUUID()
 
 export interface Input {
+  readonly amount?: number
   readonly amountMinor?: number
   readonly currency?: string
+  readonly customer?: string
+  readonly feature?: string
   readonly invoiceId?: string
   readonly number?: string
   /** Le payeur peut verser une partie seulement. */
   readonly partial?: boolean
+  readonly person?: string
   readonly quoteId?: string
   readonly sessionId?: string
   readonly settlementId?: string
@@ -60,7 +64,8 @@ const note = async (kind: 'credit-note' | 'debit-note', invoiceId: string) => {
   }
 }
 
-interface Done {
+export interface Done {
+  readonly customer?: string
   readonly invoiceId?: string
   readonly message: string
   readonly note?: { id: string; number: string; type: 'credit-note' | 'debit-note' }

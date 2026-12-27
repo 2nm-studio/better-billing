@@ -21,6 +21,7 @@ import {
   mobileMoneyTransfer,
 } from '@2nm-studio/better-billing/payments/manual'
 import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
+import { trialRemindersWorkflow } from '@2nm-studio/better-billing/subscriptions/reminders'
 import { webhooks } from '@2nm-studio/better-billing/webhooks'
 import { workflows } from '@2nm-studio/better-billing/workflows'
 import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
@@ -47,8 +48,19 @@ export interface Sent {
 /** Les e-mails partis. Rien ne quitte votre poste : ils sont seulement notés. */
 export const outbox = (): Sent[] => readJson<Sent[]>('outbox.json', [])
 
+/** La messagerie simulée : l'écran choisit si elle marche. */
+export type Mailer = 'down' | 'refuses' | 'up'
+
+export const mailer = (): Mailer => readJson<Mailer>('mailer.json', 'up')
+
 const email = notificationChannel.fill('email', {
   send: ({ attachments, content, key, to }) => {
+    if (mailer() === 'down') {
+      return Promise.reject(new Error('503 Service Unavailable'))
+    }
+    if (mailer() === 'refuses') {
+      return Promise.resolve({ outcome: 'rejected', reason: 'adresse inconnue' })
+    }
     const sent = { attachment: attachments?.[0]?.name, key, subject: content.subject, to }
     writeJson('outbox.json', [sent, ...outbox()].slice(0, 100))
     return Promise.resolve({ outcome: 'sent' })
@@ -73,6 +85,8 @@ export const billing = createBilling({
     notifications({ channels: [email], from: 'facturation@clinique.example' }),
     directory({ patient, user: staff }),
     invoicing({
+      // La facture et le reçu partent par e-mail avec leur PDF.
+      delivery: {},
       currencies: ['XAF', 'EUR'],
       defaultCurrency: 'XAF',
       defaultTaxes: { document: [], lines: ['vat'] },
@@ -91,7 +105,10 @@ export const billing = createBilling({
       storage: diskStorage,
       taxes: { vat: { label: 'TVA', rateBp: 1925 } },
     }),
-    workflows([invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] })]),
+    workflows([
+      invoiceRemindersWorkflow({ offsetsDays: [-3, 1, 7] }),
+      trialRemindersWorkflow({ offsetsDays: [-7, -3, 0], to: () => 'cabinet@example.com' }),
+    ]),
     payments({
       providers: [
         manualProvider({

@@ -61,11 +61,11 @@ const router = createBrowserRouter([
       },
       {
         lazy: async () => {
-          const [{ SubscriptionsPage }, { billing }] = await Promise.all([
+          const [{ SubscriptionsPage }, registry] = await Promise.all([
             import('./subscriptions/page.js'),
-            import('./subscriptions/billing.js'),
+            serverComposition(),
           ])
-          return { Component: SubscriptionsPage, handle: own('Abonnements', billing) }
+          return { Component: SubscriptionsPage, handle: { app: 'Abonnements', registry } }
         },
         path: 'abonnements',
       },

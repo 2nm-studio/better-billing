@@ -1,6 +1,7 @@
 // Les adresses du serveur : les vôtres sous /app, celles de Billing sous /api/billing.
 import { BillingError } from '@2nm-studio/better-billing'
 import { answer } from '../admin/demo.js'
+import { subscriptionActions, subscriptionState } from './abonnements.js'
 import { billing } from './billing.js'
 import { actions, paymentLink, state } from './factures.js'
 import { erase } from './store.js'
@@ -19,10 +20,10 @@ const composition = () => {
 }
 
 const PAY = /^\/payer\/(?<invoiceId>[^/]+)$/u
-const ACTION = /^\/app\/factures\/(?<name>[a-zA-Z]+)$/u
+const ACTION = /^\/app\/do\/(?<name>[a-zA-Z]+)$/u
 
 const act = async (name: string, request: Request): Promise<Response> => {
-  const action = actions[name]
+  const action = { ...actions, ...subscriptionActions }[name]
   if (!action) {
     return new Response(null, { status: 404 })
   }
@@ -49,6 +50,9 @@ export const serve = async (request: Request): Promise<Response> => {
   }
   if (url.pathname === '/app/state') {
     return Response.json(state())
+  }
+  if (url.pathname === '/app/subscription') {
+    return Response.json(await subscriptionState(url.searchParams.get('customer') ?? ''))
   }
   if (url.pathname === '/app/composition') {
     return Response.json(composition())

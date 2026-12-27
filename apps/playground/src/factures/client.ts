@@ -11,6 +11,7 @@ export const billingClient = createBillingClient<typeof Billing>({
 })
 
 export interface Done {
+  readonly customer?: string
   readonly invoiceId?: string
   readonly message: string
   readonly note?: { id: string; number: string; type: 'credit-note' | 'debit-note' }
@@ -25,7 +26,7 @@ export class Refused extends Error {
 }
 
 export const act = async (name: string, input: Input = {}): Promise<Done> => {
-  const response = await fetch(`/app/factures/${name}`, {
+  const response = await fetch(`/app/do/${name}`, {
     body: JSON.stringify(input),
     headers: { 'content-type': 'application/json' },
     method: 'POST',
