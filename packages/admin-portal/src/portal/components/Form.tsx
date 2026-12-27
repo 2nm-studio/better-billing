@@ -44,7 +44,7 @@ const name=prefix+k,opts=selects[k],numeric=['Quantité','Montant','Prix','Prix 
 let type=kind||(numeric?'number':['Validité','Échéance'].includes(k)?'date':k==='Fin'?'datetime-local':k==='Adresse de retour'?'url':'text')
 const directory=db[1].map(x=>x.Client)
 if(k==='Client'&&r&&[11,12].includes(i)&&['setBeneficiaries','removeBeneficiary'].includes(a))return <Label key={name}>Client<Input name={name} readOnly value={r.Client}/></Label>
-const invoices=db[2].map(x=>x.Facture)
+const invoices=db[2].filter(x=>x.État==='Ouverte').map(x=>x.Facture)
 const refs:Row={Émetteur:directory,Client:directory,Bénéficiaire:r&&a==='releaseSeat'?r.Titulaires.map((x:Row)=>x.Bénéficiaire):r&&a==='assignSeat'?directory.filter(name=>!r.Titulaires.some((x:Row)=>x.Bénéficiaire===name)):r&&a==='removeBeneficiary'?db[1].find(x=>x.Client===r.Client)?.Bénéficiaires||[]:directory,Bénéficiaires:directory,Objet:invoices,Facture:invoices,Paiement:db[6].filter(x=>x.État==='Réussi').map(x=>x.Paiement),Produit:db[9].map(x=>x.Clé),Fonctionnalité:db[9].flatMap(x=>x.Fonctionnalités?.map((f:Row)=>f.Clé)||[]),Devise:['XAF','EUR'],Taxes:Object.keys(host.taxes||{}),Plan:plans,Workflow:selects.Workflow,Version:selects.Version,Source:r?.Facture?[r.Facture]:r?.Reçu?[r.Reçu]:r?.Client?sourcesOf(r.Client):[]}
 
 const fieldId=(a==='createSession'?'payment-link':a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))+'-'+(({Client:'client',Bénéficiaire:'beneficiary',Produit:'product',Fonctionnalité:'feature',Objet:'object',Devise:'currency'} as Record<string,string>)[k]||k.normalize('NFD').replace(/[^a-zA-Z0-9]/g,'').toLowerCase())

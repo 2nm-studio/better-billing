@@ -20,6 +20,7 @@ export interface Portal {
   readonly hidden: readonly string[]
   readonly subtitle: false | string | undefined
   readonly title: false | string | undefined
+  readonly titles: ReadonlyMap<string, string>
 }
 
 const brandOf = z.object({ name: z.string(), primary: z.string().nullish() })
@@ -61,7 +62,9 @@ const act = async (portal: Portal, request: Request): Promise<Response> => {
   const people = await directoryOf(portal)
   const invoices = await invoicesOf({ ...portal, nameOf: namesFrom(people) })
   const numbers = new Map(
-    invoices.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
+    invoices
+      .filter((row) => row.Facture !== 'Brouillon')
+      .map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
   const plans = await plansOf({ ...portal, nameOf: namesFrom(people) })
   const versions = new Map(plans.map((one) => [planLabel(one), one.planVersionId]))

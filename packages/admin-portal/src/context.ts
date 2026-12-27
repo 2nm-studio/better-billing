@@ -19,6 +19,8 @@ export interface Reading {
   readonly billing: ServedBilling
   /** Le nom affiché d'une référence ; la référence quand l'annuaire se tait. */
   readonly nameOf: (ref: Ref) => string
+  /** `operation → titre`, pour le journal. */
+  readonly titles?: ReadonlyMap<string, string> | undefined
 }
 
 export const has = ({ actions }: Pick<Reading, 'actions'>, operation: string): boolean =>

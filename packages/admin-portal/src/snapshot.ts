@@ -23,6 +23,7 @@ export interface Settings {
   readonly billing: Reading['billing']
   /** Les écrans que l'application retire. */
   readonly hidden: readonly string[]
+  readonly titles?: Reading['titles']
 }
 
 const refused = async (
@@ -42,11 +43,13 @@ const refused = async (
 export const snapshotOf = async (settings: Settings) => {
   const { actions, billing, hidden } = settings
   const people = await directoryOf(settings)
-  const reading = { actions, billing, nameOf: namesFrom(people) }
+  const reading = { actions, billing, nameOf: namesFrom(people), titles: settings.titles }
   const factures = await invoicesOf(reading)
   // Le numéro d'une facture derrière son identifiant : ce que les autres écrans montrent.
   const numbers = new Map(
-    factures.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
+    factures
+      .filter((row) => row.Facture !== 'Brouillon')
+      .map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
   const byId = new Map(factures.map((row) => [(row._ as { id: string }).id, row]))
   const plans = await plansOf(reading)
@@ -63,7 +66,7 @@ export const snapshotOf = async (settings: Settings) => {
     Promise.all([
       workflowsOf(reading),
       runsOf(reading, numbers),
-      journalOf(reading),
+      journalOf(reading, numbers),
       messagesOf(reading),
     ]),
     accessOf(

@@ -51,12 +51,13 @@ return <div className={'app ' +(dark?'night ':'')+(top?'top ':'')+(menu?'open':'
 {i===3?<QuoteDetail r={r} produce={buttons.includes('produceDocument')?()=>X('produceDocument'):undefined}/>:i===1?<ClientFile r={r}/>: <section className="box detail"><Details r={withoutRights(ordered(r,i))}/>{i===17&&db[12].some(x=>x.Abonnement===r.Clé)&&<Button variant="ghost" size="portal" className="back" onClick={()=>go(12,db[12].find(x=>x.Abonnement===r.Clé))}>Ouvrir la souscription</Button>}{i===9&&<CatalogFeatures features={r.Fonctionnalités||[]}/>}{i===10&&<><ProductRights rows={rightsOf(r,i)}/><TrialBlock r={r} rows={rightsOf(r,i)}/></>}{i===11&&<ProductRights rows={rightsOf(r,i)}/>}{i===12&&<SubscriptionNotice r={r}/>}{i===12&&r.État!=='Essai'&&<ProductRights rows={rightsOf(r,i)}/>}{i===14&&<p className="inline-empty">Une place attribuée donne accès au produit à son titulaire. Un bénéficiaire peut aussi recevoir des droits sans occuper de place.</p>}{r.Document==='Prêt'&&<a download="document.txt" href={documentUrl(r)}>{t('Télécharger le document')}</a>}</section>}
 {[11,12].includes(i)&&<Recipients r={r} run={X}/> }
 {i===1&&allowed(2)&&<section className="box detail"><h2>{t('Sommes dues')}</h2>{!db[2].some(x=>x.Client===r.Client&&x.État==='Ouverte')&&<p>Aucune somme due.</p>}{Array.from(new Set(db[2].filter(x=>x.Client===r.Client&&x.État==='Ouverte').map(x=>x.Devise))).map(c=><p key={c}>{money(db[2].filter(x=>x.Client===r.Client&&x.Devise===c&&x.État==='Ouverte').reduce((sum,x)=>sum+x['Reste dû'],0),c)}</p>)}</section>}
-{i===1&&[12,13,2,3,5,6,19].map(j=>{let rows=db[j].filter(x=>x.Client===r.Client);if(j===12&&!rows.length)return allowed(j)&&(
-  <section key={j} className="box" data-od-id="client-subscriptions-empty" style={{padding:'18px 24px'}}>
-    <h2 data-od-id="client-subscriptions-title">{t(names[j])}</h2>
-    <p style={{marginTop:5,color:'var(--muted)',fontSize:14,textWrap:'pretty'}}>{t('Aucun abonnement pour ce client.')}</p>
-  </section>
-)
-return allowed(j)&&<section key={j} className="box"><header><h2>{t(names[j])}</h2></header>{rows.length?<Table i={j} rows={rows}/>:<p className="inline-empty">Aucun élément associé.</p>}</section>})}</>}
+{i===1&&<ClientRecords client={r.Client}/>}</>}
 </article></main>{action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
+// Les sections vides d'un client tiennent en une ligne : pas une carte par absence.
+function ClientRecords({client}:{client:string}){
+  const sections=[12,13,2,3,5,6,19].filter(j=>allowed(j)).map(j=>({j,rows:db[j].filter(x=>x.Client===client)}))
+  const none=sections.filter(({rows})=>!rows.length)
+  return <>{sections.filter(({rows})=>rows.length).map(({j,rows})=><section key={j} className="box"><header><h2>{t(names[j])}</h2></header><Table i={j} rows={rows}/></section>)}
+    {none.length>0&&<p className="nothing-yet">{t('Rien encore pour')} : {none.map(({j})=>t(names[j]).toLocaleLowerCase()).join(', ')}.</p>}</>
+}
 createRoot(document.getElementById('root')!).render(<App/>)

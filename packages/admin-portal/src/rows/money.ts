@@ -153,7 +153,7 @@ export const invoicesOf = async (reading: Reading): Promise<readonly Row[]> => {
       )
       const amount = (value: number): number => major(value, one.currency)
       return {
-        Facture: one.number ?? `Brouillon ${one.invoiceId.slice(-6)}`,
+        Facture: one.number ?? 'Brouillon',
         Client: reading.nameOf(one.recipient.ref),
         Total: amount(one.totalMinor),
         Devise: one.currency,
@@ -188,7 +188,7 @@ export const quotesOf = async (reading: Reading): Promise<readonly Row[]> => {
       )
       const amount = (value: number): number => major(value, one.currency)
       return {
-        Devis: one.number ?? `Brouillon ${one.quoteId.slice(-6)}`,
+        Devis: one.number ?? 'Brouillon',
         Client: reading.nameOf(one.recipient.ref),
         Total: amount(one.totalMinor),
         Devise: one.currency,

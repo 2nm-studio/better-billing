@@ -67,6 +67,11 @@ export const adminPortal = ({
                 served.registry.actions.map(({ action, operation }) => [operation, action]),
               ),
               billing: served.billing,
+              titles: new Map(
+                served.registry.actions.flatMap(({ operation, title: named }) =>
+                  named ? [[operation, named] as const] : [],
+                ),
+              ),
               hidden,
               subtitle,
               title,

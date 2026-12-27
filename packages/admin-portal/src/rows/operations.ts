@@ -69,6 +69,7 @@ const entry = z.object({
   origin: z.string(),
   outcome: z.enum(['done', 'refused', 'failed']),
   targetId: z.string().nullable(),
+  targetType: z.string().nullable(),
   time: z.string(),
 })
 const ORIGIN: Readonly<Record<string, string>> = {
@@ -169,8 +170,25 @@ export const runsOf = async (
   )
 }
 
+/** Le numéro ou le nom derrière la cible ; rien quand elle n'a qu'un identifiant technique. */
+const objectOf = (
+  reading: Reading,
+  numbers: ReadonlyMap<string, string>,
+  { targetId, targetType }: z.output<typeof entry>,
+): string => {
+  if (!(targetId && targetType)) {
+    return ''
+  }
+  const number = numbers.get(targetId)
+  const name = reading.nameOf({ id: targetId, type: targetType })
+  return number ?? (name === targetId ? '' : name)
+}
+
 /** Les plus récentes seulement : le journal ne se charge pas en entier. */
-export const journalOf = async (reading: Reading): Promise<readonly Row[]> => {
+export const journalOf = async (
+  reading: Reading,
+  numbers: ReadonlyMap<string, string>,
+): Promise<readonly Row[]> => {
   const found = (await read(reading, 'auditor.list', { limit: 100 }, z.array(entry))) ?? []
   return found.map((one) => ({
     Date: one.time.slice(0, 10),
@@ -178,8 +196,8 @@ export const journalOf = async (reading: Reading): Promise<readonly Row[]> => {
       one.actorId && one.actorType
         ? reading.nameOf({ id: one.actorId, type: one.actorType })
         : (ORIGIN[one.origin] ?? one.origin),
-    Action: one.operation,
-    Objet: one.targetId ?? '',
+    Action: reading.titles?.get(one.operation) ?? one.operation,
+    Objet: objectOf(reading, numbers, one),
     Résultat: OUTCOME[one.outcome],
     Origine: ORIGIN[one.origin] ?? one.origin,
     _: { key: keyOf({ id: one.targetId ?? '', type: one.operation }) },

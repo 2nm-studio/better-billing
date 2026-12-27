@@ -304,9 +304,10 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
       method: METHODS[need(values['Moyen de remboursement'], 'Moyen de remboursement')],
       reason: need(values.Motif, 'Motif'),
       // La fiche ouverte est un encaissement : sa source est lui-même.
-      source: source.startsWith('FAC')
-        ? { invoiceId: acting.invoiceOf(source) }
-        : { settlementId: rowId(request) },
+      source:
+        acting.invoiceOf(source) === source
+          ? { settlementId: rowId(request) }
+          : { invoiceId: acting.invoiceOf(source) },
       ...(reference && { reference }),
     })
     return { screen: 'remboursements' }
