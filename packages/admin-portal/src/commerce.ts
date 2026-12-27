@@ -34,7 +34,7 @@ const featureOf = (line: Values, currency: string) => {
   const reset = UNITS[text(line['Remise à zéro']) ?? '']
   const beyond = numberOf(line.Dépassement)
   return {
-    value: valueOf(line.Valeur),
+    value: includedOf(line.Valeur),
     ...(allocation && { allocation }),
     ...(reset && { reset }),
     ...(beyond !== undefined && { beyond: { amountMinor: minor(beyond, currency), currency } }),
@@ -66,7 +66,7 @@ const trialOf = (given: unknown) => {
   for (const change of (trial.Différences ?? []) as readonly Values[]) {
     const product = overrides[String(change.Clé)] ?? {}
     product[String(change.Fonctionnalité)] = {
-      value: change.Mode === 'retirée' ? false : valueOf(change.Valeur),
+      value: change.Mode === 'retirée' ? false : includedOf(change.Valeur),
     }
     overrides[String(change.Clé)] = product
   }
@@ -270,7 +270,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
       product: need(values.Produit, 'Produit'),
       ...(beneficiary && { beneficiary: acting.refOf(beneficiary) }),
       ...(feature && { feature }),
-      ...(value && { value: valueOf(value) }),
+      ...(value && { value: includedOf(value) }),
       ...(endsAt && { endsAt: new Date(endsAt).toISOString() }),
     })
     return { screen: 'droits' }
