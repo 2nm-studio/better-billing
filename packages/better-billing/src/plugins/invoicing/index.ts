@@ -21,6 +21,7 @@ import {
   ReceiptIssued,
   RefundRecorded,
 } from './contract/index.js'
+import { InvoiceStatus } from './contract/schemas.js'
 import {
   adjustmentsTable,
   invoicingTables,
@@ -361,6 +362,18 @@ const build = <const Required extends readonly Dependency[], const Schema extend
           action: 'invoicing.receivables',
         },
         handler: async (ctx, input) => await ctx.repository.openBalances(input),
+      },
+      statusCounts: {
+        access: { action: 'invoicing.list' },
+        handler: async (ctx) => {
+          const counted = await Promise.all(
+            InvoiceStatus.options.map(async (status) => ({
+              count: await ctx.db.count(invoicesTable, { status }),
+              status,
+            })),
+          )
+          return counted.filter(({ count }) => count > 0)
+        },
       },
       getQuote: {
         http: true,

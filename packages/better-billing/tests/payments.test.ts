@@ -210,3 +210,14 @@ describe('the manual provider', () => {
     ).toThrow(expect.objectContaining({ code: 'SLOT_INSTANCE_DUPLICATE' }))
   })
 })
+
+describe('counting payments', () => {
+  it('counts them by status', async () => {
+    const { billing } = await start()
+    await billing.payments.manual.declare({ ...due, reference: 'A' })
+
+    await expect(billing.payments.statusCounts({})).resolves.toStrictEqual([
+      { count: 1, status: 'processing' },
+    ])
+  })
+})

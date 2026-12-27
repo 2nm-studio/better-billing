@@ -196,6 +196,12 @@ export const listPayments = paymentsApi.query('list', {
   output: z.array(summary),
 })
 
+export const paymentStatusCounts = paymentsApi.query('statusCounts', {
+  title: 'Compter les paiements par état',
+  input: z.object({}),
+  output: z.array(z.object({ count: z.number(), status: paymentStatus })),
+})
+
 /** Les boutons possibles pour ce montant, tous prestataires confondus. */
 export const listOptions = paymentsApi.query('listOptions', {
   title: 'Lister les moyens de payer',

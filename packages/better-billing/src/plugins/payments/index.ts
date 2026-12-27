@@ -14,6 +14,7 @@ import {
   PaymentProcessing,
   PaymentSucceeded,
   paymentProvider,
+  paymentStatusCounts,
   paymentsApi,
   startAttempt,
 } from './contract/index.js'
@@ -30,6 +31,7 @@ const READ = 'payments.read'
 const contract = paymentsApi.define([
   getPayment,
   listPayments,
+  paymentStatusCounts,
   listOptions,
   checkSignature,
   checkReference,
@@ -102,6 +104,10 @@ export const payments = <
         },
         handler: (ctx, { paymentId }) => read.getPayment(ctx, paymentId),
         http: true,
+      },
+      statusCounts: {
+        access: { action: READ },
+        handler: async (ctx) => await read.statusCounts(ctx),
       },
       list: {
         access: {

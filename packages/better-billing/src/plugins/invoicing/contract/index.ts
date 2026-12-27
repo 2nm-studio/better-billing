@@ -108,6 +108,13 @@ export const issueDebitNote = invoicingApi.command('issueDebitNote', {
   input: AdjustmentInput,
   output: AdjustmentView,
 })
+export const invoiceStatusCounts = invoicingApi.query('statusCounts', {
+  title: 'Compter les factures par état',
+  tag: 'invoices',
+  input: z.object({}),
+  output: z.array(z.object({ count: z.number(), status: InvoiceStatus })),
+})
+
 /** Le seul accès écrit par ORM : il additionne par destinataire. */
 export const invoicingRepository = invoicingApi.repository(
   { openBalances: { input: ReceivablesQuery, output: Receivables } },
@@ -434,6 +441,7 @@ export const invoicingContract = invoicingApi.define([
   QuoteConverted,
   invoicingRepository,
   receivables,
+  invoiceStatusCounts,
   recordPayment,
   recordAdvance,
   listSettlements,

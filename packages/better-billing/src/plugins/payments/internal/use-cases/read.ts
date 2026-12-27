@@ -1,6 +1,7 @@
 /** Lire les paiements, leurs tentatives et leur historique. */
 import type { Instance, QueryContext, Row } from '../../../../core/index.js'
 import type { ListPaymentsInput } from '../../contract/index.js'
+import { paymentStatus } from '../../contract/index.js'
 import { attempts, payments, transitions } from '../../repository/tables.js'
 
 /** Au-delà, un paiement ne raconte plus rien à l'écran. */
@@ -41,6 +42,17 @@ export const getPayment = async (ctx: QueryContext, paymentId: string) => {
     })),
   )
   return { ...summaryOf(payment), attempts: withHistory }
+}
+
+/** Compté en base ; un état sans paiement n'est pas rendu. */
+export const statusCounts = async (ctx: Pick<QueryContext, 'db'>) => {
+  const counted = await Promise.all(
+    paymentStatus.options.map(async (status) => ({
+      count: await ctx.db.count(payments, { status }),
+      status,
+    })),
+  )
+  return counted.filter(({ count }) => count > 0)
 }
 
 export const listPayments = async (

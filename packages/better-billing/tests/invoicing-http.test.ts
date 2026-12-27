@@ -38,6 +38,23 @@ const ask = async (
   return await billing.$handler(request, { caller })
 }
 
+describe('counting invoices', () => {
+  it('counts them by status, for whoever may list them all', async () => {
+    const { billing, invoiceId } = await start()
+
+    await expect(billing.invoicing.statusCounts({})).resolves.toStrictEqual([
+      { count: 1, status: 'open' },
+    ])
+    await billing.invoicing.void({ invoiceId })
+    await expect(billing.invoicing.statusCounts({})).resolves.toStrictEqual([
+      { count: 1, status: 'void' },
+    ])
+    await expect(billing.$as(awa).invoicing.statusCounts({})).rejects.toMatchObject({
+      code: 'ACCESS_DENIED',
+    })
+  })
+})
+
 describe('reading invoices over HTTP', () => {
   it('lets a customer list and read their own invoices only', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
