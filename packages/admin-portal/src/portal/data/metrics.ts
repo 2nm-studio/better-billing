@@ -13,12 +13,12 @@ export const definitions:Metric[]=[
  ['unpaid','Retards sans déclaration',2,r=>due(r)&&!db[6].some(x=>pending(x)&&x.Objet===r.Facture),6],
  ['paid','Factures réglées',2,r=>r.État==='Réglée'],
  ['open','Devis ouverts',3,r=>r.État==='Ouvert'],
- ['converted','Devis convertis en factures',3,r=>r.État==='Converti'&&db[2].some(x=>x.Facture===r.Facture),2],
+ ['converted','Devis convertis en factures',3,r=>r.État==='Converti',2],
  ['credits','Avoirs émis',4,r=>r.Genre==='Avoir'],
- ['debits','Notes de débit',4,r=>r.Genre==='Note de débit'],
+ ['debits','Notes de débit',4,r=>r.Genre==='Débit'],
  ['available','Encaissements avec solde',5,r=>r.Disponible>0],
  ['fail','Paiements échoués',6,r=>r.État==='Échoué'],
- ['unlinked','Paiements réussis sans reçu',6,r=>r.État==='Réussi'&&!db[5].some(x=>x.Paiement===r.Paiement),5],
+ ['unlinked','Paiements réussis sans reçu',6,r=>r.État==='Réussi'&&r.Encaissé!=='Oui',5],
  ['plans','Plans actifs',10,r=>r.État==='Actif'],
  ['offers','Offres ouvertes',11,r=>r.État==='Ouverte'],
  ['live','Abonnements actifs',12,r=>r.État==='Actif'],
@@ -26,8 +26,12 @@ export const definitions:Metric[]=[
  ['shared','Abonnements de clients avec bénéficiaires',12,r=>db[1].some(x=>x.Client===r.Client&&x.Bénéficiaires?.length),1],
  ['access','Droits actifs',13,r=>r.État==='Actif'],
  ['reserved','Consommations réservées',15,r=>r.État==='Réservée'],
- ['retry','Exécutions avec étape en échec',17,r=>r.Étapes?.some((x:Row)=>x.État==='Échouée')]
+ ['retry','Exécutions avec étape en échec',17,r=>r.Étapes?.some((x:Row)=>x.État==='Échouée')],
+ ['trials','Essais en cours',12,r=>r.État==='Essai'],
+ ['leaving','Résiliations prévues',12,r=>!!r.Résiliation&&r.État!=='Expiré']
 ]
+// Annoncés, pas encore calculables : les bénéficiaires d'un abonnement et les unités consommées ne sont pas lus.
+export const coming=['mrr','shared','ai']
 export const accessible=([id,,i,,extra]:Metric)=>allowed(i)&&(!extra||allowed(extra))&&(id!=='shared'||allowed(13))
 export const charts:[string,string,number][]=[
- ['cash','Encaissements cumulés',5],['balance','Sommes dues par devise',2],['quotes','Répartition des devis',3],['volume','Paiements par jour',6],['methods','Moyens de paiement',6],['aging','Ancienneté des impayés',2],['notes','Avoirs et débits',4],['invoices','État des factures',2],['seats','Occupation des places',14],['subs','État des abonnements',12],['ai','Crédits IA consommés',15],['queue','File de vérification',6]]
+ ['mrr','Revenu récurrent mensuel',12],['cash','Encaissements cumulés',5],['balance','Sommes dues par devise',2],['quotes','Répartition des devis',3],['volume','Paiements par jour',6],['methods','Moyens de paiement',6],['aging','Ancienneté des impayés',2],['notes','Avoirs et débits',4],['invoices','État des factures',2],['seats','Occupation des places',14],['subs','État des abonnements',12],['ai','Crédits IA consommés',15],['queue','File de vérification',6]]

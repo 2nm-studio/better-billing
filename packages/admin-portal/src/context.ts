@@ -47,19 +47,14 @@ export const read = async <Schema extends z.ZodType>(
 }
 
 const PAGE = 100
-/** Au-delà, l'écran demanderait une pagination par le serveur. */
-export const MOST = 500
 
-/** Lit une liste page après page, jusqu'à `MOST` lignes. */
+/** Lit une liste entière, page après page : un écran ne tronque jamais. */
 export const readAll = async <Item>(
   page: (input: { limit: number; offset: number }) => Promise<readonly Item[] | undefined>,
   offset = 0,
 ): Promise<readonly Item[]> => {
   const found = (await page({ limit: PAGE, offset })) ?? []
-  if (found.length < PAGE || offset + PAGE >= MOST) {
-    return found
-  }
-  return [...found, ...(await readAll(page, offset + PAGE))]
+  return found.length < PAGE ? found : [...found, ...(await readAll(page, offset + PAGE))]
 }
 
 const digitsOf = (currency: string): number =>

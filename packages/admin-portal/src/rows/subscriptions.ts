@@ -1,7 +1,7 @@
 /** Plans, offres et abonnements. */
 import { z } from 'zod'
 import type { Reading, Row } from '../context.js'
-import { major, read, ref } from '../context.js'
+import { major, read, readAll, ref } from '../context.js'
 
 export const UNIT = { day: 'Jour', month: 'Mois', week: 'Semaine', year: 'Année' } as const
 export const ALLOCATION = {
@@ -100,17 +100,22 @@ const termsOf = (one: Plan) => ({
   Produits: rightsOf(one),
 })
 
-const PAGE = { limit: 100, offset: 0 }
 const pageOf = <Item extends z.ZodType>(item: Item) => z.object({ rows: z.array(item) })
+
+const everyRow = async <Item extends z.ZodType>(reading: Reading, operation: string, item: Item) =>
+  await readAll<z.output<Item>>(
+    async (input) =>
+      (await read(reading, operation, input, pageOf(item)))?.rows as z.output<Item>[] | undefined,
+  )
 
 export const plansOf = async (reading: Reading) => {
   const [found, offered] = await Promise.all([
-    read(reading, 'subscriptions.listPlans', PAGE, pageOf(plan)),
-    read(reading, 'subscriptions.listOffers', PAGE, pageOf(offer)),
+    everyRow(reading, 'subscriptions.listPlans', plan),
+    everyRow(reading, 'subscriptions.listOffers', offer),
   ])
   // Une offre écrit son propre plan, au même nom : il se lit dans les offres, pas au catalogue.
-  const own = new Set((offered?.rows ?? []).map((one) => one.plan.planId))
-  return (found?.rows ?? []).filter(({ planId }) => !own.has(planId))
+  const own = new Set(offered.map((one) => one.plan.planId))
+  return found.filter(({ planId }) => !own.has(planId))
 }
 
 export const planRow = (one: Plan): Row => ({
@@ -124,8 +129,8 @@ export const planRow = (one: Plan): Row => ({
 })
 
 export const offersOf = async (reading: Reading): Promise<readonly Row[]> => {
-  const found = await read(reading, 'subscriptions.listOffers', PAGE, pageOf(offer))
-  return (found?.rows ?? []).map((one) => ({
+  const found = await everyRow(reading, 'subscriptions.listOffers', offer)
+  return found.map((one) => ({
     Plan: planLabel(one.plan),
     Client: reading.nameOf(one.subscriber),
     ...termsOf(one.plan),
@@ -148,10 +153,10 @@ export const subscriptionsOf = async (
   reading: Reading,
   plans: readonly Plan[],
 ): Promise<readonly Row[]> => {
-  const found = await read(reading, 'subscriptions.list', PAGE, pageOf(subscription))
+  const found = await everyRow(reading, 'subscriptions.list', subscription)
   const versions = new Map(plans.map((one) => [one.planVersionId, one]))
   return await Promise.all(
-    (found?.rows ?? []).map(async (one) => {
+    found.map(async (one) => {
       // Une version ancienne n'est plus dans la liste des plans : elle se lit à part.
       const version =
         versions.get(one.planVersionId) ??

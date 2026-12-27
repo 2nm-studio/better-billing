@@ -6,7 +6,7 @@ import {Button} from '@/components/ui/button'
 import PanelGrid from '../components/PanelGrid'
 import {AppDialog} from '../components/AppDialog'
 import {LayoutGrid,Check} from 'lucide-react'
-import {definitions,accessible,charts} from '../data/metrics'
+import {definitions,accessible,charts,coming} from '../data/metrics'
 import {Analytics} from '../components/Analytics'
 import Stats from '../components/Stats'
 import React,{useRef,useState} from 'react'
@@ -16,7 +16,13 @@ import {EvilBarChart as Chart} from '../components/evilcharts/charts/recharts-ba
 import {db,t,day,money,pending,due,renew,allowed,names,host,Row} from '../data/model'
 import {go,Table,State} from './Views'
 import './dashboard.css'
-const defaults=['pending','late','renew','errors','cash','balance','quotes','methods','queue']
+const defaults=['pending','late','renew','retry','soon','live','trials','leaving','cash','balance','aging','queue']
+// Rangés par question de l'exploitant ; le reste reste disponible sous « Autres ».
+const themes:[string,string[]][]=[
+ ['À traiter maintenant',['pending','late','renew','errors','retry','unlinked','queue']],
+ ['Argent',['cash','balance','aging','soon','open','methods','volume']],
+ ['Abonnements',['live','trials','leaving','expired','subs','offers']]
+]
 const store='billing.dashboard.'+(host.name||'default')
 function read():string[]{try{const v=JSON.parse(localStorage.getItem(store)||'null');if(Array.isArray(v))return v}catch{}return defaults}
 export default function Dashboard(){
@@ -25,10 +31,11 @@ const [edit,editing]=useState(false),[reset,restart]=useState(0)
 const [days,period]=useState(()=>{try{return Number(localStorage.getItem(store+'.days'))||30}catch{return 30}})
 const [query,search]=useState('')
 const list=db[6].filter(pending)
-const cards=definitions.flatMap((d,index)=>accessible(d)?[{id:d[0],label:d[1],i:d[2],n:db[d[2]].filter(d[3]).length,index,extra:d[4]}]:[])
-const panels=charts.filter(c=>allowed(c[2])).map(([id,label,i])=>({id,label,i,extra:undefined}))
-const groups=[['Facturation',cards.filter(c=>!c.extra&&c.i<=5)],['Paiements',cards.filter(c=>!c.extra&&[6,8].includes(c.i))],['Offres, accès et suivi',cards.filter(c=>!c.extra&&c.i>=9)],['Indicateurs croisés',cards.filter(c=>c.extra)],['Graphiques et listes',panels]] as const
+const cards=definitions.flatMap((d,index)=>accessible(d)&&!coming.includes(d[0])?[{id:d[0],label:d[1],i:d[2],n:db[d[2]].filter(d[3]).length,index,extra:d[4]}]:[])
+const panels=charts.filter(c=>allowed(c[2])&&!coming.includes(c[0])).map(([id,label,i])=>({id,label,i,extra:undefined}))
 const all=[...cards,...panels],has=(id:string)=>saved.includes(id)&&all.some(c=>c.id===id)
+const themed=themes.flatMap(([,ids])=>ids)
+const groups=[...themes.map(([title,ids])=>[title,ids.flatMap(id=>all.filter(c=>c.id===id))] as const),['Autres',all.filter(c=>!themed.includes(c.id))] as const]
 const data=Array.from({length:days},(_,j)=>{const d=day(j-days+1);return {jour:d.slice(8)+'/'+d.slice(5,7),volume:db[6].filter(x=>x.Date===d).length}})
 const currencies=Array.from(new Set(db[2].filter(x=>x.État==='Ouverte').map(x=>x.Devise)))
 function panel(id:string){
@@ -52,5 +59,5 @@ const shown=items.filter(c=>(c.label+' '+title+' '+names[c.i]).toLowerCase().inc
 if(!shown.length)return null
 const ids=shown.map(c=>c.id),checked=ids.every(id=>draft.includes(id))
 return <fieldset key={title}><legend><span>{title}</span><Button variant="ghost" size="portal" className="link" type="button" onClick={()=>set(checked?draft.filter(id=>!ids.includes(id)):[...new Set([...draft,...ids])])}>{checked?'Tout retirer':'Tout sélectionner'}</Button></legend>{shown.map(c=><Label key={c.id}><Checkbox data-od-id={'toggle-'+c.id} checked={draft.includes(c.id)} onCheckedChange={checked=>set(checked?[...draft,c.id]:draft.filter(x=>x!==c.id))}/>{t(c.label)}<span>{names[c.i]}{c.extra?' + '+names[c.extra]:''}</span></Label>)}</fieldset>})}
-<p className="no-metrics">Aucun indicateur trouvé.</p></div></AppDialog>
+{!query&&<fieldset className="coming"><legend><span>Pas encore disponibles</span></legend>{[...definitions,...charts].filter(c=>coming.includes(c[0])&&allowed(c[2])).map(c=><Label key={c[0]}><Checkbox disabled/>{t(c[1])}<span className="soon">À venir</span></Label>)}</fieldset>}<p className="no-metrics">Aucun indicateur trouvé.</p></div></AppDialog>
 </>}

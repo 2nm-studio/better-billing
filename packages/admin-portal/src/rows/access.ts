@@ -1,7 +1,7 @@
 /** Droits, places et consommations : lus client par client, l'annuaire les donne. */
 import { z } from 'zod'
 import type { Reading, Ref, Row } from '../context.js'
-import { read, ref } from '../context.js'
+import { read, readAll, ref } from '../context.js'
 import { ALLOCATION } from './subscriptions.js'
 
 const rights = z.object({
@@ -43,62 +43,83 @@ const consumptions = z.object({
 })
 const USAGE = { released: 'Libérée', reserved: 'Réservée', used: 'Utilisée' } as const
 
+/** Quelques clients à la fois : l'annuaire peut en compter des milliers. */
+const BATCH = 20
+const inBatches = async <Item, Out>(
+  items: readonly Item[],
+  work: (item: Item) => Promise<Out>,
+): Promise<readonly Out[]> => {
+  if (items.length === 0) {
+    return []
+  }
+  const done = await Promise.all(items.slice(0, BATCH).map(work))
+  return [...done, ...(await inBatches(items.slice(BATCH), work))]
+}
+
 export const accessOf = async (reading: Reading, customers: readonly Ref[]) => {
-  const found = await Promise.all(
-    customers.map(async (customer) => {
-      const [held, seats, used] = await Promise.all([
-        read(reading, 'entitlements.list', { customer }, rights),
-        read(reading, 'entitlements.listSeatPools', { customer }, pools),
-        read(reading, 'entitlements.listConsumptions', { customer, limit: 50 }, consumptions),
-      ])
-      const client = reading.nameOf(customer)
-      const _ = { ref: customer }
-      return {
-        consommations: (used?.rows ?? []).map(
+  const found = await inBatches(customers, async (customer) => {
+    const [held, seats, used] = await Promise.all([
+      read(reading, 'entitlements.list', { customer }, rights),
+      read(reading, 'entitlements.listSeatPools', { customer }, pools),
+      readAll(
+        async (input) =>
+          (
+            await read(
+              reading,
+              'entitlements.listConsumptions',
+              { ...input, customer },
+              consumptions,
+            )
+          )?.rows,
+      ),
+    ])
+    const client = reading.nameOf(customer)
+    const _ = { ref: customer }
+    return {
+      consommations: used.map(
+        (one): Row => ({
+          Client: client,
+          Produit: one.product,
+          Fonctionnalité: one.feature,
+          Quantité: one.amount,
+          État: USAGE[one.status],
+          Date: one.at.slice(0, 10),
+          Bénéficiaire: one.beneficiary ? reading.nameOf(one.beneficiary) : client,
+          _: { ..._, key: one.operationKey },
+        }),
+      ),
+      droits: (held?.rows ?? [])
+        .filter(({ allowed }) => allowed)
+        .map(
           (one): Row => ({
             Client: client,
             Produit: one.product,
-            Fonctionnalité: one.feature,
-            Quantité: one.amount,
-            État: USAGE[one.status],
-            Date: one.at.slice(0, 10),
-            Bénéficiaire: one.beneficiary ? reading.nameOf(one.beneficiary) : client,
-            _: { ..._, key: one.operationKey },
+            Fonctionnalité: one.feature ?? undefined,
+            Valeur: one.limit ?? one.value ?? true,
+            Utilisé: one.used ?? undefined,
+            Partage: one.allocation ? ALLOCATION[one.allocation] : undefined,
+            État: 'Actif',
+            _,
           }),
         ),
-        droits: (held?.rows ?? [])
-          .filter(({ allowed }) => allowed)
-          .map(
-            (one): Row => ({
-              Client: client,
-              Produit: one.product,
-              Fonctionnalité: one.feature ?? undefined,
-              Valeur: one.limit ?? one.value ?? true,
-              Utilisé: one.used ?? undefined,
-              Partage: one.allocation ? ALLOCATION[one.allocation] : undefined,
-              État: 'Actif',
-              _,
-            }),
-          ),
-        places: (seats ?? []).map(
-          (one): Row => ({
-            Client: client,
-            Produits: one.products.join(', '),
-            Capacité: one.size,
-            Utilisées: one.used,
-            Attribution: one.assignment === 'manual' ? 'Manuelle' : 'Automatique',
-            Réattribution: one.reassignment === 'free' ? 'Libre' : 'Fin de période',
-            Titulaires: one.holders.map((holder) => ({
-              Bénéficiaire: reading.nameOf(holder.beneficiary),
-              Place: holder.seat,
-              Date: holder.assignedAt.slice(0, 10),
-            })),
-            _: { ..._, id: one.id },
-          }),
-        ),
-      }
-    }),
-  )
+      places: (seats ?? []).map(
+        (one): Row => ({
+          Client: client,
+          Produits: one.products.join(', '),
+          Capacité: one.size,
+          Utilisées: one.used,
+          Attribution: one.assignment === 'manual' ? 'Manuelle' : 'Automatique',
+          Réattribution: one.reassignment === 'free' ? 'Libre' : 'Fin de période',
+          Titulaires: one.holders.map((holder) => ({
+            Bénéficiaire: reading.nameOf(holder.beneficiary),
+            Place: holder.seat,
+            Date: holder.assignedAt.slice(0, 10),
+          })),
+          _: { ..._, id: one.id },
+        }),
+      ),
+    }
+  })
   return {
     consommations: found.flatMap(({ consommations }) => consommations),
     droits: found.flatMap(({ droits }) => droits),

@@ -5,7 +5,7 @@ import {Card} from './ui/card'
 import {ArrowUpRight,Clock3,RefreshCw,TriangleAlert,Files,Users,FileText,Workflow,FileMinus,FilePlus,Timer,CalendarClock,Receipt,UserRoundCheck,CreditCard,Package,Tag,ShieldCheck,Repeat,CheckCheck,CopyCheck,FileWarning,CalendarX,Link2Off,ListRestart,ClipboardCheck} from 'lucide-react'
 import {names,t} from '../data/model'
 import {go} from '../screens/Views'
-const icons=[Clock3,FileWarning,RefreshCw,TriangleAlert,FileText,Workflow,Users,CopyCheck,CalendarClock,Files,CheckCheck,ClipboardCheck,Receipt,FileMinus,FilePlus,Receipt,CreditCard,Link2Off,Package,Tag,Repeat,CalendarX,UserRoundCheck,ShieldCheck,Timer,ListRestart]
+const icons=[Clock3,FileWarning,RefreshCw,TriangleAlert,FileText,Workflow,Users,CopyCheck,CalendarClock,Files,CheckCheck,ClipboardCheck,Receipt,FileMinus,FilePlus,Receipt,CreditCard,Link2Off,Package,Tag,Repeat,CalendarX,UserRoundCheck,ShieldCheck,Timer,ListRestart,UserRoundCheck,CalendarX]
 export default function Stats({cards}:{cards:any[]}){
 
 return <div className="stats">{cards.map(({id,label,n,i,index,extra},j)=>{

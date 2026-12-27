@@ -78,6 +78,24 @@ const rowOf = (found: Entry, name: string, kind: string, label: string): Row => 
   _: { ref: { id: found.id, type: found.type } },
 })
 
+/** L'annuaire se lit par curseur, jusqu'au bout. */
+const everyEntry = async (
+  reading: Pick<Reading, 'actions' | 'billing'>,
+  type: string,
+  cursor?: string,
+): Promise<readonly z.output<typeof entry>[]> => {
+  const page = await read(
+    reading,
+    'directory.search',
+    { ...(cursor && { cursor }), limit: 100, type },
+    z.object({ items: z.array(entry), nextCursor: z.string().nullable() }),
+  )
+  const items = page?.items ?? []
+  return page?.nextCursor
+    ? [...items, ...(await everyEntry(reading, type, page.nextCursor))]
+    : items
+}
+
 /** Deux personnes du même nom restent deux lignes : l'identifiant les départage. */
 export const directoryOf = async (
   reading: Pick<Reading, 'actions' | 'billing'>,
@@ -85,13 +103,8 @@ export const directoryOf = async (
   const declared = (await read(reading, 'directory.types', {}, types)) ?? []
   const found = await Promise.all(
     declared.map(async ({ kind, label, type }) => {
-      const page = await read(
-        reading,
-        'directory.search',
-        { limit: 100, type },
-        z.object({ items: z.array(entry) }),
-      )
-      return (page?.items ?? []).map((one) => ({ kind, label: label?.fr ?? type, one }))
+      const items = await everyEntry(reading, type)
+      return items.map((one) => ({ kind, label: label?.fr ?? type, one }))
     }),
   )
   const taken = new Set<string>()

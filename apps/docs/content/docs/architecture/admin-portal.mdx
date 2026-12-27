@@ -74,7 +74,7 @@ Non installé, le portail ne pèse rien, ni sur le serveur ni dans le navigateur
 - **Le serveur lit et agit.** Chaque lecture et chaque geste passent par `authorize`, au nom de la personne connectée.
 - **Le navigateur affiche.** L'interface React est compilée à la publication et livrée dans le paquet ; votre application n'installe rien et ne compile rien.
 - **Adresses réglées sur le serveur** : `basePath` et `relativePath`. Le navigateur n'en connaît aucune d'avance.
-- **Limite connue** : chaque écran charge ses lignes les plus récentes (500 au plus) ; recherche et filtres portent sur celles-là. Une pagination côté serveur sera nécessaire au-delà.
+- **Limite connue** : chaque liste est lue en entier et envoyée au navigateur. Rien n'est tronqué, mais l'ouverture ralentit quand les lignes se comptent par milliers. La recherche, les filtres et les totaux devront passer côté serveur.
 
 `directory` et `branding` sont obligatoires ; tous les autres plugins sont facultatifs.
 
@@ -140,7 +140,8 @@ Ceux du layout fourni :
 Les choix de la personne restent dans son navigateur : `react-grid-layout` n'est qu'une préférence d'affichage.
 
 ### Chiffres et graphiques
-- Ils se calculent dans le navigateur, à partir des lignes chargées, et ont donc la même limite.
+- Ils se calculent dans le navigateur, à partir des lignes chargées.
+- Le tableau de bord les range par question : à traiter maintenant, argent, abonnements, puis les autres. Ceux qui ne se calculent pas encore sont marqués « À venir ».
 - Les montants ne se mélangent jamais d'une devise à l'autre. Une section absente ne propose aucun indicateur.
 
 ## Mode IA

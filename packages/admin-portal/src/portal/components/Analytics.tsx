@@ -23,7 +23,7 @@ const data=Array.from({length:days},(_,n)=>{const d=day(n-days+1);total+=sum(row
 return <><div className="chart-value"><b>{fmt(total)}</b> sur {days} jours</div><div className="plot"><Area animationType="none" className="h-full w-full" data={data} xDataKey="date" config={{sum:series(id==='ai'?'Crédits consommés':'Cumul · '+currency)}}><Area.Grid/><Area.XAxis dataKey="date"/><Area.Tooltip/><Area.Area dataKey="sum" variant="gradient"/></Area></div></>}
 if(id==='aging'||id==='notes'){
 const late=rows.filter(due)
-const data=id==='aging'?[['1 à 7 j',1,7],['8 à 30 j',8,30],['31 à 60 j',31,60],['61 j et +',61,99999]].map(([label,min,max])=>({label:String(label),value:sum(late.filter(r=>r.Échéance<=day(-Number(min))&&r.Échéance>=day(-Number(max))),'Reste dû')})):['Avoir','Note de débit'].map(label=>({label,value:sum(rows.filter(r=>r.Genre===label),'Total')}))
+const data=id==='aging'?[['1 à 7 j',1,7],['8 à 30 j',8,30],['31 à 60 j',31,60],['61 j et +',61,99999]].map(([label,min,max])=>({label:String(label),value:sum(late.filter(r=>r.Échéance<=day(-Number(min))&&r.Échéance>=day(-Number(max))),'Reste dû')})):['Avoir','Débit'].map(label=>({label,value:sum(rows.filter(r=>r.Genre===label),'Total')}))
 return <><div className="chart-value"><b>{fmt(sum(data,'value'))}</b> {id==='notes'?'de corrections en valeur absolue':'en retard'}</div><div className="plot"><Bar data={data} className="h-full w-full" xDataKey="label" config={{value:series('Montant · '+currency)}}><Bar.Grid/><Bar.XAxis dataKey="label"/><Bar.Tooltip/><Bar.Bar dataKey="value" variant="duotone"/></Bar></div></>}
 const key=id==='methods'?'Moyen':'État'
 const used=sum(rows,'Utilisées')

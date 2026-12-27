@@ -19,3 +19,4 @@
 @media(prefers-reduced-motion:no-preference){
 .stats>div{animation:stat-enter .28s ease-out backwards}.stat.box{transition:transform .18s ease,border-color .18s ease}.stat.box:hover{transform:translateY(-3px)}.stat.box:active{transform:scale(.985)}
 @keyframes stat-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
+.choices .coming label{color:var(--muted);cursor:default}.choices .coming .soon{border:1px solid var(--border);border-radius:999px;padding:1px 8px;font-size:11px}

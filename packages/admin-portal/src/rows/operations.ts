@@ -135,7 +135,7 @@ export const runsOf = async (
   reading: Reading,
   numbers: ReadonlyMap<string, string>,
 ): Promise<readonly Row[]> => {
-  const found = (await read(reading, 'workflows.listRuns', { limit: 200 }, z.array(run))) ?? []
+  const found = await readAll((input) => read(reading, 'workflows.listRuns', input, z.array(run)))
   return await Promise.all(
     found.map(async (one) => {
       const detail = await read(
@@ -189,7 +189,7 @@ export const journalOf = async (
   reading: Reading,
   numbers: ReadonlyMap<string, string>,
 ): Promise<readonly Row[]> => {
-  const found = (await read(reading, 'auditor.list', { limit: 100 }, z.array(entry))) ?? []
+  const found = await readAll((input) => read(reading, 'auditor.list', input, z.array(entry)))
   return found.map((one) => ({
     Date: one.time.slice(0, 10),
     Auteur:
@@ -205,7 +205,7 @@ export const journalOf = async (
 }
 
 export const messagesOf = async (reading: Reading): Promise<readonly Row[]> => {
-  const found = (await read(reading, 'webhooks.listCalls', { limit: 100 }, z.array(call))) ?? []
+  const found = await readAll((input) => read(reading, 'webhooks.listCalls', input, z.array(call)))
   return found.map((one) => ({
     Prestataire: one.path,
     Référence: one.id.slice(-8),
