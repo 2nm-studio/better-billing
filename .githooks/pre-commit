@@ -1,0 +1,4 @@
+#!/bin/sh
+# Le manuel suit la documentation : il est réécrit, sous les mêmes noms, avec elle.
+git diff --cached --quiet -- apps/docs/content/docs/index.mdx apps/docs/content/docs/manual && exit 0
+pnpm manual && git add manual

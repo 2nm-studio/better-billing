@@ -25,6 +25,8 @@
     "format": "turbo run biome:format",
     "lint": "turbo run biome:check",
     "lint:doctor": "ultracite doctor",
+    "manual": "pnpm --filter docs manual",
+    "prepare": "git config core.hooksPath .githooks || true",
     "test": "turbo run test",
     "test:e2e": "turbo run e2e:run",
     "typecheck": "turbo run typecheck"

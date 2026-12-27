@@ -8,6 +8,10 @@ Une bibliothèque TypeScript de facturation et d'abonnements : un cœur, et des 
 pnpm add @2nm-studio/better-billing zod
 ```
 
+## Manuel
+
+La documentation en ligne n’est pas encore publiée. Le manuel complet se télécharge : [PDF](https://github.com/2nm-studio/better-billing/raw/develop/manual/better-billing-manuel.pdf) ou [EPUB](https://github.com/2nm-studio/better-billing/raw/develop/manual/better-billing-manuel.epub). Il est régénéré à partir de la documentation à chaque changement.
+
 ## Ce qu'il y a dedans
 
 | Plugin                             | Ce qu'il fait                                                     |
@@ -72,6 +76,7 @@ pnpm install
 pnpm --filter docs dev        # documentation, http://localhost:6040
 pnpm --filter playground dev  # démonstration, http://localhost:6050
 pnpm build && pnpm test
+pnpm manual                   # manual/*.pdf et *.epub (Chrome requis)
 ```
 
 La documentation est dans `apps/docs/content/docs` : des guides, puis les choix d'architecture.

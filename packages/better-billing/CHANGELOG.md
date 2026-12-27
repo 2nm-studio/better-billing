@@ -1,6 +1,9 @@
 # Changements
 
-## Prochaine version
+## 0.8.0
+
+- Chaque paquet publié a son README complet, affiché sur sa page npm.
+- Le manuel se télécharge en PDF et en EPUB (`manual/`).
 
 - `directory` : les sources sont typées avec la fiche (une `interface` est acceptée) ; une colonne `null` est lue comme un texte vide.
 - **Rupture :** `checkout()` devient `checkoutPortal()`, et l’import `@2nm-studio/better-billing/checkout` devient `.../checkout-portal`. Les fonctions `billing.checkout.*`, l’adresse et la table ne changent pas.

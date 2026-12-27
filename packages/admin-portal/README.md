@@ -46,7 +46,22 @@ Sections : `audit`, `calls`, `customers`, `invoices`, `payments`, `products`, `q
 
 ## Ce qu’on voit et ce qu’on peut faire
 
-Un tableau de bord, puis les listes des plugins branchés : clients, factures, devis, encaissements, paiements, catalogue, abonnements, droits, parcours, journal.
+Un tableau de bord, puis une liste et des fiches par domaine branché :
+
+| Domaine                    | Ce qu’on fait depuis le portail                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Clients                    | consulter la fiche de chacun et ce qui le concerne                                                                           |
+| Factures                   | préparer un brouillon, le modifier ou l’abandonner, émettre, remplacer, annuler, produire le PDF                             |
+| Devis                      | préparer, émettre, annuler, abandonner, convertir en facture                                                                 |
+| Encaissements et paiements | enregistrer un paiement, un acompte, un remboursement ; confirmer un paiement manuel ; créer ou annuler un lien de règlement |
+| Catalogue                  | créer et modifier un produit, ajouter une feature                                                                            |
+| Plans et abonnements       | créer, publier, archiver un plan ; abonner, changer de plan, activer une période, arrêter, libérer                           |
+| Offres                     | proposer une offre privée, l’accepter, la retirer                                                                            |
+| Droits                     | accorder à la main, confirmer une consommation                                                                               |
+| Parcours                   | démarrer un parcours, lancer une étape                                                                                       |
+| Journal                    | qui a fait quoi                                                                                                              |
+
+Une action n’apparaît que si son plugin est branché et si `authorize` la permet.
 
 | Situation                       | Réponse             |
 | ------------------------------- | ------------------- |

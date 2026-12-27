@@ -6,6 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite dev",
+    "manual": "node scripts/manual.mjs",
     "preview": "vite preview",
     "start": "vite preview",
     "types:check": "tsc --noEmit"
@@ -31,7 +32,12 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "fumadocs-epub": "1.2.10",
     "nitro": "3.0.261103-rc",
+    "rehype-stringify": "10.0.1",
+    "remark": "15.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-rehype": "11.1.2",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.1"
