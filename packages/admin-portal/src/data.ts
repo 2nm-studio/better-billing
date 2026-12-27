@@ -1,7 +1,8 @@
 /** Ce que le serveur donne aux écrans : des mots et des montants, jamais un objet de Billing. */
 export const DATA_HEADER = 'x-admin-data'
 
-export type SectionId = 'customers' | 'invoices' | 'overview' | 'payments'
+export type ListId = 'calls' | 'products' | 'quotes' | 'subscriptions'
+export type SectionId = 'customers' | 'invoices' | 'overview' | 'payments' | ListId
 
 export interface ShellData {
   readonly brand: {
@@ -56,6 +57,11 @@ export interface ChartData {
 export interface OverviewData {
   readonly charts: readonly ChartId[]
   readonly counts: readonly { readonly section: SectionId; readonly waiting: number }[]
+}
+
+/** Une liste simple : le serveur met en forme, l'écran affiche. */
+export interface ListData {
+  readonly rows: readonly { readonly cells: readonly string[]; readonly id: string }[]
 }
 
 export interface Listed<Row> {

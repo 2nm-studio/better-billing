@@ -1,12 +1,14 @@
 /** Ce que chaque écran lit, sur le serveur, au nom de la personne connectée. */
 import type { ServedBilling } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
-import { statusLabel } from './app/format.js'
+import { day, money, statusLabel } from './app/format.js'
 import type {
   ChartData,
   ChartId,
   CustomerRowData,
   InvoiceRowData,
+  ListData,
+  ListId,
   OverviewData,
   PaymentRowData,
   SectionId,
@@ -52,10 +54,26 @@ const entryOf = z.object({
 
 /** La fonction qui ouvre chaque section : sans elle, ou sans le droit, la section disparaît. */
 const OPENS: Readonly<Record<Exclude<SectionId, 'overview'>, string>> = {
+  calls: 'webhooks.listCalls',
   customers: 'directory.search',
   invoices: 'invoicing.list',
   payments: 'payments.list',
+  products: 'catalog.listProducts',
+  quotes: 'invoicing.listQuotes',
+  subscriptions: 'subscriptions.list',
 }
+
+/** L'ordre du menu. */
+const MENU: readonly SectionId[] = [
+  'overview',
+  'invoices',
+  'quotes',
+  'payments',
+  'subscriptions',
+  'products',
+  'customers',
+  'calls',
+]
 
 export interface Portal {
   /** `operation → action`, tel que le registre le publie. */
@@ -106,9 +124,7 @@ export const sectionsOf = async (portal: Portal): Promise<readonly SectionId[]> 
     ),
   )
   const kept = new Set<string>(open.flat())
-  return (['overview', 'invoices', 'payments', 'customers'] as const).filter(
-    (id) => id === 'overview' || kept.has(id),
-  )
+  return MENU.filter((id) => id === 'overview' || kept.has(id))
 }
 
 const brandFor = async ({ billing }: Portal) => {
@@ -261,6 +277,117 @@ const chartsOf = async (portal: Portal, sections: readonly SectionId[]) => {
     ),
   )
   return open.flat()
+}
+
+const quoteOf = z.object({
+  currency: z.string(),
+  grossMinor: z.number(),
+  discountMinor: z.number(),
+  number: z.string().nullable(),
+  quoteId: z.string(),
+  recipient: z.object({ ref }),
+  status: z.string(),
+  taxMinor: z.number(),
+  netMinor: z.number(),
+})
+
+const quotes = async (portal: Portal): Promise<ListData> => {
+  const found = z
+    .array(quoteOf)
+    .parse(await portal.billing.call('invoicing.listQuotes', { limit: PAGE }))
+  const nameFor = await namesOf(
+    portal,
+    found.map(({ recipient }) => recipient.ref),
+  )
+  return {
+    rows: found.map(({ currency, netMinor, number, quoteId, recipient, status, taxMinor }) => ({
+      cells: [
+        number ?? 'Brouillon',
+        nameFor(recipient.ref),
+        money(netMinor + taxMinor, currency),
+        statusLabel(status),
+      ],
+      id: quoteId,
+    })),
+  }
+}
+
+const productsOf = z.object({
+  rows: z.array(
+    z.object({ key: z.string(), kind: z.string(), name: z.string(), status: z.string() }),
+  ),
+})
+
+const products = async (portal: Portal): Promise<ListData> => {
+  const { rows } = productsOf.parse(
+    await portal.billing.call('catalog.listProducts', { limit: PAGE }),
+  )
+  return {
+    rows: rows.map(({ key, kind, name, status }) => ({
+      cells: [name, key, kind, statusLabel(status)],
+      id: key,
+    })),
+  }
+}
+
+const subscriptionsOf = z.object({
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      paidUntil: z.string().nullable(),
+      quantity: z.number(),
+      status: z.string(),
+      subscriber: ref,
+    }),
+  ),
+})
+
+const subscriptions = async (portal: Portal): Promise<ListData> => {
+  const { rows } = subscriptionsOf.parse(
+    await portal.billing.call('subscriptions.list', { limit: PAGE }),
+  )
+  const nameFor = await namesOf(
+    portal,
+    rows.map(({ subscriber }) => subscriber),
+  )
+  return {
+    rows: rows.map(({ id, paidUntil, quantity, status, subscriber }) => ({
+      cells: [
+        nameFor(subscriber),
+        String(quantity),
+        paidUntil ? day(paidUntil) : '—',
+        statusLabel(status),
+      ],
+      id,
+    })),
+  }
+}
+
+const calls = async (portal: Portal): Promise<ListData> => {
+  const found = z
+    .array(
+      z.object({
+        id: z.string(),
+        path: z.string(),
+        receivedAt: z.string(),
+        status: z.string(),
+        tries: z.number(),
+      }),
+    )
+    .parse(await portal.billing.call('webhooks.listCalls', { limit: PAGE }))
+  return {
+    rows: found.map(({ id, path, receivedAt, status, tries }) => ({
+      cells: [path, day(receivedAt), String(tries), statusLabel(status)],
+      id,
+    })),
+  }
+}
+
+export const LISTS: Readonly<Record<ListId, (portal: Portal) => Promise<ListData>>> = {
+  calls,
+  products,
+  quotes,
+  subscriptions,
 }
 
 export const overview = async (portal: Portal): Promise<OverviewData> => {

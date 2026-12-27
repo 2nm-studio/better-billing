@@ -92,6 +92,16 @@ const Series = ({ rows, unit }: ChartData['groups'][number]) => {
   )
 }
 
+const Groups = ({ data }: { readonly data: ChartData | undefined }) => {
+  if (!data) {
+    return null
+  }
+  if (data.groups.length === 0) {
+    return <p className="bb-empty">Rien à montrer.</p>
+  }
+  return data.groups.map((group) => <Series key={group.unit ?? 'count'} {...group} />)
+}
+
 const Chart = ({ id, onHide }: { readonly id: ChartId; readonly onHide: () => void }) => {
   const { data, failed } = useChart(id)
   return (
@@ -104,10 +114,7 @@ const Chart = ({ id, onHide }: { readonly id: ChartId; readonly onHide: () => vo
       </header>
       <div className="bb-plot">
         {failed ? <p className="bb-empty">Chiffres indisponibles.</p> : null}
-        {data?.groups.length === 0 ? <p className="bb-empty">Rien à montrer.</p> : null}
-        {data?.groups.map((group) => (
-          <Series key={group.unit ?? 'count'} {...group} />
-        ))}
+        <Groups data={data} />
       </div>
     </>
   )

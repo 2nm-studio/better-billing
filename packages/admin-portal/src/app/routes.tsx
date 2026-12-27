@@ -2,9 +2,11 @@
 import type { ActionFunction, LoaderFunction, RouteObject } from 'react-router'
 import type { SectionId } from '../data.js'
 import { Failure, Shell } from './shell.js'
-import { Customers, Invoices, Overview, Payments } from './views.js'
+import { Customers, Invoices, List, Overview, Payments } from './views.js'
 
 export type RouteId = SectionId | 'shell'
+
+const LIST_IDS = ['calls', 'products', 'quotes', 'subscriptions'] as const
 
 export const routesWith = ({
   action,
@@ -29,6 +31,12 @@ export const routesWith = ({
             path: 'payments',
           },
           { Component: Customers, id: 'customers', loader: loader('customers'), path: 'customers' },
+          ...LIST_IDS.map((id) => ({
+            element: <List id={id} />,
+            id,
+            loader: loader(id),
+            path: id,
+          })),
         ],
       },
     ],

@@ -13,7 +13,8 @@ const adminApi = contract('admin', 1, {
 /** La marque n'est pas ouverte à tous : le portail la prête à qui peut l'ouvrir. */
 const getAdminBrand = adminApi.query('brand', { input: z.object({}), output: brand })
 
-export type Section = 'customers' | 'invoices' | 'payments'
+export type Section =
+  'calls' | 'customers' | 'invoices' | 'payments' | 'products' | 'quotes' | 'subscriptions'
 
 export interface AdminPortalOptions {
   /** `false` retire une section : ni écran, ni lien. */

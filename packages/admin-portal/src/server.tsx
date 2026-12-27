@@ -11,11 +11,12 @@ import { STYLES } from './app/styles.js'
 import { SCRIPT, STYLE } from './client-assets.gen.js'
 import { DATA_HEADER } from './data.js'
 import type { Portal } from './loaders.js'
-import { CHARTS, customers, decide, invoices, overview, payments, shell } from './loaders.js'
+import { CHARTS, customers, decide, invoices, LISTS, overview, payments, shell } from './loaders.js'
 
 const script = staticFile('admin.js', SCRIPT)
 
 const LOADERS: Readonly<Record<RouteId, (portal: Portal) => Promise<unknown>>> = {
+  ...LISTS,
   customers,
   invoices,
   overview,

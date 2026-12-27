@@ -11,7 +11,18 @@ export const day = (iso: string): string =>
   new Intl.DateTimeFormat(PREFERRED, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso))
 
 const STATUS: Readonly<Record<string, string>> = {
+  active: 'Actif',
+  archived: 'Archivé',
+  cancelled: 'Annulé',
+  converted: 'Converti',
+  discarded: 'Abandonné',
   draft: 'Brouillon',
+  pending: 'En attente',
+  processed: 'Traité',
+  published: 'Publié',
+  replaced: 'Remplacée',
+  trialing: 'En essai',
+  void: 'Annulée',
   expired: 'Expiré',
   failed: 'Échoué',
   initiated: 'Ouvert',
@@ -21,7 +32,6 @@ const STATUS: Readonly<Record<string, string>> = {
   processing: 'En vérification',
   settled: 'Réglée',
   succeeded: 'Reçu',
-  voided: 'Annulée',
 }
 
 export const statusLabel = (status: string): string => STATUS[status] ?? status

@@ -6,7 +6,9 @@ import type {
   ChartId,
   CustomerRowData,
   InvoiceRowData,
+  ListData,
   Listed,
+  ListId,
   OverviewData,
   PaymentRowData,
   SectionId,
@@ -14,10 +16,14 @@ import type {
 import { day, money, statusLabel } from './format.js'
 
 export const SECTIONS: Readonly<Record<SectionId, { label: string; path: string }>> = {
+  calls: { label: 'Appels reçus', path: '/calls' },
   customers: { label: 'Clients', path: '/customers' },
   invoices: { label: 'Factures', path: '/invoices' },
   overview: { label: "Vue d'ensemble", path: '/' },
   payments: { label: 'Paiements', path: '/payments' },
+  products: { label: 'Catalogue', path: '/products' },
+  quotes: { label: 'Devis', path: '/quotes' },
+  subscriptions: { label: 'Abonnements', path: '/subscriptions' },
 }
 
 const AMOUNTS: ReadonlySet<string> = new Set(['Montant', 'Total', 'Reste dû'])
@@ -182,6 +188,38 @@ const Charts = ({ charts }: { readonly charts: readonly ChartId[] }) => {
     <div data-charts={charts.join(' ')}>
       {Dashboard && mounted ? <Dashboard charts={charts} /> : null}
     </div>
+  )
+}
+
+export const LISTS: Readonly<Record<ListId, { columns: readonly string[]; empty: string }>> = {
+  calls: { columns: ['Adresse', 'Reçu le', 'Essais', 'État'], empty: 'Aucun appel reçu.' },
+  products: { columns: ['Nom', 'Clé', 'Genre', 'État'], empty: 'Aucun produit.' },
+  quotes: { columns: ['Numéro', 'Client', 'Total', 'État'], empty: 'Aucun devis.' },
+  subscriptions: {
+    columns: ['Abonné', 'Quantité', "Payé jusqu'au", 'État'],
+    empty: 'Aucun abonnement.',
+  },
+}
+
+export const List = ({ id }: { readonly id: ListId }) => {
+  const { rows } = useLoaderData<ListData>()
+  const { columns, empty } = LISTS[id]
+  return (
+    <Table columns={columns} empty={empty} key={id} rows={rows.length} title={SECTIONS[id].label}>
+      {rows.map((row) => (
+        <tr key={row.id}>
+          {columns.map((column, index) => (
+            <td
+              className={AMOUNTS.has(column) ? 'bb-amount' : undefined}
+              data-label={column}
+              key={column}
+            >
+              {row.cells[index]}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </Table>
   )
 }
 

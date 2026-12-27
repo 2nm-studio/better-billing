@@ -1,5 +1,6 @@
 /** The admin portal is rendered on the server, as the caller (BB-29). */
 import { branding } from '@2nm-studio/better-billing/branding'
+import { catalog } from '@2nm-studio/better-billing/catalog'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
@@ -37,6 +38,7 @@ const start = async (moved: { basePath?: string; relativePath?: string } = {}) =
           search: () => Promise.resolve({ items: [{ ...awa, id: 'awa' }] }),
         },
       }),
+      catalog(),
       payments({ providers: [manualProvider()] }),
       adminPortal({ ...(moved.relativePath && { relativePath: moved.relativePath }) }),
     ],
@@ -104,6 +106,18 @@ describe('the admin portal', () => {
 
     await send(staff)
     await expect(billing.payments.list({})).resolves.toMatchObject([{ status: 'succeeded' }])
+  })
+
+  it('lists what the other plugins hold, and leaves a removed section out', async () => {
+    const { billing, open } = await start()
+    await billing.catalog.createProduct({ key: 'room', kind: 'service', name: 'Private room' })
+
+    const html = await (await open('/api/billing/admin/products')).text()
+
+    expect(html).toContain('Private room')
+    expect(html).toContain('href="/api/billing/admin/products"')
+    expect(html).not.toContain('href="/api/billing/admin/subscriptions"')
+    expect((await open('/api/billing/admin/subscriptions')).status).toBe(404)
   })
 
   it('computes each chart on the server, only for whoever may see it', async () => {
