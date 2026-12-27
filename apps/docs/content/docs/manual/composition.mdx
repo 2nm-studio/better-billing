@@ -4,7 +4,7 @@ description: Écrire un plugin, l'assembler avec d'autres et appeler ses fonctio
 ---
 
 <Callout type="info">
-Better Billing est en développement et **n'est pas encore publié**. La composition, les événements, leur traitement, l'autorisation, HTTP et la base de données fonctionnent. Voir [Ce qui n'est pas encore là](#ce-qui-nest-pas-encore-là).
+Better Billing est en développement : les interfaces peuvent changer avant la version 1.
 </Callout>
 
 Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
@@ -517,9 +517,5 @@ Une composition incorrecte lance une `CompositionError` : l'application ne déma
 | `TRUSTED_ORIGIN_INVALID` | écrire une adresse complète, comme `https://admin.example.com` |
 
 La liste complète est dans [Refus au démarrage](/docs/architecture/composition#refus-au-démarrage).
-
-## Ce qui n'est pas encore là
-
-- La publication du paquet sur npm.
 
 Pour comprendre les choix derrière ces règles : [architecture de la composition](/docs/architecture/composition).
