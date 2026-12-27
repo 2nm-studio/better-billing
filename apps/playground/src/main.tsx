@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom'
 import { JournalPage } from './composition/journal.js'
 import type { Own } from './layout.js'
 import { Layout } from './layout.js'
+import { AdminPage, ReferencePage, TemplatesPage } from './links.js'
 import { AccessPage, CompositionPage, DataPage, EventsPage, PaymentsPage } from './pages.js'
 import './styles.css'
 
@@ -28,6 +29,9 @@ const router = createBrowserRouter([
       { Component: PaymentsPage, path: 'paiements' },
       { Component: EventsPage, path: 'evenements' },
       { Component: JournalPage, path: 'journal' },
+      { Component: TemplatesPage, path: 'apercu-gabarits' },
+      { Component: AdminPage, path: 'portail-admin' },
+      { Component: ReferencePage, path: 'reference-api' },
       {
         // Chargée à la demande : la page a sa propre base.
         lazy: async () => {

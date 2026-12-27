@@ -17,6 +17,9 @@ const PAGES = [
   { label: 'Notifications', to: '/notifications' },
   { label: 'Abonnements', to: '/abonnements' },
   { label: 'Journal', to: '/journal' },
+  { label: 'Gabarits', to: '/apercu-gabarits' },
+  { label: 'Portail d’administration', to: '/portail-admin' },
+  { label: 'Référence API', to: '/reference-api' },
 ] as const
 
 /** Ce qu'une page à part dit de son application ; les autres partagent la même. */
@@ -34,16 +37,17 @@ export const Layout = () => {
   return (
     <>
       <header className="bar">
-        <strong>Better Billing</strong>
-        <span className="muted">playground · données fictives</span>
+        <div className="brand">
+          <strong>Better Billing</strong>
+          <span className="brand-tag">playground</span>
+          <small className="brand-note">données fictives, tout reste sur votre poste</small>
+        </div>
         <nav aria-label="Essais">
           {PAGES.map(({ label, to }) => (
             <NavLink end key={to} to={to}>
               {label}
             </NavLink>
           ))}
-          <a href="/api/billing/admin">Portail d’administration</a>
-          <a href="/api/billing/reference">Référence API</a>
         </nav>
       </header>
       <main className="layout">
