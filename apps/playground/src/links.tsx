@@ -1,3 +1,5 @@
+import { usePortalAddress } from './scenarios/portal-address.js'
+
 // Ce que le serveur sert à part : chaque page y mène, dans un nouvel onglet.
 const Open = ({ href, label }: { href: string; label: string }) => (
   <a className="action" href={href} rel="noreferrer" target="_blank">
@@ -7,18 +9,19 @@ const Open = ({ href, label }: { href: string; label: string }) => (
   </a>
 )
 
-export const AdminPage = () => (
-  <>
-    <h1>Portail d’administration</h1>
-    <p>
-      Le portail livré par <code>admin-portal</code>, sur des données de démonstration : clients,
-      factures, sessions Checkout, abonnements.
-    </p>
-    <p className="actions">
-      <Open href="/api/billing/admin" label="Ouvrir le portail" />
-    </p>
-  </>
-)
+export const AdminPage = () => {
+  const portal = usePortalAddress()
+  return (
+    <>
+      <h1>Portail d’administration</h1>
+      <p>
+        Le portail livré par <code>admin-portal</code>, sur des données de démonstration : clients,
+        factures, sessions Checkout, abonnements.
+      </p>
+      <p className="actions">{portal ? <Open href={portal} label="Ouvrir le portail" /> : null}</p>
+    </>
+  )
+}
 
 export const ReferencePage = () => (
   <>

@@ -78,6 +78,10 @@ export const serve = async (request: Request): Promise<Response> => {
   if (url.pathname === '/app/journal') {
     return Response.json(await journal())
   }
+  // L'adresse de base du portail, telle que Billing l'a montée.
+  if (url.pathname === '/app/portal') {
+    return Response.json({ url: billing.$registry.prefixes.admin?.[0] })
+  }
   if (url.pathname === '/app/composition') {
     return Response.json(composition())
   }

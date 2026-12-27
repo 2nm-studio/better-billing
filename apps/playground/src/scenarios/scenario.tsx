@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { useState, useTransition } from 'react'
 import type { Done } from '../factures/client.js'
 import { Refused } from '../factures/client.js'
+import { usePortalAddress } from './portal-address.js'
 
 /** Dit aux cartes de se relire après un geste. */
 export const CHANGED = 'billing:changed'
@@ -68,24 +69,27 @@ export const Scenario = ({
   code: string
   story: string
   title: string
-}) => (
-  <section className="scenario">
-    <h2>{title}</h2>
-    <p>{story}</p>
-    {children}
-    <details>
-      <summary>Le code derrière</summary>
-      <pre>
-        <code>{code}</code>
-      </pre>
-    </details>
-    {admin ? (
-      <p className="muted">
-        <Outside href={`/api/billing/admin#${admin}`}>Retrouver dans l’administration</Outside>
-      </p>
-    ) : null}
-  </section>
-)
+}) => {
+  const portal = usePortalAddress()
+  return (
+    <section className="scenario">
+      <h2>{title}</h2>
+      <p>{story}</p>
+      {children}
+      <details>
+        <summary>Le code derrière</summary>
+        <pre>
+          <code>{code}</code>
+        </pre>
+      </details>
+      {admin && portal ? (
+        <p className="muted">
+          <Outside href={`${portal}#${admin}`}>Retrouver dans l’administration</Outside>
+        </p>
+      ) : null}
+    </section>
+  )
+}
 
 /** Un geste, numéroté par la liste qui le porte. */
 export const Step = ({ children, what }: { children: ReactNode; what: string }) => (
