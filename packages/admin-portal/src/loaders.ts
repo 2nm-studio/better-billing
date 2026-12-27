@@ -54,7 +54,10 @@ const entryOf = z.object({
 
 /** La fonction qui ouvre chaque section : sans elle, ou sans le droit, la section disparaît. */
 const OPENS: Readonly<Record<Exclude<SectionId, 'overview'>, string>> = {
+  audit: 'auditor.list',
   calls: 'webhooks.listCalls',
+  dispatches: 'webhooks.listDispatches',
+  runs: 'workflows.listRuns',
   customers: 'directory.search',
   invoices: 'invoicing.list',
   payments: 'payments.list',
@@ -73,6 +76,9 @@ const MENU: readonly SectionId[] = [
   'products',
   'customers',
   'calls',
+  'dispatches',
+  'runs',
+  'audit',
 ]
 
 export interface Portal {
@@ -186,9 +192,11 @@ export const invoices = async (portal: Portal) => {
     portal,
     found.map(({ recipient }) => recipient.ref),
   )
+  const mayCancel = await allowed(portal, 'invoicing.void')
   const rows = found.map(
     ({ invoiceId, recipient, ...invoice }): InvoiceRowData => ({
       ...invoice,
+      cancellable: mayCancel && invoice.status === 'open',
       id: invoiceId,
       recipient: nameFor(recipient.ref),
     }),
@@ -383,10 +391,67 @@ const calls = async (portal: Portal): Promise<ListData> => {
   }
 }
 
+const dispatches = async (portal: Portal): Promise<ListData> => {
+  const found = z
+    .array(
+      z.object({ eventType: z.string(), id: z.string(), status: z.string(), tries: z.number() }),
+    )
+    .parse(await portal.billing.call('webhooks.listDispatches', { limit: PAGE }))
+  return {
+    rows: found.map(({ eventType, id, status, tries }) => ({
+      cells: [eventType, String(tries), statusLabel(status)],
+      id,
+    })),
+  }
+}
+
+const runs = async (portal: Portal): Promise<ListData> => {
+  const found = z
+    .array(
+      z.object({
+        createdAt: z.string(),
+        id: z.string(),
+        key: z.string(),
+        status: z.string(),
+        workflow: z.string(),
+      }),
+    )
+    .parse(await portal.billing.call('workflows.listRuns', { limit: PAGE }))
+  return {
+    rows: found.map(({ createdAt, id, key, status, workflow }) => ({
+      cells: [workflow, key, day(createdAt), statusLabel(status)],
+      id,
+    })),
+  }
+}
+
+const audit = async (portal: Portal): Promise<ListData> => {
+  const found = z
+    .array(
+      z.object({
+        actorId: z.string().nullable(),
+        id: z.string(),
+        operation: z.string(),
+        outcome: z.string(),
+        time: z.string(),
+      }),
+    )
+    .parse(await portal.billing.call('auditor.list', { limit: PAGE }))
+  return {
+    rows: found.map(({ actorId, id, operation, outcome, time }) => ({
+      cells: [day(time), actorId ?? 'Système', operation, statusLabel(outcome)],
+      id,
+    })),
+  }
+}
+
 export const LISTS: Readonly<Record<ListId, (portal: Portal) => Promise<ListData>>> = {
+  audit,
   calls,
+  dispatches,
   products,
   quotes,
+  runs,
   subscriptions,
 }
 
@@ -409,7 +474,13 @@ const decision = z.object({
 })
 
 /** `authorize` tranche de nouveau : le formulaire ne donne aucun droit. */
+const cancellation = z.object({ invoiceId: z.string().min(1) })
+
 export const decide = async (portal: Portal, form: FormData) => {
+  if (form.has('invoiceId')) {
+    await portal.billing.call('invoicing.void', cancellation.parse(Object.fromEntries(form)))
+    return { done: 'void' }
+  }
   const asked = decision.parse(Object.fromEntries(form))
   await portal.billing.call(`payments.${asked.provider}.${asked.decision}`, {
     attemptId: asked.attemptId,

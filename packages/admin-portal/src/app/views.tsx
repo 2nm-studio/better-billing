@@ -16,7 +16,10 @@ import type {
 import { day, money, statusLabel } from './format.js'
 
 export const SECTIONS: Readonly<Record<SectionId, { label: string; path: string }>> = {
+  audit: { label: 'Journal', path: '/audit' },
   calls: { label: 'Appels reçus', path: '/calls' },
+  dispatches: { label: 'Envois', path: '/dispatches' },
+  runs: { label: 'Automatisations', path: '/runs' },
   customers: { label: 'Clients', path: '/customers' },
   invoices: { label: 'Factures', path: '/invoices' },
   overview: { label: "Vue d'ensemble", path: '/' },
@@ -126,31 +129,56 @@ export const Payments = () => {
   )
 }
 
+/** Deux gestes : une annulation ne se rattrape pas. */
+const Cancel = ({ row }: { readonly row: InvoiceRowData }) => {
+  const busy = useNavigation().state !== 'idle'
+  return row.cancellable ? (
+    <details className="bb-actions">
+      <summary>Annuler la facture</summary>
+      <Form method="post">
+        <input name="invoiceId" type="hidden" value={row.id} />
+        <button disabled={busy} type="submit">
+          Confirmer l'annulation
+        </button>
+      </Form>
+    </details>
+  ) : null
+}
+
 export const Invoices = () => {
   const { rows } = useLoaderData<Listed<InvoiceRowData>>()
+  const answer = useActionData<{ readonly refused?: string }>()
   return (
-    <Table
-      columns={['Numéro', 'Client', 'Total', 'Reste dû', 'État']}
-      empty="Aucune facture pour l'instant."
-      rows={rows.length}
-      title="Factures"
-    >
-      {rows.map((row) => (
-        <tr key={row.id}>
-          <td data-label="Numéro">{row.number ?? 'Brouillon'}</td>
-          <td data-label="Client">{row.recipient}</td>
-          <td className="bb-amount" data-label="Total">
-            {money(row.totalMinor, row.currency)}
-          </td>
-          <td className="bb-amount" data-label="Reste dû">
-            {money(row.dueMinor, row.currency)}
-          </td>
-          <td data-label="État">
-            <Status status={row.status} />
-          </td>
-        </tr>
-      ))}
-    </Table>
+    <>
+      {answer?.refused ? (
+        <p className="bb-error" role="alert">
+          Annulation refusée ({answer.refused}).
+        </p>
+      ) : null}
+      <Table
+        columns={['Numéro', 'Client', 'Total', 'Reste dû', 'État']}
+        empty="Aucune facture pour l'instant."
+        rows={rows.length}
+        title="Factures"
+      >
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td data-label="Numéro">{row.number ?? 'Brouillon'}</td>
+            <td data-label="Client">{row.recipient}</td>
+            <td className="bb-amount" data-label="Total">
+              {money(row.totalMinor, row.currency)}
+            </td>
+            <td className="bb-amount" data-label="Reste dû">
+              {money(row.dueMinor, row.currency)}
+            </td>
+            <td data-label="État">
+              <Status status={row.status} />
+              <Cancel row={row} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </>
   )
 }
 
@@ -192,6 +220,9 @@ const Charts = ({ charts }: { readonly charts: readonly ChartId[] }) => {
 }
 
 export const LISTS: Readonly<Record<ListId, { columns: readonly string[]; empty: string }>> = {
+  audit: { columns: ['Le', 'Par', 'Opération', 'Résultat'], empty: 'Journal vide.' },
+  dispatches: { columns: ['Événement', 'Essais', 'État'], empty: 'Aucun envoi.' },
+  runs: { columns: ['Automatisation', 'Clé', 'Créée le', 'État'], empty: 'Aucune exécution.' },
   calls: { columns: ['Adresse', 'Reçu le', 'Essais', 'État'], empty: 'Aucun appel reçu.' },
   products: { columns: ['Nom', 'Clé', 'Genre', 'État'], empty: 'Aucun produit.' },
   quotes: { columns: ['Numéro', 'Client', 'Total', 'État'], empty: 'Aucun devis.' },

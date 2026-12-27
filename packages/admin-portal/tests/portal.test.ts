@@ -2,9 +2,11 @@
 import { branding } from '@2nm-studio/better-billing/branding'
 import { catalog } from '@2nm-studio/better-billing/catalog'
 import { directory } from '@2nm-studio/better-billing/directory'
+import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { afterEach, describe, expect, it } from 'vitest'
+import { contacts, settings, stay } from '../../better-billing/tests/invoicing/settings.js'
 import { testBilling } from '../../better-billing/tests/kit/index.js'
 import { adminPortal } from '../src/index.js'
 
@@ -118,6 +120,36 @@ describe('the admin portal', () => {
     expect(html).toContain('href="/api/billing/admin/products"')
     expect(html).not.toContain('href="/api/billing/admin/subscriptions"')
     expect((await open('/api/billing/admin/subscriptions')).status).toBe(404)
+  })
+
+  it('cancels an open invoice from its list', async () => {
+    const kit = await testBilling({
+      authorize: () => true,
+      publicUrl: SITE,
+      plugins: [
+        branding({ brand: { name: 'Akwa Clinic' } }),
+        contacts(),
+        invoicing(settings),
+        adminPortal(),
+      ],
+    })
+    closers.push(kit.close)
+    await kit.billing.invoicing.issue({ ...stay, dueOn: '2027-01-31', idempotencyKey: 'a' })
+    const [invoice] = await kit.billing.invoicing.list({ limit: 1 })
+    const path = `${SITE}/api/billing/admin/invoices`
+
+    const page = await kit.billing.$handler(new Request(path), { caller: staff })
+    await expect(page.text()).resolves.toContain('Annuler la facture')
+    const posted = new Request(path, {
+      body: new URLSearchParams({ invoiceId: invoice?.invoiceId ?? '' }),
+      headers: { origin: SITE },
+      method: 'POST',
+    })
+    await kit.billing.$handler(posted, { caller: staff })
+
+    await expect(kit.billing.invoicing.statusCounts({})).resolves.toStrictEqual([
+      { count: 1, status: 'void' },
+    ])
   })
 
   it('computes each chart on the server, only for whoever may see it', async () => {

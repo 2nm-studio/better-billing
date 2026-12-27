@@ -6,7 +6,15 @@ import { Customers, Invoices, List, Overview, Payments } from './views.js'
 
 export type RouteId = SectionId | 'shell'
 
-const LIST_IDS = ['calls', 'products', 'quotes', 'subscriptions'] as const
+const LIST_IDS = [
+  'audit',
+  'calls',
+  'dispatches',
+  'products',
+  'quotes',
+  'runs',
+  'subscriptions',
+] as const
 
 export const routesWith = ({
   action,
@@ -22,7 +30,13 @@ export const routesWith = ({
         ErrorBoundary: Failure,
         children: [
           { Component: Overview, id: 'overview', index: true, loader: loader('overview') },
-          { Component: Invoices, id: 'invoices', loader: loader('invoices'), path: 'invoices' },
+          {
+            Component: Invoices,
+            action,
+            id: 'invoices',
+            loader: loader('invoices'),
+            path: 'invoices',
+          },
           {
             Component: Payments,
             action,

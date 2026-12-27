@@ -1,7 +1,8 @@
 /** Ce que le serveur donne aux écrans : des mots et des montants, jamais un objet de Billing. */
 export const DATA_HEADER = 'x-admin-data'
 
-export type ListId = 'calls' | 'products' | 'quotes' | 'subscriptions'
+export type ListId =
+  'audit' | 'calls' | 'dispatches' | 'products' | 'quotes' | 'runs' | 'subscriptions'
 export type SectionId = 'customers' | 'invoices' | 'overview' | 'payments' | ListId
 
 export interface ShellData {
@@ -27,6 +28,7 @@ export interface PaymentRowData {
 }
 
 export interface InvoiceRowData {
+  readonly cancellable: boolean
   readonly currency: string
   readonly dueMinor: number
   readonly id: string

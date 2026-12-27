@@ -14,7 +14,16 @@ const adminApi = contract('admin', 1, {
 const getAdminBrand = adminApi.query('brand', { input: z.object({}), output: brand })
 
 export type Section =
-  'calls' | 'customers' | 'invoices' | 'payments' | 'products' | 'quotes' | 'subscriptions'
+  | 'audit'
+  | 'calls'
+  | 'customers'
+  | 'dispatches'
+  | 'invoices'
+  | 'payments'
+  | 'products'
+  | 'quotes'
+  | 'runs'
+  | 'subscriptions'
 
 export interface AdminPortalOptions {
   /** `false` retire une section : ni écran, ni lien. */

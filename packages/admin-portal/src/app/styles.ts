@@ -36,6 +36,7 @@ body{margin:0;font-family:system-ui,sans-serif;background:light-dark(oklch(.97 .
 .bb-plot{flex:1;min-height:0;display:flex;gap:1rem}
 .bb-plot figure{flex:1;min-width:0;margin:.5rem 0 0}
 .bb-hidden{display:flex;gap:.5rem;flex-wrap:wrap}
+.bb-actions summary{cursor:pointer;color:var(--bb-muted)}
 .bb-empty{color:var(--bb-muted);max-width:65ch}
 .bb-todo{padding:0;list-style:none;display:flex;flex-direction:column;gap:.5rem}
 @media (max-width:48rem){.bb-admin{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.bb-admin aside{border-right:0;border-bottom:1px solid var(--bb-line)}.bb-admin nav{flex-direction:row;overflow-x:auto}.bb-admin nav a{white-space:nowrap}.bb-admin thead{position:absolute;left:-9999px}.bb-admin table,.bb-admin tbody,.bb-admin tr{display:block}.bb-admin tr{padding:.5rem 0;border-bottom:1px solid var(--bb-line)}.bb-admin tbody tr:last-child{border-bottom:0}.bb-admin td{display:flex;justify-content:space-between;align-items:center;gap:1rem;border:0;padding:.25rem 1rem;white-space:normal}.bb-admin td::before{content:attr(data-label);color:var(--bb-muted);font-size:.8125rem}.bb-admin td:empty{display:none}}
