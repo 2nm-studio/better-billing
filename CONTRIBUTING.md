@@ -100,4 +100,4 @@ Réfléchissez avant d’en ajouter une : elle s’installe chez tous les utilis
 
 Les paquets publics portent la même version. Après la mise à jour des versions, un tag `vX.Y.Z` lance [publish.yml](.github/workflows/publish.yml) : les paquets sont déposés sur npm, puis un mainteneur les approuve avec sa double authentification. Seuls les administrateurs peuvent créer ces tags.
 
-En contribuant, vous acceptez que votre travail soit publié sous [licence MIT](LICENSE).
+En contribuant, vous acceptez que votre travail soit publié sous [licence MIT](LICENSE), ou sous la [licence entreprise](packages/admin-portal/LICENSE) pour le portail d’administration.

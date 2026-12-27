@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+- **Licence :** le portail d’administration passe sous licence entreprise (production sur demande).
+
 - Gabarits des documents : paquet `@2nm-studio/better-billing-invoicing-templates`, quatre thèmes (`aurora`, `orion`, `citrine`, `onyx`).
 - **Rupture :** `better-billing-react-pdf` est remplacé par `invoicing-templates/react-pdf` ; `reactPdfRenderer()` devient `reactRenderer()`.
 - **Rupture :** un gabarit porte un `name` au lieu d’une `version` ; la colonne `templateVersion` devient `templateName`. Regénérez votre schéma et renommez la colonne.

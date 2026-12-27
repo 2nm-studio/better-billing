@@ -52,7 +52,7 @@ return <div className={'app ' +(dark?'night ':'')+(top?'top ':'')+(menu?'open':'
 {[11,12].includes(i)&&<Recipients r={r} run={X}/> }
 {i===1&&allowed(2)&&<section className="box detail"><h2>{t('Sommes dues')}</h2>{!db[2].some(x=>x.Client===r.Client&&x.État==='Ouverte')&&<p>Aucune somme due.</p>}{Array.from(new Set(db[2].filter(x=>x.Client===r.Client&&x.État==='Ouverte').map(x=>x.Devise))).map(c=><p key={c}>{money(db[2].filter(x=>x.Client===r.Client&&x.Devise===c&&x.État==='Ouverte').reduce((sum,x)=>sum+x['Reste dû'],0),c)}</p>)}</section>}
 {i===1&&<ClientRecords client={r.Client}/>}</>}
-</article></main>{action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
+</article><footer className="signature">© {new Date().getFullYear()} 2NM Studio</footer></main>{action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
 // Les sections vides d'un client tiennent en une ligne : pas une carte par absence.
 function ClientRecords({client}:{client:string}){
   const sections=[12,13,2,3,5,6,19].filter(j=>allowed(j)).map(j=>({j,rows:db[j].filter(x=>x.Client===client)}))

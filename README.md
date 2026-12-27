@@ -80,4 +80,4 @@ Pour contribuer : [CONTRIBUTING](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE) © 2NM Studio
+[MIT](LICENSE) © 2NM Studio, sauf le portail d’administration (`packages/admin-portal`), sous [licence entreprise](packages/admin-portal/LICENSE) : pour l’utiliser en production, écrivez à [contact@mahmoudjoya.com](mailto:contact@mahmoudjoya.com).

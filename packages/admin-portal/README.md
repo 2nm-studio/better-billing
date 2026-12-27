@@ -57,6 +57,10 @@ Un tableau de bord, puis les listes des plugins branchés : clients, factures, d
 
 Chaque geste repasse par `authorize` et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
 
+## Licence
+
+Ce paquet est sous **[licence entreprise](LICENSE)**, à part du reste de Better Billing. Vous pouvez l’essayer et développer avec. Pour l’utiliser en production, demandez une licence entreprise à [contact@mahmoudjoya.com](mailto:contact@mahmoudjoya.com).
+
 ## Limites
 
 - Écrans en français.
