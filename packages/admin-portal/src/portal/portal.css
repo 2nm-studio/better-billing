@@ -10,7 +10,7 @@ aside,.open aside{display:flex;flex-direction:column;overflow:hidden}
 .action-menu .option{width:100%;justify-content:flex-start;text-align:left;padding:10px;font-size:14px;color:var(--fg)}
 .option:hover,.stream button:hover,.pick-pop [data-highlighted]{background:var(--hover);color:var(--fg)}
 .back{justify-self:start;margin-bottom:-18px;color:var(--ink);font-size:13px}
-.stream{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:2px 24px 16px}
+.stream-row{display:flex;align-items:center;gap:8px;min-width:0}.stream-row>button:first-child{flex:1;min-width:0}.stream .stream-row>span{flex:none}.stream .stream-row button.row-more{width:40px;min-width:40px;padding:0;justify-content:center;border:0}.stream{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:2px 24px 16px}
 .stream button{width:100%;gap:18px;text-align:left;flex-wrap:wrap;padding:16px 18px;border:1px solid var(--border);border-radius:10px;overflow-wrap:anywhere;white-space:normal}
 .stream button>span:first-child{flex:1;min-width:min(155px,100%)}.stream progress{display:block;accent-color:var(--ink)}
 .list-pager{padding-block:6px}.list-pager>div{box-shadow:none}.list-pager button{position:relative;border:0!important}.list-pager button:after{content:'';position:absolute;inset:6px;border:1px solid var(--border);border-radius:7px}.list-pager button svg{width:15px}

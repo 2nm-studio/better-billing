@@ -34,7 +34,10 @@ const unit=cadence?cadence[2][0].toUpperCase()+cadence[2].slice(1).toLowerCase()
 const reviewLabel=offer?'Vérifier l’offre':'Vérifier le plan'
 const [step,setStep]=useState(first)
 const stages=[...(offer?['Offre']:[]),'Produits','Fonctionnalités','Tarification']
-const [title,fields]=actions[a],bare=!fields.length,[review,R]=useState<Row|undefined>(()=>bare?{v:{},ls:[],ps:[],k:crypto.randomUUID()}:undefined),[error,E]=useState(''),[link,L]=useState(''),[copied,C]=useState(false)
+const [title,fields]=actions[a]
+// Ce que la fiche donne déjà ne se saisit pas : sans rien d'autre, une seule confirmation.
+const given=(f:string)=>!!r&&(f==='key'&&a!=='addFeature'&&a!=='start'||['attemptId','invoiceId','quoteId','offerId','subscriptionId','periodId','planId','stepId','sessionId','productKey'].includes(f.replace('?',''))&&a!=='cancel'&&!(a==='activatePeriod'))
+const bare=fields.every(given),[review,R]=useState<Row|undefined>(()=>bare?{v:{},ls:[],ps:[],k:crypto.randomUUID()}:undefined),[error,E]=useState(''),[link,L]=useState(''),[copied,C]=useState(false)
 const [products,P]=useState<Row[]>(r?.Produits||[{}]),[partial,B]=useState(''),[details,D]=useState(false)
 const plans=db[10].filter(x=>x.État==='Actif').map(x=>x.Nom+' · '+x.Version)
 const selects:Row={Genre:['Bien','Service'],Type:['Activation','Capacité','Consommable','Valeur'],Visibilité:['Public','Privé'],Attribution:['Manuelle','Automatique'],Réattribution:['Libre','Fin de période'],'Abonnés actuels':['Conserver la version','Migrer au renouvellement'],'Par place':['Oui','Non'],Rythme:['Jour','Semaine','Mois','Année'],Plan:plans,Workflow:db[16].map(x=>x.Workflow),Partiel:['Libre','Échéances'],Partage:['Par place','Places mises en commun','Par client'],'Remise à zéro':['Jour','Semaine','Mois','Année'],'Moyen de remboursement':['Espèces','Mobile Money','Virement','Autre']}

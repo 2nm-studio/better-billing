@@ -348,6 +348,35 @@ const paymentLink = async (world: World) => {
   }
 }
 
+/** Des virements d'aujourd'hui, pas encore vérifiés par l'équipe. */
+const awaiting = async (world: World) => {
+  const { billing } = world
+  const declaring = async () => {
+    const recipient = someone(world)
+    const issued = await attempt(world, 'facture', (key) =>
+      billing.invoicing.issue({
+        dueOn: dateIn(14),
+        idempotencyKey: key,
+        lines: lines(world),
+        recipient,
+      }),
+    )
+    if (issued) {
+      await attempt(world, 'paiement à vérifier', (key) =>
+        billing.payments.manual.declare({
+          amountMinor: issued.totalMinor,
+          currency: 'XAF',
+          payer: recipient.ref,
+          reference: key,
+          target: { id: issued.invoiceId, type: 'invoice' },
+        }),
+      )
+    }
+  }
+  await declaring()
+  await declaring()
+}
+
 /** Ce qu'un serveur ferait la nuit : relayer les événements puis lancer les tâches dues. */
 const overnight = async (world: World) => {
   const { billing } = world
@@ -410,6 +439,7 @@ export const simulate = async (
     })
     travel(0)
     await offer(world, plans)
+    await awaiting(world)
     await paymentLink(world)
     await overnight(world)
   } finally {
