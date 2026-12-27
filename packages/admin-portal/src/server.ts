@@ -60,7 +60,7 @@ const act = async (portal: Portal, request: Request): Promise<Response> => {
   const people = await directoryOf(portal)
   const invoices = await invoicesOf({ ...portal, nameOf: namesFrom(people) })
   const numbers = new Map(
-    invoices.map((row) => [(row['_'] as { id: string }).id, String(row['Facture'])]),
+    invoices.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
   return await perform({ ...lookups(people, numbers), call: portal.billing.call }, body.data)
 }

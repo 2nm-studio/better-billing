@@ -65,7 +65,7 @@ const digitsOf = (currency: string): number =>
     .maximumFractionDigits ?? 0
 
 /** Les écrans comptent en unités de la devise, Billing en unités mineures. */
-export const major = (minor: number, currency: string): number => minor / 10 ** digitsOf(currency)
+export const major = (units: number, currency: string): number => units / 10 ** digitsOf(currency)
 
 export const minor = (amount: number, currency: string): number =>
   Math.round(amount * 10 ** digitsOf(currency))

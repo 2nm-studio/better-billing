@@ -36,7 +36,7 @@ export const snapshotOf = async (settings: Settings) => {
   const factures = await invoicesOf(reading)
   // Le numéro d'une facture derrière son identifiant : ce que les autres écrans montrent.
   const numbers = new Map(
-    factures.map((row) => [(row['_'] as { id: string }).id, String(row['Facture'])]),
+    factures.map((row) => [(row._ as { id: string }).id, String(row.Facture)]),
   )
   const [
     devis,

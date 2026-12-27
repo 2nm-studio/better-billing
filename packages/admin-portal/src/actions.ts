@@ -66,9 +66,9 @@ const FEATURE: Readonly<Record<string, string>> = {
 }
 
 const discountOf = (from: Readonly<Record<string, unknown>>, currency: string) => {
-  const amount = numberOf(from['Remise'])
-  const rate = numberOf(from['Taux'])
-  const label = text(from['Libellé'])
+  const amount = numberOf(from.Remise)
+  const rate = numberOf(from.Taux)
+  const label = text(from.Libellé)
   if (amount !== undefined) {
     return { amountMinor: minor(amount, currency), ...(label && { label }) }
   }
@@ -85,46 +85,46 @@ const codes = (value: unknown): readonly string[] | undefined => {
 const linesOf = ({ lines }: Asked, currency: string) =>
   lines.map((line) => {
     const discount = discountOf(line, currency)
-    const taxes = codes(line['Taxes'])
+    const taxes = codes(line.Taxes)
     return {
-      description: need(line['Description'], 'Description'),
-      quantity: numberOf(line['Quantité']) ?? 1,
+      description: need(line.Description, 'Description'),
+      quantity: numberOf(line.Quantité) ?? 1,
       unitAmountMinor: minor(numberOf(line['Prix unitaire']) ?? 0, currency),
       ...(discount && { discount }),
       ...(taxes && { taxes }),
     }
   })
 
-const currencyOf = ({ values }: Asked): string => text(values['Devise']) ?? 'XAF'
+const currencyOf = ({ values }: Asked): string => text(values.Devise) ?? 'XAF'
 
 /** Le corps d'une facture ou d'un devis. */
 const documentOf = (acting: Acting, request: Asked) => {
   const { values } = request
   const currency = currencyOf(request)
   const discount = discountOf(values, currency)
-  const taxes = codes(values['Taxes'])
+  const taxes = codes(values.Taxes)
   return {
     currency,
     lines: linesOf(request, currency),
-    recipient: { ref: acting.refOf(need(values['Client'], 'Client')) },
+    recipient: { ref: acting.refOf(need(values.Client, 'Client')) },
     ...(discount && { discount }),
     ...(taxes && { taxes }),
   }
 }
 
 const invoiceBody = (acting: Acting, request: Asked) => {
-  const dueOn = text(request.values['Échéance'])
+  const dueOn = text(request.values.Échéance)
   return { ...documentOf(acting, request), ...(dueOn && { dueOn }) }
 }
 
 const quoteBody = (acting: Acting, request: Asked) => {
-  const validUntil = text(request.values['Validité'])
+  const validUntil = text(request.values.Validité)
   return { ...documentOf(acting, request), ...(validUntil && { validUntil }) }
 }
 
 const rowId = ({ row }: Asked): string => need(row.id, 'id')
 
-const money = (request: Asked, value: unknown = request.values['Montant']) => {
+const money = (request: Asked, value: unknown = request.values.Montant) => {
   const currency = currencyOf(request)
   return { amountMinor: minor(numberOf(value) ?? 0, currency), currency }
 }
@@ -150,13 +150,13 @@ const onQuote =
 const adjust =
   (operation: string): Gesture =>
   async (acting, request) => {
-    const invoiceId = request.row.id ?? acting.invoiceOf(need(request.values['Facture'], 'Facture'))
+    const invoiceId = request.row.id ?? acting.invoiceOf(need(request.values.Facture, 'Facture'))
     const currency = currencyOf(request)
     await acting.call(operation, {
       idempotencyKey: request.key,
       invoiceId,
       lines: linesOf(request, currency),
-      reason: need(request.values['Motif'], 'Motif'),
+      reason: need(request.values.Motif, 'Motif'),
     })
     return { id: invoiceId, screen: 'factures' }
   }
@@ -165,28 +165,28 @@ const startPayment =
   (operation: string): Gesture =>
   async (acting, request) => {
     const { values } = request
-    const reference = text(values['Référence'])
-    const note = text(values['Note'])
+    const reference = text(values.Référence)
+    const note = text(values.Note)
     const made = idOf('paymentId').parse(
       await acting.call(operation, {
         ...money(request),
-        method: need(values['Moyen'], 'Moyen'),
-        payer: acting.refOf(need(values['Client'], 'Client')),
+        method: need(values.Moyen, 'Moyen'),
+        payer: acting.refOf(need(values.Client, 'Client')),
         target: {
-          id: acting.invoiceOf(need(values['Objet'], 'Objet')),
+          id: acting.invoiceOf(need(values.Objet, 'Objet')),
           type: 'invoice',
         },
         ...(reference && { reference }),
         ...(note && { note }),
       }),
     )
-    return { id: made['paymentId'], screen: 'paiements' }
+    return { id: made.paymentId, screen: 'paiements' }
   }
 
 const decide =
   (operation: string): Gesture =>
   async (acting, request) => {
-    const note = text(request.values['Note']) ?? text(request.values['Motif'])
+    const note = text(request.values.Note) ?? text(request.values.Motif)
     await acting.call(operation, {
       attemptId: need(request.row.attemptId, 'attemptId'),
       ...(note && { note }),
@@ -211,11 +211,11 @@ const onRun =
 export const GESTURES: Readonly<Record<string, Gesture>> = {
   addFeature: async (acting, request) => {
     const { values } = request
-    const unit = text(values['Unité'])
+    const unit = text(values.Unité)
     await acting.call('catalog.addFeature', {
-      key: need(values['Clé'], 'Clé'),
+      key: need(values.Clé, 'Clé'),
       productKey: need(request.row.key, 'key'),
-      type: FEATURE[need(values['Type'], 'Type')],
+      type: FEATURE[need(values.Type, 'Type')],
       ...(unit && { unit }),
     })
     return { id: rowId(request), screen: 'catalogue' }
@@ -230,7 +230,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
         quoteId: rowId(request),
       }),
     )
-    return { id: made['invoiceId'], screen: 'factures' }
+    return { id: made.invoiceId, screen: 'factures' }
   },
   createDraft: async (acting, request) => {
     const made = idOf('invoiceId').parse(
@@ -239,18 +239,18 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
         idempotencyKey: request.key,
       }),
     )
-    return { id: made['invoiceId'], screen: 'factures' }
+    return { id: made.invoiceId, screen: 'factures' }
   },
   createProduct: async (acting, request) => {
     const { values } = request
     const made = idOf('id').parse(
       await acting.call('catalog.createProduct', {
-        key: need(values['Clé'], 'Clé'),
-        kind: values['Genre'] === 'Bien' ? 'good' : 'service',
-        name: need(values['Nom'], 'Nom'),
+        key: need(values.Clé, 'Clé'),
+        kind: values.Genre === 'Bien' ? 'good' : 'service',
+        name: need(values.Nom, 'Nom'),
       }),
     )
-    return { id: made['id'], screen: 'catalogue' }
+    return { id: made.id, screen: 'catalogue' }
   },
   createQuoteDraft: async (acting, request) => {
     const made = idOf('quoteId').parse(
@@ -259,7 +259,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
         idempotencyKey: request.key,
       }),
     )
-    return { id: made['quoteId'], screen: 'devis' }
+    return { id: made.quoteId, screen: 'devis' }
   },
   declare: startPayment('payments.manual.declare'),
   discardDraft: async (acting, request) => {
@@ -275,7 +275,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   issueDebitNote: adjust('invoicing.issueDebitNote'),
   issueQuote: onQuote('invoicing.issueQuote'),
   produceDocument: async (acting, request) => {
-    const type = request.values['Document'] === 'quote' ? 'quote' : 'invoice'
+    const type = request.values.Document === 'quote' ? 'quote' : 'invoice'
     const made = z
       .object({ base64: z.string().optional(), contentType: z.string().optional() })
       .parse(await acting.call('invoicing.produceDocument', { id: rowId(request), type }))
@@ -290,8 +290,8 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
     await acting.call('invoicing.recordAdvance', {
       ...money(request),
       idempotencyKey: request.key,
-      paymentId: need(request.values['Paiement'], 'Paiement'),
-      recipient: acting.refOf(need(request.values['Client'], 'Client')),
+      paymentId: need(request.values.Paiement, 'Paiement'),
+      recipient: acting.refOf(need(request.values.Client, 'Client')),
     })
     return { screen: 'encaissements' }
   },
@@ -299,19 +299,19 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
     await acting.call('invoicing.recordPayment', {
       idempotencyKey: request.key,
       invoiceId: rowId(request),
-      paymentId: need(request.values['Paiement'], 'Paiement'),
+      paymentId: need(request.values.Paiement, 'Paiement'),
     })
     return { id: rowId(request), screen: 'factures' }
   },
   recordRefund: async (acting, request) => {
     const { values } = request
-    const source = need(values['Source'], 'Source')
-    const reference = text(values['Référence'])
+    const source = need(values.Source, 'Source')
+    const reference = text(values.Référence)
     await acting.call('invoicing.recordRefund', {
       ...money(request),
       idempotencyKey: request.key,
       method: METHODS[need(values['Moyen de remboursement'], 'Moyen de remboursement')],
-      reason: need(values['Motif'], 'Motif'),
+      reason: need(values.Motif, 'Motif'),
       // La fiche ouverte est un encaissement : sa source est lui-même.
       source: source.startsWith('FAC')
         ? { invoiceId: acting.invoiceOf(source) }
@@ -329,17 +329,17 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
         invoiceId: rowId(request),
       }),
     )
-    return { id: made['invoiceId'], screen: 'factures' }
+    return { id: made.invoiceId, screen: 'factures' }
   },
   createSession: async (acting, { values }) => {
-    const currency = text(values['Devise']) ?? 'XAF'
-    const minimum = numberOf(values['Minimum'])
+    const currency = text(values.Devise) ?? 'XAF'
+    const minimum = numberOf(values.Minimum)
     const returnUrl = text(values['Adresse de retour'])
     const made = z.object({ url: z.string() }).parse(
       await acting.call('checkout.createHostedSession', {
-        expiresInDays: numberOf(values['Jours']) ?? 7,
-        target: { id: acting.invoiceOf(need(values['Objet'], 'Objet')), type: 'invoice' },
-        ...(values['Partiel'] === 'Libre' && {
+        expiresInDays: numberOf(values.Jours) ?? 7,
+        target: { id: acting.invoiceOf(need(values.Objet, 'Objet')), type: 'invoice' },
+        ...(values.Partiel === 'Libre' && {
           partial: {
             mode: 'free',
             ...(minimum !== undefined && { minimumMinor: minor(minimum, currency) }),
@@ -355,12 +355,12 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
     return { screen: 'parcours' }
   },
   start: async (acting, { values }) => {
-    const anchorOn = text(values['Référence'])
-    const invoiceId = acting.invoiceOf(need(values['Facture'], 'Facture'))
+    const anchorOn = text(values.Référence)
+    const invoiceId = acting.invoiceOf(need(values.Facture, 'Facture'))
     await acting.call('workflows.start', {
       input: { invoiceId },
       key: invoiceId,
-      workflow: need(values['Workflow'], 'Workflow'),
+      workflow: need(values.Workflow, 'Workflow'),
       ...(anchorOn && { anchorOn }),
     })
     return { screen: 'parcours' }
@@ -376,7 +376,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   updateProduct: async (acting, request) => {
     await acting.call('catalog.updateProduct', {
       key: need(request.row.key, 'key'),
-      name: need(request.values['Nom'], 'Nom'),
+      name: need(request.values.Nom, 'Nom'),
     })
     return { id: rowId(request), screen: 'catalogue' }
   },
@@ -390,7 +390,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   void: async (acting, request) => {
     await acting.call('invoicing.void', {
       invoiceId: rowId(request),
-      ...(request.values['releaseMoney'] === 'oui' && { releaseMoney: true }),
+      ...(request.values.releaseMoney === 'oui' && { releaseMoney: true }),
     })
     return { id: rowId(request), screen: 'factures' }
   },

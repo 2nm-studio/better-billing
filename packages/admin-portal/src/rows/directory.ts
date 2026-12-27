@@ -91,7 +91,7 @@ export const directoryOf = async (
         { limit: 100, type },
         z.object({ items: z.array(entry) }),
       )
-      return (page?.items ?? []).map((one) => ({ kind, label: label?.['fr'] ?? type, one }))
+      return (page?.items ?? []).map((one) => ({ kind, label: label?.fr ?? type, one }))
     }),
   )
   const taken = new Set<string>()
