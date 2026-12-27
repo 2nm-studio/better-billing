@@ -9,12 +9,7 @@ import { advanceClock } from '../composition/clock.js'
 import { billing } from './billing.js'
 import { HeadlessDemo } from './headless.js'
 import { confirmOnPhone } from './notchpay-demo.js'
-
-const awa = { details: { emails: [{ address: 'awa@example.com' }], name: 'Awa Ndiaye' } }
-const stay = {
-  lines: [{ description: 'Chambre, nuit', quantity: 2, unitAmountMinor: 15_000 }],
-  recipient: { ...awa, ref: { id: 'p-42', type: 'patient' } },
-}
+import { stay } from './stay.js'
 
 interface Opened {
   readonly sessionId: string

@@ -18,6 +18,8 @@ export const SECTIONS: Readonly<Record<SectionId, { label: string; path: string 
   payments: { label: 'Paiements', path: '/payments' },
 }
 
+const AMOUNTS: ReadonlySet<string> = new Set(['Montant', 'Total', 'Reste dû'])
+
 const Table = ({
   children,
   columns,
@@ -41,7 +43,11 @@ const Table = ({
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column} scope="col">
+                <th
+                  className={AMOUNTS.has(column) ? 'bb-amount' : undefined}
+                  key={column}
+                  scope="col"
+                >
                   {column}
                 </th>
               ))}
@@ -94,13 +100,15 @@ export const Payments = () => {
       >
         {rows.map((row) => (
           <tr key={row.id}>
-            <td>{row.payer}</td>
-            <td>{day(row.createdAt)}</td>
-            <td className="bb-amount">{money(row.amountMinor, row.currency)}</td>
-            <td>
+            <td data-label="Payeur">{row.payer}</td>
+            <td data-label="Date">{day(row.createdAt)}</td>
+            <td className="bb-amount" data-label="Montant">
+              {money(row.amountMinor, row.currency)}
+            </td>
+            <td data-label="État">
               <Status status={row.status} />
             </td>
-            <td>
+            <td data-label="Action">
               <Decision row={row} />
             </td>
           </tr>
@@ -121,11 +129,15 @@ export const Invoices = () => {
     >
       {rows.map((row) => (
         <tr key={row.id}>
-          <td>{row.number ?? 'Brouillon'}</td>
-          <td>{row.recipient}</td>
-          <td className="bb-amount">{money(row.totalMinor, row.currency)}</td>
-          <td className="bb-amount">{money(row.dueMinor, row.currency)}</td>
-          <td>
+          <td data-label="Numéro">{row.number ?? 'Brouillon'}</td>
+          <td data-label="Client">{row.recipient}</td>
+          <td className="bb-amount" data-label="Total">
+            {money(row.totalMinor, row.currency)}
+          </td>
+          <td className="bb-amount" data-label="Reste dû">
+            {money(row.dueMinor, row.currency)}
+          </td>
+          <td data-label="État">
             <Status status={row.status} />
           </td>
         </tr>
@@ -145,9 +157,9 @@ export const Customers = () => {
     >
       {rows.map((row) => (
         <tr key={`${row.type}/${row.id}`}>
-          <td>{row.name}</td>
-          <td>{row.email ?? '—'}</td>
-          <td>{row.type}</td>
+          <td data-label="Nom">{row.name}</td>
+          <td data-label="E-mail">{row.email ?? '—'}</td>
+          <td data-label="Type">{row.type}</td>
         </tr>
       ))}
     </Table>

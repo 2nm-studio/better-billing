@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@2nm-studio/better-billing": "workspace:*",
+    "@2nm-studio/better-billing-admin-portal": "workspace:*",
     "@2nm-studio/better-billing-digest": "workspace:*",
     "@2nm-studio/better-billing-notchpay": "workspace:*",
     "@2nm-studio/better-billing-notes": "workspace:*",

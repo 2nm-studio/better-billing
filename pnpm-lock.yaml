@@ -300,6 +300,9 @@ importers:
       '@2nm-studio/better-billing':
         specifier: workspace:*
         version: link:../../packages/better-billing
+      '@2nm-studio/better-billing-admin-portal':
+        specifier: workspace:*
+        version: link:../../packages/admin-portal
       '@2nm-studio/better-billing-digest':
         specifier: workspace:*
         version: link:../../packages/digest

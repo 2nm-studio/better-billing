@@ -19,6 +19,7 @@ import {
 } from '@2nm-studio/better-billing/payments/manual'
 import { webhooks } from '@2nm-studio/better-billing/webhooks'
 import { workflows } from '@2nm-studio/better-billing/workflows'
+import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
 import { notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -121,6 +122,7 @@ export const billing = createBilling({
     branding({
       brand: { logo: '/logos/clinique-akwa.svg', name: 'Clinique Akwa', primary: '#4338ca' },
     }),
+    adminPortal(),
     checkout({
       page: '/paiement',
     }),
