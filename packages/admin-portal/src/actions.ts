@@ -49,6 +49,8 @@ export interface Done {
   readonly url?: string | undefined
 }
 
+const documentKind = z.enum(['credit-note', 'debit-note', 'invoice', 'quote', 'receipt', 'refund'])
+
 const METHODS: Readonly<Record<string, string>> = {
   Autre: 'other',
   Espèces: 'cash',
@@ -276,7 +278,7 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
   issueDebitNote: adjust('invoicing.issueDebitNote'),
   issueQuote: issuing('invoicing.issueQuote', 'quoteId', 'devis'),
   produceDocument: async (acting, request) => {
-    const type = request.values.Document === 'quote' ? 'quote' : 'invoice'
+    const type = documentKind.parse(request.values.Document)
     const made = z
       .object({ base64: z.string().optional(), contentType: z.string().optional() })
       .parse(await acting.call('invoicing.produceDocument', { id: rowId(request), type }))
