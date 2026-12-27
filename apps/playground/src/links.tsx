@@ -1,3 +1,4 @@
+import type { PDFViewer } from '@embedpdf/react-pdf-viewer'
 import { useEffect, useRef, useState } from 'react'
 import { usePortalAddress } from './scenarios/portal-address.js'
 
@@ -56,8 +57,15 @@ interface Shown {
 /** Le document dans la page : la modale native gère le focus et la touche Échap. */
 const Reader = ({ onClose, src, title }: Shown & { readonly onClose: () => void }) => {
   const dialog = useRef<HTMLDialogElement>(null)
+  // Chargé à l'ouverture seulement : le lecteur et son moteur sont lourds.
+  const [Viewer, setViewer] = useState<typeof PDFViewer>()
   useEffect(() => {
     dialog.current?.showModal()
+    const load = async () => {
+      const viewer = await import('@embedpdf/react-pdf-viewer')
+      setViewer(() => viewer.PDFViewer)
+    }
+    load()
   }, [])
   return (
     <dialog aria-label={title} className="reader" onClose={onClose} ref={dialog}>
@@ -67,9 +75,22 @@ const Reader = ({ onClose, src, title }: Shown & { readonly onClose: () => void 
           Fermer
         </button>
       </header>
-      <object aria-label={title} data={src} type="application/pdf">
-        <a href={src}>Ouvrir le PDF</a>
-      </object>
+      <div className="reader-body">
+        {Viewer ? (
+          <Viewer
+            config={{
+              disabledCategories: ['annotation', 'redaction'],
+              i18n: { defaultLocale: 'fr', fallbackLocale: 'en' },
+              // Le moteur lit le fichier depuis un worker : il lui faut l'adresse complète.
+              src: new URL(src, location.href).href,
+              theme: { preference: 'system' },
+            }}
+            style={{ height: '100%' }}
+          />
+        ) : (
+          <p className="muted">Chargement du lecteur…</p>
+        )}
+      </div>
     </dialog>
   )
 }

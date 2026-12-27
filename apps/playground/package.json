@@ -17,6 +17,7 @@
     "@2nm-studio/better-billing-notchpay": "workspace:*",
     "@2nm-studio/better-billing-notes": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
+    "@embedpdf/react-pdf-viewer": "2.15.1",
     "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
     "drizzle-orm": "0.45.4",
     "react": "19.3.1",
