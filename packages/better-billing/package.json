@@ -95,13 +95,13 @@
       "types": "./dist/plugins/auditor/contract/index.d.ts",
       "import": "./dist/plugins/auditor/contract/index.js"
     },
-    "./checkout": {
-      "types": "./dist/plugins/checkout/index.d.ts",
-      "import": "./dist/plugins/checkout/index.js"
+    "./checkout-portal": {
+      "types": "./dist/plugins/checkout-portal/index.d.ts",
+      "import": "./dist/plugins/checkout-portal/index.js"
     },
-    "./checkout/contract": {
-      "types": "./dist/plugins/checkout/contract/index.d.ts",
-      "import": "./dist/plugins/checkout/contract/index.js"
+    "./checkout-portal/contract": {
+      "types": "./dist/plugins/checkout-portal/contract/index.d.ts",
+      "import": "./dist/plugins/checkout-portal/contract/index.js"
     },
     "./openapi": {
       "types": "./dist/plugins/api-reference/openapi.d.ts",

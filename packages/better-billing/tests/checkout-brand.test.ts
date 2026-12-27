@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BrandingOptions } from '../src/plugins/branding/index.js'
 import { branding } from '../src/plugins/branding/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
-import { themeOf } from '../src/plugins/checkout/react/theme.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
+import { themeOf } from '../src/plugins/checkout-portal/react/theme.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { openOrder, orderPayable } from './checkout-fixtures.js'
@@ -22,7 +22,7 @@ const viewWith = async (brand?: BrandingOptions['brand']) => {
   const kit = await testBilling({
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({
+      checkoutPortal({
         page: '/pay',
         payables: { order: orderPayable },
         publicUrl: 'https://clinique.example',

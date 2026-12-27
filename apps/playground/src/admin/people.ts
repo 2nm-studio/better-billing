@@ -36,28 +36,21 @@ export const people = (): Person[] => [...PEOPLE, ...readJson<Person[]>('people.
 export const organizations = (): Organization[] =>
   readJson<Organization[]>('organizations.json', [])
 
-// `directory` attend des lignes comme en rend une base ; une `interface` n'en est pas une.
-const row = (item: { readonly id: string }) => ({
-  ...Object.fromEntries(Object.entries(item)),
-  id: item.id,
-})
-const found = (items: readonly { readonly id: string }[], wanted: string) => {
-  const item = items.find(({ id }) => id === wanted)
-  return Promise.resolve(item ? row(item) : null)
-}
+const found = <Item extends { readonly id: string }>(items: readonly Item[], wanted: string) =>
+  Promise.resolve(items.find(({ id }) => id === wanted) ?? null)
 
 export const patient = {
   get: (id: string) => found(people(), id),
   kind: 'user' as const,
   label: { fr: 'Patient' },
-  search: () => Promise.resolve({ items: people().map(row) }),
+  search: () => Promise.resolve({ items: people() }),
 }
 
 export const company = {
   get: (id: string) => found(organizations(), id),
   kind: 'organization' as const,
   label: { fr: 'Organisation' },
-  search: () => Promise.resolve({ items: organizations().map(row) }),
+  search: () => Promise.resolve({ items: organizations() }),
 }
 
 export const staff = {

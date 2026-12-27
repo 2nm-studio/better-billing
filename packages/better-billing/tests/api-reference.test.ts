@@ -8,7 +8,7 @@ import { asyncapi } from '../src/plugins/api-reference/asyncapi.js'
 import { openapi } from '../src/plugins/api-reference/openapi.js'
 import { reference } from '../src/plugins/api-reference/reference.js'
 import { catalog } from '../src/plugins/catalog/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { entitlements } from '../src/plugins/entitlements/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
@@ -235,7 +235,7 @@ describe('official titles', () => {
       payments({ providers: [manualProvider({ id: 'counter' })] }),
       contacts(),
       invoicing(settings),
-      checkout({ page: '/pay', publicUrl: 'https://shop.test' }),
+      checkoutPortal({ page: '/pay', publicUrl: 'https://shop.test' }),
       notifications({ channels: [] }),
       workflows([]),
       catalog(),

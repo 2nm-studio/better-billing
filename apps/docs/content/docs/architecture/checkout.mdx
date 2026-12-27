@@ -42,7 +42,7 @@ Deux sortes de session, et le montant vient toujours du serveur.
 ### Hosted, page de Billing
 ```ts
 // serveur
-checkout()
+checkoutPortal()
 const { url } = await billing.checkout.createHostedSession({
   target: { type: 'invoice', id },
   returnUrl: 'https://clinique.example/mes-factures',
@@ -82,7 +82,7 @@ Sans `$as`, `billing.checkout.createHostedSession` ne vérifie personne : c'est 
 `page` dit où mène le lien. La page est un contrôleur (MVC ou SSR) qui n'emploie que le SDK serveur.
 
 ```tsx
-checkout({ page: '/paiement' }) // {publicUrl}/paiement/{jeton}
+checkoutPortal({ page: '/paiement' }) // {publicUrl}/paiement/{jeton}
 
 app.get('/paiement/:token', async (c) => {
   const found = await billing.checkout.resolve({ token: c.req.param('token') })
@@ -107,7 +107,7 @@ app.post('/paiement/:token', async (c) => {
 ```
 Un document se lit de même : `billing.checkout.document({ ...found, type: 'receipt', id })`.
 
-Si cette page est servie sur un autre domaine que l'API : `checkout({ page: '/paiement', publicUrl: 'https://boutique.example' })`.
+Si cette page est servie sur un autre domaine que l'API : `checkoutPortal({ page: '/paiement', publicUrl: 'https://boutique.example' })`.
 
 ### Headless
 Dans une fenêtre modale, sans redirection : votre code dessine, avec le client SDK.
@@ -138,9 +138,9 @@ Un seul mécanisme : la page de Billing est à côté des fonctions, et `relativ
 
 | Réglage | Fonctions | Page de Billing |
 | --- | --- | --- |
-| `checkout()` | `/api/billing/checkout/get` | `/api/billing/checkout/{jeton}` |
-| `checkout({ relativePath: 'payer' })` | `/api/billing/payer/get` | `/api/billing/payer/{jeton}` |
-| `checkout({ basePath: '/caisse' })` | `/caisse/get` | `/caisse/{jeton}` |
+| `checkoutPortal()` | `/api/billing/checkout/get` | `/api/billing/checkout/{jeton}` |
+| `checkoutPortal({ relativePath: 'payer' })` | `/api/billing/payer/get` | `/api/billing/payer/{jeton}` |
+| `checkoutPortal({ basePath: '/caisse' })` | `/caisse/get` | `/caisse/{jeton}` |
 | `createBilling({ basePath: '/api/finance' })` | `/api/finance/checkout/get` | `/api/finance/checkout/{jeton}` |
 
 Seule votre propre page (`page`) a une adresse à part : celle de votre route.
@@ -188,7 +188,7 @@ Elle est écrite en React avec React Router, **compilée à la publication** de 
 Une cible est `{ type, id }`. `invoice` est fourni quand `invoicing` est installé. Vous déclarez les autres types, comme dans `directory` :
 
 ```ts
-checkout({
+checkoutPortal({
   payables: {
     order: {
       label: { fr: 'Commande' },
@@ -249,7 +249,7 @@ export const billing = createBilling({
       manualProvider({ methods: [bankTransfer({ ...compte, logo: uba })] }),
       notchPayProvider({ /* clés */ }), // ses logos viennent avec le paquet
     ] }),
-    checkout(),
+    checkoutPortal(),
   ],
 })
 ```
@@ -316,7 +316,7 @@ import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
 
 export const billing = createBilling({
   publicUrl: 'https://clinique.example',
-  plugins: [payments({ providers: [notchPayProvider({ /* clés */ })] }), checkout()],
+  plugins: [payments({ providers: [notchPayProvider({ /* clés */ })] }), checkoutPortal()],
 })
 ```
 
@@ -424,7 +424,7 @@ Ils deviendront des tests.
 - **Étant donné** un appelant absent, **quand** Awa ouvre le lien, **alors** la page répond.
 - **Étant donné** un type `order`, **quand** le navigateur crée une session, **alors** le montant est celui de `get`.
 - **Étant donné** un utilisateur qui n'est pas le payeur, **quand** il crée une session, **alors** `authorize` la refuse.
-- **Étant donné** `checkout({ page: '/paiement' })`, **quand** une session est créée, **alors** le lien mène à votre page.
+- **Étant donné** `checkoutPortal({ page: '/paiement' })`, **quand** une session est créée, **alors** le lien mène à votre page.
 - **Étant donné** `relativePath` ou `basePath`, **alors** les fonctions et la page de Billing sont aux adresses du tableau.
 - **Étant donné** un type non déclaré ou un identifiant introuvable, **quand** on crée une session, **alors** l'erreur le dit.
 - **Étant donné** un type `coffee` sans payeur, **quand** un visiteur paie, **alors** le paiement réussit sans facture.

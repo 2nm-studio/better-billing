@@ -166,9 +166,9 @@ const useCheckout = (client: CheckoutClient) => {
 export interface CheckoutPageProps {
   /** Gardez le même d'un rendu à l'autre : la page relit quand il change. */
   readonly client: CheckoutClient
-  /** Remplace le logo de la marque déclarée dans `checkout()`. */
+  /** Remplace le logo de la marque déclarée dans `checkoutPortal()`. */
   readonly logo?: string | undefined
-  /** Remplace le nom de la marque déclarée dans `checkout()`. */
+  /** Remplace le nom de la marque déclarée dans `checkoutPortal()`. */
   readonly merchant?: string | undefined
 }
 

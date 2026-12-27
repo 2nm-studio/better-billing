@@ -37,7 +37,7 @@ export const DirectoryPage = () => {
         moment voulu, le nom et l’e-mail derrière une référence.
       </p>
       <Scenario
-        admin="annuaire"
+        admin="clients"
         code={`directory({
   patient: { kind: 'user', label: { fr: 'Patient' }, get, search },
   company: { kind: 'organization', label: { fr: 'Organisation' }, get, search },

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticFile } from '../src/core/index.js'
 import { branding } from '../src/plugins/branding/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { bankTransfer, manualProvider } from '../src/plugins/payments/manual/index.js'
 import { openOrder, orderPayable } from './checkout-fixtures.js'
@@ -42,7 +42,7 @@ const start = async (basePath = '/api/finance') => {
           }),
         ],
       }),
-      checkout({ page: '/payer', payables: { order: orderPayable } }),
+      checkoutPortal({ page: '/payer', payables: { order: orderPayable } }),
     ],
   })
   closers.push(kit.close)

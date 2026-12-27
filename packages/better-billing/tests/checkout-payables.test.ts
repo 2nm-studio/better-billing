@@ -1,8 +1,8 @@
 /** Ce qui se paie, et les deux sortes de session (BB-46). */
 import { afterEach, describe, expect, it } from 'vitest'
 import { createBillingClient } from '../src/client/index.js'
-import type { PayableType } from '../src/plugins/checkout/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import type { PayableType } from '../src/plugins/checkout-portal/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { testBilling } from './kit/index.js'
@@ -38,7 +38,7 @@ const start = async (page?: string) => {
     publicUrl: SITE,
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ page, payables: { coffee, order } }),
+      checkoutPortal({ page, payables: { coffee, order } }),
     ],
   })
   closers.push(kit.close)

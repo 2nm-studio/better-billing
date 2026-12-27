@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { documentFrom } from '../src/cli/client.js'
 import { planRoutes } from '../src/cli/routes.js'
 import { staticFile } from '../src/core/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { testBilling } from './kit/index.js'
@@ -19,7 +19,7 @@ const start = async (moved: { basePath?: string; relativePath?: string }) => {
   const kit = await testBilling({
     plugins: [
       payments({ basePath: '/money', providers: [manualProvider()] }),
-      checkout({ page: '/pay', ...moved }),
+      checkoutPortal({ page: '/pay', ...moved }),
     ],
   })
   closers.push(kit.close)

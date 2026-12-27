@@ -8,7 +8,7 @@ const at = (path) => fileURLToPath(new URL(path, import.meta.url))
 const { output } = await build({
   build: {
     modulePreload: false,
-    rolldownOptions: { input: at('../src/plugins/checkout/react/main.tsx') },
+    rolldownOptions: { input: at('../src/plugins/checkout-portal/react/main.tsx') },
     write: false,
   },
   configFile: false,
@@ -21,6 +21,6 @@ if (others.length > 0) {
   throw new Error(`one file expected, got ${output.map(({ fileName }) => fileName)}`)
 }
 await writeFile(
-  at('../src/plugins/checkout/page-assets.gen.ts'),
+  at('../src/plugins/checkout-portal/page-assets.gen.ts'),
   `// Écrit par scripts/checkout-page.mjs : ne pas modifier.\nexport const SCRIPT = '${Buffer.from(script.code).toString('base64')}'\n`,
 )

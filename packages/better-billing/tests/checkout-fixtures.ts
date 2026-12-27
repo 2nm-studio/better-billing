@@ -1,5 +1,5 @@
 /** Des commandes dont chaque test fixe le prix, puis une session sur l'une d'elles. */
-import type { PartialPayment, PayableType } from '../src/plugins/checkout/index.js'
+import type { PartialPayment, PayableType } from '../src/plugins/checkout-portal/index.js'
 
 interface Ref {
   readonly id: string

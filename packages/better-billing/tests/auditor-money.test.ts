@@ -1,7 +1,7 @@
 /** Les actions qui touchent à l'argent, dans tous les plugins fournis. */
 import { describe, expect, it } from 'vitest'
 import { auditor } from '../src/plugins/auditor/index.js'
-import { pay } from '../src/plugins/checkout/contract/index.js'
+import { pay } from '../src/plugins/checkout-portal/contract/index.js'
 import { claimOverage } from '../src/plugins/entitlements/contract/index.js'
 import * as invoicing from '../src/plugins/invoicing/contract/index.js'
 import { payments } from '../src/plugins/payments/index.js'

@@ -13,12 +13,14 @@ import {
   ProfileInput,
   searchProfiles,
 } from './contract/index.js'
+import type { DirectoryRow } from './row.js'
+import { emptied } from './row.js'
 
 export type { Address, Profile } from './contract/index.js'
 
-/** Vos lignes : seuls les champs d'une fiche sont gardés. */
-type Row = Readonly<Record<string, unknown>>
-type Identified = Row & { readonly id: string }
+export type { DirectoryRow } from './row.js'
+
+type Identified = DirectoryRow & { readonly id: string }
 
 export interface SearchRequest {
   readonly cursor?: string | undefined
@@ -27,7 +29,7 @@ export interface SearchRequest {
 }
 
 export interface DirectorySource {
-  readonly get: (id: string) => Promise<Row | null | undefined>
+  readonly get: (id: string) => Promise<DirectoryRow | null | undefined>
   /** Sans elle, `get` est appelé un par un. */
   readonly getMany?: ((ids: readonly string[]) => Promise<readonly Identified[]>) | undefined
   /** `user` et `organization` n'en ont pas besoin. */
@@ -56,9 +58,9 @@ export const directory = (
     return { kind: shape, label: label ?? null, type }
   })
   const kinds = new Map(types.map(({ kind, type }) => [type, kind]))
-  const entryOf = (type: string, id: string, row: Row) => {
+  const entryOf = (type: string, id: string, row: DirectoryRow) => {
     // Seuls les champs d'une fiche sortent de votre ligne.
-    const given = ProfileInput.parse(row)
+    const given = ProfileInput.parse(emptied(row))
     const profile = Profile.parse(normalized(kinds.get(type) ?? 'user', given))
     return { ...profile, id, type }
   }

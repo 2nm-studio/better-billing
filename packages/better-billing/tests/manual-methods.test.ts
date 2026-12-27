@@ -1,7 +1,7 @@
 /** Les moyens déclarés du prestataire manuel : un bouton par moyen, des consignes à gabarit. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkout } from '../src/plugins/checkout/index.js'
-import { flagOf } from '../src/plugins/checkout/react/phone.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
+import { flagOf } from '../src/plugins/checkout-portal/react/phone.js'
 import { categoryIcons } from '../src/plugins/payments/contract/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import type { ManualMethod } from '../src/plugins/payments/manual/index.js'
@@ -38,7 +38,7 @@ const session = async (methods: readonly ManualMethod[], currency = 'XAF') => {
   const kit = await testBilling({
     plugins: [
       payments({ providers: [manualProvider({ methods })] }),
-      checkout({
+      checkoutPortal({
         page: '/pay',
         payables: { order: orderPayable },
         publicUrl: 'https://clinique.example',

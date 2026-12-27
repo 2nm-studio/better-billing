@@ -1,6 +1,6 @@
 /** La page de paiement de Billing : servie sans appelant, à côté des fonctions (BB-46). */
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { openOrder, orderPayable } from './checkout-fixtures.js'
@@ -19,7 +19,7 @@ const start = async (moved: { basePath?: string; relativePath?: string } = {}) =
     publicUrl: SITE,
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ payables: { order: orderPayable }, ...moved }),
+      checkoutPortal({ payables: { order: orderPayable }, ...moved }),
     ],
   })
   closers.push(kit.close)

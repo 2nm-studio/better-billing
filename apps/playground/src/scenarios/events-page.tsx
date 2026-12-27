@@ -135,7 +135,6 @@ export const EventsPage = () => (
       plugins <code>webhooks</code> et <code>workflows</code> le portent plus loin.
     </p>
     <Scenario
-      admin="webhooks"
       code={`webhooks({ sends: paymentEvents, secret })
 await billing.webhooks.createDestination({ events: ['billing.payment.succeeded'], url })`}
       story="Un autre logiciel doit réagir à un paiement."
@@ -144,7 +143,6 @@ await billing.webhooks.createDestination({ events: ['billing.payment.succeeded']
       <Webhook />
     </Scenario>
     <Scenario
-      admin="taches"
       code={`for (const { name, cron } of billing.$tasks) {
   scheduler.add(cron, () => billing.$runTask(name))
 }`}

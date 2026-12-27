@@ -3,7 +3,7 @@ import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { asyncapi } from '@2nm-studio/better-billing/asyncapi'
 import { catalog } from '@2nm-studio/better-billing/catalog'
-import { checkout } from '@2nm-studio/better-billing/checkout'
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal'
 import { entitlements } from '@2nm-studio/better-billing/entitlements'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
 import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
@@ -18,11 +18,7 @@ import { workflows } from '@2nm-studio/better-billing/workflows'
 import { notchPayProvider, notchPayWebhook } from '@2nm-studio/better-billing-notchpay'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
-import * as invoicingTables from '../invoicing/schema.js'
-import * as productTables from '../subscriptions/schema.js'
-
-// Chaque essai du playground a son schéma : la référence réunit les deux.
-const schema = { ...productTables, ...invoicingTables }
+import * as schema from '../admin/schema.js'
 
 export const billing = createBilling({
   publicUrl: 'http://127.0.0.1:6050',
@@ -46,7 +42,7 @@ export const billing = createBilling({
       ],
     }),
     webhooks({ receives: [notchPayWebhook()] }),
-    checkout({ page: '/paiement' }),
+    checkoutPortal({ page: '/paiement' }),
     catalog(),
     subscriptions(),
     entitlements(),

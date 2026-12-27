@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { STYLES } from '../src/plugins/checkout/react/styles.js'
+import { STYLES } from '../src/plugins/checkout-portal/react/styles.js'
 
 const read = (file: string) =>
-  readFileSync(new URL(`../src/plugins/checkout/react/${file}`, import.meta.url), 'utf8')
+  readFileSync(new URL(`../src/plugins/checkout-portal/react/${file}`, import.meta.url), 'utf8')
 
 /** La règle de la marque d'un écran d'état, sous le nom de la pastille. */
 const WIDE_BADGE = /\.bb-badge\{[^}]*width:4\.5rem/u

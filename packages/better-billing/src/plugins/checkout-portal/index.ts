@@ -54,7 +54,7 @@ const creating = <Type extends string>(payables: sessions.Payables, fromBrowser:
     fromBrowser && partial ? null : await sessions.itemOf(ctx, payables, target),
 })
 
-export const checkout = <
+export const checkoutPortal = <
   const Schema extends SchemaOptions = Record<never, never>,
   const Declared extends sessions.Payables = Record<never, never>,
 >({

@@ -7,7 +7,7 @@ Le plugin `checkout` ouvre une **session de paiement** et donne un lien. La pers
 
 ## Installer
 ```ts
-import { checkout } from '@2nm-studio/better-billing/checkout';
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal';
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
 
 const billing = createBilling({
@@ -21,12 +21,12 @@ const billing = createBilling({
         }),
       ],
     }),
-    checkout(),
+    checkoutPortal(),
   ],
 });
 ```
 
-Le lien envoyé au payeur mène à **la page de Billing** : `publicUrl`, l'adresse du plugin, puis le jeton. Vous n'écrivez aucun écran. Pour servir votre propre page, donnez son chemin, et son domaine s'il diffère : `checkout({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
+Le lien envoyé au payeur mène à **la page de Billing** : `publicUrl`, l'adresse du plugin, puis le jeton. Vous n'écrivez aucun écran. Pour servir votre propre page, donnez son chemin, et son domaine s'il diffère : `checkoutPortal({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
 
 Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucune règle. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
 
@@ -34,7 +34,7 @@ Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucun
 `invoice` est fourni quand `invoicing` est installé. Vous déclarez les autres types : votre fonction donne le montant.
 
 ```ts
-checkout({
+checkoutPortal({
   payables: {
     order: {
       label: { fr: 'Commande' },
@@ -94,7 +94,7 @@ app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('ca
 Elle n'a besoin d'aucun appelant : le jeton de son adresse désigne la session, et il accompagne chaque appel dans l'en-tête `x-billing-token`. Un lien inconnu affiche « Ce lien de paiement n'est pas valide ».
 
 ## Adresses et middleware
-Checkout se déplace comme les autres plugins : `checkout({ basePath: '/caisse' })` ou `checkout({ relativePath: '/payer' })`. Après un changement, relancez `better-billing client`, et `better-billing routes` avec TanStack Start ([détails](/docs/manual/addresses)).
+Checkout se déplace comme les autres plugins : `checkoutPortal({ basePath: '/caisse' })` ou `checkoutPortal({ relativePath: '/payer' })`. Après un changement, relancez `better-billing client`, et `better-billing routes` avec TanStack Start ([détails](/docs/manual/addresses)).
 
 Votre middleware de connexion est à vous. Il doit laisser passer sans compte les adresses de checkout et les fichiers publics : le payeur n'a que son lien, et Billing vérifie le jeton.
 
@@ -117,7 +117,7 @@ Pour dessiner dans le navigateur, utilisez une session headless et `billingClien
 Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou les masquer :
 
 ```ts
-checkout({
+checkoutPortal({
   page: '/payer',
   options: (offered) => offered.filter(({ provider }) => provider !== 'sgc'),
 });
@@ -165,7 +165,7 @@ providers: [
 ]
 ```
 
-Le bouton choisi porte l'identifiant de son instance : le paiement, la vérification et le webhook restent chez elle. `currencyPolicy` masque un compte qui ne prend pas la devise ; `options` de `checkout()` ordonne ou masque selon `provider`.
+Le bouton choisi porte l'identifiant de son instance : le paiement, la vérification et le webhook restent chez elle. `currencyPolicy` masque un compte qui ne prend pas la devise ; `options` de `checkoutPortal()` ordonne ou masque selon `provider`.
 
 ## La marque
 Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de paiement lit à chaque affichage.
@@ -173,7 +173,7 @@ Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de p
 Sans marque, la page n'affiche ni nom ni logo. Pour le logo, voir [la marque](./directory-branding).
 
 ```ts
-plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkout({ page: '/payer' })]
+plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkoutPortal({ page: '/payer' })]
 ```
 
 Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée.

@@ -10,14 +10,12 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
 import { drizzleSchema } from '../src/adapters/drizzle.js'
 import type { Plugin } from '../src/core/index.js'
-import { contract, definePlugin, on } from '../src/core/index.js'
 import { auditor } from '../src/plugins/auditor/index.js'
 import { catalog } from '../src/plugins/catalog/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { entitlements } from '../src/plugins/entitlements/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { drizzleInvoicing } from '../src/plugins/invoicing/repository/drizzle/index.js'
-import { NotificationRejected } from '../src/plugins/notifications/contract/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { events as paymentEvents, payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
@@ -25,16 +23,12 @@ import { subscriptions } from '../src/plugins/subscriptions/index.js'
 import { webhooks } from '../src/plugins/webhooks/index.js'
 import { workflows } from '../src/plugins/workflows/index.js'
 
-/** L'application de l'essai réagit à un événement : d'où les tables d'événements. */
-const listening = definePlugin(contract('listening', 1).define([]), {
-  on: [on(NotificationRejected, () => Promise.resolve())],
-})
-
 const money = () => payments({ providers: [manualProvider()] })
 
-/** Un essai du playground, et les plugins qui lui donnent des tables. */
+/** La base de l'application du playground, et les plugins qui lui donnent des tables. */
 const trials: Readonly<Record<string, readonly Plugin[]>> = {
-  invoicing: [
+  admin: [
+    webhooks({ secret: () => 'x', sends: paymentEvents }),
     notifications({ channels: [] }),
     invoicing({
       currencies: ['XAF'],
@@ -45,17 +39,11 @@ const trials: Readonly<Record<string, readonly Plugin[]>> = {
     }),
     workflows([]),
     money(),
-    checkout({ page: '/paiement', publicUrl: 'http://127.0.0.1:6050' }),
-    webhooks({ secret: () => 'x', sends: paymentEvents }),
-  ],
-  notifications: [notifications({ channels: [] }), listening],
-  subscriptions: [
     catalog(),
-    money(),
     subscriptions(),
     entitlements(),
-    notifications({ channels: [] }),
-    workflows([]),
+    auditor(),
+    checkoutPortal(),
   ],
 }
 

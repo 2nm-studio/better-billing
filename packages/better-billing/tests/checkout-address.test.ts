@@ -1,6 +1,6 @@
 /** L'adresse de la page de paiement : `publicUrl`, puis `page`, puis le jeton (BB-44). */
 import { afterAll, describe, expect, it } from 'vitest'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { payments } from '../src/plugins/payments/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
 import { openOrder, orderPayable } from './checkout-fixtures.js'
@@ -17,7 +17,7 @@ const linkOf = async (publicUrl: string | undefined, own?: string): Promise<stri
     publicUrl,
     plugins: [
       payments({ providers: [manualProvider()] }),
-      checkout({ page: '/paiement', payables: { order: orderPayable }, publicUrl: own }),
+      checkoutPortal({ page: '/paiement', payables: { order: orderPayable }, publicUrl: own }),
     ],
   })
   closers.push(kit.close)

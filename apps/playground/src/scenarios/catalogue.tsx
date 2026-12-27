@@ -6,7 +6,7 @@ const BB = '@2nm-studio/better-billing'
 const PLUGINS = [
   ['catalog', 'Décrire ce que vous vendez', `${BB}/catalog`, 'catalog()'],
   ['payments', 'Encaisser', `${BB}/payments`, 'payments({ providers: [manualProvider()] })'],
-  ['checkout', 'Page de paiement hébergée', `${BB}/checkout`, 'checkout()'],
+  ['checkoutPortal', 'Page de paiement hébergée', `${BB}/checkout-portal`, 'checkoutPortal()'],
   [
     'invoicing',
     'Devis, factures, avoirs',

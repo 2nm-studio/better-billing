@@ -45,7 +45,7 @@ const billing = createBilling({
       ],
     }),
     invoicing(),
-    checkout({ page: '/payer' }),
+    checkoutPortal({ page: '/payer' }),
   ],
 });
 ```
@@ -101,7 +101,7 @@ Chaque prestataire dit ce qu'il **sait** traiter ; `currencyPolicy` ne fait que 
 
 Ordonner, renommer ou masquer :
 ```ts
-checkout({
+checkoutPortal({
   page: '/payer',
   options: (offered) => offered.filter(({ method }) => method !== 'mtn_momo_cm'),
 });

@@ -49,6 +49,8 @@ La forme juridique est facultative. Un seul champ de nom pour une personne ? Ren
 
 Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis l'indicatif régional s'il y en a un et le numéro, sans le poste.
 
+Vos fonctions sont typées avec ces champs : un champ du mauvais type est signalé à la compilation, et les autres colonnes de votre ligne sont permises. Une colonne vide (`null`) est lue comme un texte vide ; une adresse, un e-mail ou un téléphone auquel il manque une valeur obligatoire compte comme absent.
+
 ### Exiger des champs sur les factures
 ```ts
 invoicing({
@@ -91,4 +93,4 @@ Sans marque déclarée, la page de paiement n'affiche ni nom ni logo.
 
 Seul `name` est obligatoire. Sans `secondary`, elle est calculée depuis `primary` : même entrée, même résultat.
 
-**Depuis 0.5.0 :** l'option `brand` de `checkout()` n'existe plus, `branding` la remplace.
+**Depuis 0.5.0 :** l'option `brand` de `checkoutPortal()` n'existe plus, `branding` la remplace.

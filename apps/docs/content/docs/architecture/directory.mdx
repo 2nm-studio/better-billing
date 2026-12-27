@@ -42,7 +42,7 @@ Chaque clé est un **type de référence**. La référence reste `patient` : rie
 | `getMany` | des identifiants | les fiches trouvées | si vous voulez ; sinon `get` est appelé un par un |
 | `search` | `query`, `cursor`, `limit` | une page de fiches et le curseur suivant | pour pouvoir choisir un client à l'écran |
 
-Les champs de la fiche sont décrits dans [La fiche commune](#la-fiche-commune).
+Les champs de la fiche sont décrits dans [La fiche commune](#la-fiche-commune). Les sources sont typées avec ces champs (`DirectoryRow`), et `null` y est permis : il devient un texte vide avant la validation.
 
 `user` et `organization` n'ont pas besoin de `kind`. Tout autre type le déclare. Sans `label`, un écran montre le type tel quel.
 

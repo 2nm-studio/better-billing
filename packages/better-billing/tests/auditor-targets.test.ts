@@ -1,7 +1,7 @@
 /** La cible que chaque action des plugins fournis déclare. */
 import { describe, expect, it } from 'vitest'
 import { catalog } from '../src/plugins/catalog/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { entitlements } from '../src/plugins/entitlements/index.js'
 import { notifications } from '../src/plugins/notifications/index.js'
 import { manualProvider } from '../src/plugins/payments/manual/index.js'
@@ -11,7 +11,7 @@ import { suiteOptions } from './invoicing-db/options.js'
 
 const plugins = [
   catalog(),
-  checkout({ page: '/pay', publicUrl: 'https://pay.example.com' }),
+  checkoutPortal({ page: '/pay', publicUrl: 'https://pay.example.com' }),
   entitlements(),
   notifications({ channels: [] }),
   subscriptions(),

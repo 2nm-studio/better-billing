@@ -6,7 +6,7 @@ import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
 import { auditor } from '@2nm-studio/better-billing/auditor'
 import { branding } from '@2nm-studio/better-billing/branding'
 import { catalog } from '@2nm-studio/better-billing/catalog'
-import { checkout } from '@2nm-studio/better-billing/checkout'
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { entitlements } from '@2nm-studio/better-billing/entitlements'
 import { invoicing } from '@2nm-studio/better-billing/invoicing'
@@ -151,6 +151,6 @@ export const billing = createBilling({
     }),
     adminPortal(),
     // Sans `page` : Billing sert sa propre page de paiement, sous son adresse.
-    checkout(),
+    checkoutPortal(),
   ],
 })

@@ -15,7 +15,7 @@ import type { Plugin, SchemaOptions } from '../src/core/index.js'
 import { createBilling } from '../src/core/index.js'
 import { auditor } from '../src/plugins/auditor/index.js'
 import { catalog } from '../src/plugins/catalog/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { entitlements } from '../src/plugins/entitlements/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { drizzleInvoicing } from '../src/plugins/invoicing/repository/drizzle/index.js'
@@ -42,7 +42,7 @@ const invoices = (schema?: SchemaOptions) => invoicing({ ...clinic, schema })
 const makers: readonly Make[] = [
   (schema) => auditor({ schema }),
   (schema) => catalog({ schema }),
-  (schema) => checkout({ schema, page: '/pay', publicUrl: 'https://pay.example.com' }),
+  (schema) => checkoutPortal({ schema, page: '/pay', publicUrl: 'https://pay.example.com' }),
   (schema) => entitlements({ schema }),
   invoices,
   (schema) => notifications({ channels: [], schema }),

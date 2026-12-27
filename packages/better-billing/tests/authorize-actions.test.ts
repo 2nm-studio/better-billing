@@ -6,7 +6,7 @@ import { openapi } from '../src/plugins/api-reference/openapi.js'
 import { reference } from '../src/plugins/api-reference/reference.js'
 import { auditor } from '../src/plugins/auditor/index.js'
 import { catalog } from '../src/plugins/catalog/index.js'
-import { checkout } from '../src/plugins/checkout/index.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
 import { directory } from '../src/plugins/directory/index.js'
 import { entitlements } from '../src/plugins/entitlements/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
@@ -22,7 +22,7 @@ const plugins = () =>
   [
     auditor(),
     catalog(),
-    checkout({ page: '/pay', publicUrl: 'https://pay.example.com' }),
+    checkoutPortal({ page: '/pay', publicUrl: 'https://pay.example.com' }),
     directory({ user: { get: () => Promise.resolve(null) } }),
     entitlements(),
     invoicing({

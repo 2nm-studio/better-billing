@@ -8,5 +8,5 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "exclude": ["src/plugins/checkout/react"]
+  "exclude": ["src/plugins/checkout-portal/react"]
 }

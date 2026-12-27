@@ -94,7 +94,7 @@ const billing = createBilling({
   plugins: [
     payments({ providers: [manualProvider()] }),
     invoicing(),
-    checkout(),
+    checkoutPortal(),
   ],
 });
 
@@ -172,7 +172,7 @@ Les règles d'[autorisation](/docs/architecture/authorization) ne changent pas. 
 - Le moyen porte son **pays** : Orange Money Cameroun et Orange Money Côte d'Ivoire sont deux moyens différents.
 - Chaque prestataire déclare son bouton : libellé, logo, mention « via … », champs à saisir, instructions.
 - La page ne montre que les boutons possibles pour ce montant et cette devise, rangés par famille (argent mobile, carte, virement).
-- **Vous** les ordonnez, renommez ou masquez, avec `checkout({ options })`.
+- **Vous** les ordonnez, renommez ou masquez, avec `checkoutPortal({ options })`.
 - Aucun second prestataire n'est appelé tout seul après un échec : le payeur pourrait être débité deux fois.
 
 | Après le clic | La page |

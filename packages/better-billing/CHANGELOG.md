@@ -1,5 +1,10 @@
 # Changements
 
+## Prochaine version
+
+- `directory` : les sources sont typées avec la fiche (une `interface` est acceptée) ; une colonne `null` est lue comme un texte vide.
+- **Rupture :** `checkout()` devient `checkoutPortal()`, et l’import `@2nm-studio/better-billing/checkout` devient `.../checkout-portal`. Les fonctions `billing.checkout.*`, l’adresse et la table ne changent pas.
+
 ## 0.7.0
 
 - **Licence :** le portail d’administration passe sous licence entreprise (production sur demande).

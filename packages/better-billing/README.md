@@ -17,7 +17,7 @@ Puis, selon votre application : `drizzle-orm` ou `@prisma/client` ; `react` et `
 ```ts
 import { createBilling } from '@2nm-studio/better-billing'
 import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
-import { checkout } from '@2nm-studio/better-billing/checkout'
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal'
 import { payments } from '@2nm-studio/better-billing/payments'
 import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { notchPayProvider } from '@2nm-studio/better-billing-notchpay'
@@ -37,7 +37,7 @@ export const billing = createBilling({
         }),
       ],
     }),
-    checkout({ page: '/payer' }),
+    checkoutPortal({ page: '/payer' }),
   ],
 })
 ```

@@ -1,6 +1,6 @@
 /** Le payeur lit une phrase, jamais un code technique (BB-46). */
 import { describe, expect, it } from 'vitest'
-import { messageOf } from '../src/plugins/checkout/react/messages.js'
+import { messageOf } from '../src/plugins/checkout-portal/react/messages.js'
 
 const refusal = (code: string) => Object.assign(new Error(`${code}: notchpay`), { code })
 const TECHNICAL = /[A-Z]{3,}_|notchpay/u

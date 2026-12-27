@@ -1,7 +1,7 @@
 /** Le portail de paiement : un lien, une page, un paiement (BB-14). */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkout } from '../src/plugins/checkout/index.js'
-import { checkoutHttpClient } from '../src/plugins/checkout/react/client.js'
+import { checkoutPortal } from '../src/plugins/checkout-portal/index.js'
+import { checkoutHttpClient } from '../src/plugins/checkout-portal/react/client.js'
 import type { DocumentRenderer, DocumentStorage } from '../src/plugins/invoicing/index.js'
 import { invoicing } from '../src/plugins/invoicing/index.js'
 import { payments } from '../src/plugins/payments/index.js'
@@ -64,7 +64,7 @@ const start = async () => {
       payments({ providers: [provider(), manualProvider({ checkout: false, id: 'counter' })] }),
       contacts(),
       invoicing({ ...settings, renderers: [renderer()], storage: memory() }),
-      checkout(PAGE),
+      checkoutPortal(PAGE),
     ],
   })
   closers.push(kit.close)
@@ -322,7 +322,7 @@ describe('paying an invoice', () => {
 
   it('pays without invoicing, with neither invoice nor receipt', async () => {
     const kit = await testBilling({
-      plugins: [payments({ providers: [provider()] }), checkout(PAGE)],
+      plugins: [payments({ providers: [provider()] }), checkoutPortal(PAGE)],
     })
     closers.push(kit.close)
     const { sessionId } = await openOrder(kit.billing, {
@@ -341,7 +341,7 @@ describe('the application’s say on the page', () => {
     const kit = await testBilling({
       plugins: [
         payments({ providers: [provider(), manualProvider({ id: 'sgc' })] }),
-        checkout({
+        checkoutPortal({
           options: (options) =>
             options
               .filter(({ provider: id }) => id === 'sgc')
