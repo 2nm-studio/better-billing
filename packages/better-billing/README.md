@@ -2,7 +2,7 @@
 
 Une bibliothèque TypeScript de facturation et d'abonnements : un cœur, et des plugins que vous composez dans **votre** application. Vos données restent dans **votre** base.
 
-> **En développement.** Les interfaces peuvent changer avant la version 1. Le paquet n'est pas publié sur npm.
+> **En développement.** Les interfaces peuvent changer avant la version 1.
 
 ## Installer
 
@@ -75,17 +75,30 @@ pnpm exec better-billing client -u https://votre-serveur/api/billing/openapi/doc
 
 ## Les plugins
 
-| Plugin                             | Ce qu'il fait                                   |
-| ---------------------------------- | ----------------------------------------------- |
-| `catalog`                          | vos produits et ce qu'ils permettent            |
-| `subscriptions`                    | plans versionnés, périodes, changements de plan |
-| `entitlements`                     | droits, quotas, places et dépassements          |
-| `payments`                         | paiements et prestataires : manuel, Notch Pay   |
-| `invoicing`                        | factures, avoirs, numérotation, relances        |
-| `checkout`                         | page de paiement, avec des composants React     |
-| `notifications`, `workflows`       | messages et enchaînements                       |
-| `auditor`                          | qui a fait quoi                                 |
-| `openapi`, `asyncapi`, `reference` | la documentation de votre API                   |
+| Plugin                             | Ce qu'il fait                                                     |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `catalog`                          | vos produits et ce qu'ils permettent                              |
+| `subscriptions`                    | plans versionnés, périodes, changements de plan                   |
+| `entitlements`                     | droits, quotas, places et dépassements                            |
+| `payments`                         | paiements et prestataires : manuel, Notch Pay                     |
+| `invoicing`                        | factures, avoirs, numérotation, relances                          |
+| `checkout`                         | page de paiement, avec des composants React                       |
+| `notifications`, `workflows`       | messages et enchaînements                                         |
+| `directory`, `branding`            | les clients et l’identité visuelle, fournis par votre application |
+| `webhooks`                         | appels entrants et sortants                                       |
+| `auditor`                          | qui a fait quoi                                                   |
+| `openapi`, `asyncapi`, `reference` | la documentation de votre API                                     |
+
+## Portail d’administration
+
+```ts
+import { adminPortal } from '@2nm-studio/better-billing-admin-portal'
+
+// Avec les plugins `directory` et `branding` ; ouvert selon `authorize`.
+plugins: [directory(people), branding({ brand }), adminPortal()]
+```
+
+Documents PDF : `@2nm-studio/better-billing-react-pdf`.
 
 ## Licence
 

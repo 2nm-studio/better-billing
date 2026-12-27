@@ -1,9 +1,9 @@
 name: Publish to npm
 
-# Publication publique : seulement quand un tag `npm-v*` est poussé.
+# Publication publique : seulement quand un tag `v*` est poussé.
 on:
   push:
-    tags: [ "npm-v*" ]
+    tags: [ "v*" ]
 
 permissions:
   contents: read
@@ -69,8 +69,8 @@ jobs:
             ' "packages/$package/package.json"
           done
 
-      # Une version déjà publiée est sautée.
-      - name: Publish
+      # Le jeton ne sait que déposer : chaque version s'approuve ensuite sur npmjs.com (2FA).
+      - name: Stage the packages
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -80,4 +80,4 @@ jobs:
             --filter @2nm-studio/better-billing-admin-portal \
             --filter @2nm-studio/better-billing-notchpay \
             --filter @2nm-studio/better-billing-react-pdf \
-            publish --no-git-checks --provenance
+            stage publish --no-git-checks --provenance

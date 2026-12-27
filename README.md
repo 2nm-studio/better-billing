@@ -2,20 +2,38 @@
 
 Une bibliothèque TypeScript de facturation et d'abonnements : un cœur, et des plugins que vous composez dans **votre** application. Vos données restent dans **votre** base.
 
-> **En développement.** Le paquet n'est pas encore publié sur npm, et les interfaces peuvent changer.
+> **En développement.** Les interfaces peuvent changer avant la version 1.
+
+```sh
+pnpm add @2nm-studio/better-billing zod
+```
 
 ## Ce qu'il y a dedans
 
-| Plugin                             | Ce qu'il fait                                                 |
-| ---------------------------------- | ------------------------------------------------------------- |
-| `catalog`                          | vos produits et ce qu'ils permettent                          |
-| `subscriptions`                    | plans versionnés, périodes, changements de plan, montants dus |
-| `entitlements`                     | droits, quotas, places et dépassements                        |
-| `payments`                         | paiements et prestataires, dont le paiement manuel            |
-| `invoicing`                        | factures, avoirs, numérotation, relances                      |
-| `checkout`                         | page de paiement, avec des composants React                   |
-| `notifications`, `workflows`       | messages et enchaînements                                     |
-| `openapi`, `asyncapi`, `reference` | la documentation de votre API, tirée des contrats             |
+| Plugin                             | Ce qu'il fait                                                     |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `catalog`                          | vos produits et ce qu'ils permettent                              |
+| `subscriptions`                    | plans versionnés, périodes, changements de plan, montants dus     |
+| `entitlements`                     | droits, quotas, places et dépassements                            |
+| `payments`                         | paiements et prestataires, dont le paiement manuel                |
+| `invoicing`                        | factures, avoirs, numérotation, relances                          |
+| `checkout`                         | page de paiement, avec des composants React                       |
+| `notifications`, `workflows`       | messages et enchaînements                                         |
+| `directory`, `branding`            | les clients et l’identité visuelle, fournis par votre application |
+| `webhooks`                         | appels entrants et sortants                                       |
+| `auditor`                          | qui a fait quoi                                                   |
+| `openapi`, `asyncapi`, `reference` | la documentation de votre API, tirée des contrats                 |
+
+## Les paquets
+
+Tous portent la même version.
+
+| Paquet                                    | Ce qu'il ajoute                                           |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `@2nm-studio/better-billing`              | le cœur et les plugins ci-dessus                          |
+| `@2nm-studio/better-billing-admin-portal` | le portail d’administration, servi à `/api/billing/admin` |
+| `@2nm-studio/better-billing-notchpay`     | le prestataire de paiement Notch Pay                      |
+| `@2nm-studio/better-billing-react-pdf`    | le rendu PDF des documents                                |
 
 ## L'idée
 
@@ -45,7 +63,9 @@ await billing.entitlements.consume({
 
 ## Travailler sur le dépôt
 
-Node 26 et pnpm.
+Node 26 et pnpm. Le `.npmrc` du dépôt vise un registre local ; sans lui, supprimez ce fichier avant d’installer.
+
+Publier : pousser un tag `vX.Y.Z` (voir `.github/workflows/publish.yml`).
 
 ```bash
 pnpm install
