@@ -17,7 +17,7 @@ pnpm add @2nm-studio/better-billing zod
 | `entitlements`                     | droits, quotas, places et dépassements                            |
 | `payments`                         | paiements et prestataires, dont le paiement manuel                |
 | `invoicing`                        | factures, avoirs, numérotation, relances                          |
-| `checkout`                         | page de paiement, avec des composants React                       |
+| `checkoutPortal`                   | page de paiement, avec des composants React                       |
 | `notifications`, `workflows`       | messages et enchaînements                                         |
 | `directory`, `branding`            | les clients et l’identité visuelle, fournis par votre application |
 | `webhooks`                         | appels entrants et sortants                                       |

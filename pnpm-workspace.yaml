@@ -16,3 +16,6 @@ allowBuilds:
   "@prisma/engines": false
   prisma: false
   esbuild: false
+
+# La page npm d’une version affiche le champ `readme` de son manifeste : sans lui, « pas de README ».
+embedReadme: true
