@@ -23,7 +23,8 @@ jobs:
       pnpm_config_registry: https://registry.npmjs.org/
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        # Dépôt en SHA-256 : actions/checkout ne retrouve pas le commit, on clone par le tag.
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
 
       - name: Set up Node
         uses: actions/setup-node@v4
