@@ -2,6 +2,11 @@
   "name": "@2nm-studio/better-billing-react-pdf",
   "version": "0.1.0",
   "description": "Better Billing — facture, reçu et devis en PDF avec React PDF.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2nm-studio/better-billing.git",
+    "directory": "packages/react-pdf"
+  },
   "license": "MIT",
   "sideEffects": false,
   "type": "module",

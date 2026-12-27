@@ -1,0 +1,78 @@
+name: Publish to npm
+
+# Publication publique : seulement quand un tag `npm-v*` est poussé.
+on:
+  push:
+    tags: [ "npm-v*" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # provenance
+    env:
+      pnpm_config_registry: https://registry.npmjs.org/
+      PNPM_HOME: ${{ runner.temp }}/pnpm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      # `publishConfig` vise le registre local et l'emporte sur toute option : on le réécrit ici.
+      - name: Point the packages to npm
+        run: |
+          for package in better-billing admin-portal notchpay react-pdf; do
+            node -e '
+              const fs = require("node:fs")
+              const file = process.argv[1]
+              const json = JSON.parse(fs.readFileSync(file))
+              json.publishConfig = { access: "public", registry: "https://registry.npmjs.org/" }
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n")
+            ' "packages/$package/package.json"
+          done
+
+      # Une version déjà publiée est sautée.
+      - name: Publish
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          pnpm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          pnpm --recursive \
+            --filter @2nm-studio/better-billing \
+            --filter @2nm-studio/better-billing-admin-portal \
+            --filter @2nm-studio/better-billing-notchpay \
+            --filter @2nm-studio/better-billing-react-pdf \
+            publish --no-git-checks --provenance
