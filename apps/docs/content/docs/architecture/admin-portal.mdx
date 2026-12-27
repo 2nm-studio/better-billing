@@ -4,7 +4,7 @@ description: L'interface d'exploitation, montée sur votre serveur, sans compte 
 ---
 
 <Status title="Proposé">
-Page à valider. Rien n'est codé. Le portail est rendu côté serveur, dans son propre paquet ; il demande deux ajouts au cœur, décrits plus bas, qui attendent votre accord.
+Page à valider. Rien n'est codé. Le portail est rendu côté serveur, dans son propre paquet ; il demande un ajout au cœur, décrit plus bas, qui attend votre accord.
 </Status>
 
 ## Ce que fait cette partie
@@ -257,9 +257,22 @@ Un seul mécanisme d'adresses : les pages sont à côté des fonctions de leur p
 app.all('/api/billing/*', serveBilling); // billing.$handler(request, { caller })
 ```
 
-## Deux ajouts au cœur, à décider
+## Qui ouvre le portail
 
-**1. Une page servie sur requête.** Aujourd'hui une page rend un contenu d'après le registre seul, en lecture, sans savoir qui appelle. Le rendu serveur demande la requête, l'appelant et ses fonctions, et les envois de formulaire.
+L'appelant (`caller`) est la personne connectée que votre middleware reconnaît et passe à `$handler`. `authorize` décide ensuite, comme pour toute fonction ; le portail ne connaît aucune de vos règles.
+
+```ts
+authorize: async ({ caller, action }) => {
+  if (await isStaff(caller.id)) return true; // the whole admin portal
+  return action === 'invoicing.get' && ownsIt(caller);
+},
+```
+
+`admin.open` ouvre le portail. Chaque écran appelle ensuite ses fonctions au nom de l'appelant : une action refusée n'affiche pas son bouton.
+
+## Un ajout au cœur, à décider
+
+**Une page servie sur requête.** Aujourd'hui une page rend un contenu d'après le registre seul, en lecture, sans savoir qui appelle. Le rendu serveur demande la requête, l'appelant et ses fonctions, et les envois de formulaire.
 
 ```ts
 pages: {
@@ -275,17 +288,13 @@ pages: {
 
 Sans lui : un second point d'entrée à monter vous-même, à côté de `$handler`.
 
-**2. Des sommes groupées.** La base ne sait que lister, trouver et compter. Un chiffre d'affaires par mois demanderait de lire toutes les factures.
+## Les statistiques
 
-```ts
-await ctx.db.aggregate(invoices, {
-  where: { status: 'open' },
-  groupBy: ['currency'],
-  sum: ['dueMinor'],
-});
-```
+Une statistique est une `query` comme une autre : pas de nouvelle notion.
 
-Le calcul reste dans le plugin qui possède la table (`invoicing` sait ce que « dû » veut dire) ; il l'expose en fonction, et le portail compose les graphiques. Écarté : le portail lit les tables des autres plugins, et casse à chaque changement de leur modèle.
+- Elle vit dans le plugin qui possède les données, qui la calcule en base par son `repository`, comme `invoicing.receivables`.
+- Un graphique qui croise plusieurs modules appelle leurs queries et les assemble dans le portail.
+- Un repository ne lit que les tables de son plugin : le portail ne fait pas de jointure entre modules.
 
 ## Déjà construit dans le cœur
 
