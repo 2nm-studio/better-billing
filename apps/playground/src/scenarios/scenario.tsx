@@ -63,7 +63,7 @@ export const Scenario = ({
   title,
 }: {
   /** La rubrique du portail d'administration où retrouver le résultat. */
-  admin: string
+  admin?: string
   children: ReactNode
   code: string
   story: string
@@ -79,9 +79,11 @@ export const Scenario = ({
         <code>{code}</code>
       </pre>
     </details>
-    <p className="muted">
-      <Outside href={`/api/billing/admin#${admin}`}>Retrouver dans l’administration</Outside>
-    </p>
+    {admin ? (
+      <p className="muted">
+        <Outside href={`/api/billing/admin#${admin}`}>Retrouver dans l’administration</Outside>
+      </p>
+    ) : null}
   </section>
 )
 
