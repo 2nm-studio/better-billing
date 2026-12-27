@@ -18,7 +18,7 @@ const ALLOCATIONS: Readonly<Record<string, string>> = {
 
 type Values = Readonly<Record<string, unknown>>
 
-const _includedOf = (value: unknown): boolean | number | string => {
+const includedOf = (value: unknown): boolean | number | string => {
   if (value === true || value === 'true' || value === 'Activé') {
     return true
   }
