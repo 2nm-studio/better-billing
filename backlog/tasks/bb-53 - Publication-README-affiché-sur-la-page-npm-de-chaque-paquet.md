@@ -1,13 +1,13 @@
 ---
 id: BB-53
 title: 'Publication : README affiché sur la page npm de chaque paquet'
-status: Verification
+status: In Progress
 assignee: []
 created_date: '2026-12-27T19:07:08Z'
-updated_date: '2026-12-27T19:07:12Z'
+updated_date: '2026-12-27T21:15:08Z'
 field_updated_at:
-  status: '2026-12-27T19:07:12.136Z'
-  content: '2026-12-27T19:07:12.136Z'
+  status: '2026-12-27T21:15:08.518Z'
+  content: '2026-12-27T21:15:08.518Z'
 labels: []
 dependencies: []
 type: bug
@@ -19,6 +19,9 @@ workflow_history:
     from: In Progress
     status: Verification
     checked: {ac: [1]}
+  - at: '2026-12-27T21:15:08Z'
+    from: Verification
+    status: In Progress
 ---
 
 ## Description
@@ -32,3 +35,9 @@ npm affiche « This package does not have a README » pour les quatre paquets pu
 - [x] #1 L'archive de chaque paquet publié porte le champ readme dans son package.json
 - [ ] #2 La page npm de la prochaine version affiche le README
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Cause réelle : bogue du registre npm avec 'stage publish' (npm/cli#9405) : la fiche contient le README, la page ne l'affiche pas. embedReadme n'y changeait rien, retiré.
+<!-- SECTION:NOTES:END -->
