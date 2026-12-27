@@ -26,7 +26,9 @@ describe('apps/playground, sans la page de Billing', { tags: ['browser:fast'] },
     await expect(screen.getByText('À payer :', { exact: false })).toBeVisible()
     await screen.getByLabel('Référence donnée par votre banque').fill('VIR-H1')
     await screen.getByRole('button', "J'ai fait le virement").tap()
-    await expect(screen.getByText('Virement déclaré', { exact: false })).toBeVisible()
+    await expect(screen.getByRole('heading', 'Vérification en cours')).toBeVisible()
+    await screen.getByRole('button', 'Confirmer le paiement (côté clinique)').tap()
+    await expect(screen.getByRole('heading', 'Paiement reçu')).toBeVisible()
   })
 
   test('lets an attempt expire and be paid again', async ({ app, screen }) => {

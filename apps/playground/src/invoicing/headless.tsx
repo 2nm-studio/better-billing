@@ -2,7 +2,7 @@
 
 import { createBillingClient } from '@2nm-studio/better-billing/client'
 import type { SubmitEvent } from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { billing } from './billing.js'
 
 /** Les mêmes requêtes qu'un navigateur enverrait ; ici le serveur est dans la page. */
@@ -26,41 +26,54 @@ interface Session {
   readonly view: View
 }
 
+const amountOf = (minor: number, currency: string) =>
+  new Intl.NumberFormat('fr-FR', { currency, style: 'currency' }).format(minor)
+
+/** Les trois temps d'un virement, dans la même fenêtre. */
 const Transfer = ({
+  onConfirm,
   onDeclare,
   view,
 }: {
+  readonly onConfirm: () => Promise<void>
   readonly onDeclare: (event: SubmitEvent<HTMLFormElement>) => Promise<void>
   readonly view: View
 }) => {
   if (view.state === 'processing') {
     return (
-      <output className="result">
-        Virement déclaré. La facture sera réglée quand la clinique l'aura vérifié.
-      </output>
+      <>
+        <output>
+          <h3>Vérification en cours</h3>
+          <p>La clinique doit retrouver le virement sur son compte.</p>
+        </output>
+        <button onClick={onConfirm} type="button">
+          Confirmer le paiement (côté clinique)
+        </button>
+      </>
     )
   }
   const transfer = view.options.find(({ method }) => method.startsWith('bank_transfer'))
-  return transfer ? (
-    <>
-      <p>
-        <strong>
-          À payer :{' '}
-          {new Intl.NumberFormat('fr-FR', { currency: view.currency, style: 'currency' }).format(
-            view.dueMinor,
-          )}
-        </strong>
-      </p>
-      <p>{transfer.instructions?.value}</p>
-      <form onSubmit={onDeclare}>
-        <label>
-          Référence donnée par votre banque
-          <input name="reference" placeholder="Exemple : VIR-2026-0142" required type="text" />
-        </label>
-        <button type="submit">J'ai fait le virement</button>
-      </form>
-    </>
-  ) : null
+  if (view.dueMinor > 0 && transfer) {
+    return (
+      <>
+        <h3>À payer : {amountOf(view.dueMinor, view.currency)}</h3>
+        <p>{transfer.instructions?.value}</p>
+        <form onSubmit={onDeclare}>
+          <label>
+            Référence donnée par votre banque
+            <input name="reference" placeholder="Exemple : VIR-2026-0142" required type="text" />
+          </label>
+          <button type="submit">J'ai fait le virement</button>
+        </form>
+      </>
+    )
+  }
+  return (
+    <output className="received">
+      <h3>Paiement reçu</h3>
+      <p>La facture est réglée. Merci.</p>
+    </output>
+  )
 }
 
 export const HeadlessDemo = ({
@@ -69,9 +82,22 @@ export const HeadlessDemo = ({
   readonly create: () => Promise<{ readonly sessionId: string; readonly token: string }>
 }) => {
   const [session, setSession] = useState<Session>()
-  const open = async () => {
-    const { sessionId, token } = await create()
+  const [shown, setShown] = useState(false)
+  const attempt = useRef('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (shown) {
+      dialog.current?.showModal()
+    } else {
+      dialog.current?.close()
+    }
+  }, [shown])
+  const refresh = async ({ sessionId, token }: { sessionId: string; token: string }) => {
     setSession({ sessionId, token, view: await read(sessionId, token) })
+  }
+  const open = async () => {
+    await refresh(await create())
+    setShown(true)
   }
   const declare = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -84,7 +110,7 @@ export const HeadlessDemo = ({
     }
     const { sessionId, token, view } = session
     const reference = String(new FormData(event.currentTarget).get('reference'))
-    await remote.checkout.pay(
+    const paid = await remote.checkout.pay(
       {
         amountMinor: view.dueMinor,
         fields: { reference },
@@ -94,22 +120,39 @@ export const HeadlessDemo = ({
       },
       { token },
     )
-    setSession({ sessionId, token, view: await read(sessionId, token) })
+    attempt.current = paid.attemptId
+    await refresh(session)
+  }
+  const confirm = async () => {
+    if (!session) {
+      return
+    }
+    await billing.payments.manual.confirm({ attemptId: attempt.current })
+    await refresh(session)
   }
   return (
     <section>
       <h2>Payer depuis votre propre écran</h2>
       <p>
         Votre application peut se passer de la page de Billing et dessiner la sienne (« headless »).
-        Ici, Awa paie par virement : elle l'envoie depuis sa banque, puis donne sa référence pour
-        que la clinique le retrouve.
+        Ici, Awa paie par virement, sans quitter la page.
       </p>
       <p className="actions">
         <button onClick={open} type="button">
           Essayer avec une nouvelle facture
         </button>
+        {session && !shown ? (
+          <button onClick={() => setShown(true)} type="button">
+            Reprendre le paiement en cours
+          </button>
+        ) : null}
       </p>
-      {session ? <Transfer onDeclare={declare} view={session.view} /> : null}
+      <dialog className="checkout-dialog" onClose={() => setShown(false)} ref={dialog}>
+        {session ? <Transfer onConfirm={confirm} onDeclare={declare} view={session.view} /> : null}
+        <button className="quiet" onClick={() => setShown(false)} type="button">
+          Fermer
+        </button>
+      </dialog>
     </section>
   )
 }

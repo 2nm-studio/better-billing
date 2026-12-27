@@ -264,6 +264,48 @@ button:disabled {
   opacity: 0.5;
 }
 
+.checkout-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.35);
+}
+
+.checkout-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.checkout-dialog h3 {
+  margin-top: 0;
+}
+
+.checkout-dialog input[type="text"] {
+  width: 100%;
+}
+
+.checkout-dialog form,
+.checkout-dialog form label {
+  width: 100%;
+}
+
+.checkout-dialog .received {
+  display: block;
+  padding: 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.75rem;
+}
+
+.checkout-dialog button.quiet {
+  display: block;
+  margin-top: 1rem;
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--edge);
+}
+
 .pager {
   margin-top: 0.75rem;
 }
