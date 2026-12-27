@@ -104,8 +104,13 @@ const PAGE = { limit: 100, offset: 0 }
 const pageOf = <Item extends z.ZodType>(item: Item) => z.object({ rows: z.array(item) })
 
 export const plansOf = async (reading: Reading) => {
-  const found = await read(reading, 'subscriptions.listPlans', PAGE, pageOf(plan))
-  return found?.rows ?? []
+  const [found, offered] = await Promise.all([
+    read(reading, 'subscriptions.listPlans', PAGE, pageOf(plan)),
+    read(reading, 'subscriptions.listOffers', PAGE, pageOf(offer)),
+  ])
+  // Une offre écrit son propre plan, au même nom : il se lit dans les offres, pas au catalogue.
+  const own = new Set((offered?.rows ?? []).map((one) => one.plan.planId))
+  return (found?.rows ?? []).filter(({ planId }) => !own.has(planId))
 }
 
 export const planRow = (one: Plan): Row => ({
@@ -126,7 +131,7 @@ export const offersOf = async (reading: Reading): Promise<readonly Row[]> => {
     ...termsOf(one.plan),
     Validité: one.validUntil.slice(0, 10),
     État: OFFER_STATE[one.status],
-    _: { id: one.id, plan: one.plan.planId, ref: one.subscriber },
+    _: { id: one.id, ref: one.subscriber },
   }))
 }
 

@@ -400,7 +400,8 @@ export const simulate = async (
       if (day % 11 === 2) {
         await subscriber(world, plans)
       }
-      if (day === 4) {
+      // Assez récente pour que ses places soient encore ouvertes.
+      if (day === Math.max(days - 12, 0)) {
         await team(world, plans)
       }
       if (day % 7 === 0) {
