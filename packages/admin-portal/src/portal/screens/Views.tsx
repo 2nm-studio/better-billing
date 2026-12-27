@@ -1,3 +1,4 @@
+import {RowActions} from '../components/Actions'
 import {Label} from '@/components/ui/label'
 import {Input} from '@/components/ui/input'
 import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select'
@@ -14,7 +15,7 @@ import './clients-pagination.css'
 import './seat-meter.css'
 import React,{useState} from 'react'
 import {ArrowUpRight,ChevronLeft,ChevronRight,ChevronDown,Search,ArrowRight,ArrowLeft,Inbox,AlertCircle,Clock3,RefreshCw,TriangleAlert,Wallet} from 'lucide-react'
-import {db,t,date,day,money,pending,due,renew,allowed,names,ids,host,Row} from '../data/model'
+import {options,db,t,date,day,money,pending,due,renew,allowed,names,ids,host,Row} from '../data/model'
 export const go=(i:number,r?:Row,f='')=>location.hash=ids[i]+(r?'/'+(db[i].indexOf(r)+1):'')+(f?'?'+f:'')
 export function val(k:string,v:any,c='XAF'):any{
 if(v==null||v==='')return '—'
@@ -28,7 +29,7 @@ export function Details({r,c}:any){return <dl>{Object.entries(r).filter(([k,v])=
 export function State({s}:any){return <section className="box empty" role="status"><Inbox/><h2>{t(({vide:'Aucun résultat',chargement:'Chargement…',erreur:'Impossible de charger les données'} as Row)[s]||'Introuvable')}</h2>{s==='erreur'&&<Button variant="ghost" size="portal" onClick={()=>location.search=''}>{t('Réessayer')}</Button>}</section>}
 export function Table({i,rows,home=false}:any){
 const keys=home?['Client','Référence','Moyen','Date','Montant']:i===1?['Client','Libellé','Genre','Identifiant','E-mail']:i===10?['Nom','Prix','Rythme','Visibilité','État']:i===11?['Client','Plan','Prix','Validité','État']:i===12?['Client','Version','Quantité','Payé jusqu’au','État']:i===2?['Facture','Client','Reste dû','Échéance','État']:i===3?['Devis','Client','Total','Validité','État']:i===4?['Numéro','Genre','Facture','Total','Date']:i===5?['Reçu','Client','Montant','Disponible','Date']:i===6?['Client','Montant','Moyen','Référence','Déclaration','État']:i===19?['Numéro','Client','Montant','Moyen de remboursement','Date']:Object.keys(db[i].at(-1)||rows[0]).filter(k=>k!=='Devise'&&typeof (db[i].at(-1)||rows[0])[k]!=='object').slice(0,6)
-return <div className="scroll"><DataTable><TableHeader><TableRow>{keys.map(k=><TableHead key={k} className={k==='Montant'?'right':''}>{t(i===1&&k==='Client'?'Nom':i===1&&k==='Libellé'?'Type':k)}</TableHead>)}<TableHead/></TableRow></TableHeader><TableBody>{rows.map((r:Row,n:number)=><TableRow data-od-id={'row-'+ids[i]+'-'+n} key={n} onClick={()=>go(i,r)}>{keys.map((k,j)=><TableCell key={k} className={k==='Montant'?'right strong':''}>{!j?<Button variant="ghost" size="portal" className="name">{k==='Client'&&<span className={'avatar a'+n%4}>{r.Client?.split(' ').map((x:string)=>x[0]).join('').slice(0,2)}</span>}{val(k,r[k],r.Devise)}</Button>:val(k,r[k],r.Devise)}</TableCell>)}<TableCell><ChevronRight size={16}/></TableCell></TableRow>)}</TableBody></DataTable></div>}
+return <div className="scroll"><DataTable><TableHeader><TableRow>{keys.map(k=><TableHead key={k} className={k==='Montant'?'right':''}>{t(i===1&&k==='Client'?'Nom':i===1&&k==='Libellé'?'Type':k)}</TableHead>)}<TableHead/></TableRow></TableHeader><TableBody>{rows.map((r:Row,n:number)=><TableRow data-od-id={'row-'+ids[i]+'-'+n} key={n} onClick={()=>go(i,r)}>{keys.map((k,j)=><TableCell key={k} className={k==='Montant'?'right strong':''}>{!j?<Button variant="ghost" size="portal" className="name">{k==='Client'&&<span className={'avatar a'+n%4}>{r.Client?.split(' ').map((x:string)=>x[0]).join('').slice(0,2)}</span>}{val(k,r[k],r.Devise)}</Button>:val(k,r[k],r.Devise)}</TableCell>)}<TableCell className="row-end">{options(i,r).length>0&&<RowActions items={options(i,r)} run={a=>window.dispatchEvent(new CustomEvent('row-action',{detail:{a,i,r}}))}/>}<ChevronRight size={16}/></TableCell></TableRow>)}</TableBody></DataTable></div>}
 function PageNumbers({page,total,jump}:{page:number,total:number,jump:(n:number)=>void}){
 const start=Math.max(1,Math.min(page-1,total-4))
 return <>{Array.from({length:total},(_,n)=>{

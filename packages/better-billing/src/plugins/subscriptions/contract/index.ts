@@ -65,6 +65,25 @@ export const listPublicPlans = subscriptionsApi.query('listPublicPlans', {
   output: planVersions,
 })
 
+export const listPlans = subscriptionsApi.query('listPlans', {
+  title: 'Lister tous les plans',
+  tag: 'plans',
+  input: planPage,
+  output: planVersions,
+})
+
+export const listOffers = subscriptionsApi.query('listOffers', {
+  title: 'Lister les offres',
+  tag: 'offers',
+  input: planPage,
+  output: z.object({
+    limit: z.number(),
+    offset: z.number(),
+    rows: z.array(offer),
+    total: z.number(),
+  }),
+})
+
 export const getDefaultPlan = subscriptionsApi.query('getDefaultPlan', {
   title: 'Lire le plan d’un nouveau client',
   tag: 'plans',

@@ -80,6 +80,7 @@ export const checkout = <
     contracts.cancelSession,
     contracts.resolve,
     contracts.get,
+    contracts.listSessions,
     contracts.pay,
     contracts.document,
     contracts.regenerateDocument,
@@ -132,6 +133,10 @@ export const checkout = <
     },
     optional: [getInvoice, settlementOfPayment, getDocument, produceDocument, getBrand],
     queries: {
+      listSessions: {
+        access: { action: 'checkout.list' },
+        handler: async (ctx, input) => await sessions.listSessions(ctx, input),
+      },
       document: {
         access: own('checkout.document'),
         handler: async (ctx, input) => {

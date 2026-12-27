@@ -32,7 +32,7 @@ import { deliverInvoice, deliverReceipt, produces } from './internal/delivery.js
 import type { InvoicingOptions } from './internal/settings.js'
 import { checkOptions } from './internal/settings.js'
 import { load } from './internal/store.js'
-import { issueAdjustment } from './internal/use-cases/adjustment.js'
+import { issueAdjustment, listAdjustments } from './internal/use-cases/adjustment.js'
 import { getDocument, produceDocument, producePending } from './internal/use-cases/document.js'
 import type { concernedBy } from './internal/use-cases/invoice.js'
 import {
@@ -340,6 +340,10 @@ const build = <const Required extends readonly Dependency[], const Schema extend
           action: 'invoicing.listSettlements',
         },
         handler: async (ctx, input) => await listSettlements(ctx, input),
+      },
+      listAdjustments: {
+        access: { action: 'invoicing.list' },
+        handler: async (ctx, input) => await listAdjustments(ctx, input),
       },
       listRefunds: {
         http: { method: 'POST' },

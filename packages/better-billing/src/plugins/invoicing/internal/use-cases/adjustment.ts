@@ -178,3 +178,23 @@ export const issueAdjustment = async (
   })
   return await view(ctx.db, adjustmentId, state.currency)
 }
+
+export const listAdjustments = async (
+  ctx: { readonly db: DbReader },
+  { limit, offset }: { readonly limit: number; readonly offset?: number | undefined },
+) => {
+  const rows = await ctx.db.list(adjustmentsTable, {
+    limit,
+    offset: offset ?? 0,
+    sortBy: { direction: 'desc', field: 'issuedAt' },
+  })
+  return rows.map(({ id, invoiceId, issuedAt, kind, number, reason, totalMinor }) => ({
+    adjustmentId: id,
+    invoiceId,
+    issuedAt,
+    kind,
+    number,
+    reason,
+    totalMinor,
+  }))
+}

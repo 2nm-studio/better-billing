@@ -159,6 +159,15 @@ describe('the admin portal', () => {
     })
   })
 
+  it('says which field a gesture is missing instead of failing', async () => {
+    const { post } = await shop(() => true)
+
+    const answer = await post({ action: 'createProduct', values: {} }, SITE)
+
+    expect(answer.status).toBe(422)
+    await expect(answer.json()).resolves.toMatchObject({ message: expect.stringContaining('Clé') })
+  })
+
   it('refuses a gesture from another site, or not allowed', async () => {
     const { post } = await shop(({ action }) => action !== 'catalog.manage')
 

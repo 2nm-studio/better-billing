@@ -16,3 +16,12 @@ if(!items.length)return null
  return <DropdownMenuItem key={a} data-od-id={'action-'+a} onClick={()=>run(a)}><ItemIcon/>{t(titles[a]||actions[a][0])}</DropdownMenuItem>
  })}</DropdownMenuContent></DropdownMenu>}
  </div>}
+
+// Depuis la liste : agir sur une ligne sans ouvrir sa fiche.
+export function RowActions({items,run}:{items:string[],run:(a:string)=>void}){
+ return <span onClick={e=>e.stopPropagation()}><DropdownMenu modal={false}>
+ <DropdownMenuTrigger className="row-more" aria-label={t('Actions sur la ligne')}><Ellipsis/></DropdownMenuTrigger>
+ <DropdownMenuContent align="end" className="portal-menu">{items.map(a=>{
+ const ItemIcon=icons[a]||FileText
+ return <DropdownMenuItem key={a} data-od-id={'row-action-'+a} onClick={()=>run(a)}><ItemIcon/>{t(titles[a]||actions[a][0])}</DropdownMenuItem>
+ })}</DropdownMenuContent></DropdownMenu></span>}

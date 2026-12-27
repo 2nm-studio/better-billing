@@ -119,6 +119,26 @@ export const get = checkoutApi.query('get', {
   input: session,
   output: sessionView,
 })
+export const listSessions = checkoutApi.query('listSessions', {
+  title: 'Lister les liens de paiement',
+  input: z.object({
+    limit: z.number().int().min(1).max(100).default(50),
+    offset: z.number().int().min(0).default(0),
+  }),
+  output: z.array(
+    z.object({
+      amountMinor: z.number(),
+      cancelledAt: z.string().nullable(),
+      createdAt: z.string(),
+      currency,
+      expiresAt: z.string(),
+      partial: z.boolean(),
+      payer: z.object({ id: z.string(), type: z.string() }),
+      sessionId: z.string(),
+      target: z.object({ id: z.string(), type: z.string() }),
+    }),
+  ),
+})
 export const pay = checkoutApi.command('pay', {
   effect: 'money',
   title: 'Payer',

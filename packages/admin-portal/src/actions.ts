@@ -1,5 +1,5 @@
 /** Un bouton d'un écran devient une fonction de Billing, au nom de la personne. */
-import { AccessError, BillingError } from '@2nm-studio/better-billing/core'
+import { AccessError, BillingError, ValidationError } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
 import type { Ref } from './context.js'
 import { minor } from './context.js'
@@ -133,11 +133,11 @@ const idOf = (name: string) => z.object({ [name]: z.string() })
 
 type Gesture = (acting: Acting, request: Asked) => Promise<Done>
 
-const onInvoice =
-  (operation: string): Gesture =>
+const issuing =
+  (operation: string, idName: 'invoiceId' | 'quoteId', screen: string): Gesture =>
   async (acting, request) => {
-    await acting.call(operation, { invoiceId: rowId(request) })
-    return { id: rowId(request), screen: 'factures' }
+    await acting.call(operation, { idempotencyKey: request.key, [idName]: rowId(request) })
+    return { id: rowId(request), screen }
   }
 
 const onQuote =
@@ -270,10 +270,10 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
     await acting.call('invoicing.discardQuote', { quoteId: rowId(request) })
     return { screen: 'devis' }
   },
-  issue: onInvoice('invoicing.issue'),
+  issue: issuing('invoicing.issue', 'invoiceId', 'factures'),
   issueCreditNote: adjust('invoicing.issueCreditNote'),
   issueDebitNote: adjust('invoicing.issueDebitNote'),
-  issueQuote: onQuote('invoicing.issueQuote'),
+  issueQuote: issuing('invoicing.issueQuote', 'quoteId', 'devis'),
   produceDocument: async (acting, request) => {
     const type = request.values.Document === 'quote' ? 'quote' : 'invoice'
     const made = z
@@ -407,7 +407,11 @@ export const perform = async (acting: Acting, request: Asked): Promise<Response>
     if (error instanceof AccessError) {
       return Response.json({ code: error.code, message: error.message }, { status: 404 })
     }
-    if (error instanceof BillingError || error instanceof z.ZodError) {
+    if (
+      error instanceof BillingError ||
+      error instanceof ValidationError ||
+      error instanceof z.ZodError
+    ) {
       return Response.json({ message: error.message }, { status: 422 })
     }
     throw error

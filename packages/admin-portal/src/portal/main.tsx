@@ -21,8 +21,8 @@ import './tokens.css'
 import './portal.css'
 const icons=[LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Undo2]
 function App(){
-const [hash,H]=useState(location.hash),[dark,D]=useState(host.theme==='Nuit'),[top,T]=useState(host.layout==='Bandeau'),[menu,M]=useState(false),[action,X]=useState(''),[tick,U]=useState(0)
-useEffect(()=>{window.addEventListener('ready',()=>U(x=>x+1));window.onhashchange=()=>{H(location.hash);M(false);X('');window.scrollTo(0,0)}},[])
+const [hash,H]=useState(location.hash),[dark,D]=useState(host.theme==='Nuit'),[top,T]=useState(host.layout==='Bandeau'),[menu,M]=useState(false),[action,X]=useState(''),[line,R]=useState<{i:number,r:any}>(),[tick,U]=useState(0)
+useEffect(()=>{window.addEventListener('ready',()=>U(x=>x+1));window.addEventListener('row-action',(e:any)=>{R({i:e.detail.i,r:e.detail.r});X(e.detail.a)});window.onhashchange=()=>{H(location.hash);M(false);X('');R(undefined);window.scrollTo(0,0)}},[])
 const [path,f]=hash.slice(1).split('?'),[key,id]=path.split('/'),i=ids.indexOf(key||'accueil'),r=db[i]?.[Number(id)-1],s=!allowed(i)||i<0||id&&!r?'refus':new URLSearchParams(location.search).get('etat'),buttons=s?[]:r?options(i,r):i===4?['issueCreditNote','issueDebitNote'].filter(a=>allowed(2)&&db[2].some(x=>options(2,x).includes(a))):(create[i]||'').split(' ').filter(a=>a&&can(a))
 const brand=<div className="brand" data-od-id={top?"horizontal-brand":"sidebar-brand"} style={{background:'var(--surface)',borderBottom:'1px solid var(--border)',padding:'10px 18px',lineHeight:1.2}}>
  {host.logo?<img src={host.logo} alt="" style={{flexShrink:0}}/>:<Building2 aria-hidden="true" style={{width:32,height:32,padding:6,borderRadius:8,background:'var(--ink)',color:'var(--surface)'}}/>}
@@ -58,5 +58,5 @@ return <div className={'app ' +(dark?'night ':'')+(top?'top ':'')+(menu?'open':'
   </section>
 )
 return allowed(j)&&<section key={j} className="box"><header><h2>{t(names[j])}</h2></header>{rows.length?<Table i={j} rows={rows}/>:<p className="inline-empty">Aucun élément associé.</p>}</section>})}</>}
-</article></main>{action&&<Form a={action} r={r} i={i} close={()=>{X('');U(tick+1)}}/>}</div>}
+</article></main>{action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
 createRoot(document.getElementById('root')!).render(<App/>)

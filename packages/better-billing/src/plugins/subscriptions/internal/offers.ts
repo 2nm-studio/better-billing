@@ -168,3 +168,12 @@ export const subscriberOfOffer = async (ctx: QueryContext, offerId: string) =>
 
 export const subscriberOf = async (ctx: QueryContext, subscriptionId: string) =>
   (await ctx.db.find(subscriptionRows, { id: subscriptionId }))?.subscriber ?? null
+
+export const listOffers = async (
+  ctx: QueryContext,
+  { limit, offset }: { readonly limit: number; readonly offset: number },
+) => {
+  const found = await ctx.db.list(offers, { limit, offset })
+  const rows = await Promise.all(found.map(async (row) => await offerView(ctx.db, row, ctx.now())))
+  return { limit, offset, rows, total: await ctx.db.count(offers) }
+}

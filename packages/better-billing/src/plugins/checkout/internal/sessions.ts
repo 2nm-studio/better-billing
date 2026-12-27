@@ -360,3 +360,26 @@ export const documentOfSession = async (
   }
   return { id, type }
 }
+
+/** Ce que l'équipe voit des liens : jamais le jeton. */
+export const listSessions = async (
+  ctx: Reading,
+  { limit, offset }: { readonly limit: number; readonly offset: number },
+) => {
+  const found = await ctx.db.list(sessions, {
+    limit,
+    offset,
+    sortBy: { direction: 'desc', field: 'createdAt' },
+  })
+  return found.map((row) => ({
+    amountMinor: row.amountMinor,
+    cancelledAt: row.cancelledAt ?? null,
+    createdAt: row.createdAt,
+    currency: row.currency,
+    expiresAt: row.expiresAt,
+    partial: Boolean(row.partial),
+    payer: payerOf(row),
+    sessionId: row.id,
+    target: targetOf(row),
+  }))
+}

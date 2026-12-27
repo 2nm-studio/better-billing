@@ -353,3 +353,22 @@ export const listPublicPlans = async (
   )
   return { limit, offset, rows, total: await ctx.db.count(plans, onSale) }
 }
+
+/** Tous les plans, archivés et privés compris : pour l'équipe. */
+export const listPlans = async (
+  ctx: QueryContext,
+  { limit, offset }: { readonly limit: number; readonly offset: number },
+) => {
+  const found = await ctx.db.list(plans, {
+    limit,
+    offset,
+    sortBy: { direction: 'asc', field: 'createdAt' },
+  })
+  const versioned = await Promise.all(
+    found.map(async (plan) => {
+      const version = await latestVersion(ctx.db, plan.id)
+      return version ? [await versionView(ctx.db, plan, version)] : []
+    }),
+  )
+  return { limit, offset, rows: versioned.flat(), total: await ctx.db.count(plans) }
+}

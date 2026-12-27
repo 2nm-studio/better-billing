@@ -60,3 +60,9 @@ dl>div:has(dl){grid-column:1/-1;border-top:1px solid var(--border)}dd dl,fieldse
  .toolbar .breadcrumbs{order:1;flex:1 0 100%;flex-wrap:wrap;gap:0 5px;padding-bottom:4px}
  .toolbar .breadcrumbs strong{display:block}
 }
+
+/* Le menu d'une ligne, à côté de son chevron. */
+.row-end{width:1%;white-space:nowrap;text-align:right}
+.row-end>svg{display:inline-block;vertical-align:middle;margin-left:6px}
+.app .row-more{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:8px;vertical-align:middle;color:var(--muted)}
+.app .row-more:is(:hover,[aria-expanded=true]){background:var(--soft);color:var(--ink)}

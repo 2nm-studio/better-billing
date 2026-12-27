@@ -34,7 +34,7 @@ const unit=cadence?cadence[2][0].toUpperCase()+cadence[2].slice(1).toLowerCase()
 const reviewLabel=offer?'Vérifier l’offre':'Vérifier le plan'
 const [step,setStep]=useState(first)
 const stages=[...(offer?['Offre']:[]),'Produits','Fonctionnalités','Tarification']
-const [title,fields]=actions[a],[review,R]=useState<Row>(),[error,E]=useState(''),[link,L]=useState(''),[copied,C]=useState(false)
+const [title,fields]=actions[a],bare=!fields.length,[review,R]=useState<Row|undefined>(()=>bare?{v:{},ls:[],ps:[],k:crypto.randomUUID()}:undefined),[error,E]=useState(''),[link,L]=useState(''),[copied,C]=useState(false)
 const [products,P]=useState<Row[]>(r?.Produits||[{}]),[partial,B]=useState(''),[details,D]=useState(false)
 const plans=db[10].filter(x=>x.État==='Actif').map(x=>x.Nom+' · '+x.Version)
 const selects:Row={Genre:['Bien','Service'],Type:['Activation','Capacité','Consommable','Valeur'],Visibilité:['Public','Privé'],Attribution:['Manuelle','Automatique'],Réattribution:['Libre','Fin de période'],'Abonnés actuels':['Conserver la version','Migrer au renouvellement'],'Par place':['Oui','Non'],Rythme:['Jour','Semaine','Mois','Année'],Plan:plans,Workflow:db[16].map(x=>x.Workflow),Partiel:['Libre','Échéances'],Partage:['Par place','Places mises en commun','Par client'],'Remise à zéro':['Jour','Semaine','Mois','Année'],'Moyen de remboursement':['Espèces','Mobile Money','Virement','Autre']}
@@ -119,7 +119,7 @@ close();go(result.target,result.row)
 }).catch((err:Error)=>E(err.message))}
 const ordered=order(a,fields)
 let controls=plan?[]:ordered.map(field)
-const back=()=>{E('');if(review)R(undefined);else if(plan&&step>first)setStep(step-1);else close()}
+const back=()=>{E('');if(review&&!bare)R(undefined);else if(plan&&step>first)setStep(step-1);else close()}
 React.useLayoutEffect(()=>{
  if(!plan)return
  const heading=document.querySelector<HTMLElement>('.plan-heading')
@@ -127,7 +127,7 @@ React.useLayoutEffect(()=>{
  heading?.focus({preventScroll:true})
 },[step,review,plan])
 const renderGroup=(keys:string[])=>ordered.filter(x=>keys.includes(x.replace('?',''))).map(x=><React.Fragment key={x}>{field(x)}</React.Fragment>)
-const footerNode=<>{error&&<p role="alert" className="error">{error}</p>}{!link&&<footer data-od-id={a==='publishPlanVersion'?'plan-version-actions':'form-actions'}><Button variant="ghost" size="portal" type="button"  className="secondary" onClick={back}>{t(review||plan&&step>first?'Retour':'Annuler')}</Button><Button variant="ghost" size="portal" type="submit" className="primary">{t(review?'Confirmer':plan&&step===2?reviewLabel:'Continuer')}</Button></footer>}</>
+const footerNode=<>{error&&<p role="alert" className="error">{error}</p>}{!link&&<footer data-od-id={a==='publishPlanVersion'?'plan-version-actions':'form-actions'}><Button variant="ghost" size="portal" type="button"  className="secondary" onClick={back}>{t(review&&!bare||plan&&step>first?'Retour':'Annuler')}</Button><Button variant="ghost" size="portal" type="submit" className="primary">{t(review?'Confirmer':plan&&step===2?reviewLabel:'Continuer')}</Button></footer>}</>
 return <AppDialog open noValidate={plan} className={plan?"plan-dialog":undefined} onClose={close} title={t(title)} onSubmit={submit} footer={footerNode}>
 {link?<div className="review"><p>{t('Ce lien ne sera plus affiché après fermeture.')}</p><p>{link}</p><Button variant="ghost" size="portal" className="primary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(link);C(true)}catch{E(t('Sélectionnez le lien pour le copier.'))}}}>{t(copied?'Copié':'Copier le lien')}</Button></div>:<>
 {r&&<div className="review">{[Object.values(r)[0],r.Référence,r.Montant&&new Intl.NumberFormat('fr').format(r.Montant)+' '+r.Devise].filter(Boolean).join(' · ')}</div>}

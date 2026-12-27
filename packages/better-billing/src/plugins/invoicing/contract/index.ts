@@ -395,6 +395,25 @@ export const listRefunds = invoicingApi.query('listRefunds', {
   }),
   output: z.array(RefundView),
 })
+export const listAdjustments = invoicingApi.query('listAdjustments', {
+  title: 'Lister les avoirs et les débits',
+  tag: 'invoices',
+  input: z.object({
+    limit: z.number().int().positive().max(MAX_PAGE),
+    offset: z.number().int().min(0).optional(),
+  }),
+  output: z.array(
+    z.object({
+      adjustmentId: Text,
+      invoiceId: Text,
+      issuedAt: Text,
+      kind: z.enum(['credit', 'debit']),
+      number: Text,
+      reason: Text,
+      totalMinor: Amount,
+    }),
+  ),
+})
 export const RefundRecorded = invoicingApi.event('RefundRecorded', {
   title: 'Remboursement enregistré',
   tag: 'refunds',
@@ -412,6 +431,7 @@ export const RefundRecorded = invoicingApi.event('RefundRecorded', {
 export const invoicingContract = invoicingApi.define([
   recordRefund,
   listRefunds,
+  listAdjustments,
   RefundRecorded,
   createDraft,
   updateDraft,

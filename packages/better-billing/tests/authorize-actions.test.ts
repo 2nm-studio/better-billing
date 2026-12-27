@@ -51,6 +51,7 @@ const typed: Record<Action, true> = {
   'checkout.create': true,
   'checkout.document': true,
   'checkout.get': true,
+  'checkout.list': true,
   'checkout.pay': true,
   'directory.read': true,
   'directory.search': true,
