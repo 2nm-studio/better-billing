@@ -1,4 +1,5 @@
 /** Une page qu'un plugin sert lui-même, calculée depuis le registre. */
+import type { Answer, Question } from './access.js'
 import type { Registry } from './create-billing.js'
 
 export interface PageRequest {
@@ -17,21 +18,45 @@ export interface PageResponse {
   readonly headers?: Readonly<Record<string, string>> | undefined
 }
 
+/** Les fonctions, au nom de celui qui demande la page : `authorize` s'applique à chacune. */
+export interface ServedBilling {
+  /** Une fonction par son nom, `invoicing.list` ; refusée, elle lève `AccessError`. */
+  readonly call: (operation: string, input: unknown) => Promise<unknown>
+  readonly can: (questions: readonly Question[]) => Promise<readonly Answer[]>
+}
+
+/** Une page servie sur requête : écrans rendus sur le serveur, formulaires. */
+export interface ServedRequest extends PageRequest {
+  /** L'adresse de la page, sans barre finale : ce qui précède `rest`. */
+  readonly address: string
+  readonly billing: ServedBilling
+  readonly request: Request
+}
+
 /**
  * Une page est gardée par une action, ou publique. Publique, elle est servie à
  * n'importe qui : elle ne doit rien contenir de privé.
  */
-export type PageDefinition = (
-  | {
-      /** L'action que la politique doit couvrir. */
-      readonly action: string
-      readonly public?: never
-    }
-  | { readonly action?: never; readonly public: true }
-) & {
+export type PageDefinition = {
   /** Sous l'adresse du plugin ; le nom de la page si absent, vide pour la racine, `*` à la fin pour tout ce qui suit. */
   readonly path?: string | undefined
-  readonly respond: (request: PageRequest) => PageResponse
-}
+} & (
+  | ((
+      | {
+          /** L'action que la politique doit couvrir. */
+          readonly action: string
+          readonly public?: never
+        }
+      | { readonly action?: never; readonly public: true }
+    ) & { readonly respond: (request: PageRequest) => PageResponse; readonly serve?: never })
+  | {
+      /** Toujours gardée : elle agit au nom de l'appelant. */
+      readonly action: string
+      readonly public?: never
+      readonly respond?: never
+      /** Répond à `GET` et à `POST`. */
+      readonly serve: (request: ServedRequest) => Promise<Response>
+    }
+)
 
 export type Pages = Readonly<Record<string, PageDefinition>>

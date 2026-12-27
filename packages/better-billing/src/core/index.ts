@@ -85,7 +85,14 @@ export type {
 export type { Accept, Accepted, PublicAddress, RawRequest } from './http/accept.js'
 export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
-export type { PageDefinition, PageRequest, PageResponse, Pages } from './pages.js'
+export type {
+  PageDefinition,
+  PageRequest,
+  PageResponse,
+  Pages,
+  ServedBilling,
+  ServedRequest,
+} from './pages.js'
 export type { Context, Instance, Listener, MountOptions, Plugin, QueryContext } from './plugin.js'
 export { definePlugin, on } from './plugin.js'
 export type {

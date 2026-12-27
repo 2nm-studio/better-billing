@@ -3,8 +3,8 @@ title: Admin portal
 description: L'interface d'exploitation, montée sur votre serveur, sans compte ni session à elle.
 ---
 
-<Status title="Proposé">
-Page à valider. Rien n'est codé. Le portail est rendu côté serveur, dans son propre paquet ; il demande un ajout au cœur, décrit plus bas, qui attend votre accord.
+<Status title="Validé, en cours">
+Le portail est rendu et servi par Billing, livré compilé dans son paquet. Vous ne donnez aucune adresse au navigateur : `basePath` et `relativePath` se règlent sur le serveur, comme pour la page de paiement.
 </Status>
 
 ## Ce que fait cette partie
@@ -33,24 +33,12 @@ createBilling({
 app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
 ```
 
-## Deux paquets à part
-
+## Un paquet à part
 | Paquet | Contient |
 | --- | --- |
-| `@2nm-studio/better-billing-admin-portal` | le plugin `adminPortal`, ses écrans, ses calculs |
-| `@2nm-studio/better-billing-checkout-portal` | la page de paiement, aujourd'hui dans le paquet principal |
+| `@2nm-studio/better-billing-admin-portal` | le plugin `adminPortal`, ses écrans, ses calculs, compilés avec React |
 
-Non installé, un portail ne pèse rien : ni sur le serveur, ni dans le navigateur. On ne s'en remet pas au tree shaking. React est compilé dans ces paquets ; votre application n'installe ni React ni routeur.
-
-La page de paiement se branche sur `checkout`, qui continue de fabriquer le lien :
-
-```ts
-import { hostedCheckout } from '@2nm-studio/better-billing-checkout-portal';
-
-checkout({ portal: hostedCheckout() }); // or page: '/pay' for your own screen
-```
-
-Sans `portal` ni `page`, `createHostedSession` est refusé avec un message qui nomme le paquet.
+Non installé, le portail ne pèse rien, ni sur le serveur ni dans le navigateur. Votre application n'installe ni React ni routeur. La page de paiement ne change pas : elle reste servie par `checkout`.
 
 ## Vocabulaire
 
@@ -249,7 +237,7 @@ Un proxy qui retire un début d'adresse avant votre serveur casse ce calcul : `b
 | Quoi | Adresse | Réglage |
 | --- | --- | --- |
 | Admin portal | `/api/billing/admin` | `relativePath`, `basePath` |
-| Checkout | `/api/billing/checkout` | de même |
+| Page de paiement | `/api/billing/checkout` | de même |
 
 Un seul mécanisme d'adresses : les pages sont à côté des fonctions de leur plugin.
 
@@ -270,23 +258,26 @@ authorize: async ({ caller, action }) => {
 
 `admin.open` ouvre le portail. Chaque écran appelle ensuite ses fonctions au nom de l'appelant : une action refusée n'affiche pas son bouton.
 
-## Un ajout au cœur, à décider
-
-**Une page servie sur requête.** Aujourd'hui une page rend un contenu d'après le registre seul, en lecture, sans savoir qui appelle. Le rendu serveur demande la requête, l'appelant et ses fonctions, et les envois de formulaire.
+## Ce que le cœur ajoute
+**Une page servie sur requête.** Une page ordinaire rend un contenu d'après le registre seul, sans savoir qui appelle. Le portail reçoit la requête, l'appelant et ses fonctions, et les envois de formulaire.
 
 ```ts
 pages: {
   app: {
     action: 'admin.open',
     path: '*',
-    methods: ['GET', 'POST'],
-    serve: ({ request, basePath, billing }) => render(request, { basePath, billing }),
-    // billing: the server functions, already bound to the caller
+    // GET and POST; billing is already bound to the caller
+    serve: ({ request, rest, basePath, billing }) => render(request, { rest, basePath, billing }),
   },
 }
 ```
 
-Sans lui : un second point d'entrée à monter vous-même, à côté de `$handler`.
+| Protection | Règle |
+| --- | --- |
+| accès | pas d'appelant : 401 ; `authorize` refuse `admin.open` : 404 |
+| envoi de formulaire | l'en-tête `Origin` est obligatoire, et doit être le vôtre ou un site de `trustedOrigins` |
+| cache | `no-store` par défaut |
+| fonctions | chaque appel passe de nouveau par `authorize` |
 
 ## Les statistiques
 

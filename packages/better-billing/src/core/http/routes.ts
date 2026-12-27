@@ -44,6 +44,8 @@ export interface Route {
   readonly page?: boolean | undefined
   /** Le préfixe, puis le chemin. */
   readonly segments: readonly Segment[]
+  /** Une page servie sur requête : elle lit la requête elle-même. */
+  readonly served?: boolean | undefined
   /** Accepte tout ce qui suit les morceaux. */
   readonly wildcard?: boolean | undefined
 }

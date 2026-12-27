@@ -13,7 +13,7 @@ type Sent = Readonly<Record<string, string>>
 /** Le document que servirait `openapi()`, calculé sans serveur ni appelant. */
 export const documentFrom = async ({ $registry }: Loaded): Promise<string> => {
   const page = openapi().pages.document
-  if (!page) {
+  if (!page?.respond) {
     throw new Error('the OpenAPI document cannot be built')
   }
   const { body } = await page.respond({ basePath: '', registry: $registry, rest: '' })

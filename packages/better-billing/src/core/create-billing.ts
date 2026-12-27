@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { AccessRule, Answer, Authorize, Question, Ref } from './access.js'
 import { AccessError, admission, foresee, isRef } from './access.js'
 import type { Mount, PublishedAddress, Receiver } from './addresses.js'
@@ -43,8 +44,8 @@ import { trackerOf } from './hooks.js'
 import type { HttpHandler, HttpOptions, OpenedOperation } from './http/handler.js'
 import { basePathOf, httpHandler } from './http/handler.js'
 import type { HttpMethod, HttpRoute } from './http/routes.js'
-import { mountedAt, pageRouteOf, prefixOf, routeOf } from './http/routes.js'
-import type { PageRequest } from './pages.js'
+import { isRecord, mountedAt, pageRouteOf, prefixOf, routeOf } from './http/routes.js'
+import type { PageRequest, PageResponse, ServedBilling, ServedRequest } from './pages.js'
 import type { Call, Handler, Plugin } from './plugin.js'
 import { resolveRepository } from './repository.js'
 import type { InferInput, InferOutput } from './schema.js'
@@ -255,54 +256,123 @@ const warnMoved = (mounts: readonly string[]): void => {
 const openedPages = (
   plugins: readonly Plugin[],
   guard: Guard_,
-  request: (rest: string) => PageRequest,
+  {
+    request,
+    served,
+  }: {
+    readonly request: (rest: string) => PageRequest
+    readonly served: (caller: Ref, metadata: Metadata | undefined) => ServedBilling
+  },
   track: Track,
 ): readonly OpenedOperation[] =>
   plugins.flatMap((plugin) =>
-    Object.entries(plugin.pages).map(([name, page]) => {
-      const { action, path = name, respond } = page
+    Object.entries(plugin.pages).flatMap(([name, page]) => {
+      const { action, path = name } = page
       const { id } = plugin.contract
       const check =
         action === undefined ? undefined : guard(`${id}.${name}`, () => null, { action })
+      const route = pageRouteOf(id, name, path)
+      const about = { kind: 'page', operation: `${id}.${name}`, origin: 'caller' } as const
       const serve = async (
         input: unknown,
         caller: Ref | null | undefined,
         accepted: () => void,
         metadata?: Metadata,
       ) =>
-        await track(
-          {
-            actor: authorOf(caller),
-            effect: 'read',
-            kind: 'page',
-            metadata,
-            operation: `${id}.${name}`,
-            origin: 'caller',
-          },
-          async () => {
-            accepted()
-            await check?.(caller, null)
-            const { body, cache, contentType, headers } = respond(request(String(input ?? '')))
-            return new Response(body, {
-              headers: {
-                'cache-control':
-                  cache === 'immutable' ? 'private, max-age=31536000, immutable' : 'no-store',
-                'content-type': contentType,
-                ...headers,
-              },
+        await track({ ...about, actor: authorOf(caller), effect: 'read', metadata }, async () => {
+          accepted()
+          await check?.(caller, null)
+          if (page.serve) {
+            return await answerServed(page.serve, input, {
+              caller,
+              metadata,
+              request,
+              served,
             })
-          },
-        )
-      return {
+          }
+          return answerPage(page.respond(request(String(input ?? ''))))
+        })
+      const opened = {
         anyone: page.public
           ? async (input: unknown, accepted: () => void, metadata?: Metadata) =>
               await serve(input, null, accepted, metadata)
           : undefined,
-        route: pageRouteOf(id, name, path),
+        route,
         run: serve,
       }
+      if (!page.serve) {
+        return [opened]
+      }
+      return (['GET', 'POST'] as const).map((method) => ({
+        ...opened,
+        route: { ...route, method, served: true },
+      }))
     }),
   )
+
+const TRAILING_SLASHES = /\/+$/u
+
+const answerPage = ({ body, cache, contentType, headers }: PageResponse): Response =>
+  new Response(body, {
+    headers: {
+      'cache-control': cache === 'immutable' ? 'private, max-age=31536000, immutable' : 'no-store',
+      'content-type': contentType,
+      ...headers,
+    },
+  })
+
+/** `invoicing.list`, `payments.manual.confirm` : le nom tel que le registre l'écrit. */
+const servedBy = (facadeOf: ReturnType<Billing<[]>['$as']>): ServedBilling => ({
+  call: async (operation, input) => {
+    let found: unknown = facadeOf
+    for (const name of operation.split('.')) {
+      found = isRecord(found) && Object.hasOwn(found, name) ? found[name] : undefined
+    }
+    if (typeof found !== 'function') {
+      throw new AccessError()
+    }
+    return await Reflect.apply(found, undefined, [input])
+  },
+  can: facadeOf.can,
+})
+
+const servedInput = z.object({ request: z.instanceof(Request), rest: z.string() })
+
+/** La page voit sa propre adresse, et les fonctions au nom de l'appelant. */
+const answerServed = async (
+  serve: (request: ServedRequest) => Promise<Response>,
+  input: unknown,
+  {
+    caller,
+    metadata,
+    request: pageOf,
+    served,
+  }: {
+    readonly caller: Ref | null | undefined
+    readonly metadata: Metadata | undefined
+    readonly request: (rest: string) => PageRequest
+    readonly served: (caller: Ref, metadata: Metadata | undefined) => ServedBilling
+  },
+): Promise<Response> => {
+  if (!isRef(caller)) {
+    throw new AccessError()
+  }
+  const { request, rest } = servedInput.parse(input)
+  const path = new URL(request.url).pathname.replace(TRAILING_SLASHES, '')
+  const address = rest ? path.slice(0, -(rest.replace(TRAILING_SLASHES, '').length + 1)) : path
+  const answered = await serve({
+    ...pageOf(rest),
+    address,
+    billing: served(caller, metadata),
+    request,
+  })
+  const headers = new Headers(answered.headers)
+  if (!headers.has('cache-control')) {
+    headers.set('cache-control', 'no-store')
+  }
+  headers.set('x-content-type-options', 'nosniff')
+  return new Response(answered.body, { headers, status: answered.status })
+}
 
 const openedOperation = (
   plugin: string,
@@ -1069,7 +1139,15 @@ export function createBilling(
   const basePath = filesPath
   let finished: Registry
   opened.push(
-    ...openedPages(plugins, guard, (rest) => ({ basePath, registry: finished, rest }), track),
+    ...openedPages(
+      plugins,
+      guard,
+      {
+        request: (rest) => ({ basePath, registry: finished, rest }),
+        served: (caller, metadata) => servedBy($as(caller, { metadata })),
+      },
+      track,
+    ),
   )
   for (const plugin of plugins) {
     for (const { action } of Object.values(plugin.pages)) {
@@ -1174,7 +1252,7 @@ export function createBilling(
   }
 
   const pages = served.flatMap(({ listing, route }): readonly PublishedPage[] => {
-    if (listing) {
+    if (listing || (route.served && route.method !== 'GET')) {
       return []
     }
     const [plugin = '', name = ''] = route.operation.split('.')

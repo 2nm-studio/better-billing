@@ -113,6 +113,37 @@ const isJson = (request: Request): boolean => {
   return media.trim().toLowerCase() === 'application/json'
 }
 
+/** Une fonction ne lit que du JSON ; un formulaire de page doit dire son origine. */
+const bodyRefusal = (
+  request: Request,
+  { served }: Route,
+  origin: string | null,
+): Response | undefined => {
+  if (!BODY_METHODS.has(request.method)) {
+    return
+  }
+  if (served) {
+    return origin === null
+      ? failure(403, 'ORIGIN_REFUSED', 'ORIGIN_REFUSED: unknown origin')
+      : undefined
+  }
+  if (!isJson(request)) {
+    return failure(415, 'CONTENT_TYPE_UNSUPPORTED', 'CONTENT_TYPE_UNSUPPORTED: send JSON')
+  }
+}
+
+const requestInput = async (
+  request: Request,
+  url: URL,
+  route: Route,
+  { params, rest }: { readonly params: ReadonlyMap<string, string>; readonly rest: string },
+): Promise<unknown> => {
+  if (route.served) {
+    return { request, rest }
+  }
+  return route.page ? rest : await inputOf(request, url, route, params)
+}
+
 /** Par le jeton quand la requête en porte un, sinon au nom de l'appelant. */
 const tokenOf = (found: OpenedOperation | undefined, request: Request): string | null =>
   found?.token ? request.headers.get(found.token.header) : null
@@ -198,13 +229,14 @@ export const httpHandler = (
     if (!found) {
       return notFound()
     }
-    if (BODY_METHODS.has(request.method) && !isJson(request)) {
-      return failure(415, 'CONTENT_TYPE_UNSUPPORTED', 'CONTENT_TYPE_UNSUPPORTED: send JSON')
+    const refused = bodyRefusal(request, found.route, origin)
+    if (refused) {
+      return refused
     }
     const { params, rest, route } = found
     let accepted = false
     try {
-      const input = route.page ? rest : await inputOf(request, url, route, params)
+      const input = await requestInput(request, url, route, { params, rest })
       const result = await perform(found, input, { caller, metadata, token }, () => {
         accepted = true
       })
