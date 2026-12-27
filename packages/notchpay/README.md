@@ -45,17 +45,17 @@ Déclarez chez Notch Pay `/api/billing/webhooks/payments/notchpay` sur votre dom
 
 ## Options de `notchPayProvider`
 
-| Option                              | Effet                                                                   |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| `publicKey`                         | obligatoire : `pk_test_…` en bac à sable, `pk_live_…` ensuite           |
-| `privateKey`                        | la clé privée, si votre compte la demande                               |
-| `webhookHashKey`                    | vérifie les appels de Notch Pay ; une clé, ou deux pendant une rotation |
-| `methods`                           | les moyens proposés                                                     |
-| `callbackUrl`                       | où Notch Pay renvoie le payeur                                          |
-| `customer`                          | ce que vous savez du payeur (nom, adresse e-mail)                       |
-| `expiresAfterMinutes`               | délai d’expiration : 30 par défaut, 5 au moins                          |
-| `badge`                             | la pastille de ses boutons                                              |
-| `currencyPolicy`, `apiUrl`, `fetch` | politique de devise, adresse de l’API, fonction d’appel                 |
+| Option                              | Effet                                                                                                                                                |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publicKey`                         | obligatoire : `pk_test_…` en bac à sable, `pk_live_…` ensuite                                                                                        |
+| `privateKey`                        | la clé privée (`sk_…`), inutile pour encaisser : Notch Pay ne l’exige que pour le solde, les virements, les bénéficiaires et la gestion des webhooks |
+| `webhookHashKey`                    | vérifie les appels de Notch Pay ; une clé, ou deux pendant une rotation                                                                              |
+| `methods`                           | les moyens proposés                                                                                                                                  |
+| `callbackUrl`                       | où Notch Pay renvoie le payeur                                                                                                                       |
+| `customer`                          | ce que vous savez du payeur (nom, adresse e-mail)                                                                                                    |
+| `expiresAfterMinutes`               | délai d’expiration : 30 par défaut, 5 au moins                                                                                                       |
+| `badge`                             | la pastille de ses boutons                                                                                                                           |
+| `currencyPolicy`, `apiUrl`, `fetch` | politique de devise, adresse de l’API, fonction d’appel                                                                                              |
 
 `notchPayWebhook({ id, path })` sert à un second compte : `id` est celui du prestataire dans `payments`.
 
