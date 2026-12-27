@@ -1,6 +1,11 @@
 # Changements
 
-## Non publié
+## 0.6.0
+
+- Listes pour l'administration : `invoicing.listAdjustments`, `subscriptions.listPlans` et `listOffers`, `checkout.listSessions`.
+- **À ouvrir dans `authorize`** pour l'équipe : `checkout.list`, `checkout.cancel`, `workflows.read`, `workflows.manage`.
+- Portail d'administration : paquet `@2nm-studio/better-billing-admin-portal`.
+- PDF : `@2nm-studio/better-billing-react-pdf` est publié.
 
 - **Rupture :** `checkout({ url })` devient `checkout({ page: '/paiement' })` : l'adresse part du `publicUrl` de `createBilling` ; `checkout({ publicUrl })` pour un autre domaine.
 - **Rupture :** `createBillingClient({ baseUrl })` devient `createBillingClient({ publicUrl })`.
