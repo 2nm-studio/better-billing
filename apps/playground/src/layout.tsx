@@ -1,8 +1,8 @@
-import type { Registry } from '@2nm-studio/better-billing'
-import { useState } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { NavLink, Outlet, ScrollRestoration, useMatches, useOutletContext } from 'react-router'
 import type { Billing } from './composition/compose.js'
 import { compose } from './composition/compose.js'
+import type { Composed } from './composition/registry-panel.js'
 import { RegistryPanel } from './composition/registry-panel.js'
 
 /** Une page par famille d'essais ; toutes partagent la même application et la même base. */
@@ -25,10 +25,43 @@ const PAGES = [
 /** Ce qu'une page à part dit de son application ; les autres partagent la même. */
 export interface Own {
   readonly app: string
-  readonly registry: Registry
+  readonly registry: Composed
 }
 
 export const useBilling = () => useOutletContext<Billing>()
+
+/** La date de l'application, et le retour aux données de départ. */
+const Tools = () => {
+  const [today, setToday] = useState('')
+  const [pending, start] = useTransition()
+  useEffect(() => {
+    const load = async () => {
+      const response = await fetch('/app/state')
+      const { now } = await response.json()
+      setToday(new Date(now).toLocaleDateString('fr', { dateStyle: 'long' }))
+    }
+    load()
+    addEventListener('click', load)
+    return () => removeEventListener('click', load)
+  }, [])
+  return (
+    <div className="tools">
+      <small className="brand-note">{today ? `Date de l’application : ${today}` : ''}</small>
+      <button
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            await fetch('/app/reset', { method: 'POST' })
+            location.reload()
+          })
+        }
+        type="button"
+      >
+        {pending ? 'Réinitialisation…' : 'Réinitialiser'}
+      </button>
+    </div>
+  )
+}
 
 export const Layout = () => {
   const [billing] = useState(compose)
@@ -40,7 +73,7 @@ export const Layout = () => {
         <div className="brand">
           <strong>Better Billing</strong>
           <span className="brand-tag">playground</span>
-          <small className="brand-note">données fictives, tout reste sur votre poste</small>
+          <Tools />
         </div>
         <nav aria-label="Essais">
           {PAGES.map(({ label, to }) => (

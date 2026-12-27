@@ -1,10 +1,20 @@
 // Tout visiteur y est l'équipe. Une vraie application reconnaît la personne.
-import { billing } from './billing.js'
+import { billing } from '../server/billing.js'
+import { readJson, writeJson } from '../server/store.js'
 import { simulate } from './simulate.js'
 
 billing.$authorize(({ caller }) => caller.id === 'sam')
-const first = await simulate(billing)
-console.info('Simulation', first.done, first.failed)
+
+/** Les données de départ : jouées une fois, puis gardées. */
+const seed = async (): Promise<void> => {
+  if (readJson<boolean>('seeded.json', false)) {
+    return
+  }
+  const first = await simulate(billing)
+  console.info('Simulation', first.done, first.failed)
+  writeJson('seeded.json', true)
+}
+await seed()
 
 /** Ajoute de l'activité à la démonstration en cours : `?days=30&seed=3`. */
 export const more = async (request: Request): Promise<Response> => {

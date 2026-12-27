@@ -1,5 +1,11 @@
 import type { Registry } from '@2nm-studio/better-billing'
 
+/** Ce que le panneau lit d'un registre, local ou reçu du serveur. */
+export type Composed = Pick<
+  Registry,
+  'contracts' | 'events' | 'listeners' | 'operations' | 'plugins'
+> & { readonly tables: { readonly size: number } }
+
 const many = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
 
 interface Entry {
@@ -31,7 +37,7 @@ const Group = ({ items, title }: { readonly items: readonly Entry[]; readonly ti
 )
 
 /** Un plugin replié : son nom et sa taille ; ouvert : ses quatre listes. */
-const PluginEntry = ({ id, registry }: { readonly id: string; readonly registry: Registry }) => {
+const PluginEntry = ({ id, registry }: { readonly id: string; readonly registry: Composed }) => {
   const operations = [...registry.operations].filter(([name]) => name.startsWith(`${id}.`))
   const called = (kind: string): Entry[] =>
     operations
@@ -69,7 +75,7 @@ const PluginEntry = ({ id, registry }: { readonly id: string; readonly registry:
   )
 }
 
-export const RegistryPanel = ({ registry }: { readonly registry: Registry }) => (
+export const RegistryPanel = ({ registry }: { readonly registry: Composed }) => (
   <>
     <p className="muted">
       {many(registry.plugins.length, 'plugin')} · {many(registry.operations.size, 'fonction')} ·{' '}

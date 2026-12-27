@@ -131,7 +131,7 @@ CREATE TABLE "billing_document_files" (
 	"produced_at" timestamp (3) NOT NULL,
 	"size" integer NOT NULL,
 	"storage_key" text NOT NULL,
-	"template_version" text NOT NULL
+	"template_name" text NOT NULL
 );
 
 

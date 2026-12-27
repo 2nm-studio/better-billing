@@ -5,8 +5,8 @@ import type { Plugin, ViteDevServer } from 'vite'
 const PATHS = /^\/api\/billing\/(?:reference|openapi\/document|asyncapi\/document)\/?$/u
 /** Les logos des plugins : le navigateur les demande par leur adresse, comme à un vrai serveur. */
 const FILES = /^\/api\/billing\/public\//u
-/** Le portail d'administration, rendu par ce serveur sur les données de démonstration. */
-const ADMIN = /^\/api\/billing\/(?:admin(?:\/|$)|public\/admin\.)/u
+/** Les adresses de votre application ; `/api/billing` va à Billing. */
+const APP = /^\/(?:app\/|payer\/)/u
 
 const requestOf = async (request: IncomingMessage): Promise<Request> => {
   const chunks: Buffer[] = []
@@ -29,14 +29,33 @@ const send = async (response: ServerResponse, answered: Response): Promise<void>
   response.end(Buffer.from(await answered.arrayBuffer()))
 }
 
-const serveAdmin = async (
+const serveApp = async (
   server: ViteDevServer,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> => {
   try {
-    const { answer } = await server.ssrLoadModule('/src/admin/demo.ts')
-    await send(response, await answer(await requestOf(request)))
+    // Charger le paquet déclare ses logos.
+    await server.ssrLoadModule('@2nm-studio/better-billing-notchpay')
+    const asked = await requestOf(request)
+    const url = new URL(asked.url)
+    // La référence vient d'une composition à part, qui montre tous les plugins.
+    if (PATHS.test(url.pathname)) {
+      const { answer } = await server.ssrLoadModule('/src/reference/billing.ts')
+      await send(response, await answer(asked))
+      return
+    }
+    const { serve } = await server.ssrLoadModule('/src/server/http.ts')
+    let answered: Response = await serve(asked)
+    if (answered.status === 404 && FILES.test(url.pathname)) {
+      const { answer } = await server.ssrLoadModule('/src/reference/billing.ts')
+      answered = await answer(new Request(url))
+    }
+    await send(response, answered)
+    if (url.pathname === '/app/reset' && answered.ok) {
+      // Comme un redémarrage : la prochaine requête recrée l'application et ses données.
+      server.environments.ssr.moduleGraph.invalidateAll()
+    }
   } catch (error) {
     server.config.logger.error(String(error))
     response.statusCode = 500
@@ -58,27 +77,11 @@ export const apiServer = (): Plugin => ({
         await send(response, await more(await requestOf(request)))
         return
       }
-      if (ADMIN.test(url.pathname)) {
-        await serveAdmin(server, request, response)
+      if (APP.test(url.pathname) || url.pathname.startsWith('/api/billing/')) {
+        await serveApp(server, request, response)
         return
       }
-      if (request.method !== 'GET' || !(PATHS.test(url.pathname) || FILES.test(url.pathname))) {
-        next()
-        return
-      }
-      try {
-        // Charger le paquet déclare ses logos.
-        await server.ssrLoadModule('@2nm-studio/better-billing-notchpay')
-        const { answer } = await server.ssrLoadModule('/src/reference/billing.ts')
-        const answered: Response = await answer(new Request(url))
-        response.statusCode = answered.status
-        response.setHeaders(answered.headers)
-        response.end(Buffer.from(await answered.arrayBuffer()))
-      } catch (error) {
-        server.config.logger.error(String(error))
-        response.statusCode = 500
-        response.end()
-      }
+      next()
     })
   },
   name: 'api-server',

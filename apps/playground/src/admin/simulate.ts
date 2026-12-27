@@ -2,7 +2,7 @@
  * La simulation : des mois d'activité d'une clinique fictive, joués par les fonctions publiques
  * de Billing, jour après jour. Le journal, les messages et les rappels se remplissent d'eux-mêmes.
  */
-import type { billing as Billing } from './billing.js'
+import type { billing as Billing } from '../server/billing.js'
 import { dateIn, travel } from './clock.js'
 import { PEOPLE } from './people.js'
 

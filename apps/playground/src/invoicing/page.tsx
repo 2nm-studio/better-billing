@@ -1,32 +1,15 @@
-import { BillingError } from '@2nm-studio/better-billing'
+import { BillingClientError } from '@2nm-studio/better-billing/client'
 import type { DocumentKind } from '@2nm-studio/better-billing/invoicing'
-import { useState, useTransition } from 'react'
-import { advanceClock, clock } from '../composition/clock.js'
-import { billing, outbox } from './billing.js'
+import React, { useEffect, useState, useTransition } from 'react'
+import type { Done } from '../factures/client.js'
+import { act, billingClient, read as get, Refused } from '../factures/client.js'
+import type { Sent } from '../server/billing.js'
 
 const PAGE = 20
-const patient = {
-  details: { emails: [{ address: 'awa@example.com' }], name: 'Awa Ndiaye' },
-  ref: { id: 'p-42', type: 'patient' },
-}
-const stay = {
-  discount: { rateBp: 500 },
-  lines: [
-    {
-      description: 'Chambre, nuit',
-      discount: { rateBp: 1000 },
-      quantity: 2,
-      unitAmountMinor: 15_000,
-    },
-    { description: 'Analyses', quantity: 1, unitAmountMinor: 10_000 },
-  ],
-  recipient: patient,
-}
 
-const DAY = 86_400_000
-/** À payer dans dix jours : les trois rappels sont encore à venir. */
-// Le rappel part à 09:00 UTC, 3 jours avant : à 9 jours, une semaine le dépasse à toute heure.
-const dueIn9Days = () => new Date(clock().getTime() + 9 * DAY).toISOString().slice(0, 10)
+type Note = NonNullable<Done['note']>
+
+const PAYER = { id: 'p-42', type: 'patient' }
 
 const money = (amount: number, currency: string) => `${amount.toLocaleString('fr')} ${currency}`
 
@@ -41,15 +24,17 @@ const STATUS = {
   void: 'annulée',
 }
 
-const read = async () => ({
-  invoices: await billing.invoicing.list({ limit: PAGE }),
-  owed: await billing.invoicing.receivables({ limit: PAGE }),
-  quotes: await billing.invoicing.listQuotes({ limit: PAGE }),
-  refunds: await billing.invoicing.listRefunds({ limit: PAGE }),
-  settlements: await billing.invoicing.listSettlements({ limit: PAGE }),
-  // La plus récente d'abord.
-  sent: outbox.toReversed(),
-})
+const read = async () => {
+  const [invoices, owed, quotes, refunds, settlements, state] = await Promise.all([
+    billingClient.invoicing.list({ limit: PAGE }),
+    billingClient.invoicing.receivables({ limit: PAGE }),
+    billingClient.invoicing.listQuotes({ limit: PAGE }),
+    billingClient.invoicing.listRefunds({ limit: PAGE }),
+    billingClient.invoicing.listSettlements({ limit: PAGE }),
+    get<{ sent: Sent[] }>('/app/state'),
+  ])
+  return { invoices, owed, quotes, refunds, sent: state.sent, settlements }
+}
 
 type Data = Awaited<ReturnType<typeof read>>
 
@@ -63,31 +48,36 @@ const useCalls = () => {
     sent: [],
     settlements: [],
   })
-  const [message, setMessage] = useState<{ failed: boolean; text: string }>()
+  const [message, setMessage] = useState<{ failed: boolean; text: string; url?: string }>()
   const [pending, start] = useTransition()
-  const run = (call: () => Promise<string>) => {
+  const run = (call: () => Promise<Done | string>) => {
     start(async () => {
       try {
-        setMessage({ failed: false, text: await call() })
+        const done = await call()
+        const said = typeof done === 'string' ? { message: done } : done
+        setMessage({ failed: false, text: said.message, ...(said.url && { url: said.url }) })
       } catch (error) {
-        if (!(error instanceof BillingError)) {
+        if (!(error instanceof Refused || error instanceof BillingClientError)) {
           throw error
         }
-        setMessage({ failed: true, text: `${error.code} : ${error.message}` })
+        setMessage({ failed: true, text: error.message })
       }
       setData(await read())
     })
   }
+  useEffect(() => {
+    start(async () => {
+      setData(await read())
+    })
+  }, [])
   return { data, message, pending, run }
 }
 
 type Calls = ReturnType<typeof useCalls>
 
-const key = () => crypto.randomUUID()
-
 /** Le PDF arrive en base64 : le navigateur l'enregistre sous son nom. */
 const download = async (type: DocumentKind, id: string) => {
-  const file = await billing.invoicing.getDocument({ id, type })
+  const file = await billingClient.invoicing.getDocument({ id, type })
   if (file.status !== 'ready') {
     return 'Le PDF n’est pas encore prêt.'
   }
@@ -119,29 +109,6 @@ const Pdf = ({
   </button>
 )
 
-/** Rendre en espèces ce qui reste sur une facture (trop-perçu) ou sur un acompte. */
-const refundOf = async (
-  source: { invoiceId: string } | { settlementId: string },
-  amountMinor: number,
-  currency: string,
-) => {
-  const refund = await billing.invoicing.recordRefund({
-    amountMinor,
-    currency,
-    idempotencyKey: key(),
-    method: 'cash',
-    reason: 'invoiceId' in source ? 'Trop-perçu' : 'Acompte non utilisé',
-    source,
-  })
-  return `Pièce de caisse ${refund.number} : ${money(amountMinor, currency)} rendus.`
-}
-
-interface Note {
-  readonly id: string
-  readonly number: string
-  readonly type: 'credit-note' | 'debit-note'
-}
-
 const Invoices = ({ data, pending, run, noted }: Calls & { noted: (note: Note) => void }) =>
   data.invoices.length === 0 ? (
     <p className="result muted">Aucune facture.</p>
@@ -154,7 +121,6 @@ const Invoices = ({ data, pending, run, noted }: Calls & { noted: (note: Note) =
             <th scope="col">état</th>
             <th scope="col">total</th>
             <th scope="col">reste dû</th>
-            <th scope="col">corriger</th>
           </tr>
         </thead>
         <tbody>
@@ -162,106 +128,109 @@ const Invoices = ({ data, pending, run, noted }: Calls & { noted: (note: Note) =
             const { currency, dueMinor, invoiceId, number, overpaidMinor, status } = invoice
             const issued = status === 'open' || status === 'settled'
             return (
-              <tr key={invoiceId}>
-                <td>{number}</td>
-                <td>{STATUS[status]}</td>
-                <td>{money(invoice.totalMinor, currency)}</td>
-                <td>
-                  {money(dueMinor, currency)}
-                  {overpaidMinor > 0 ? `, trop-perçu ${money(overpaidMinor, currency)}` : ''}
-                </td>
-                <td>
-                  <button
-                    aria-label={`Payer 20 000 sur ${number}`}
-                    disabled={pending || status !== 'open'}
-                    onClick={() =>
-                      run(async () => {
-                        const { paymentId } = await billing.payments.manual.record({
-                          amountMinor: 20_000,
-                          currency,
-                          payer: patient.ref,
-                          target: { id: invoiceId, type: 'invoice' },
+              <React.Fragment key={invoiceId}>
+                <tr className="with-actions">
+                  <td>{number}</td>
+                  <td>{STATUS[status]}</td>
+                  <td>{money(invoice.totalMinor, currency)}</td>
+                  <td>
+                    {money(dueMinor, currency)}
+                    {overpaidMinor > 0 ? `, trop-perçu ${money(overpaidMinor, currency)}` : ''}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="row-actions" colSpan={4}>
+                    <button
+                      aria-label={`Lien de paiement de ${number}`}
+                      disabled={pending || status !== 'open'}
+                      onClick={() => run(() => act('link', { invoiceId }))}
+                      type="button"
+                    >
+                      Lien de paiement
+                    </button>
+                    <button
+                      aria-label={`Payer 20 000 sur ${number}`}
+                      disabled={pending || status !== 'open'}
+                      onClick={() =>
+                        run(async () => {
+                          const { paymentId } = await billingClient.payments.manual.record({
+                            amountMinor: 20_000,
+                            currency,
+                            payer: PAYER,
+                            target: { id: invoiceId, type: 'invoice' },
+                          })
+                          const receipt = await billingClient.invoicing.settlementOfPayment({
+                            paymentId,
+                          })
+                          return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`
                         })
-                        const receipt = await billing.invoicing.settlementOfPayment({ paymentId })
-                        return `Reçu ${receipt?.number ?? 'en préparation'} : ${money(20_000, currency)}.`
-                      })
-                    }
-                    type="button"
-                  >
-                    Payer
-                  </button>
-                  <button
-                    aria-label={`Avoir de 10 000 sur ${number}`}
-                    disabled={pending || !issued}
-                    onClick={() =>
-                      run(async () => {
-                        const note = await billing.invoicing.issueCreditNote({
-                          idempotencyKey: key(),
-                          invoiceId,
-                          lines: [{ description: 'Geste', quantity: 1, unitAmountMinor: 10_000 }],
-                          reason: 'Geste commercial',
+                      }
+                      type="button"
+                    >
+                      Payer
+                    </button>
+                    <button
+                      aria-label={`Avoir de 10 000 sur ${number}`}
+                      disabled={pending || !issued}
+                      onClick={() =>
+                        run(async () => {
+                          const done = await act('creditNote', { invoiceId })
+                          if (done.note) {
+                            noted(done.note)
+                          }
+                          return done
                         })
-                        noted({ id: note.adjustmentId, number: note.number, type: 'credit-note' })
-                        return `Avoir ${note.number} : ${money(note.totalMinor, note.currency)}.`
-                      })
-                    }
-                    type="button"
-                  >
-                    Avoir
-                  </button>
-                  <button
-                    aria-label={`Note de débit de 5 000 sur ${number}`}
-                    disabled={pending || !issued}
-                    onClick={() =>
-                      run(async () => {
-                        const note = await billing.invoicing.issueDebitNote({
-                          idempotencyKey: key(),
-                          invoiceId,
-                          lines: [
-                            { description: 'Supplément', quantity: 1, unitAmountMinor: 5000 },
-                          ],
-                          reason: 'Prestation ajoutée',
+                      }
+                      type="button"
+                    >
+                      Avoir
+                    </button>
+                    <button
+                      aria-label={`Note de débit de 5 000 sur ${number}`}
+                      disabled={pending || !issued}
+                      onClick={() =>
+                        run(async () => {
+                          const done = await act('debitNote', { invoiceId })
+                          if (done.note) {
+                            noted(done.note)
+                          }
+                          return done
                         })
-                        noted({ id: note.adjustmentId, number: note.number, type: 'debit-note' })
-                        return `Note de débit ${note.number} : ${money(note.totalMinor, note.currency)}.`
-                      })
-                    }
-                    type="button"
-                  >
-                    Débit
-                  </button>
-                  <button
-                    aria-label={`Annuler ${number} et libérer son argent`}
-                    disabled={pending || !issued}
-                    onClick={() =>
-                      run(async () => {
-                        await billing.invoicing.void({ invoiceId, releaseMoney: true })
-                        return `${number} annulée : l'argent reçu est de nouveau disponible.`
-                      })
-                    }
-                    type="button"
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    aria-label={`Rembourser le trop-perçu de ${number}`}
-                    disabled={pending || overpaidMinor === 0}
-                    onClick={() =>
-                      run(async () => await refundOf({ invoiceId }, overpaidMinor, currency))
-                    }
-                    type="button"
-                  >
-                    Rembourser
-                  </button>
-                  <Pdf
-                    id={invoiceId}
-                    name={number ?? invoiceId}
-                    pending={pending}
-                    run={run}
-                    type="invoice"
-                  />
-                </td>
-              </tr>
+                      }
+                      type="button"
+                    >
+                      Débit
+                    </button>
+                    <button
+                      aria-label={`Annuler ${number} et libérer son argent`}
+                      disabled={pending || !issued}
+                      onClick={() => run(() => act('void', { invoiceId, number: number ?? '' }))}
+                      type="button"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      aria-label={`Rembourser le trop-perçu de ${number}`}
+                      disabled={pending || overpaidMinor === 0}
+                      onClick={() =>
+                        run(() =>
+                          act('refund', { amountMinor: overpaidMinor, currency, invoiceId }),
+                        )
+                      }
+                      type="button"
+                    >
+                      Rembourser
+                    </button>
+                    <Pdf
+                      id={invoiceId}
+                      name={number ?? invoiceId}
+                      pending={pending}
+                      run={run}
+                      type="invoice"
+                    />
+                  </td>
+                </tr>
+              </React.Fragment>
             )
           })}
         </tbody>
@@ -293,15 +262,7 @@ const Quotes = ({ data, pending, run }: Calls) =>
                 <button
                   aria-label={`Facturer ${number}`}
                   disabled={pending || status !== 'open'}
-                  onClick={() =>
-                    run(async () => {
-                      const invoice = await billing.invoicing.convertQuote({
-                        idempotencyKey: key(),
-                        quoteId,
-                      })
-                      return `${number} devient ${invoice.number}.`
-                    })
-                  }
+                  onClick={() => run(() => act('convert', { number: number ?? '', quoteId }))}
                   type="button"
                 >
                   Facturer
@@ -337,61 +298,23 @@ export const InvoicingPage = () => {
       </p>
       <section aria-labelledby="issue-title">
         <h2 id="issue-title">Émettre et proposer</h2>
-        <button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              const invoice = await billing.invoicing.issue({
-                ...stay,
-                dueOn: dueIn9Days(),
-                idempotencyKey: key(),
-              })
-              return `${invoice.number} émise : ${money(invoice.totalMinor, invoice.currency)}, dont TVA ${money(invoice.taxMinor, invoice.currency)}.`
-            })
-          }
-          type="button"
-        >
+        <button disabled={pending} onClick={() => run(() => act('issue'))} type="button">
           Émettre la facture du séjour
         </button>
-        <button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              const quote = await billing.invoicing.issueQuote({ ...stay, idempotencyKey: key() })
-              return `${quote.number} proposé : ${money(quote.totalMinor, quote.currency)}.`
-            })
-          }
-          type="button"
-        >
+        <button disabled={pending} onClick={() => run(() => act('quote'))} type="button">
           Proposer un devis
         </button>
-        <button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              const { paymentId } = await billing.payments.manual.record({
-                amountMinor: 20_000,
-                currency: 'XAF',
-                payer: patient.ref,
-                target: { id: key(), type: 'advance' },
-              })
-              const receipt = await billing.invoicing.recordAdvance({
-                amountMinor: 20_000,
-                currency: 'XAF',
-                idempotencyKey: key(),
-                paymentId,
-                recipient: patient.ref,
-              })
-              return `Acompte ${receipt.number} reçu : il paiera la prochaine facture émise.`
-            })
-          }
-          type="button"
-        >
+        <button disabled={pending} onClick={() => run(() => act('advance'))} type="button">
           Recevoir un acompte de 20 000
         </button>
         {message ? (
           <output className={message.failed ? 'result result-error' : 'result'}>
-            {message.text}
+            {message.text}{' '}
+            {message.url ? (
+              <a href={message.url} rel="noreferrer" target="_blank">
+                Ouvrir la page de paiement (nouvel onglet)
+              </a>
+            ) : null}
           </output>
         ) : (
           <output className="result muted">Pas encore appelé.</output>
@@ -435,13 +358,12 @@ export const InvoicingPage = () => {
                     aria-label={`Rembourser l'argent disponible de ${receipt.number ?? receipt.settlementId}`}
                     disabled={calls.pending}
                     onClick={() =>
-                      calls.run(
-                        async () =>
-                          await refundOf(
-                            { settlementId: receipt.settlementId },
-                            receipt.availableMinor,
-                            receipt.currency,
-                          ),
+                      calls.run(() =>
+                        act('refund', {
+                          amountMinor: receipt.availableMinor,
+                          currency: receipt.currency,
+                          settlementId: receipt.settlementId,
+                        }),
                       )
                     }
                     type="button"
@@ -460,27 +382,20 @@ export const InvoicingPage = () => {
           La facture et le reçu partent avec leur PDF. Sans paiement, un rappel part 3 jours avant
           l'échéance, puis 1 et 7 jours après.
         </p>
-        <button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              advanceClock(7 * DAY)
-              await billing.$runTask('workflows.advance')
-              return 'Une semaine plus tard : les rappels dus sont partis.'
-            })
-          }
-          type="button"
-        >
-          Avancer d'une semaine
+        <button disabled={pending} onClick={() => run(() => act('week'))} type="button">
+          Avancer d’une semaine
+        </button>
+        <button disabled={pending} onClick={() => run(() => act('phone'))} type="button">
+          Valider le paiement Notch Pay sur le téléphone
         </button>
         {data.sent.length === 0 ? (
           <p className="result muted">Aucun e-mail.</p>
         ) : (
           <ul>
-            {data.sent.map(({ attachments, content, key: sentKey, to }) => (
+            {data.sent.map(({ attachment, key: sentKey, subject, to }) => (
               <li key={sentKey}>
-                {content.subject}, à {to}
-                {attachments?.[0] ? ` (${attachments[0].name})` : ''}
+                {subject}, à {to}
+                {attachment ? ` (${attachment})` : ''}
               </li>
             ))}
           </ul>

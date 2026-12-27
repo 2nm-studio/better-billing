@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { JournalPage } from './composition/journal.js'
+import { serverComposition } from './composition/server.js'
 import type { Own } from './layout.js'
 import { Layout } from './layout.js'
 import { AdminPage, ReferencePage, TemplatesPage } from './links.js'
@@ -33,13 +34,13 @@ const router = createBrowserRouter([
       { Component: AdminPage, path: 'portail-admin' },
       { Component: ReferencePage, path: 'reference-api' },
       {
-        // Chargée à la demande : la page a sa propre base.
+        // Branchée au serveur : la composition vient de lui.
         lazy: async () => {
-          const [{ InvoicingPage }, { billing }] = await Promise.all([
+          const [{ InvoicingPage }, registry] = await Promise.all([
             import('./invoicing/page.js'),
-            import('./invoicing/billing.js'),
+            serverComposition(),
           ])
-          return { Component: InvoicingPage, handle: own('Factures', billing) }
+          return { Component: InvoicingPage, handle: { app: 'Factures (serveur)', registry } }
         },
         path: 'factures',
       },
