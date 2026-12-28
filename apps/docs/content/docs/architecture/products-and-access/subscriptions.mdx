@@ -27,7 +27,7 @@ description: Ce qu'on vend de façon répétée, à quel prix, et qui l'a pris. 
 | Contrat | `@2nm-studio/better-billing/subscriptions/contract` |
 | Espace de noms | `billing.subscriptions.*` |
 | Code | `packages/better-billing/src/plugins/subscriptions/` |
-| Tables | `billing_plans`, `billing_plan_versions`, `billing_plan_version_products`, `billing_plan_version_features`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
+| Tables | `billing_plans`, `billing_plan_versions`, `billing_plan_version_durations`, `billing_plan_version_products`, `billing_plan_version_features`, `billing_offers`, `billing_subscriptions`, `billing_periods` |
 | Événements | `billing.subscription.*` |
 | Actions d'autorisation | `subscriptions.browse`, `.subscribe`, `.read`, `.change`, `.manage` |
 | Dépendances | requiert `catalog` ; écoute `payments` et `invoicing` s'ils sont installés |
@@ -182,7 +182,7 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 
 ## Durées et remises
 <Status>
-**Validé le 28/12**, en cours d'implémentation.
+**Validé le 28/12**, implémenté (durées et échéances).
 </Status>
 
 Aujourd'hui, une version a un prix et un rythme. Vendre « 1 mois » et « 12 mois moins 10 % » oblige à créer deux plans sans lien. Le besoin : **un plan, plusieurs durées**, choisie à la souscription et gardée au renouvellement.
@@ -323,7 +323,9 @@ const subscription = await billing.subscriptions.get({ subscriptionId });
 | Jamais payée | le reste (74 997) reste dû ; l'application facture, réclame ou abandonne avec `endCommitment` |
 | Résiliation au mois 5 | pas de nouvel engagement ; les 7 échéances restantes sont dues et l'accès continue tant qu'elles sont payées |
 | Passage à un plan plus cher | permis : le payé non consommé est crédité, un nouvel engagement commence |
-| Passage à un plan moins cher | refusé jusqu'à la fin (`COMMITMENT_RUNNING`), programmable à l'échéance |
+| Passage à un plan moins cher | refusé tant que des échéances restent (`COMMITMENT_RUNNING`) |
+| Changement à l'échéance | se programme une fois la dernière échéance payée |
+| Ajouter des places | refusé pendant l'engagement : son total est figé |
 
 Une indemnité de résiliation n'est pas calculée par la bibliothèque : l'application l'émet comme une facture.
 

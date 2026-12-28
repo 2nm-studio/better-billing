@@ -112,6 +112,43 @@ await billing.subscriptions.publishPlanVersion({
 })
 ```
 
+## Vendre plusieurs durées
+
+```ts
+await billing.subscriptions.createPlan({
+  ...standard, // 10_000 XAF a month
+  durations: [
+    { count: 1 },
+    { count: 6, discount: { type: 'percentage', percent: 5 } },
+    { count: 12, discount: { type: 'fixed', amountMinor: 20_000 }, installments: [1, 3, 12] },
+  ],
+})
+
+await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, duration: 12 })
+// 100_000 XAF for 12 months
+```
+
+`count` compte des rythmes du plan. La version lue donne, pour chaque durée, `totalMinor`, `discountMinor` et `perEveryMinor`. Un quota consommable se recharge à chaque rythme, même payé d’avance.
+
+## Payer en plusieurs fois
+
+```ts
+const period = await billing.subscriptions.subscribe({
+  subscriber: clinic,
+  planVersionId,
+  duration: 12,
+  installments: 12,
+})
+// period.amount: 8_337 XAF, period.installment: { index: 1, of: 12 }
+```
+
+- `renew` ouvre l’échéance suivante : votre tâche planifiée ne change pas. `subscription.commitment` dit ce qui est payé et ce qui reste.
+- Une échéance non payée coupe l’accès au terme payé et annonce `SubscriptionInstallmentOverdue`. Payée en retard, elle rouvre l’accès à la confirmation.
+- Une résiliation laisse les échéances restantes dues. `endCommitment` (administration) les abandonne.
+- Un plan qui vaut au moins autant peut remplacer l’engagement aussitôt. Un changement à l’échéance se programme après la dernière échéance payée.
+- Les places d’un engagement en cours ne s’ajoutent pas.
+- La bibliothèque ne garde aucune carte et ne calcule aucune indemnité.
+
 ## 7. Une offre privée
 Pour un client qui négocie, partez d'une version existante et donnez seulement ce qui change.
 
@@ -178,6 +215,10 @@ await billing.subscriptions.createPlan({
 | `OFFER_EXPIRED`, `OFFER_NOT_OPEN` | offre échue ou déjà traitée |
 | `ALLOCATION_REQUIRED`, `ALLOCATION_NOT_ALLOWED` | répartition oubliée ou impossible |
 | `VALUE_INVALID` | valeur qui ne correspond pas au type de la feature |
+| `DURATION_NOT_SOLD` | la version ne vend pas cette durée |
+| `DURATION_IN_USE` | une version qui migre ses abonnés retire une durée tenue |
+| `INSTALLMENTS_NOT_SOLD` | la durée ne se règle pas en ce nombre de fois |
+| `COMMITMENT_RUNNING` | l’engagement en cours ne permet pas ce geste |
 
 ## Relances d'essai avec l'annuaire
 Au lieu de `trialRemindersWorkflow` et de sa fonction `to`, `directoryTrialRemindersWorkflow` écrit au premier e-mail de la fiche du souscripteur. Le plugin `directory` est alors exigé.
