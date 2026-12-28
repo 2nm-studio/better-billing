@@ -146,31 +146,31 @@ flowchart TD
 
 La section « À payer » n'apparaît que s'il reste une somme due. La section « Places » n'apparaît que si le plan vend des places. Les écrans « Droits », « Places » et « Consommations » restent dans le menu.
 
-### Ce que les lectures doivent dire
+### Seulement les droits de cet abonnement
 
-La bibliothèque enregistre déjà l'abonnement d'origine, sans le rendre. Trois lectures le rendent en plus :
+La fiche d'un abonnement ne montre que ce que cet abonnement donne. Toute lecture des droits porte aussi sur un seul client : une personne placée par deux organisations ne voit jamais ses droits additionnés de l'une à l'autre.
 
-| Lecture | Champ ajouté | Contenu |
-| --- | --- | --- |
-| `entitlements.list` | `sources` | les abonnements qui donnent ce droit, et `manual` pour un droit accordé à la main |
-| `entitlements.listSeatPools` | `subscriptionId` | l'abonnement dont viennent les places |
-| `entitlements.listConsumptions` | `subscriptionId` | l'abonnement qui a donné le droit, ou `null` |
+La bibliothèque enregistre déjà l'abonnement d'origine. Les lectures apprennent à s'en servir :
 
-`sources` est une liste : un droit est calculé par client et par fonctionnalité, à partir de tous ses abonnements.
+| Lecture | Changement |
+| --- | --- |
+| `entitlements.list` | accepte `subscriptionId` : seuls les droits donnés par cet abonnement |
+| `entitlements.listSeatPools` | rend `subscriptionId` |
+| `entitlements.listConsumptions` | rend `subscriptionId` (`null` pour un droit accordé à la main) |
 
-### Un droit donné deux fois
+### Le seul compteur commun
 
-Quand deux abonnements d'un client donnent la même fonctionnalité, la fiche de chacun montre le total du client et le dit : « partagé avec Plan Studio ». Elle ne répartit pas l'utilisation entre eux, car une capacité a un seul compteur.
+Une capacité donnée au client entier, sans places, a un seul compteur : `reserve` nomme un client, pas un abonnement. Si deux abonnements du même client la donnent, la fiche de chacun montre sa propre limite, et l'utilisation du client avec la mention « commune avec Plan Studio ». Les places et les consommables restent séparés.
 
 ### Choix
 
 | Option | Pour | Contre |
 | --- | --- | --- |
-| **Les lectures rendent l'origine** (retenue) | exact, y compris pour les droits manuels | trois champs publics de plus |
+| **`list` accepte `subscriptionId`** (retenue) | la fiche ne montre que son abonnement ; calcul fait par le module des droits | un filtre et deux champs publics de plus |
+| Rendre la liste des origines sur chaque droit | une seule lecture pour tous les abonnements | la limite de chacun reste mêlée aux autres |
 | Le portail déduit l'origine de la version du plan | aucun changement de la bibliothèque | faux avec deux abonnements ou un droit manuel |
-| Une lecture « tout sur un abonnement » | un seul appel | les abonnements devraient lire les droits : dépendance à l'envers |
 
-Ce qui ferait changer d'avis : une fiche trop lente sur un client qui a beaucoup d'abonnements justifierait une lecture filtrée par abonnement.
+Ce qui ferait changer d'avis : si deux abonnements devaient avoir chacun leur compteur de capacité, `reserve` devrait nommer l'abonnement.
 
 Les personnes à placer (`setBeneficiaries`) appartiennent au client, pas à un abonnement : elles restent réglées pour le client.
 
