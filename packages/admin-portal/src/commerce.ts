@@ -243,7 +243,9 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     await acting.call('subscriptions.publishPlanVersion', {
       ...termsOf(request.values, request.products),
       existingSubscribers:
-        request.values['Abonnés actuels'] === 'Migrer au renouvellement' ? 'migrate' : 'keep',
+        request.values['Abonnés actuels'] === 'Migrer au renouvellement'
+          ? 'move-at-renewal'
+          : 'keep',
       planId: need(request.row.key, 'planId'),
     })
     return { screen: 'plans' }

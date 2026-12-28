@@ -2,6 +2,7 @@
 import { branding } from '@2nm-studio/better-billing/branding'
 import { catalog } from '@2nm-studio/better-billing/catalog'
 import { directory } from '@2nm-studio/better-billing/directory'
+import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testBilling } from '../../better-billing/tests/kit/index.js'
 import { adminPortal } from '../src/index.js'
@@ -64,6 +65,7 @@ const shop = async (authorize: (request: { action: string }) => boolean) => {
       branding({ brand: { name: 'Akwa' } }),
       directory({ patient }),
       catalog(),
+      subscriptions(),
       adminPortal(),
     ],
   })
@@ -183,5 +185,33 @@ describe('the admin portal', () => {
     const html = await (await open('/api/billing/admin')).text()
 
     expect(html).not.toContain('</script><b>')
+  })
+
+  it('publishes a plan version that moves subscribers at renewal', async () => {
+    const { open, post } = await shop(() => true)
+    const terms = { Prix: 10_000, Rythme: 'Mois' }
+    await post({ action: 'createProduct', values: product }, SITE)
+    await post({ action: 'publishProduct', row: { key: 'seat' }, values: {} }, SITE)
+    await post(
+      {
+        action: 'createPlan',
+        products: [{ Clé: 'seat' }],
+        values: { ...terms, Nom: 'Pro', Visibilité: 'Public' },
+      },
+      SITE,
+    )
+    const { rows } = await open()
+
+    const answer = await post(
+      {
+        action: 'publishPlanVersion',
+        products: [{ Clé: 'seat' }],
+        row: { key: rows.plans[0]._.key },
+        values: { ...terms, 'Abonnés actuels': 'Migrer au renouvellement' },
+      },
+      SITE,
+    )
+
+    expect(answer.status).toBe(200)
   })
 })
