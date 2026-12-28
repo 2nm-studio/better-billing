@@ -201,7 +201,29 @@ describe('a duration paid in several times', () => {
     })
   })
 
-  it('keeps the seats of a commitment until it ends', async () => {
+  it('schedules a cheaper plan for the end of the commitment', async () => {
+    const app = await committed()
+    const cheaper = await year(app.billing, 'Light', 5000, 0)
+
+    await expect(
+      app.billing.subscriptions.scheduleChange({
+        planVersionId: cheaper.planVersionId,
+        subscriptionId: app.subscriptionId,
+      }),
+    ).resolves.toMatchObject({ scheduled: { duration: 12, installments: 12 } })
+    await payNext(app, 11)
+
+    const next = await app.billing.subscriptions.renew({ subscriptionId: app.subscriptionId })
+    expect(next).toMatchObject({ installment: { index: 1, of: 12 } })
+    expect(next.amount).toStrictEqual(xaf(5000))
+    await pay(app, next)
+    await expect(read(app)).resolves.toMatchObject({
+      planVersionId: cheaper.planVersionId,
+      scheduled: null,
+    })
+  })
+
+  it('adds seats to a commitment, spread on what remains', async () => {
     const app = await start()
     const plan = await app.billing.subscriptions.createPlan({
       durations: [{ count: 12, installments: [12] }],
@@ -220,9 +242,19 @@ describe('a duration paid in several times', () => {
       subscriber: acme,
     })
     await pay(app, period)
+    const subscriptionId = subscription.id
 
-    await expect(
-      app.billing.subscriptions.addSeats({ quantity: 1, subscriptionId: subscription.id }),
-    ).rejects.toMatchObject({ code: 'COMMITMENT_RUNNING' })
+    const seats = await app.billing.subscriptions.addSeats({ quantity: 1, subscriptionId })
+    expect(seats.amount).toStrictEqual(xaf(1000))
+    await pay(app, seats)
+
+    await expect(app.billing.subscriptions.get({ subscriptionId })).resolves.toMatchObject({
+      commitment: { paid: 1, paidMinor: 3000, remainingMinor: 33_000 },
+      quantity: 3,
+    })
+    await expect(app.billing.subscriptions.renew({ subscriptionId })).resolves.toMatchObject({
+      amount: xaf(3000),
+      quantity: 3,
+    })
   })
 })

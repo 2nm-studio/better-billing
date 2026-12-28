@@ -3,7 +3,14 @@
 import type { Context, QueryContext, Ref, TransactionWriter } from '../../../core/index.js'
 import { SubscriptionCancelled, SubscriptionInstallmentOverdue } from '../contract/events.js'
 import { periods, subscriptionRows, trials, versions } from '../repository/tables.js'
-import { committed, firstOf, installmentsSold, NO_COMMITMENT, slice } from './commitment.js'
+import {
+  committed,
+  firstOf,
+  installmentsSold,
+  NO_COMMITMENT,
+  NOTHING_SCHEDULED,
+  slice,
+} from './commitment.js'
 import { periodAt, priceFor, supplementFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
@@ -108,6 +115,7 @@ export const start = async (
     endedAt: null,
     installments,
     ...NO_COMMITMENT,
+    ...NOTHING_SCHEDULED,
     nextPlanId: null,
     nextQuantity: null,
     paidUntil: null,
@@ -200,14 +208,17 @@ const openInstallment = async (
   subscription: SubscriptionRow,
   at: string,
 ) => {
-  const { commitmentCreditMinor, commitmentPaid, commitmentTotalMinor, duration } = subscription
+  const { commitmentCreditMinor, commitmentPaid, commitmentPaidMinor, commitmentTotalMinor } =
+    subscription
   const { version } = await requireVersion(tx, subscription.planVersionId)
   const terms = {
     creditMinor: commitmentCreditMinor ?? 0,
-    discountMinor: 0,
+    of: subscription.installments ?? 1,
+    paid: commitmentPaid ?? 0,
+    paidMinor: commitmentPaidMinor ?? 0,
     totalMinor: commitmentTotalMinor ?? 0,
   }
-  const due = slice(terms, duration ?? 1, subscription.installments ?? 1, (commitmentPaid ?? 0) + 1)
+  const due = slice(terms, subscription.duration ?? 1)
   const { quantity } = subscription
   const opening = { ...due, kind: 'renewal', quantity, subscription, version } as const
   return await openPeriod(tx, opening, at)
@@ -215,14 +226,50 @@ const openInstallment = async (
 
 /** Une durée de plus, au nombre d'échéances tenu s'il est encore en vente. */
 const openTerm = async (tx: TransactionWriter, subscription: SubscriptionRow, at: string) => {
-  const version = await renewalVersion(tx, subscription.planVersionId)
+  const { nextDuration, nextInstallments, nextVersionId } = subscription
+  const version = nextVersionId
+    ? (await requireVersion(tx, nextVersionId)).version
+    : await renewalVersion(tx, subscription.planVersionId)
   const quantity = version.per ? (subscription.nextQuantity ?? subscription.quantity) : 1
-  const sold = await soldBy(tx, version, subscription.duration ?? 1)
-  const installments = installmentsSold(sold, keptFrom(sold, subscription))
+  const sold = await soldBy(tx, version, nextDuration ?? subscription.duration ?? 1)
+  const installments = installmentsSold(sold, nextInstallments ?? keptFrom(sold, subscription))
   const due = firstOf(version, quantity, sold, installments)
   const opening = { ...due, kind: 'renewal', quantity, subscription, version } as const
   return await openPeriod(tx, opening, at)
 }
+
+/** Ce que sera la durée suivante : `renew` l'ouvrira à la place de l'actuelle. */
+export const scheduleChange = async (
+  ctx: Context,
+  input: {
+    readonly duration?: number | undefined
+    readonly installments?: number | undefined
+    readonly planVersionId: string
+    readonly subscriptionId: string
+  },
+) =>
+  await ctx.transaction(async (tx) => {
+    const subscription = await stillOpen(tx, input.subscriptionId)
+    const version = await available(tx, input.planVersionId)
+    const current = await requireVersion(tx, subscription.planVersionId)
+    if (current.version.currency !== version.currency) {
+      throw refusal('CURRENCY_MISMATCH', `${version.currency} on ${current.version.currency}`)
+    }
+    const held = subscription.duration ?? 1
+    const sold = await soldBy(tx, version, input.duration ?? (await stillSold(tx, version, held)))
+    const set = {
+      nextDuration: sold.count,
+      nextInstallments: installmentsSold(sold, input.installments ?? keptFrom(sold, subscription)),
+      nextVersionId: version.id,
+    }
+    // La prochaine durée déjà demandée au prix d'avant n'a plus cours.
+    const due = await tx.find(periods, { dueKey: subscription.id })
+    if (due?.kind === 'renewal' && (due.installmentIndex ?? 1) === 1) {
+      await voidDue(tx, subscription.id)
+    }
+    await tx.updateMany(subscriptionRows, { set, where: { id: subscription.id } })
+    return await subscriptionView(tx, { ...subscription, ...set }, ctx.now())
+  })
 
 export const renew = async (
   ctx: Context,
@@ -314,10 +361,6 @@ export const addSeats = async (
     if (await runningTrial(tx, id, at)) {
       throw refusal('SUBSCRIPTION_IN_TRIAL', id)
     }
-    // Le total d'un engagement est figé.
-    if (subscription.commitmentTotalMinor !== null) {
-      throw refusal('COMMITMENT_RUNNING', id)
-    }
     const running = await runningPeriods(tx, id, at)
     const current = running.find(({ startsAt }) => startsAt !== null && startsAt <= at)
     if (
@@ -330,20 +373,25 @@ export const addSeats = async (
       throw refusal('PERIOD_ALREADY_DUE', id)
     }
     const held = await requireVersion(tx, current.planVersionId)
-    const window = periodAt(
-      { from: current.startsAt, to: current.endsAt },
-      current.amountMinor + current.creditMinor,
-      priceFor(
-        held.version,
-        current.quantity,
-        await soldBy(tx, held.version, current.duration ?? 1),
-      ).totalMinor,
-    )
     const sold = await soldBy(tx, version, subscription.duration ?? 1)
     const quantity = subscription.quantity + input.quantity
     const price = priceFor(version, quantity, sold)
     const before = priceFor(version, subscription.quantity, sold)
-    const added = price.totalMinor - before.totalMinor
+    // Sur un engagement, le supplément de la période en cours est celui d'une échéance.
+    const added = Math.floor(
+      (price.totalMinor - before.totalMinor) / (current.installmentCount ?? 1),
+    )
+    const window = current.installmentCount
+      ? { from: current.startsAt, to: current.endsAt }
+      : periodAt(
+          { from: current.startsAt, to: current.endsAt },
+          current.amountMinor + current.creditMinor,
+          priceFor(
+            held.version,
+            current.quantity,
+            await soldBy(tx, held.version, current.duration ?? 1),
+          ).totalMinor,
+        )
     const amountMinor = supplementFor(added, window, at, paidUntil)
     const opening = {
       amountMinor,
@@ -417,7 +465,7 @@ export const cancel = async (
     if ((due?.installmentIndex ?? 1) === 1) {
       await voidDue(tx, subscriptionId)
     }
-    const set = { cancelledAt: at, endedAt: null, nextPlanId }
+    const set = { ...NOTHING_SCHEDULED, cancelledAt: at, endedAt: null, nextPlanId }
     await tx.updateMany(subscriptionRows, { set, where: { id: subscriptionId } })
     const { paidUntil, subscriber } = subscription
     await tx.publish(

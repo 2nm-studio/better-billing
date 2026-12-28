@@ -140,6 +140,12 @@ export const commitment = z.object({
   remainingMinor: z.number(),
 })
 
+export const scheduled = z.object({
+  duration: z.number(),
+  installments: z.number(),
+  planVersionId: z.string(),
+})
+
 export const period = z.object({
   amount: money,
   creditMinor: z.number(),
@@ -171,6 +177,8 @@ export const subscription = z.object({
   paidUntil: z.string().nullable(),
   planVersionId: text,
   quantity: z.number(),
+  /** La durée suivante, si elle change. */
+  scheduled: scheduled.nullable(),
   status: z.enum(['pending', 'trialing', 'active', 'expired']),
   subscriber: ref,
 })

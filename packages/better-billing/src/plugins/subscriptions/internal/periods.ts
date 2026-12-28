@@ -6,7 +6,7 @@ import {
   SubscriptionSeatsAdded,
 } from '../contract/events.js'
 import { periods, subscriptionRows } from '../repository/tables.js'
-import { NO_COMMITMENT } from './commitment.js'
+import { NO_COMMITMENT, NOTHING_SCHEDULED } from './commitment.js'
 import { endFor, priceFor, prorate, pushedEnd } from './domain/money.js'
 import { nextEnd } from './domain/period.js'
 import { refusal } from './errors.js'
@@ -82,6 +82,35 @@ const markPaid = async (
 const anchorFor = (anchorDay: number | null, before: string, after: string): number =>
   anchorDay && before.slice(0, 10) === after.slice(0, 10) ? anchorDay : new Date(after).getUTCDate()
 
+/** Les places d'un engagement : le supplément est payé, les échéances à venir grossissent. */
+const commitmentWithSeats = async (
+  tx: TransactionWriter,
+  subscription: SubscriptionRow,
+  period: PeriodRow,
+) => {
+  const { commitmentPaid, commitmentPaidMinor, commitmentTotalMinor, installments } = subscription
+  if (commitmentTotalMinor === null) {
+    return {}
+  }
+  const { version } = await requireVersion(tx, period.planVersionId)
+  const sold = (await durationsOf(tx, version.id)).find(({ count }) => count === period.duration)
+  if (!sold) {
+    return {}
+  }
+  const of = installments ?? 1
+  const each = Math.floor(
+    (priceFor(version, period.quantity, sold).totalMinor -
+      priceFor(version, subscription.quantity, sold).totalMinor) /
+      of,
+  )
+  // Le crédit reconduit par le supplément n'est pas un nouveau paiement.
+  const settled = period.amountMinor
+  return {
+    commitmentPaidMinor: (commitmentPaidMinor ?? 0) + settled,
+    commitmentTotalMinor: commitmentTotalMinor + settled + each * (of - (commitmentPaid ?? 0)),
+  }
+}
+
 /** Des places confirmées : ce qui reste payé et le supplément courent jusqu'à la nouvelle échéance. */
 const settleSeats = async (
   tx: TransactionWriter,
@@ -104,8 +133,10 @@ const settleSeats = async (
     paymentReference: reference,
     startsAt: at,
   })
+  const seats = await commitmentWithSeats(tx, subscription, period)
   await tx.updateMany(subscriptionRows, {
     set: {
+      ...seats,
       anchorDay: anchorFor(subscription.anchorDay, previousEndsAt, endsAt),
       nextQuantity: nextQuantity === null ? null : nextQuantity + added,
       paidUntil: endsAt,
@@ -181,11 +212,13 @@ const commitmentAfter = (subscription: SubscriptionRow, period: PeriodRow, credi
   }
   const { commitmentCreditMinor, commitmentTotalMinor, installmentCount } = period
   if (!installmentCount) {
-    return { ...NO_COMMITMENT, installments: 1 }
+    return { ...NO_COMMITMENT, ...NOTHING_SCHEDULED, installments: 1 }
   }
   const first = period.installmentIndex === 1
+  const scheduled = first ? NOTHING_SCHEDULED : {}
   const settled = period.amountMinor + creditMinor
   return {
+    ...scheduled,
     commitmentCreditMinor,
     commitmentPaid: first ? 1 : (subscription.commitmentPaid ?? 0) + 1,
     commitmentPaidMinor: first ? settled : (subscription.commitmentPaidMinor ?? 0) + settled,

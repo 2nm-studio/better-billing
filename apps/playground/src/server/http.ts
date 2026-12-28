@@ -4,6 +4,7 @@ import { answer } from '../admin/demo.js'
 import { subscriptionActions, subscriptionState } from './abonnements.js'
 import { directoryActions, directoryState } from './annuaire.js'
 import { billing } from './billing.js'
+import { commitmentActions, commitmentState } from './engagements.js'
 import { eventActions, eventState, journal, receiveHook } from './evenements.js'
 import { actions, paymentLink, state } from './factures.js'
 import { messageActions, messageState } from './messages.js'
@@ -32,6 +33,7 @@ const act = async (name: string, request: Request): Promise<Response> => {
     ...eventActions,
     ...messageActions,
     ...subscriptionActions,
+    ...commitmentActions,
   }[name]
   if (!action) {
     return new Response(null, { status: 404 })
@@ -45,6 +47,12 @@ const act = async (name: string, request: Request): Promise<Response> => {
     return Response.json({ code: error.code, message: error.message }, { status: 400 })
   }
 }
+
+/** Les écrans qui lisent l'état d'un client. */
+const CUSTOMER_STATES = new Map<string, (customer: string) => Promise<unknown>>([
+  ['/app/commitment', commitmentState],
+  ['/app/subscription', subscriptionState],
+])
 
 export const serve = async (request: Request): Promise<Response> => {
   const url = new URL(request.url)
@@ -60,8 +68,9 @@ export const serve = async (request: Request): Promise<Response> => {
   if (url.pathname === '/app/state') {
     return Response.json(state())
   }
-  if (url.pathname === '/app/subscription') {
-    return Response.json(await subscriptionState(url.searchParams.get('customer') ?? ''))
+  const stateOf = CUSTOMER_STATES.get(url.pathname)
+  if (stateOf) {
+    return Response.json(await stateOf(url.searchParams.get('customer') ?? ''))
   }
   if (url.pathname === '/app/directory') {
     return Response.json(directoryState())

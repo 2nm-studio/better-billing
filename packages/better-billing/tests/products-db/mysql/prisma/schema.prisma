@@ -314,6 +314,10 @@ model Billing_subscriptions {
   commitmentTotalMinor  BigInt? @map("commitment_total_minor")
   installments          Int?
 
+  nextDuration     Int?    @map("next_duration")
+  nextInstallments Int?    @map("next_installments")
+  nextVersionId    String? @db.Text @map("next_version_id")
+
   @@index([createdAt], map: "billing_subscriptions_created_at_index")
   @@index([paidUntil], map: "billing_subscriptions_paid_until_index")
   @@index([planVersionId], map: "billing_subscriptions_plan_version_id_index")

@@ -225,6 +225,13 @@ export const subscriptionView = async (
     paidUntil: row.paidUntil,
     planVersionId: row.planVersionId,
     quantity: row.quantity,
+    scheduled: row.nextVersionId
+      ? {
+          duration: row.nextDuration ?? 1,
+          installments: row.nextInstallments ?? 1,
+          planVersionId: row.nextVersionId,
+        }
+      : null,
     status: (await runningTrial(db, row.id, at.toISOString()))
       ? 'trialing'
       : statusAt(row.paidUntil, at),

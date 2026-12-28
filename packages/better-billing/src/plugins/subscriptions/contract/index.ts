@@ -153,6 +153,18 @@ export const changePlan = subscriptionsApi.command('changePlan', {
   }),
   output: period,
 })
+export const scheduleChange = subscriptionsApi.command('scheduleChange', {
+  effect: 'money',
+  title: 'Programmer la durée suivante',
+  tag: 'contracts',
+  input: z.object({
+    duration: durationCount.optional(),
+    installments: installmentCount.optional(),
+    planVersionId: text,
+    subscriptionId: text,
+  }),
+  output: subscription,
+})
 export const addSeats = subscriptionsApi.command('addSeats', {
   effect: 'money',
   title: 'Ajouter des places',

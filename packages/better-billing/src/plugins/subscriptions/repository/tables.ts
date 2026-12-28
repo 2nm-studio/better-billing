@@ -127,7 +127,11 @@ export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', 
   installments: field.integer().optional(),
   /** La règle de fin a été appliquée et rien n'a suivi. */
   endedAt: field.timestamp().optional(),
+  /** La durée suivante, programmée. */
+  nextDuration: field.integer().optional(),
+  nextInstallments: field.integer().optional(),
   nextPlanId: field.string().optional(),
+  nextVersionId: field.string().optional(),
   nextQuantity: field.integer().optional(),
   paidUntil: field.timestamp({ index: true }).optional(),
   planVersionId: versionId(),

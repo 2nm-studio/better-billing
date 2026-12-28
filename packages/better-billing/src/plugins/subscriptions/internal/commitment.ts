@@ -4,38 +4,34 @@ import { priceFor } from './domain/money.js'
 import { refusal } from './errors.js'
 import type { SubscriptionRow, VersionRow } from './views.js'
 
-/** Le reste de la division va sur la première échéance. */
-const part = (total: number, of: number, index: number): number =>
-  Math.floor(total / of) + (index === 1 ? total % of : 0)
+/** Le reste de la division va sur la première des échéances à venir. */
+const part = (total: number, left: number): number => Math.floor(total / left) + (total % left)
 
-export interface Terms {
+export interface Commitment {
   readonly creditMinor: number
-  readonly discountMinor: number
+  readonly of: number
+  readonly paid: number
+  readonly paidMinor: number
   readonly totalMinor: number
 }
 
-/** Une échéance d'un engagement ; le crédit éteint les premières. */
+/** La prochaine échéance : ce qui reste, partagé ; le crédit éteint les premières. */
 export const slice = (
-  { creditMinor, discountMinor, totalMinor }: Terms,
+  { creditMinor, of, paid, paidMinor, totalMinor }: Commitment,
   duration: number,
-  of: number,
-  index: number,
+  discountMinor = 0,
 ) => {
-  let before = 0
-  for (let earlier = 1; earlier < index; earlier += 1) {
-    before += part(totalMinor, of, earlier)
-  }
-  const due = part(totalMinor, of, index)
-  const credit = Math.min(Math.max(0, creditMinor - before), due)
+  const due = part(totalMinor - paidMinor, of - paid)
+  const credit = Math.min(Math.max(0, creditMinor - paidMinor), due)
   return {
     amountMinor: due - credit,
     commitmentCreditMinor: of > 1 ? creditMinor : null,
     commitmentTotalMinor: of > 1 ? totalMinor : null,
     creditMinor: credit,
-    discountMinor: part(discountMinor, of, index),
+    discountMinor: part(discountMinor, of),
     duration,
     installmentCount: of > 1 ? of : null,
-    installmentIndex: of > 1 ? index : null,
+    installmentIndex: of > 1 ? paid + 1 : null,
   }
 }
 
@@ -49,7 +45,8 @@ export const firstOf = (
 ) => {
   const { discountMinor, totalMinor } = priceFor(version, quantity, sold)
   const credit = Math.min(creditMinor, totalMinor)
-  return slice({ creditMinor: credit, discountMinor, totalMinor }, sold.count, of, 1)
+  const terms = { creditMinor: credit, of, paid: 0, paidMinor: 0, totalMinor }
+  return slice(terms, sold.count, discountMinor)
 }
 
 /** Le nombre d'échéances demandé, ou le seul en vente, ou une. */
@@ -76,6 +73,12 @@ export const NO_COMMITMENT = {
   commitmentPaid: null,
   commitmentPaidMinor: null,
   commitmentTotalMinor: null,
+} as const
+
+export const NOTHING_SCHEDULED = {
+  nextDuration: null,
+  nextInstallments: null,
+  nextVersionId: null,
 } as const
 
 export const commitmentView = ({

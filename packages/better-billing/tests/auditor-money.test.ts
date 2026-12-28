@@ -40,6 +40,7 @@ describe('money actions', () => {
         'endCommitment',
         'removeSeats',
         'renew',
+        'scheduleChange',
         'subscribe',
       ].map((name) => `subscriptions.${name}`),
     )

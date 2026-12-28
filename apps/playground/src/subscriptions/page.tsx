@@ -4,6 +4,7 @@ import { act, read } from '../factures/client.js'
 import { CHANGED, useRun, useStored } from '../scenarios/hooks.js'
 import type { Run } from '../scenarios/scenario.js'
 import { Said, Scenario, Step } from '../scenarios/scenario.js'
+import { Commitment } from './commitment.js'
 
 interface State {
   readonly due?: { amountMinor: number; currency: string }
@@ -246,6 +247,16 @@ await billing.$runTask('subscriptions.endTerms')`}
         title="Un essai gratuit qui se termine"
       >
         <Trial />
+      </Scenario>
+      <Scenario
+        admin="abonnements"
+        code={`await billing.subscriptions.subscribe({ planVersionId, duration: 12, installments: 12, subscriber })
+await billing.subscriptions.renew({ subscriptionId }) // l’échéance suivante
+await billing.subscriptions.scheduleChange({ subscriptionId, planVersionId: lighter })`}
+        story="Un an avec remise, payé en douze fois."
+        title="Un engagement payé chaque mois"
+      >
+        <Commitment />
       </Scenario>
     </>
   )
