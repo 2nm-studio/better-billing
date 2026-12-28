@@ -13,7 +13,7 @@ import {Details,go} from '../screens/Views'
 import './product-form.css'
 
 const stages=['Produit','Fonctionnalités','Récapitulatif']
-const blank=(id:number)=>({id,Clé:'',Type:'',Unité:''})
+const blank=(id:number)=>({id,Clé:'',Nom:'','Nom anglais':'',Type:'',Unité:''})
 export function ProductForm({close}:{close:()=>void}){
  const [step,setStep]=useState(0)
  const [product,setProduct]=useState({Nom:'',Genre:'',Clé:''})
@@ -24,7 +24,7 @@ export function ProductForm({close}:{close:()=>void}){
  const heading=useRef<HTMLHeadingElement>(null)
  const [error,setError]=useState('')
  const info={Nom:product.Nom.trim(),Genre:product.Genre,Clé:slug(product.Clé)}
- const features=rows.map(f=>({Clé:slug(f.Clé),Type:f.Type,...(acceptsUnit(f.Type)&&f.Unité.trim()?{Unité:f.Unité.trim()}:{})}))
+ const features=rows.map(f=>({Clé:slug(f.Clé),Type:f.Type,...(f.Nom.trim()?{Nom:f.Nom.trim()}:{}),...(f['Nom anglais'].trim()?{'Nom anglais':f['Nom anglais'].trim()}:{}),...(acceptsUnit(f.Type)&&f.Unité.trim()?{Unité:f.Unité.trim()}:{})}))
  function move(n:number){setError('');setStep(n)}
  useLayoutEffect(()=>{
   heading.current?.closest('.form-body')?.scrollTo(0,0)
@@ -77,6 +77,8 @@ export function ProductForm({close}:{close:()=>void}){
     function update(patch:Partial<typeof f>){setRows(rows.map(row=>row===f?{...row,...patch}:row))}
     return <div key={f.id} className="fields product-feature" data-od-id={'product-feature-'+f.id}>
      <Label>Clé de la fonctionnalité *<Input required data-od-id={'feature-key-'+f.id} value={f.Clé} onBlur={e=>update({Clé:slug(e.target.value)})} onChange={e=>update({Clé:e.target.value})}/></Label>
+     <Label>Nom (facultatif)<Input data-od-id={'feature-name-'+f.id} value={f.Nom} onChange={e=>update({Nom:e.target.value})}/></Label>
+     <Label>Nom anglais (facultatif)<Input data-od-id={'feature-name-en-'+f.id} value={f['Nom anglais']} onChange={e=>update({'Nom anglais':e.target.value})}/></Label>
      <Label>Type *<NativeSelect required data-od-id={'feature-type-'+f.id} value={f.Type} onChange={e=>update({Type:e.target.value,Unité:acceptsUnit(e.target.value)?f.Unité:""})}>
       <NativeSelectOption value="" disabled>Choisir un type</NativeSelectOption>
       {featureTypes.map(x=><NativeSelectOption key={x.id} value={x.type}>{t(x.type)}</NativeSelectOption>)}

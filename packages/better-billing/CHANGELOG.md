@@ -2,7 +2,7 @@
 
 ## Non publié
 
-- Portail : la fiche d’un plan et celle d’un produit affichent le nom des fonctionnalités.
+- Portail : la fiche d’un plan et celle d’un produit affichent le nom des fonctionnalités, saisissable à la création.
 
 ## 0.9.0
 

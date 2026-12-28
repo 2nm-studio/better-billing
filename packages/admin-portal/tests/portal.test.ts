@@ -217,6 +217,32 @@ describe('the admin portal', () => {
     ).toStrictEqual({ api: undefined, export: 'Export', users: 'Utilisateurs actifs' })
   })
 
+  it('names a feature typed on screen, in French and in English', async () => {
+    const { billing, open, post } = await shop(() => true)
+    await billing.catalog.createProduct({ key: 'payroll', kind: 'service', name: 'Paie' })
+    const added = async (values: object) =>
+      await post({ action: 'addFeature', row: { key: 'payroll' }, values }, SITE)
+
+    await added({
+      Clé: 'users',
+      'Nom anglais': 'Active users',
+      Nom: 'Utilisateurs',
+      Type: 'Activation',
+    })
+    await added({ Clé: 'export', Nom: 'Export comptable', Type: 'Activation' })
+
+    await expect(billing.catalog.getProduct({ key: 'payroll' })).resolves.toMatchObject({
+      features: expect.arrayContaining([
+        expect.objectContaining({ key: 'users', name: { en: 'Active users', fr: 'Utilisateurs' } }),
+        expect.objectContaining({
+          key: 'export',
+          name: { en: 'Export comptable', fr: 'Export comptable' },
+        }),
+      ]),
+    })
+    await expect(open()).resolves.toBeDefined()
+  })
+
   it('publishes a plan version that moves subscribers at renewal', async () => {
     const { open, post } = await shop(() => true)
     const terms = { Prix: 10_000, Rythme: 'Mois' }

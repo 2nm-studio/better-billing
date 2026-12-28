@@ -1,11 +1,11 @@
-.product-flow .fields.product-feature{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 44px;align-items:end;padding:16px 0;border-top:1px solid var(--border)}
-.product-flow .product-feature button{width:44px;justify-content:center}
+.product-flow .fields.product-feature{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;align-items:end;padding:16px 0;border-top:1px solid var(--border)}
+.product-flow .product-feature button{grid-column:4;grid-row:1;width:44px;justify-content:center}
 .product-flow .product-feature small{grid-column:1/-1;color:var(--muted);font-size:13px}
 .product-flow .fields [data-slot=native-select-wrapper]{width:100%}
 .product-flow .plan-review :is(dd,code,.feature-name){overflow-wrap:anywhere;white-space:normal}
 @media(max-width:680px){
  .product-flow .fields.product-feature{grid-template-columns:minmax(0,1fr) 44px}
- .product-flow .product-feature label:nth-child(-n+2){grid-column:1/-1}
+ .product-flow .product-feature label:nth-child(-n+4){grid-column:1/-1}
  .product-flow .plan-steps li:not([aria-current]){font-size:0;gap:0;flex:0}
  .product-flow .plan-steps li span{font-size:12px}
  .product-flow .plan-steps li[aria-current]{flex:1}

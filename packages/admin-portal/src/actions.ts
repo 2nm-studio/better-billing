@@ -208,16 +208,25 @@ const onRun =
     return { screen: 'parcours' }
   }
 
+/** La bibliothèque demande un nom anglais : sans lui, le français en tient lieu. */
+const namesOf = (values: Readonly<Record<string, unknown>>) => {
+  const fr = text(values.Nom)
+  const en = text(values['Nom anglais']) ?? fr
+  return en ? { en, ...(fr && { fr }) } : undefined
+}
+
 export const GESTURES: Readonly<Record<string, Gesture>> = {
   ...COMMERCE,
   addFeature: async (acting, request) => {
     const { values } = request
     const unit = text(values.Unité)
+    const name = namesOf(values)
     await acting.call('catalog.addFeature', {
       key: need(values.Clé, 'Clé'),
       productKey: need(request.row.key, 'key'),
       type: FEATURE[need(values.Type, 'Type')],
       ...(unit && { unit }),
+      ...(name && { name }),
     })
     return { id: rowId(request), screen: 'catalogue' }
   },
