@@ -9,3 +9,4 @@
 .destination-fields fieldset{display:flex;flex-direction:column;gap:8px;margin:8px 0;border:1px solid var(--border);border-radius:8px;padding:12px;max-height:240px;overflow:auto}
 .destination-fields fieldset label{display:flex;align-items:center;gap:8px;font-weight:400}
 .clip{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;list-style:none;margin:0;padding:0}
