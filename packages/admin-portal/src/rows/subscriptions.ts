@@ -25,7 +25,19 @@ const SUBSCRIPTION_STATE = {
 
 const unit = z.enum(['day', 'week', 'month', 'year'])
 const money = z.object({ amountMinor: z.number(), currency: z.string() })
+const durationSold = z.object({
+  count: z.number(),
+  discount: z
+    .discriminatedUnion('type', [
+      z.object({ amountMinor: z.number(), type: z.literal('fixed') }),
+      z.object({ percent: z.number(), type: z.literal('percentage') }),
+    ])
+    .nullable(),
+  totalMinor: z.number(),
+})
+
 const plan = z.object({
+  durations: z.array(durationSold),
   every: z.object({ count: z.number(), unit }),
   name: z.string(),
   number: z.number(),
@@ -59,6 +71,8 @@ const offer = z.object({
 })
 const period = z.object({
   amount: money,
+  discountMinor: z.number(),
+  duration: z.number(),
   endsAt: z.string().nullable(),
   id: z.string(),
   kind: z.string(),
@@ -68,6 +82,7 @@ const period = z.object({
 const subscription = z.object({
   cancelledAt: z.string().nullable(),
   duePeriod: period.nullable(),
+  duration: z.number(),
   id: z.string(),
   overagesDue: z.array(period),
   paidUntil: z.string().nullable(),
@@ -92,7 +107,19 @@ const rightsOf = ({ products }: Plan) =>
     })),
   ])
 
+const durationRows = ({ durations, price: { currency } }: Plan) =>
+  durations.map(({ count, discount, totalMinor }) => ({
+    Durée: count,
+    ...(discount && {
+      'Type de remise': discount.type === 'fixed' ? 'Montant' : 'Pourcentage',
+      'Valeur de remise':
+        discount.type === 'fixed' ? major(discount.amountMinor, currency) : discount.percent,
+    }),
+    Total: major(totalMinor, currency),
+  }))
+
 const termsOf = (one: Plan) => ({
+  Durées: durationRows(one),
   Prix: major(one.price.amountMinor, one.price.currency),
   Devise: one.price.currency,
   Rythme: UNIT[one.every.unit],
@@ -144,6 +171,8 @@ const periodRow = (one: z.output<typeof period>) => ({
   Période: one.kind,
   État: one.status === 'paid' ? 'Payée' : 'Due',
   Montant: major(one.amount.amountMinor, one.amount.currency),
+  Durée: one.duration,
+  Remise: major(one.discountMinor, one.amount.currency),
   Devise: one.amount.currency,
   Début: one.startsAt?.slice(0, 10),
   Fin: one.endsAt?.slice(0, 10),
@@ -173,6 +202,7 @@ export const subscriptionsOf = async (
         Client: client,
         Version: version ? planLabel(version) : '',
         Quantité: one.quantity,
+        Durée: one.duration,
         'Payé jusqu’au': one.paidUntil?.slice(0, 10),
         Résiliation: one.cancelledAt?.slice(0, 10),
         État: SUBSCRIPTION_STATE[one.status],

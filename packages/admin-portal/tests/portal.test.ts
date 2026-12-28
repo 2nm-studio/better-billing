@@ -214,4 +214,52 @@ describe('the admin portal', () => {
 
     expect(answer.status).toBe(200)
   })
+
+  it('sells a plan for several durations and subscribes to one', async () => {
+    const { open, post } = await shop(() => true)
+    await post({ action: 'createProduct', values: product }, SITE)
+    await post({ action: 'publishProduct', row: { key: 'seat' }, values: {} }, SITE)
+    await post(
+      {
+        action: 'createPlan',
+        products: [{ Clé: 'seat' }],
+        values: {
+          Durées: [
+            { Durée: 1 },
+            { Durée: 12, 'Type de remise': 'Montant', 'Valeur de remise': 20_000 },
+          ],
+          Nom: 'Pro',
+          Prix: 10_000,
+          Rythme: 'Mois',
+          Visibilité: 'Public',
+        },
+      },
+      SITE,
+    )
+
+    const answer = await post(
+      { action: 'subscribe', values: { Client: 'Awa Ndiaye', Durée: 12, Version: 'Pro · 1' } },
+      SITE,
+    )
+
+    expect(answer.status).toBe(200)
+    await expect(open()).resolves.toMatchObject({
+      rows: {
+        abonnements: [expect.objectContaining({ Durée: 12 })],
+        plans: [
+          expect.objectContaining({
+            Durées: [
+              expect.objectContaining({ Durée: 1, Total: 10_000 }),
+              expect.objectContaining({
+                Durée: 12,
+                Total: 100_000,
+                'Type de remise': 'Montant',
+                'Valeur de remise': 20_000,
+              }),
+            ],
+          }),
+        ],
+      },
+    })
+  })
 })

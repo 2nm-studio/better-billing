@@ -16,7 +16,8 @@ import {describeClient} from '../data/directory'
 import {execute} from '../data/execute'
 import {Details,go} from '../screens/Views'
 import {RightsEditor,CancelChoice,ProductRights,TrialBlock,withoutRights} from './Entitlements'
-const labels:Row={kind:'Genre',name:'Nom',key:'Clé',type:'Type',unit:'Unité',price:'Prix',every:'Fréquence',visibility:'Visibilité',per:'Par place',existingSubscribers:'Abonnés actuels',planVersionId:'Version',quantity:'Quantité',amount:'Quantité',subscriber:'Client',customer:'Client',recipient:'Client',payer:'Client',validUntil:'Validité',from:'Plan',beneficiary:'Bénéficiaire',beneficiaries:'Bénéficiaires',product:'Produit',feature:'Fonctionnalité',value:'Valeur',endsAt:'Fin',context:'Contexte',issuer:'Émetteur',currency:'Devise',dueOn:'Échéance',taxes:'Taxes',reason:'Motif',paymentId:'Paiement',amountMinor:'Montant',version:'Version',method:'Moyen',provider:'Prestataire',target:'Objet',note:'Note',reference:'Référence',expiresInDays:'Jours',partial:'Partiel',returnUrl:'Adresse de retour',anchorOn:'Référence',workflow:'Workflow',fields:'Champs',input:'Facture',source:'Source',refundMethod:'Moyen de remboursement',releaseMoney:'Libérer l’argent'}
+const labels:Row={kind:'Genre',name:'Nom',key:'Clé',type:'Type',unit:'Unité',price:'Prix',every:'Fréquence',duration:'Durée',visibility:'Visibilité',per:'Par place',existingSubscribers:'Abonnés actuels',planVersionId:'Version',quantity:'Quantité',amount:'Quantité',subscriber:'Client',customer:'Client',recipient:'Client',payer:'Client',validUntil:'Validité',from:'Plan',beneficiary:'Bénéficiaire',beneficiaries:'Bénéficiaires',product:'Produit',feature:'Fonctionnalité',value:'Valeur',endsAt:'Fin',context:'Contexte',issuer:'Émetteur',currency:'Devise',dueOn:'Échéance',taxes:'Taxes',reason:'Motif',paymentId:'Paiement',amountMinor:'Montant',version:'Version',method:'Moyen',provider:'Prestataire',target:'Objet',note:'Note',reference:'Référence',expiresInDays:'Jours',partial:'Partiel',returnUrl:'Adresse de retour',anchorOn:'Référence',workflow:'Workflow',fields:'Champs',input:'Facture',source:'Source',refundMethod:'Moyen de remboursement',releaseMoney:'Libérer l’argent'}
+import {Durations} from './Durations'
 import {ProductForm} from './ProductForm'
 export default function Form(props:any){
 if(props.a==='createProduct')return <ProductForm close={props.close}/>
@@ -44,7 +45,7 @@ const plans=db[10].filter(x=>x.État==='Actif').map(x=>x.Nom+' · '+x.Version)
 const selects:Row={Genre:['Bien','Service'],Type:['Activation','Capacité','Consommable','Valeur'],Visibilité:['Public','Privé'],Attribution:['Manuelle','Automatique'],Réattribution:['Libre','Fin de période'],'Abonnés actuels':['Conserver la version','Migrer au renouvellement'],'Par place':['Oui','Non'],Rythme:['Jour','Semaine','Mois','Année'],Plan:plans,Workflow:db[16].map(x=>x.Workflow),Partiel:['Libre','Échéances'],Partage:['Par place','Places mises en commun','Par client'],'Remise à zéro':['Jour','Semaine','Mois','Année'],'Moyen de remboursement':['Espèces','Mobile Money','Virement','Autre']}
 if(a!=='produceDocument')selects.Version=plans
 function input(k:string,required=false,defaultValue:any='',prefix='',kind=''){
-const name=prefix+k,opts=selects[k],numeric=['Quantité','Montant','Prix','Prix unitaire','Fréquence','Jours','Taux','Remise','Minimum','Dépassement'].includes(k)||k==='Version'&&!opts
+const name=prefix+k,opts=selects[k],numeric=['Durée','Quantité','Montant','Prix','Prix unitaire','Fréquence','Jours','Taux','Remise','Minimum','Dépassement'].includes(k)||k==='Version'&&!opts
 let type=kind||(numeric?'number':['Validité','Échéance'].includes(k)?'date':k==='Fin'?'datetime-local':k==='Adresse de retour'?'url':'text')
 const directory=db[1].map(x=>x.Client)
 if(k==='Client'&&r&&[11,12].includes(i)&&['setBeneficiaries','removeBeneficiary'].includes(a))return <Label key={name}>Client<Input name={name} readOnly value={r.Client}/></Label>
@@ -56,7 +57,7 @@ if(k==='Clé')return <Label key={name}>{t(k)}{required?' *':''}<Input name={name
 if(a==='addFeature'&&k==='Unité')return <Label key={name}>{t(k)}<Input key={String(acceptsUnit(featureType))} name={name} data-od-id="add-feature-unit" disabled={!acceptsUnit(featureType)}/></Label>
 if(refs[k])return <Picker id={prefix?undefined:fieldId} key={name} name={name} label={t(k)} required={required} initial={defaultValue} onPick={k==='Objet'?(value:string|null)=>O(value||''):undefined} items={refs[k]} multiple={['Taxes','Bénéficiaires'].includes(k)} describe={['Client','Bénéficiaire','Bénéficiaires','Émetteur'].includes(k)?(v:string)=>describeClient(v,db,host):undefined}/>
 if(type==='date'||type==='datetime-local')return <DatePicker key={name} label={t(k)} name={name} required={required} defaultValue={defaultValue} time={type==='datetime-local'}/>
-return <Label key={name} className={k==='Adresse de retour'?'wide':undefined}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value);if(a==='addFeature'&&k==='Type')setFeatureType(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
+return <Label key={name} className={k==='Adresse de retour'?'wide':undefined}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value);if(a==='addFeature'&&k==='Type')setFeatureType(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Durée','Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Durée','Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
 function group(k:string,data:Row[],set:any,keys:string[],required:boolean){
 return <fieldset><legend>{t(k)}</legend>{data.map((x,n)=><div key={n} className="fields">{keys.map(key=>input(key.replace('?',''),!key.endsWith('?')&&required,x[key.replace('?','')]??(key==='Quantité'?1:''),k+n+'|'))}{data.length>1&&<Button variant="ghost" size="portal" type="button" onClick={()=>set(data.slice(0,-1))}>{t('Retirer la dernière ligne')}</Button>}</div>)}<Button variant="ghost" size="portal" type="button" className="secondary" onClick={()=>set([...data,{}])}>{t(k==='Lignes'?'Ajouter une ligne':'Ajouter un produit')}</Button></fieldset>}
 function field(raw:string){
@@ -66,6 +67,7 @@ if(k==='input')return <>{(host.workflowFields||[{name:'Facture',required:true,ty
 if(a==='produceDocument'&&k==='type'||a==='start'&&k==='key'||a==='grant'&&k==='key'||k==='workflow'&&r||a==='stop'||k==='key'&&a!=='start'&&r&&a!=='addFeature')return null
 switch(k){
 case 'products':return plan?<RightsEditor step={step} offer={offer} key={source||'rights'} initial={base?.Produits||[]} trial={r?.Essai} repli={r?.['Plan de repli']}/>:group('Produits',products,P,['Produit','Fonctionnalité?','Valeur?','Partage?','Remise à zéro?','Dépassement?','Devise?'],required)
+case 'durations':return <Durations key={'durations-'+source} initial={base?.Durées}/>
 case 'discount':return <fieldset><legend>{t('Remise globale')}</legend>{input('Remise')}{input('Taux')}{input('Libellé')}</fieldset>
 case 'seats':return <>{input('Attribution')}{input('Réattribution')}</>
 case 'every':if(offer)return <>{input('Fréquence',false,base?.Fréquence??cadence?.[1]??1)}{input('Rythme',false,unit)}</>
@@ -106,6 +108,8 @@ let [p,l]=k.split('|');if(l)(groups[p]??={})[l]=x;else v[k]=x})
 let ls=Object.keys(groups).filter(k=>k.startsWith('Lignes')).map(k=>groups[k]),ps=Object.keys(groups).filter(k=>k.startsWith('Produits')).map(k=>groups[k])
 if(v.Droits!=null){ps=JSON.parse(v.Droits);delete v.Droits}
 if(v.Essai)v.Essai=JSON.parse(v.Essai)
+const durations=Object.keys(groups).filter(k=>k.startsWith('Durées')).map(k=>groups[k])
+if(durations.length)v.Durées=durations
 if(offer&&base){
  v.Prix??=base.Prix
  v.Devise??=base.Devise
@@ -151,6 +155,7 @@ return <AppDialog open noValidate={plan} className={plan?"plan-dialog":undefined
  </div>:<div hidden={step!==0}><div className="fields">{renderGroup(['name','visibility'])}</div></div>}
  <div key={'pricing-'+source} hidden={step!==2}>
   <div className="fields">{renderGroup(['price'])}{renderGroup(['every'])}</div>
+  {renderGroup(['durations'])}
   {ordered.some(x=>/^(per|seats|existingSubscribers)/.test(x))&&<section className="plan-extra"><h4>{a==='createPlan'?'Gestion des places':'Abonnements en cours'}</h4><div className="fields">{renderGroup(['per','seats','existingSubscribers'])}</div></section>}
  </div>
  {field('products')}

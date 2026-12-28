@@ -79,10 +79,34 @@ const trialOf = (given: unknown) => {
   }
 }
 
+const DISCOUNTS: Readonly<Record<string, string>> = { Montant: 'fixed', Pourcentage: 'percentage' }
+
+/** Les lignes « Durée » du formulaire ; aucune : le contrat garde un seul rythme. */
+const durationsOf = (given: unknown, currency: string) =>
+  ((given ?? []) as readonly Values[]).map((line) => {
+    const count = numberOf(line.Durée) ?? 1
+    const type = DISCOUNTS[text(line['Type de remise']) ?? '']
+    const value = numberOf(line['Valeur de remise']) ?? 0
+    if (!type) {
+      return { count }
+    }
+    const discount =
+      type === 'fixed' ? { amountMinor: minor(value, currency), type } : { percent: value, type }
+    return { count, discount }
+  })
+
+/** La durée choisie en souscrivant ; absente : le serveur décide. */
+const chosen = (values: Values) => {
+  const duration = numberOf(values.Durée)
+  return duration === undefined ? {} : { duration }
+}
+
 const termsOf = (values: Values, products: readonly Values[]) => {
   const currency = text(values.Devise) ?? 'XAF'
   const trial = trialOf(values.Essai)
+  const durations = durationsOf(values.Durées, currency)
   return {
+    ...(durations.length > 0 && { durations }),
     every: {
       count: numberOf(values.Fréquence) ?? 1,
       unit: UNITS[need(values.Rythme, 'Rythme')],
@@ -148,6 +172,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     const quantity = numberOf(request.values.Quantité)
     await acting.call('subscriptions.acceptOffer', {
       offerId: rowId(request),
+      ...chosen(request.values),
       ...(quantity !== undefined && { quantity }),
     })
     return { screen: 'abonnements' }
@@ -186,6 +211,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     await acting.call('subscriptions.changePlan', {
       planVersionId: acting.planOf(need(request.values.Version, 'Version')),
       subscriptionId: rowId(request),
+      ...chosen(request.values),
       ...(quantity !== undefined && { quantity }),
     })
     return { id: rowId(request), screen: 'abonnements' }
@@ -212,6 +238,9 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
         validUntil: need(values.Validité, 'Validité'),
         ...(name && { name }),
         ...(price !== undefined && { price: { amountMinor: minor(price, currency), currency } }),
+        ...(values.Durées !== undefined && {
+          durations: durationsOf(values.Durées, currency),
+        }),
         ...(rhythm && { every: { count: numberOf(values.Fréquence) ?? 1, unit: rhythm } }),
         ...(request.products.length > 0 && {
           products: productsOf(request.products, currency),
@@ -269,6 +298,7 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     const { values } = request
     await acting.call('subscriptions.subscribe', {
       planVersionId: acting.planOf(need(values.Version ?? values.Plan, 'Version')),
+      ...chosen(values),
       quantity: numberOf(values.Quantité) ?? 1,
       subscriber: acting.refOf(need(values.Client, 'Client')),
     })
