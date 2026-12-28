@@ -1,6 +1,6 @@
 # Changements
 
-## Non publié
+## 0.9.0
 
 - Abonnements : une version de plan vend plusieurs **durées**, chacune avec sa remise (montant ou pourcentage).
 - Abonnements : une durée peut se régler en **plusieurs échéances** (`installments`), avec `scheduleChange`, `endCommitment` et l’événement `SubscriptionInstallmentOverdue`.
