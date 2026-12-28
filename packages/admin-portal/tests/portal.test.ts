@@ -74,6 +74,7 @@ const shop = async (authorize: (request: { action: string }) => boolean) => {
   const url = `${SITE}/api/billing/admin`
   const ask = async (request: Request) => await kit.billing.$handler(request, { caller: staff })
   return {
+    billing: kit.billing,
     open: async () => {
       const found = await ask(new Request(url, { headers: { 'x-admin-data': 'snapshot' } }))
       return await found.json()
@@ -190,6 +191,30 @@ describe('the admin portal', () => {
     const html = await (await open('/api/billing/admin')).text()
 
     expect(html).not.toContain('</script><b>')
+  })
+
+  it('sends the French name of a feature, else another one, else none', async () => {
+    const { billing, open } = await shop(() => true)
+    await billing.catalog.createProduct({ key: 'payroll', kind: 'service', name: 'Paie' })
+    const names = [
+      ['users', { en: 'Active users', fr: 'Utilisateurs actifs' }],
+      ['export', { en: 'Export' }],
+      ['api', undefined],
+    ] as const
+    await Promise.all(
+      names.map(
+        async ([key, name]) =>
+          await billing.catalog.addFeature({ key, name, productKey: 'payroll', type: 'boolean' }),
+      ),
+    )
+
+    const { rows } = (await open()) as {
+      rows: { catalogue: { Fonctionnalités: { Clé: string; Nom?: string }[] }[] }
+    }
+
+    expect(
+      Object.fromEntries(rows.catalogue[0]?.Fonctionnalités.map((f) => [f.Clé, f.Nom]) ?? []),
+    ).toStrictEqual({ api: undefined, export: 'Export', users: 'Utilisateurs actifs' })
   })
 
   it('publishes a plan version that moves subscribers at renewal', async () => {

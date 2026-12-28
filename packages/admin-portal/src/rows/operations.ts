@@ -23,7 +23,7 @@ const product = z.object({
   features: z.array(
     z.object({
       key: z.string(),
-      name: z.unknown(),
+      name: z.record(z.string(), z.string()).nullable(),
       type: z.string(),
       unit: z.string().nullable(),
     }),
@@ -95,6 +95,10 @@ const CALL_STATE: Readonly<Record<string, string>> = {
   received: 'En cours',
 }
 
+/** Le portail est en français : ce nom-là, sinon l'anglais, sinon le premier donné. */
+const frenchName = (names: Readonly<Record<string, string>> | null): string | undefined =>
+  names?.fr ?? names?.en ?? Object.values(names ?? {})[0]
+
 export const productsOf = async (reading: Reading): Promise<readonly Row[]> => {
   const found = await readAll(
     async (input) =>
@@ -112,6 +116,7 @@ export const productsOf = async (reading: Reading): Promise<readonly Row[]> => {
     État: PRODUCT_STATE[one.status],
     Fonctionnalités: one.features.map((feature) => ({
       Clé: feature.key,
+      Nom: frenchName(feature.name),
       Type: FEATURE_TYPE[feature.type] ?? feature.type,
       Unité: feature.unit ?? undefined,
     })),

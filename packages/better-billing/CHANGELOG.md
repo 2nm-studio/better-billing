@@ -1,5 +1,9 @@
 # Changements
 
+## Non publié
+
+- Portail : la fiche d’un plan et celle d’un produit affichent le nom des fonctionnalités.
+
 ## 0.9.0
 
 - Abonnements : une version de plan vend plusieurs **durées**, chacune avec sa remise (montant ou pourcentage).
