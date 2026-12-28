@@ -1,6 +1,6 @@
 {
   "name": "@2nm-studio/better-billing-admin-portal",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Better Billing — portail d'administration, rendu sur votre serveur.",
   "repository": {
     "type": "git",
