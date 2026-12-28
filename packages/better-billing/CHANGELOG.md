@@ -1,6 +1,6 @@
 # Changements
 
-## Non publié
+## 0.9.1
 
 - Portail : la fiche d’un plan et celle d’un produit affichent le nom des fonctionnalités, saisissable à la création.
 
