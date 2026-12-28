@@ -221,6 +221,8 @@ await billing.subscriptions.subscribe({ subscriber, planVersionId, duration: 12 
 | à payer | 10 000 | 57 000 | 108 000 |
 | équivalent par mois | 10 000 | 9 500 | 9 000 |
 
+**Remise en argent** (`fixed`) : à 10 000 XAF par mois, « 100 000 XAF l'année au lieu de 120 000 » s'écrit `{ count: 12, discount: { type: 'fixed', amountMinor: 20_000 } }`.
+
 La remise fixe vaut pour toute la période, pas par place, et ne dépasse jamais la base. Le pourcentage est arrondi vers le bas. Les montants lus (`listPublicPlans`, `listPlans`) portent `baseMinor`, `discountMinor`, `totalMinor` et `perEveryMinor` pour chaque durée : l'application ne recalcule rien.
 
 ### La souscription
@@ -247,9 +249,40 @@ La règle [tout part de la confirmation](#tout-part-de-la-confirmation) ne chang
 | --- | --- |
 | `billing_plan_version_durations` (nouvelle) | `planVersionId`, `count`, `discountType?`, `discountValue?` ; **unique** `planVersionId` + `count` |
 | `billing_subscriptions` | `duration?` (absente : 1) |
-| `billing_periods` | `duration?` (absente : 1) |
+| `billing_periods` | `duration?` (absente : 1), `discountMinor?` : la remise appliquée, figée pour la facture |
 
 Les colonnes sont facultatives : les lignes existantes gardent leur sens, sans reprise de données.
+
+### Ce que ça touche
+<Mermaid
+  chart={`flowchart TD
+  catalog --> subscriptions
+  subscriptions -->|"période : montant, dates"| entitlements
+  subscriptions -->|événements| payments
+  subscriptions -->|événements| invoicing
+  subscriptions -->|contrat| portail["admin-portal"]
+  subscriptions -->|contrat| derives["client, référence d'API, auditeur"]`}
+/>
+
+| Partie | Changement |
+| --- | --- |
+| `subscriptions` : prix | un seul calcul `prix(version, places, durée)`, utilisé par souscrire, renouveler, changer, places, fin de terme |
+| `subscriptions` : dates | une période dure `every.count × durée` |
+| `subscriptions` : places | `addSeats` calcule aujourd'hui sur le prix unitaire ; avec une remise fixe il facturerait trop. Il prendra la différence des deux prix remisés |
+| `subscriptions` : offres, essai, plan de repli | durées recopiées ; l'essai est suivi de la durée choisie ; un plan gratuit n'a pas de remise |
+| `entitlements` | aucun code : il lit les dates de la période. Les compteurs avec `reset` restent mensuels |
+| `payments`, `checkout`, portail client | aucun : ils encaissent le montant de la période |
+| `invoicing` | aucun code ; `amount` et `discountMinor` permettent d'écrire la ligne de remise |
+| `webhooks`, `auditor`, référence d'API, client généré | champs ajoutés, dérivés du contrat ; l'application régénère son client |
+| `admin-portal` | plans et versions : saisie des durées et remises ; offres : durées ; souscrire, accepter, changer : choix de la durée ; listes : durée et remise |
+| `catalog`, `directory`, `notifications`, rappels d'essai | aucun |
+| schéma, playground, manuel | 1 table et 3 colonnes facultatives ; parcours et pages à compléter |
+
+### Deux règles à trancher
+| Cas | Proposé |
+| --- | --- |
+| `move-at-renewal` vers une version qui ne vend plus la durée d'un abonné | publication refusée (`DURATION_IN_USE`) : jamais de changement de durée sans accord |
+| compteur consommable **sans** `reset` sur une durée de 12 mois | il est accordé une fois pour toute la période. Proposé : le garder ainsi, et le dire dans le manuel |
 
 ### Choix
 | Option | Pour | Contre |
