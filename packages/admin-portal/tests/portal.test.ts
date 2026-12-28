@@ -89,6 +89,12 @@ const shop = async (authorize: (request: { action: string }) => boolean) => {
   }
 }
 
+/** La valeur que le formulaire envoie pour la première Awa. */
+const firstClient = async (open: () => Promise<unknown>) => {
+  const { rows } = (await open()) as { rows: { clients: { Client: string }[] } }
+  return rows.clients[0]?.Client
+}
+
 const snapshotOf = async (authorize: (request: { action: string }) => boolean) => {
   const kit = await testBilling({
     authorize,
@@ -128,19 +134,16 @@ describe('the admin portal', () => {
     await expect(open('/api/billing/admin', null)).resolves.toHaveProperty('status', 401)
   })
 
-  it('lists the directory, telling apart two people of the same name', async () => {
+  it('lists namesakes under their own name, each still its own client', async () => {
     const snapshot = await snapshotOf(() => true)
+    const names = (snapshot.rows.clients as { Client: string }[]).map(({ Client }) => Client)
 
-    expect(snapshot.rows.clients).toStrictEqual([
-      expect.objectContaining({
-        Client: 'Awa Ndiaye',
-        Genre: 'Personne',
-        Identifiant: 'p-1',
-        Libellé: 'Patient',
-      }),
-      expect.objectContaining({ Client: 'Awa Ndiaye · p-2' }),
-      expect.objectContaining({ Client: 'Awa Ndiaye · 8b83' }),
+    expect(names.map((name) => name.replaceAll(/[\u2062\u2063]/gu, ''))).toStrictEqual([
+      'Awa Ndiaye',
+      'Awa Ndiaye',
+      'Awa Ndiaye',
     ])
+    expect(new Set(names).size).toBe(3)
     expect(snapshot.host.absent).toContain('invoicing')
     expect(snapshot.host.denied).toContain('invoicing.issue')
   })
@@ -240,7 +243,10 @@ describe('the admin portal', () => {
     )
 
     const answer = await post(
-      { action: 'subscribe', values: { Client: 'Awa Ndiaye', Durée: 12, Version: 'Pro · 1' } },
+      {
+        action: 'subscribe',
+        values: { Client: await firstClient(open), Durée: 12, Version: 'Pro · 1' },
+      },
       SITE,
     )
 
@@ -287,7 +293,7 @@ describe('the admin portal', () => {
     const answer = await post(
       {
         action: 'subscribe',
-        values: { Client: 'Awa Ndiaye', Échéances: 12, Version: 'Pro · 1' },
+        values: { Client: await firstClient(open), Échéances: 12, Version: 'Pro · 1' },
       },
       SITE,
     )

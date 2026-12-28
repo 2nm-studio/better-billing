@@ -17,7 +17,7 @@ import './document-editor.css'
 const fields=['Nom','E-mail','Téléphone','Identifiant fiscal','Adresse']
 function snapshot(name:string,initial?:Row){
 const source=initial||db[1].find(x=>x.Client===name)||{}
-return Object.fromEntries(fields.map(k=>[k,source[k]||(k==='Nom'?name:'')]))
+return Object.fromEntries(fields.map(k=>[k,source[k]||(k==='Nom'?name.replace(/[\u2062\u2063]/g,''):'')]))
 }
 const directory=db[1].map(x=>x.Client)
 const codes=Object.keys(host.taxes||{})

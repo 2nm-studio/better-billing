@@ -96,19 +96,16 @@ const everyEntry = async (
     : items
 }
 
-/** Le début de l'identifiant, allongé tant que le nom reste pris. */
-const toldApart = (plain: string, id: string, taken: ReadonlySet<string>): string => {
-  if (!taken.has(plain)) {
-    return plain
-  }
-  let length = 4
-  while (length < id.length && taken.has(`${plain} · ${id.slice(0, length)}`)) {
-    length += 1
-  }
-  return `${plain} · ${id.slice(0, length)}`
+/**
+ * Les formulaires et les filtres désignent un client par son nom : deux homonymes
+ * reçoivent une marque invisible, qui écrit leur identifiant. Rien ne change à l'écran.
+ */
+const marked = (name: string, id: string): string => {
+  const bits = Array.from(id, (char) => (char.codePointAt(0) ?? 0).toString(2).padStart(8, '0'))
+  const mark = Array.from(bits.join(''), (bit) => (bit === '1' ? '\u2063' : '\u2062'))
+  return name + mark.join('')
 }
 
-/** Deux personnes du même nom restent deux lignes : les formulaires les choisissent par ce nom. */
 export const directoryOf = async (
   reading: Pick<Reading, 'actions' | 'billing'>,
 ): Promise<readonly Person[]> => {
@@ -119,10 +116,14 @@ export const directoryOf = async (
       return items.map((one) => ({ kind, label: label?.fr ?? type, one }))
     }),
   )
-  const taken = new Set<string>()
-  return found.flat().map(({ kind, label, one }) => {
-    const name = toldApart(fullName(one), one.id, taken)
-    taken.add(name)
+  const all = found.flat()
+  const seen = new Map<string, number>()
+  for (const { one } of all) {
+    seen.set(fullName(one), (seen.get(fullName(one)) ?? 0) + 1)
+  }
+  return all.map(({ kind, label, one }) => {
+    const plain = fullName(one)
+    const name = seen.get(plain) === 1 ? plain : marked(plain, one.id)
     return { name, ref: { id: one.id, type: one.type }, row: rowOf(one, name, kind, label) }
   })
 }
