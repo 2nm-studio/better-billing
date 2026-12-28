@@ -96,7 +96,19 @@ const everyEntry = async (
     : items
 }
 
-/** Deux personnes du même nom restent deux lignes : l'identifiant les départage. */
+/** Le début de l'identifiant, allongé tant que le nom reste pris. */
+const toldApart = (plain: string, id: string, taken: ReadonlySet<string>): string => {
+  if (!taken.has(plain)) {
+    return plain
+  }
+  let length = 4
+  while (length < id.length && taken.has(`${plain} · ${id.slice(0, length)}`)) {
+    length += 1
+  }
+  return `${plain} · ${id.slice(0, length)}`
+}
+
+/** Deux personnes du même nom restent deux lignes : les formulaires les choisissent par ce nom. */
 export const directoryOf = async (
   reading: Pick<Reading, 'actions' | 'billing'>,
 ): Promise<readonly Person[]> => {
@@ -109,8 +121,7 @@ export const directoryOf = async (
   )
   const taken = new Set<string>()
   return found.flat().map(({ kind, label, one }) => {
-    const plain = fullName(one)
-    const name = taken.has(plain) ? `${plain} (${one.id})` : plain
+    const name = toldApart(fullName(one), one.id, taken)
     taken.add(name)
     return { name, ref: { id: one.id, type: one.type }, row: rowOf(one, name, kind, label) }
   })

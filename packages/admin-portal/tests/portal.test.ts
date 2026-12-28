@@ -51,6 +51,7 @@ const patient = {
       items: [
         { ...awa, id: 'p-1' },
         { ...awa, id: 'p-2' },
+        { ...awa, id: '8b83c4a2-64f0-4647-99bb-9993fb44ac86' },
       ],
     }),
 }
@@ -137,7 +138,8 @@ describe('the admin portal', () => {
         Identifiant: 'p-1',
         Libellé: 'Patient',
       }),
-      expect.objectContaining({ Client: 'Awa Ndiaye (p-2)' }),
+      expect.objectContaining({ Client: 'Awa Ndiaye · p-2' }),
+      expect.objectContaining({ Client: 'Awa Ndiaye · 8b83' }),
     ])
     expect(snapshot.host.absent).toContain('invoicing')
     expect(snapshot.host.denied).toContain('invoicing.issue')
