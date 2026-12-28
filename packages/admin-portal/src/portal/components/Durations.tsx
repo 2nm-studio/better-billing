@@ -61,6 +61,7 @@ export function Durations({ initial }: { readonly initial?: readonly Row[] | und
           </Label>
           {lines.length > 1 && (
             <Button
+              className="wide"
               onClick={() => setLines(lines.filter((line) => line.id !== id))}
               size="portal"
               type="button"

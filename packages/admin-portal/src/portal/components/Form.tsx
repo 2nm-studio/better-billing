@@ -71,7 +71,7 @@ case 'durations':return <Durations key={'durations-'+source} initial={base?.Dur�
 case 'discount':return <fieldset><legend>{t('Remise globale')}</legend>{input('Remise')}{input('Taux')}{input('Libellé')}</fieldset>
 case 'seats':return <>{input('Attribution')}{input('Réattribution')}</>
 case 'every':if(offer)return <>{input('Fréquence',false,base?.Fréquence??cadence?.[1]??1)}{input('Rythme',false,unit)}</>
-return <>{input('Fréquence',required,required?1:'')}{input('Rythme',required)}</>
+return <>{input('Fréquence',required,base?.Fréquence??(required?1:''))}{input('Rythme',required,unit)}</>
 case 'price':return <>{input('Prix',required,base?.Prix)}{input('Devise',required,base?.Devise||'XAF')}</>
 case 'releaseMoney':return Number(r?.Payé)>0?<Label className="wide"><Checkbox name="releaseMoney" value="oui" required/> {t('Je confirme : les')} {money(r.Payé,r.Devise)} {t('encaissés sur cette facture sont libérés et redeviennent disponibles pour')} {r.Client}.</Label>:null
 case 'partial':return <>{input('Partiel')}{payable&&<dl className="wide object-detail">{[['Client',payable.Client],['Total',money(payable.Total,payable.Devise)],['Reste dû',money(payable['Reste dû'],payable.Devise)],['Échéance',payable.Échéance?date(payable.Échéance):'—']].map(([label,value])=><div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>}{partial==='Libre'?input('Minimum'):partial?<Amounts/>:null}</>
