@@ -128,6 +128,52 @@ Ceux du layout fourni :
 - **Annuaire.** La fiche montre les champs remplis et signale ceux qui manquent pour facturer. Voir [directory](./directory).
 - **Abonnements.** Un abonnement montre ses droits, son essai et ses bénéficiaires.
 
+## La fiche d'un abonnement
+
+<Callout title="Proposé, à valider">
+Pas encore codé.
+</Callout>
+
+Une liste de droits, de places ou de consommations ne dit pas à quel abonnement chaque ligne appartient : cinq produits de cinq fonctionnalités font vingt-cinq lignes sans contexte. La fiche de l'abonnement les réunit, avec leurs gestes.
+
+```mermaid
+flowchart TD
+  F[Fiche abonnement] --> A[À payer : périodes et dépassements dus]
+  F --> D[Ce qu'il donne : par produit, utilisé sur limite]
+  F --> P[Places : occupants, attribuer, libérer]
+  F --> C[Consommations : liste, enregistrer]
+```
+
+La section « À payer » n'apparaît que s'il reste une somme due. La section « Places » n'apparaît que si le plan vend des places. Les écrans « Droits », « Places » et « Consommations » restent dans le menu.
+
+### Ce que les lectures doivent dire
+
+La bibliothèque enregistre déjà l'abonnement d'origine, sans le rendre. Trois lectures le rendent en plus :
+
+| Lecture | Champ ajouté | Contenu |
+| --- | --- | --- |
+| `entitlements.list` | `sources` | les abonnements qui donnent ce droit, et `manual` pour un droit accordé à la main |
+| `entitlements.listSeatPools` | `subscriptionId` | l'abonnement dont viennent les places |
+| `entitlements.listConsumptions` | `subscriptionId` | l'abonnement qui a donné le droit, ou `null` |
+
+`sources` est une liste : un droit est calculé par client et par fonctionnalité, à partir de tous ses abonnements.
+
+### Un droit donné deux fois
+
+Quand deux abonnements d'un client donnent la même fonctionnalité, la fiche de chacun montre le total du client et le dit : « partagé avec Plan Studio ». Elle ne répartit pas l'utilisation entre eux, car une capacité a un seul compteur.
+
+### Choix
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **Les lectures rendent l'origine** (retenue) | exact, y compris pour les droits manuels | trois champs publics de plus |
+| Le portail déduit l'origine de la version du plan | aucun changement de la bibliothèque | faux avec deux abonnements ou un droit manuel |
+| Une lecture « tout sur un abonnement » | un seul appel | les abonnements devraient lire les droits : dépendance à l'envers |
+
+Ce qui ferait changer d'avis : une fiche trop lente sur un client qui a beaucoup d'abonnements justifierait une lecture filtrée par abonnement.
+
+Les personnes à placer (`setBeneficiaries`) appartiennent au client, pas à un abonnement : elles restent réglées pour le client.
+
 ## Ce qui se règle
 | Réglage | Qui | Effet |
 | --- | --- | --- |
