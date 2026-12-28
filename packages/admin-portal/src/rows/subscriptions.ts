@@ -33,6 +33,7 @@ const durationSold = z.object({
       z.object({ percent: z.number(), type: z.literal('percentage') }),
     ])
     .nullable(),
+  installments: z.array(z.number()),
   totalMinor: z.number(),
 })
 
@@ -73,6 +74,7 @@ const period = z.object({
   amount: money,
   discountMinor: z.number(),
   duration: z.number(),
+  installment: z.object({ index: z.number(), of: z.number() }).nullable(),
   endsAt: z.string().nullable(),
   id: z.string(),
   kind: z.string(),
@@ -80,6 +82,7 @@ const period = z.object({
   status: z.enum(['due', 'paid', 'void']),
 })
 const subscription = z.object({
+  commitment: z.object({ of: z.number(), paid: z.number(), remainingMinor: z.number() }).nullable(),
   cancelledAt: z.string().nullable(),
   duePeriod: period.nullable(),
   duration: z.number(),
@@ -108,8 +111,9 @@ const rightsOf = ({ products }: Plan) =>
   ])
 
 const durationRows = ({ durations, price: { currency } }: Plan) =>
-  durations.map(({ count, discount, totalMinor }) => ({
+  durations.map(({ count, discount, installments, totalMinor }) => ({
     Durée: count,
+    ...(installments.some((of) => of > 1) && { Échéances: installments.join(', ') }),
     ...(discount && {
       'Type de remise': discount.type === 'fixed' ? 'Montant' : 'Pourcentage',
       'Valeur de remise':
@@ -172,6 +176,9 @@ const periodRow = (one: z.output<typeof period>) => ({
   État: one.status === 'paid' ? 'Payée' : 'Due',
   Montant: major(one.amount.amountMinor, one.amount.currency),
   Durée: one.duration,
+  ...(one.installment && {
+    Échéance: `${one.installment.index} sur ${one.installment.of}`,
+  }),
   Remise: major(one.discountMinor, one.amount.currency),
   Devise: one.amount.currency,
   Début: one.startsAt?.slice(0, 10),
@@ -203,6 +210,9 @@ export const subscriptionsOf = async (
         Version: version ? planLabel(version) : '',
         Quantité: one.quantity,
         Durée: one.duration,
+        ...(one.commitment && {
+          Échéances: `${one.commitment.paid} sur ${one.commitment.of}`,
+        }),
         'Payé jusqu’au': one.paidUntil?.slice(0, 10),
         Résiliation: one.cancelledAt?.slice(0, 10),
         État: SUBSCRIPTION_STATE[one.status],

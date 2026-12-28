@@ -6,7 +6,7 @@ const groups:[string,string][]=[
  ['recordPayment recordAdvance','recipient paymentId amountMinor currency context'],
  ['createProduct updateProduct addFeature','name kind productKey key type unit'],
  ['createPlan publishPlanVersion','name visibility products price every durations per seats existingSubscribers'],
- ['createOffer subscribe changePlan','subscriber from planVersionId duration quantity validUntil name products price every durations'],
+ ['createOffer subscribe changePlan','subscriber from planVersionId duration installments quantity validUntil name products price every durations'],
  ['grant reserve consume recordUsage setBeneficiary setBeneficiaries removeBeneficiary removeBeneficiaries','customer beneficiary beneficiaries product feature amount value endsAt key'],
  ['start','workflow input anchorOn key']
 ]

@@ -81,24 +81,36 @@ const trialOf = (given: unknown) => {
 
 const DISCOUNTS: Readonly<Record<string, string>> = { Montant: 'fixed', Pourcentage: 'percentage' }
 
+const SEPARATORS = /[\s,;]+/u
+
+/** « 1, 3, 12 » : les nombres d'échéances proposés. */
+const installmentsOf = (given: unknown) =>
+  text(given)?.split(SEPARATORS).filter(Boolean).map(Number)
+
 /** Les lignes « Durée » du formulaire ; aucune : le contrat garde un seul rythme. */
 const durationsOf = (given: unknown, currency: string) =>
   ((given ?? []) as readonly Values[]).map((line) => {
     const count = numberOf(line.Durée) ?? 1
+    const split = installmentsOf(line.Échéances)
+    const sold = split ? { count, installments: split } : { count }
     const type = DISCOUNTS[text(line['Type de remise']) ?? '']
     const value = numberOf(line['Valeur de remise']) ?? 0
     if (!type) {
-      return { count }
+      return sold
     }
     const discount =
       type === 'fixed' ? { amountMinor: minor(value, currency), type } : { percent: value, type }
-    return { count, discount }
+    return { ...sold, discount }
   })
 
-/** La durée choisie en souscrivant ; absente : le serveur décide. */
+/** La durée et les échéances choisies en souscrivant ; absentes : le serveur décide. */
 const chosen = (values: Values) => {
   const duration = numberOf(values.Durée)
-  return duration === undefined ? {} : { duration }
+  const installments = numberOf(values.Échéances)
+  return {
+    ...(duration !== undefined && { duration }),
+    ...(installments !== undefined && { installments }),
+  }
 }
 
 const termsOf = (values: Values, products: readonly Values[]) => {

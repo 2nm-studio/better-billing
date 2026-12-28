@@ -59,6 +59,14 @@ export function Durations({ initial }: { readonly initial?: readonly Row[] | und
               type="number"
             />
           </Label>
+          <Label>
+            {t('Échéances proposées')}
+            <Input
+              defaultValue={row.Échéances ?? ''}
+              name={`Durées${index}|Échéances`}
+              placeholder="1, 3, 12"
+            />
+          </Label>
           {lines.length > 1 && (
             <Button
               className="wide"
