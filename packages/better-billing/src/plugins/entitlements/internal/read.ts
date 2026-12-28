@@ -4,7 +4,7 @@ import type { Answer, Right } from '../contract/index.js'
 import { consumptions, seatPools } from '../repository/tables.js'
 import type { Asked, Standing } from './holdings.js'
 import { standing } from './holdings.js'
-import { activeGrants, valuesOf } from './rows.js'
+import { activeGrants, same, valuesOf } from './rows.js'
 import { poolView } from './views.js'
 
 const answerOf = ({ allowed, limit, remaining, used, value }: Standing): Answer => ({
@@ -20,10 +20,22 @@ export const check = async (ctx: QueryContext, asked: Asked) =>
 
 export const list = async (
   ctx: QueryContext,
-  { beneficiary, customer }: { readonly beneficiary?: Ref | undefined; readonly customer: Ref },
+  {
+    beneficiary,
+    customer,
+    subscriptionId,
+  }: {
+    readonly beneficiary: Ref
+    readonly customer: Ref
+    readonly subscriptionId?: string | undefined
+  },
 ) => {
   const at = ctx.now().toISOString()
-  const values = await valuesOf(ctx.db, await activeGrants(ctx.db, customer, at))
+  const active = await activeGrants(ctx.db, customer, at)
+  const values = await valuesOf(
+    ctx.db,
+    active.filter(({ source }) => !subscriptionId || source === subscriptionId),
+  )
   const listed = new Map(
     values.map(({ featureKey, productKey }) => [
       `${productKey}.${featureKey ?? ''}`,
@@ -33,7 +45,13 @@ export const list = async (
   const sorted = [...listed].sort(([first], [second]) => first.localeCompare(second))
   const standings = await Promise.all(
     sorted.map(async ([, { feature, product }]) => {
-      const asked = { beneficiary, customer, feature: feature ?? undefined, product }
+      const asked = {
+        beneficiary,
+        customer,
+        feature: feature ?? undefined,
+        product,
+        subscriptionId,
+      }
       return { feature, found: await standing(ctx.db, asked, at), product }
     }),
   )
@@ -49,14 +67,20 @@ export const list = async (
 export const listConsumptions = async (
   ctx: QueryContext,
   input: {
-    readonly beneficiary?: Ref | undefined
+    readonly beneficiary: Ref
     readonly customer: Ref
     readonly limit: number
     readonly offset: number
+    readonly subscriptionId?: string | undefined
   },
 ) => {
-  const { beneficiary, customer, limit, offset } = input
-  const where = { customer, ...(beneficiary && { beneficiary }) }
+  const { beneficiary, customer, limit, offset, subscriptionId } = input
+  // Le client qui se nomme lui-même lit les consommations de tout le monde.
+  const where = {
+    customer,
+    ...(!same(beneficiary, customer) && { beneficiary }),
+    ...(subscriptionId && { source: subscriptionId }),
+  }
   const found = await ctx.db.list(consumptions, {
     limit,
     offset,
@@ -74,6 +98,7 @@ export const listConsumptions = async (
       operationKey: line.operationKey,
       product: line.productKey,
       status: line.status,
+      subscriptionId: line.source && line.source !== 'manual' ? line.source : null,
     })),
     total: await ctx.db.count(consumptions, where),
   }

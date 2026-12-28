@@ -58,6 +58,7 @@ export const billing = createBilling({
 
 await billing.entitlements.consume({
   customer: { type: 'company', id: 'acme' },
+  beneficiary: { type: 'company', id: 'acme' }, // who uses
   product: 'messaging',
   feature: 'sms',
   amount: 100,

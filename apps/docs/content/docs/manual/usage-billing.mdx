@@ -43,6 +43,7 @@ Aucun paiement à attendre.
 ```ts
 await billing.entitlements.consume({
   customer: { type: 'company', id: 'acme' },
+  beneficiary: { type: 'company', id: 'acme' }, // who uses
   product: 'studio',
   feature: 'sms',
   amount: 8,

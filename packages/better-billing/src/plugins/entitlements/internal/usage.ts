@@ -31,16 +31,14 @@ const total = (lines: readonly Line[]): number => lines.reduce((sum, { amount })
 /** Rejouer la même opération redit sa réponse ; en changer le contenu est refusé. */
 const replay = (lines: readonly Line[], input: Taking) => {
   const [first] = lines
-  const beneficiary = input.beneficiary ?? null
+  // Avant que le bénéficiaire soit obligatoire, le client n'était pas nommé une seconde fois.
   const identical =
     first &&
     same(first.customer, input.customer) &&
     first.asked === input.amount &&
     first.productKey === input.product &&
     first.featureKey === input.feature &&
-    (first.beneficiary && beneficiary
-      ? same(first.beneficiary, beneficiary)
-      : first.beneficiary === beneficiary)
+    same(first.beneficiary ?? first.customer, input.beneficiary)
   if (!(first && identical)) {
     throw refusal('OPERATION_CONFLICT', input.operationKey)
   }
@@ -109,7 +107,7 @@ const write = async (ctx: Context, input: Taking, status: 'reserved' | 'used', a
         return {
           amount: line.amount,
           asked: amount,
-          beneficiary: beneficiary ?? null,
+          beneficiary,
           counterId,
           claimId: null,
           createdAt: at,

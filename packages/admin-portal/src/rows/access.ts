@@ -59,7 +59,7 @@ const inBatches = async <Item, Out>(
 export const accessOf = async (reading: Reading, customers: readonly Ref[]) => {
   const found = await inBatches(customers, async (customer) => {
     const [held, seats, used] = await Promise.all([
-      read(reading, 'entitlements.list', { customer }, rights),
+      read(reading, 'entitlements.list', { beneficiary: customer, customer }, rights),
       read(reading, 'entitlements.listSeatPools', { customer }, pools),
       readAll(
         async (input) =>
@@ -67,7 +67,7 @@ export const accessOf = async (reading: Reading, customers: readonly Ref[]) => {
             await read(
               reading,
               'entitlements.listConsumptions',
-              { ...input, customer },
+              { ...input, beneficiary: customer, customer },
               consumptions,
             )
           )?.rows,

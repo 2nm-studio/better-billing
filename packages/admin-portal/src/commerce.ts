@@ -153,14 +153,16 @@ const usage =
   (operation: string): Gesture =>
   async (acting, request) => {
     const { values } = request
+    const customer = acting.refOf(need(values.Client, 'Client'))
     const beneficiary = text(values.Bénéficiaire)
     await acting.call(operation, {
       amount: numberOf(values.Quantité) ?? 1,
-      customer: acting.refOf(need(values.Client, 'Client')),
+      // Sans personne choisie, le client agit pour lui-même.
+      beneficiary: beneficiary ? acting.refOf(beneficiary) : customer,
+      customer,
       feature: need(values.Fonctionnalité, 'Fonctionnalité'),
       operationKey: request.key,
       product: need(values.Produit, 'Produit'),
-      ...(beneficiary && { beneficiary: acting.refOf(beneficiary) }),
     })
     return { screen: 'consommations' }
   }

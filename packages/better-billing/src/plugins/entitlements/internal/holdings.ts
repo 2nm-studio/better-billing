@@ -11,10 +11,11 @@ import type { Db, GrantRow, ValueRow } from './rows.js'
 import { activeGrants, assignmentOf, keyOf, poolGrants, same, sizeOf, valuesOf } from './rows.js'
 
 export interface Asked {
-  readonly beneficiary?: Ref | undefined
+  readonly beneficiary: Ref
   readonly customer: Ref
   readonly feature?: string | undefined
   readonly product: string
+  readonly subscriptionId?: string | undefined
 }
 
 interface Holding {
@@ -36,20 +37,22 @@ const holdings = async (db: Db, asked: Asked, at: string): Promise<Holding[]> =>
   const values = await valuesOf(db, found)
   const concerned = found.flatMap((grant) => {
     const rows = values.filter((row) => row.grantId === grant.id && row.productKey === product)
-    const reserved = grant.beneficiary && !(beneficiary && same(grant.beneficiary, beneficiary))
+    const reserved = grant.beneficiary && !same(grant.beneficiary, beneficiary)
     return rows.length > 0 && !reserved ? [{ grant, rows }] : []
   })
   return await Promise.all(
     concerned.map(async ({ grant, rows }) => ({
       grant,
       rows,
-      seat: grant.poolId && beneficiary ? await seatIn(db, grant.poolId, beneficiary, at) : null,
+      seat: grant.poolId ? await seatIn(db, grant.poolId, beneficiary, at) : null,
     })),
   )
 }
 
 /** Un compteur à écrire, avec ce qu'il faut pour le créer. */
 export interface Counted extends Bucket {
+  /** Une capacité donnée au client entier : sa limite se vérifie sur tous ses compteurs. */
+  readonly clientWide: boolean
   readonly feature: string
   /** Le pot par place additionne les compteurs de toutes les places. */
   readonly pooledScope: string | null
@@ -91,9 +94,14 @@ const capacityBucket = (share: Share, feature: string): Counted => {
   const pooled = allocation === 'per-seat-pooled'
   return {
     allocation,
+    clientWide: allocation === 'per-customer',
     expiresAt: grant.endsAt,
     feature,
-    key: allocation === 'per-customer' ? `${scope}|${feature}` : `${scope}|${feature}|${seat}`,
+    // Au client entier, un compteur par abonnement ; les places ont déjà leur lot.
+    key:
+      allocation === 'per-customer'
+        ? `${scope}|${feature}|${grant.source}`
+        : `${scope}|${feature}|${seat}`,
     limit: limitOf({
       allocation,
       part: { length: 1, overlap: 1 },
@@ -117,6 +125,7 @@ const consumableBucket = (share: Share, feature: string, at: string): Counted =>
     .sort((first, second) => first.localeCompare(second))
   return {
     allocation,
+    clientWide: false,
     expiresAt: ends[0] ?? null,
     feature,
     key: `${grant.id}|${feature}|${window.start}|${own}`,
@@ -193,10 +202,14 @@ const none: Standing = {
 }
 
 /** Avoir une place donne accès aux produits du plan. */
-const access = (held: readonly Holding[], asked: Asked): Standing => ({
+const access = (held: readonly Holding[], asPerson: boolean): Standing => ({
   ...none,
-  allowed: held.some(({ grant, seat }) => !(grant.poolId && asked.beneficiary) || seat !== null),
+  allowed: held.some(({ grant, seat }) => !(grant.poolId && asPerson) || seat !== null),
 })
+
+/** Le client qui se nomme lui-même, sans place, lit et prend pour le client. */
+const actsAsPerson = (held: readonly Holding[], { beneficiary, customer }: Asked): boolean =>
+  !same(beneficiary, customer) || held.some(({ seat }) => seat !== null)
 
 const sharesOf = (held: readonly Holding[], feature: string): Share[] =>
   held.flatMap(({ grant, rows, seat }) =>
@@ -217,6 +230,46 @@ const uncounted = (shares: readonly Share[], type: FeatureType): Standing => {
   }
 }
 
+/**
+ * Au client entier, la limite vaut pour le client : ce qu'un abonnement terminé a compté et
+ * n'a pas rendu reste pris. `beyond` est ce compte hors des abonnements en cours.
+ */
+const withinClient = async (
+  db: Db,
+  counted: readonly Counted[],
+  shown: readonly Counted[],
+  feature: string,
+): Promise<{ readonly beyond: number; readonly buckets: readonly Counted[] }> => {
+  const scopes = [
+    ...new Set(counted.filter(({ clientWide }) => clientWide).map(({ scope }) => scope)),
+  ]
+  let beyond = 0
+  let buckets = shown
+  const counts = await Promise.all(
+    scopes.map(async (scope) => ({
+      rows: await db.list(counters, { limit: 1000, where: { feature, scope } }),
+      scope,
+    })),
+  )
+  for (const { rows, scope } of counts) {
+    const inScope = (bucket: Counted) => bucket.clientWide && bucket.scope === scope
+    const taken = rows.reduce((total, { used }) => total + used, 0)
+    const own = counted.filter(inScope)
+    beyond += taken - own.reduce((total, { used }) => total + used, 0)
+    const free = Math.max(0, own.reduce((total, { limit }) => total + limit, 0) - taken)
+    let excess = Math.max(0, remainingOf(buckets.filter(inScope)) - free)
+    buckets = buckets.map((bucket) => {
+      if (!inScope(bucket)) {
+        return bucket
+      }
+      const held = Math.min(excess, Math.max(0, bucket.limit - bucket.used))
+      excess -= held
+      return { ...bucket, used: bucket.used + held }
+    })
+  }
+  return { beyond, buckets }
+}
+
 /** `taking` : on veut prendre, pas seulement lire. */
 export const standing = async (
   db: Db,
@@ -224,16 +277,21 @@ export const standing = async (
   at: string,
   taking = false,
 ): Promise<Standing> => {
-  const held = await holdings(db, asked, at)
+  const all = await holdings(db, asked, at)
+  const asPerson = actsAsPerson(all, asked)
+  const { subscriptionId } = asked
+  const inScope = ({ grant }: { readonly grant: GrantRow }) =>
+    !subscriptionId || grant.source === subscriptionId
   if (!asked.feature) {
-    return access(held, asked)
+    return access(all.filter(inScope), asPerson)
   }
-  const found = sharesOf(held, asked.feature)
-  const seatNeeded = taking || asked.beneficiary !== undefined
-  const shares = found.filter((share) => usable(share, seatNeeded))
+  const found = sharesOf(all, asked.feature)
+  const seatNeeded = taking || asPerson
+  const everything = found.filter((share) => usable(share, seatNeeded))
+  const shares = everything.filter(inScope)
   const [first] = shares
   if (!first?.row.type) {
-    const needsSeat = !asked.beneficiary && found.length > 0
+    const needsSeat = same(asked.beneficiary, asked.customer) && found.some(inScope)
     return { ...none, needsSeat }
   }
   const { type } = first.row
@@ -241,7 +299,9 @@ export const standing = async (
     return uncounted(shares, type)
   }
   const feature = `${asked.product}.${asked.feature}`
-  const buckets = await bucketsOf(db, shares, type, feature, at)
+  const counted = await bucketsOf(db, everything, type, feature, at)
+  const shown = counted.filter(({ source }) => !subscriptionId || source === subscriptionId)
+  const { beyond, buckets } = await withinClient(db, counted, shown, feature)
   const remaining = remainingOf(buckets)
   return {
     ...none,
@@ -251,6 +311,6 @@ export const standing = async (
     limit: buckets.reduce((total, { limit }) => total + limit, 0),
     remaining,
     type,
-    used: buckets.reduce((total, { used }) => total + used, 0),
+    used: shown.reduce((total, { used }) => total + used, 0) + (subscriptionId ? 0 : beyond),
   }
 }

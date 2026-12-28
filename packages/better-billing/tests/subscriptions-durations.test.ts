@@ -238,6 +238,7 @@ describe('a subscription for a duration', () => {
     const take = (operationKey: string) =>
       app.billing.entitlements.consume({
         amount: 100,
+        beneficiary: acme,
         customer: acme,
         feature: 'credits',
         operationKey,

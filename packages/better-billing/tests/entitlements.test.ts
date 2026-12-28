@@ -175,6 +175,7 @@ describe('limits', () => {
     const take = (operationKey: string, amount = 3) =>
       billing.entitlements.consume({
         amount,
+        beneficiary: acme,
         customer: acme,
         feature: 'projects',
         operationKey,
@@ -187,7 +188,12 @@ describe('limits', () => {
     await take('c', 2)
     await expect(take('c', 1)).rejects.toMatchObject({ code: 'OPERATION_CONFLICT' })
     await expect(
-      billing.entitlements.check({ customer: acme, feature: 'projects', product: 'studio' }),
+      billing.entitlements.check({
+        beneficiary: acme,
+        customer: acme,
+        feature: 'projects',
+        product: 'studio',
+      }),
     ).resolves.toMatchObject({ allowed: false, limit: 5, remaining: 0, used: 5 })
   })
 
@@ -333,7 +339,12 @@ describe('reading and granting', () => {
     await give('4 h', 'second')
 
     await expect(
-      billing.entitlements.check({ customer: acme, feature: 'support', product: 'studio' }),
+      billing.entitlements.check({
+        beneficiary: acme,
+        customer: acme,
+        feature: 'support',
+        product: 'studio',
+      }),
     ).resolves.toMatchObject({ allowed: true, value: '4 h' })
   })
 
@@ -348,7 +359,12 @@ describe('reading and granting', () => {
       code: 'NOT_ENTITLED',
     })
     await expect(
-      billing.entitlements.check({ customer: acme, feature: 'storage', product: 'studio' }),
+      billing.entitlements.check({
+        beneficiary: acme,
+        customer: acme,
+        feature: 'storage',
+        product: 'studio',
+      }),
     ).resolves.toMatchObject({ allowed: true, limit: 2048 })
   })
 
@@ -367,7 +383,9 @@ describe('reading and granting', () => {
         used: 350,
       }),
     )
-    await expect(billing.entitlements.listConsumptions({ customer: acme })).resolves.toMatchObject({
+    await expect(
+      billing.entitlements.listConsumptions({ beneficiary: acme, customer: acme }),
+    ).resolves.toMatchObject({
       rows: [{ amount: 350, beneficiary: awa, feature: 'credits', status: 'used' }],
       total: 1,
     })
@@ -382,8 +400,14 @@ describe('reading and granting', () => {
       subscriber: acme,
     })
     await pay(app, period)
-    const ask = { customer: acme, feature: 'employees', product: 'payroll' }
-    const given = { ...ask, key: 'gift-1', value: 5 }
+    const ask = { beneficiary: acme, customer: acme, feature: 'employees', product: 'payroll' }
+    const given = {
+      customer: acme,
+      feature: 'employees',
+      key: 'gift-1',
+      product: 'payroll',
+      value: 5,
+    }
     const { grantId } = await billing.entitlements.grant(given)
     await billing.entitlements.grant(given)
 
@@ -391,15 +415,24 @@ describe('reading and granting', () => {
     await billing.entitlements.revoke({ grantId })
     await expect(billing.entitlements.check(ask)).resolves.toMatchObject({ limit: 50 })
     await expect(
-      billing.entitlements.check({ customer: acme, feature: 'stamp', product: 'payroll' }),
+      billing.entitlements.check({
+        beneficiary: acme,
+        customer: acme,
+        feature: 'stamp',
+        product: 'payroll',
+      }),
     ).resolves.toMatchObject({ allowed: true })
   })
 
   it('shows the rights of a customer to that customer only', async () => {
     const { billing } = await studio(1)
-    await expect(billing.$as(other).entitlements.list({ customer: acme })).rejects.toMatchObject({
+    await expect(
+      billing.$as(other).entitlements.list({ beneficiary: acme, customer: acme }),
+    ).rejects.toMatchObject({
       code: 'ACCESS_DENIED',
     })
-    await expect(billing.$as(acme).entitlements.list({ customer: acme })).resolves.toBeDefined()
+    await expect(
+      billing.$as(acme).entitlements.list({ beneficiary: acme, customer: acme }),
+    ).resolves.toBeDefined()
   })
 })

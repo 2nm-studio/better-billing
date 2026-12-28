@@ -88,7 +88,9 @@ Sans `feature`, la question est « a-t-il accès au produit ? ».
 | `per-seat-pooled` | toute personne qui a une place, sur le pot commun | le pot grandit |
 | `per-customer` | tout le monde chez le client | rien |
 
-Sans place, une personne n'a ni sa part ni le pot : `check` répond `allowed: false`. La même question sans `beneficiary` donne le pot du client.
+Sans place, une personne n'a ni sa part ni le pot : `check` répond `allowed: false`. La même question avec `beneficiary: acme` donne le pot du client.
+
+`customer` (qui paie) et `beneficiary` (qui utilise) sont toujours demandés. Le client qui agit pour lui-même se nomme aux deux places : un particulier, ou un traitement sans personne.
 
 ## 5. Consommer
 ```ts
@@ -106,7 +108,7 @@ await billing.entitlements.consume({
 
 Quand la quantité n'est connue qu'à la fin, réservez puis confirmez :
 ```ts
-await billing.entitlements.reserve({ /* … */ amount: 1000, operationKey: 'gen-43' })
+await billing.entitlements.reserve({ /* customer, beneficiary, product, feature */ amount: 1000, operationKey: 'gen-43' })
 await billing.entitlements.confirm({ operationKey: 'gen-43', amount: 720 })
 ```
 
@@ -118,8 +120,30 @@ await billing.entitlements.confirm({ operationKey: 'gen-43', amount: 720 })
 const { rows } = await billing.entitlements.list({ customer: acme, beneficiary: bruno })
 
 // Le journal : qui a pris combien, quand.
-const journal = await billing.entitlements.listConsumptions({ customer: acme, limit: 50 })
+const journal = await billing.entitlements.listConsumptions({
+  customer: acme,
+  beneficiary: acme, // everyone
+  limit: 50,
+})
 ```
+
+## Un abonnement en particulier
+Sans `subscriptionId`, tous les abonnements du client s'additionnent. Avec, vous ne lisez et ne prenez que sur celui-là.
+
+```ts
+const base = { customer: acme, beneficiary: acme, product: 'hr', feature: 'accounts' }
+
+await billing.entitlements.check(base) // limit: 8, from two subscriptions
+await billing.entitlements.check({ ...base, subscriptionId }) // limit: 5
+await billing.entitlements.consume({ ...base, subscriptionId, amount: 1, operationKey: 'e-43' })
+```
+
+Sans lui, une prise commence par ce qui expire le premier. `listSeatPools` et `listConsumptions` disent de quel abonnement vient chaque ligne.
+
+## À surveiller
+- **L'organisation active.** Lisez-la dans la session, côté serveur. Une personne membre de A et de B qui travaille dans B ne doit pas envoyer A : l'appel serait valide et A serait débitée.
+- **L'appartenance.** La bibliothèque ne vérifie pas que le bénéficiaire est membre du client : votre `authorize` le fait.
+- **L'organisation comme bénéficiaire.** Réservez-la aux traitements sans personne ; pour le geste d'une personne, nommez la personne.
 
 ## 7. Accorder à la main
 ```ts

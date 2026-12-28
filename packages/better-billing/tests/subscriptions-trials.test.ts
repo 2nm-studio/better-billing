@@ -40,7 +40,12 @@ const subscribe = async (billing: App, planVersionId: string, subscriber = acme)
 /** Ce que le client peut faire, une fois les événements lus. */
 const rights = async (billing: App, feature: string) => {
   await billing.$processEvents()
-  return await billing.entitlements.check({ customer: acme, feature, product: 'payroll' })
+  return await billing.entitlements.check({
+    beneficiary: acme,
+    customer: acme,
+    feature,
+    product: 'payroll',
+  })
 }
 
 const read = async (billing: App, subscriptionId: string) =>

@@ -18,10 +18,13 @@ export const ref = z.object({ id: text, type: text })
 const whole = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const status = z.enum(['reserved', 'used', 'released'])
 
-const holder = { beneficiary: ref.optional(), customer: ref }
-const asked = z.object({ ...holder, feature: text.optional(), product: text })
+/** Qui paie et qui utilise : le client qui agit pour lui-même se nomme aux deux places. */
+const holder = { beneficiary: ref, customer: ref }
+/** Sans `subscriptionId`, tous les abonnements du client s'additionnent. */
+const scoped = { ...holder, subscriptionId: text.optional() }
+const asked = z.object({ ...scoped, feature: text.optional(), product: text })
 const taking = z.object({
-  ...holder,
+  ...scoped,
   amount: whole.min(1),
   feature: text,
   operationKey: text,
@@ -56,6 +59,7 @@ export const seatPool = z.object({
   products: z.array(z.string()),
   reassignment: z.enum(['free', 'period-end']),
   size: z.number(),
+  subscriptionId: z.string(),
   used: z.number(),
 })
 export type SeatPool = z.infer<typeof seatPool>
@@ -68,6 +72,8 @@ export const consumption = z.object({
   operationKey: z.string(),
   product: z.string(),
   status,
+  /** `null` : un droit accordé à la main. */
+  subscriptionId: z.string().nullable(),
 })
 
 export const check = entitlementsApi.query('check', {
@@ -79,14 +85,14 @@ export const check = entitlementsApi.query('check', {
 export const list = entitlementsApi.query('list', {
   title: 'Lister les droits',
   tag: 'usage',
-  input: z.object(holder),
+  input: z.object(scoped),
   output: z.object({ rows: z.array(right) }),
 })
 export const listConsumptions = entitlementsApi.query('listConsumptions', {
   title: 'Lister les consommations',
   tag: 'usage',
   input: z.object({
-    ...holder,
+    ...scoped,
     limit: z.number().int().min(1).max(100).default(50),
     offset: z.number().int().min(0).default(0),
   }),
@@ -114,7 +120,7 @@ export const record = entitlementsApi.command('record', {
   title: 'Noter une consommation faite',
   tag: 'usage',
   input: z.object({
-    ...holder,
+    ...scoped,
     amount: z.number().int().min(1),
     feature: text,
     operationKey: text,
@@ -211,7 +217,8 @@ export const grant = entitlementsApi.command('grant', {
   title: 'Accorder un droit',
   tag: 'grants',
   input: z.object({
-    ...holder,
+    beneficiary: ref.optional(),
+    customer: ref,
     endsAt: z.iso.datetime({ offset: true }).optional(),
     feature: text.optional(),
     /** Rejouer le même `key` ne donne rien de plus. */

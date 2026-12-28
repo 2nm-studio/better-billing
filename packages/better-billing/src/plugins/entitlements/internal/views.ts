@@ -24,6 +24,7 @@ export const poolView = async (
     products: [...products].sort((first, second) => first.localeCompare(second)),
     reassignment: pool.reassignment,
     size,
+    subscriptionId: pool.source,
     used: holders.length,
   }
 }

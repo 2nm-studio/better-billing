@@ -262,6 +262,7 @@ const subscriber = async (world: World, plans: Plans) => {
   await attempt(world, 'consommation', (key) =>
     billing.entitlements.consume({
       amount: 1 + world.random(3),
+      beneficiary: customer,
       customer,
       feature,
       operationKey: key,

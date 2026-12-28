@@ -19,7 +19,7 @@ const sms = async (beyond?: { amountMinor: number; currency: string }) => {
     subscriber: acme,
   })
   await pay(app, period)
-  const asked = { customer: acme, feature: 'credits', product: 'studio' }
+  const asked = { beneficiary: acme, customer: acme, feature: 'credits', product: 'studio' }
   const send = (amount: number, operationKey: string) =>
     app.billing.entitlements.consume({ ...asked, amount, operationKey })
   const note = (amount: number, operationKey: string) =>
