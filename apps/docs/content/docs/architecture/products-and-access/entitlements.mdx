@@ -326,20 +326,32 @@ Une fonction qui devinerait le client actif est écartée : une tâche planifié
 
 ### Le compte par abonnement
 
-Aujourd'hui, une capacité donnée au client entier par deux abonnements n'a qu'un compteur. Chaque abonnement aura le sien, comme les places et les consommables.
-
-| Appel | Sans `subscriptionId` | Avec `subscriptionId` |
-| --- | --- | --- |
-| `check`, `list`, `listConsumptions` | tous les abonnements additionnés | ceux de cet abonnement |
-| `consume`, `record`, `reserve` | remplit les abonnements, le plus ancien d'abord | prend sur celui-là seul |
+Les droits sont recopiés à l'activation d'une période, avec leur origine. `check` ne lit jamais les tables des abonnements.
 
 ```mermaid
 flowchart LR
-  R[reserve 7] --> A[Abonnement A : 5 sur 5]
-  R --> B[Abonnement B : 2 sur 3]
+  S[Période réglée] --> G[Droit : client, origine = abonnement]
+  M[entitlements.grant] --> H[Droit : client, personne ?, origine = manual]
+  G --> C[Compteur]
+  H --> C
+  C --> U[Consommation : client, bénéficiaire, quantité, origine]
 ```
 
-Un abonnement terminé garde son compteur dans le total tant que ses places ne sont pas rendues : sinon le client pourrait dépasser sa nouvelle limite. Les comptes pris avant cette version restent dans le total, sans abonnement, et diminuent à mesure qu'ils sont rendus.
+Une règle pour toutes les fonctionnalités : **un compteur appartient à une origine**, un abonnement ou un droit accordé à la main. C'est déjà le cas des consommables et des places. Seule la capacité donnée au client entier mêle aujourd'hui les abonnements : elle aura aussi un compteur par origine.
+
+| Appel | Sans `subscriptionId` | Avec `subscriptionId` |
+| --- | --- | --- |
+| `check`, `list`, `listConsumptions` | toutes les origines additionnées | cet abonnement seul |
+| `consume`, `record`, `reserve` | prend d'abord sur ce qui expire le premier, puis sur le reste | prend sur celui-là seul |
+
+```ts
+const base = { customer: acme, beneficiary: acme, product: 'hr', feature: 'accounts' };
+
+await billing.entitlements.check(base); // limit: 8, from two subscriptions
+await billing.entitlements.check({ ...base, subscriptionId: rh }); // limit: 5
+```
+
+Un abonnement terminé garde son compte dans le total tant qu'il n'est pas rendu : sinon le client pourrait dépasser sa nouvelle limite. Les comptes pris avant cette version restent dans le total, sans abonnement, et diminuent à mesure qu'ils sont rendus.
 
 ### À surveiller quand vous intégrez
 
