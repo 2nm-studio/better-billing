@@ -1,9 +1,9 @@
 /** Souscrire, renouveler, changer, résilier. */
 
 import type { Context, QueryContext, Ref, TransactionWriter } from '../../../core/index.js'
-import { SubscriptionCancelled } from '../contract/events.js'
+import { SubscriptionCancelled, SubscriptionInstallmentOverdue } from '../contract/events.js'
 import { periods, subscriptionRows, trials, versions } from '../repository/tables.js'
-import type { Sold } from './domain/money.js'
+import { committed, firstOf, installmentsSold, NO_COMMITMENT, slice } from './commitment.js'
 import { periodAt, priceFor, supplementFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
@@ -85,10 +85,12 @@ export const start = async (
   version: VersionRow,
   {
     duration,
+    installments: wanted,
     quantity,
     subscriber,
   }: {
     readonly duration?: number | undefined
+    readonly installments?: number | undefined
     readonly quantity: number
     readonly subscriber: Ref
   },
@@ -97,12 +99,15 @@ export const start = async (
   checkQuantity(version, quantity)
   const now = at.toISOString()
   const sold = await soldBy(tx, version, duration)
+  const installments = installmentsSold(sold, wanted)
   const subscription = await tx.create(subscriptionRows, {
     anchorDay: null,
     cancelledAt: null,
     createdAt: now,
     duration: sold.count,
     endedAt: null,
+    installments,
+    ...NO_COMMITMENT,
     nextPlanId: null,
     nextQuantity: null,
     paidUntil: null,
@@ -111,12 +116,9 @@ export const start = async (
     subscriber,
   })
   const trial = Boolean(version.trialCount) && (await takeTrial(tx, version, subscription, now))
-  const price = priceFor(version, quantity, sold)
+  const free = firstOf(version, quantity, { ...sold, discount: null }, 1)
   const opening = {
-    amountMinor: trial ? 0 : price.totalMinor,
-    creditMinor: 0,
-    discountMinor: trial ? 0 : price.discountMinor,
-    duration: sold.count,
+    ...(trial ? { ...free, amountMinor: 0 } : firstOf(version, quantity, sold, installments)),
     kind: trial ? 'trial' : 'first',
     quantity,
     subscription,
@@ -131,6 +133,7 @@ export const subscribe = async (
   ctx: Context,
   input: {
     readonly duration?: number | undefined
+    readonly installments?: number | undefined
     readonly planVersionId: string
     readonly quantity: number
     readonly subscriber: Ref
@@ -166,12 +169,6 @@ const freeToOpen = async (
   await voidDue(tx, id)
 }
 
-/** Ce qu'une durée entière coûte, sans crédit. */
-const owed = (version: VersionRow, quantity: number, sold: Sold) => {
-  const { discountMinor, totalMinor } = priceFor(version, quantity, sold)
-  return { amountMinor: totalMinor, creditMinor: 0, discountMinor, duration: sold.count }
-}
-
 /** La version la plus récente qui déplace ses abonnés, sinon la leur. */
 const renewalVersion = async (tx: TransactionWriter, planVersionId: string) => {
   const { plan, version } = await requireVersion(tx, planVersionId)
@@ -183,13 +180,62 @@ const renewalVersion = async (tx: TransactionWriter, planVersionId: string) => {
   return newer.find((next) => next.existingSubscribers === 'move-at-renewal') ?? version
 }
 
+/** Le nombre d'échéances tenu, s'il est encore en vente. */
+const keptFrom = (
+  sold: { readonly installments: readonly number[] },
+  { installments }: SubscriptionRow,
+): number | undefined =>
+  sold.installments.includes(installments ?? 1) ? (installments ?? 1) : undefined
+
+/** Un engagement en cours ne se quitte que pour un engagement qui vaut au moins autant. */
+const mayLeave = (subscription: SubscriptionRow, totalMinor: number, later: boolean): void => {
+  if (committed(subscription) && (later || totalMinor < (subscription.commitmentTotalMinor ?? 0))) {
+    throw refusal('COMMITMENT_RUNNING', subscription.id)
+  }
+}
+
+/** L'échéance qui suit, au prix et sur la version de l'engagement. */
+const openInstallment = async (
+  tx: TransactionWriter,
+  subscription: SubscriptionRow,
+  at: string,
+) => {
+  const { commitmentCreditMinor, commitmentPaid, commitmentTotalMinor, duration } = subscription
+  const { version } = await requireVersion(tx, subscription.planVersionId)
+  const terms = {
+    creditMinor: commitmentCreditMinor ?? 0,
+    discountMinor: 0,
+    totalMinor: commitmentTotalMinor ?? 0,
+  }
+  const due = slice(terms, duration ?? 1, subscription.installments ?? 1, (commitmentPaid ?? 0) + 1)
+  const { quantity } = subscription
+  const opening = { ...due, kind: 'renewal', quantity, subscription, version } as const
+  return await openPeriod(tx, opening, at)
+}
+
+/** Une durée de plus, au nombre d'échéances tenu s'il est encore en vente. */
+const openTerm = async (tx: TransactionWriter, subscription: SubscriptionRow, at: string) => {
+  const version = await renewalVersion(tx, subscription.planVersionId)
+  const quantity = version.per ? (subscription.nextQuantity ?? subscription.quantity) : 1
+  const sold = await soldBy(tx, version, subscription.duration ?? 1)
+  const installments = installmentsSold(sold, keptFrom(sold, subscription))
+  const due = firstOf(version, quantity, sold, installments)
+  const opening = { ...due, kind: 'renewal', quantity, subscription, version } as const
+  return await openPeriod(tx, opening, at)
+}
+
 export const renew = async (
   ctx: Context,
   { subscriptionId }: { readonly subscriptionId: string },
 ) => {
   const at = ctx.now().toISOString()
   return await ctx.transaction(async (tx) => {
-    const subscription = await stillOpen(tx, subscriptionId)
+    const subscription = await requireSubscription(tx, subscriptionId)
+    // Résiliée, elle doit encore ses échéances.
+    const owes = committed(subscription)
+    if (subscription.cancelledAt && !owes) {
+      throw refusal('SUBSCRIPTION_CANCELLED', subscriptionId)
+    }
     await freeToOpen(tx, subscription, at)
     if (!subscription.paidUntil) {
       throw refusal('SUBSCRIPTION_NOT_ACTIVE', subscriptionId)
@@ -198,11 +244,8 @@ export const renew = async (
     if (current.version.trialAtEnd === 'end' && (await runningTrial(tx, subscriptionId, at))) {
       throw refusal('TRIAL_ENDS', subscriptionId)
     }
-    const version = await renewalVersion(tx, subscription.planVersionId)
-    const quantity = version.per ? (subscription.nextQuantity ?? subscription.quantity) : 1
-    const sold = await soldBy(tx, version, subscription.duration ?? 1)
-    const opening = { ...owed(version, quantity, sold), kind: 'renewal' } as const
-    return periodView(await openPeriod(tx, { ...opening, quantity, subscription, version }, at))
+    const open = owes ? openInstallment : openTerm
+    return periodView(await open(tx, subscription, at))
   })
 }
 
@@ -211,6 +254,7 @@ export const changePlan = async (
   input: {
     readonly at: 'now' | 'period-end'
     readonly duration?: number | undefined
+    readonly installments?: number | undefined
     readonly planVersionId: string
     readonly quantity?: number | undefined
     readonly subscriptionId: string
@@ -237,17 +281,15 @@ export const changePlan = async (
       }
       throw error
     })
+    const later = input.at === 'period-end'
+    const installments = installmentsSold(sold, input.installments ?? keptFrom(sold, subscription))
+    mayLeave(subscription, priceFor(version, quantity, sold).totalMinor, later)
     await voidDue(tx, subscription.id)
-    const next = owed(version, quantity, sold)
     // La suite d'un renouvellement : elle commence au terme, sans rien convertir.
-    if (input.at === 'period-end') {
-      const later = { ...next, kind: 'renewal', quantity } as const
-      return periodView(await openPeriod(tx, { ...later, subscription, version }, at))
-    }
-    const creditMinor = Math.min(await creditOf(tx, subscription.id, at), next.amountMinor)
-    const amountMinor = next.amountMinor - creditMinor
-    const opening = { ...next, amountMinor, creditMinor, kind: 'change', quantity } as const
-    return periodView(await openPeriod(tx, { ...opening, subscription, version }, at))
+    const credit = later ? 0 : await creditOf(tx, subscription.id, at)
+    const due = firstOf(version, quantity, sold, installments, credit)
+    const kind = later ? 'renewal' : 'change'
+    return periodView(await openPeriod(tx, { ...due, kind, quantity, subscription, version }, at))
   })
 }
 
@@ -271,6 +313,10 @@ export const addSeats = async (
     const { id, paidUntil } = subscription
     if (await runningTrial(tx, id, at)) {
       throw refusal('SUBSCRIPTION_IN_TRIAL', id)
+    }
+    // Le total d'un engagement est figé.
+    if (subscription.commitmentTotalMinor !== null) {
+      throw refusal('COMMITMENT_RUNNING', id)
     }
     const running = await runningPeriods(tx, id, at)
     const current = running.find(({ startsAt }) => startsAt !== null && startsAt <= at)
@@ -366,7 +412,11 @@ export const cancel = async (
       return await subscriptionView(tx, subscription, now)
     }
     const nextPlanId = await chosenNext(tx, subscription, fallbackPlanId)
-    await voidDue(tx, subscriptionId)
+    // Une échéance d'un engagement reste due.
+    const due = await tx.find(periods, { dueKey: subscriptionId })
+    if ((due?.installmentIndex ?? 1) === 1) {
+      await voidDue(tx, subscriptionId)
+    }
     const set = { cancelledAt: at, endedAt: null, nextPlanId }
     await tx.updateMany(subscriptionRows, { set, where: { id: subscriptionId } })
     const { paidUntil, subscriber } = subscription
@@ -395,7 +445,7 @@ const follow = async (
   if (!sold) {
     return
   }
-  const opening = { ...owed(version, quantity, sold), kind: 'renewal', quantity } as const
+  const opening = { ...firstOf(version, quantity, sold, 1), kind: 'renewal', quantity } as const
   await openPeriod(tx, { ...opening, subscription, version }, at)
 }
 
@@ -407,6 +457,33 @@ const fallbackVersion = async (tx: TransactionWriter, planId: string | null) => 
   }
   const { plan } = await requireVersion(tx, latest.id)
   return plan.status === 'active' ? latest : null
+}
+
+/** L'accès s'arrête ; l'échéance attend et le reste dû s'annonce. */
+const overdue = async (tx: TransactionWriter, subscription: SubscriptionRow, at: string) => {
+  const { commitmentPaid, commitmentPaidMinor, commitmentTotalMinor, id } = subscription
+  const due = await tx.find(periods, { dueKey: id })
+  if (due && due.kind !== 'renewal') {
+    await voidDue(tx, id)
+  }
+  if (due?.kind !== 'renewal') {
+    await openInstallment(tx, subscription, at)
+  }
+  const { version } = await requireVersion(tx, subscription.planVersionId)
+  await tx.publish(
+    SubscriptionInstallmentOverdue,
+    {
+      of: subscription.installments ?? 1,
+      paid: commitmentPaid ?? 0,
+      remaining: {
+        amountMinor: (commitmentTotalMinor ?? 0) - (commitmentPaidMinor ?? 0),
+        currency: version.currency,
+      },
+      subscriber: subscription.subscriber,
+      subscriptionId: id,
+    },
+    subjectOf(id),
+  )
 }
 
 /**
@@ -422,6 +499,11 @@ const endTerm = async (tx: TransactionWriter, id: string, at: string): Promise<v
   const stop = async () => {
     await tx.updateMany(subscriptionRows, { set: { endedAt: at }, where: { id } })
   }
+  if (committed(subscription)) {
+    await stop()
+    await overdue(tx, subscription, at)
+    return
+  }
   const { version } = await requireVersion(tx, planVersionId)
   const trial = await tx.find(periods, { endsAt: paidUntil, kind: 'trial', subscriptionId: id })
   const ends = Boolean(cancelledAt) || (Boolean(trial) && version.trialAtEnd === 'end')
@@ -436,11 +518,7 @@ const endTerm = async (tx: TransactionWriter, id: string, at: string): Promise<v
   }
   // Un essai à faire payer laisse une période à régler.
   if (!ends && trial && !(await tx.find(periods, { dueKey: id }))) {
-    const renewed = await renewalVersion(tx, version.id)
-    const quantity = renewed.per ? subscription.quantity : 1
-    const sold = await soldBy(tx, renewed, subscription.duration ?? 1)
-    const opening = { ...owed(renewed, quantity, sold), kind: 'renewal', quantity } as const
-    await openPeriod(tx, { ...opening, subscription, version: renewed }, at)
+    await openTerm(tx, subscription, at)
   }
   await stop()
 }
@@ -455,6 +533,26 @@ export const endTerms = async (ctx: Context): Promise<void> => {
   })
   await inOrder(due, ({ id }) => ctx.transaction(async (tx) => await endTerm(tx, id, at)))
 }
+
+/** L'administration abandonne ce qui restait dû. */
+export const endCommitment = async (
+  ctx: Context,
+  { subscriptionId }: { readonly subscriptionId: string },
+) =>
+  await ctx.transaction(async (tx) => {
+    const subscription = await requireSubscription(tx, subscriptionId)
+    if (!committed(subscription)) {
+      return await subscriptionView(tx, subscription, ctx.now())
+    }
+    const due = await tx.find(periods, { dueKey: subscriptionId })
+    if (due?.installmentIndex) {
+      await voidDue(tx, subscriptionId)
+    }
+    // La règle de fin repasse, sans engagement.
+    const set = { ...NO_COMMITMENT, endedAt: null, installments: 1 }
+    await tx.updateMany(subscriptionRows, { set, where: { id: subscriptionId } })
+    return await subscriptionView(tx, { ...subscription, ...set }, ctx.now())
+  })
 
 export const get = async (
   ctx: QueryContext,

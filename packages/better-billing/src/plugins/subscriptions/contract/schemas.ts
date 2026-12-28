@@ -33,7 +33,14 @@ export const discount = z.discriminatedUnion('type', [
 ])
 export type Discount = z.infer<typeof discount>
 
-export const durationInput = z.object({ count: durationCount, discount: discount.optional() })
+/** En combien d'échéances une durée peut se régler. */
+export const installmentCount = durationCount
+
+export const durationInput = z.object({
+  count: durationCount,
+  discount: discount.optional(),
+  installments: z.array(installmentCount).min(1).max(12).optional(),
+})
 export type DurationInput = z.infer<typeof durationInput>
 
 /** Une durée en vente, avec le calcul de son montant pour une place. */
@@ -42,6 +49,7 @@ export const duration = z.object({
   count: z.number(),
   discount: discount.nullable(),
   discountMinor: z.number(),
+  installments: z.array(z.number()),
   perEveryMinor: z.number(),
   totalMinor: z.number(),
 })
@@ -123,6 +131,15 @@ export const planVersion = z.object({
 })
 export type PlanVersion = z.infer<typeof planVersion>
 
+export const installment = z.object({ index: z.number(), of: z.number() })
+
+export const commitment = z.object({
+  of: z.number(),
+  paid: z.number(),
+  paidMinor: z.number(),
+  remainingMinor: z.number(),
+})
+
 export const period = z.object({
   amount: money,
   creditMinor: z.number(),
@@ -130,6 +147,7 @@ export const period = z.object({
   duration: z.number(),
   endsAt: z.string().nullable(),
   id: text,
+  installment: installment.nullable(),
   kind: periodKind,
   paymentReference: z.string().nullable(),
   quantity: z.number(),
@@ -141,6 +159,7 @@ export type Period = z.infer<typeof period>
 
 export const subscription = z.object({
   cancelledAt: z.string().nullable(),
+  commitment: commitment.nullable(),
   duePeriod: period.nullable(),
   duration: z.number(),
   id: text,

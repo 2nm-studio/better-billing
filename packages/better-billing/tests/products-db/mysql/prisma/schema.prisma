@@ -308,6 +308,12 @@ model Billing_subscriptions {
 
   duration Int?
 
+  commitmentCreditMinor BigInt? @map("commitment_credit_minor")
+  commitmentPaid        Int?    @map("commitment_paid")
+  commitmentPaidMinor   BigInt? @map("commitment_paid_minor")
+  commitmentTotalMinor  BigInt? @map("commitment_total_minor")
+  installments          Int?
+
   @@index([createdAt], map: "billing_subscriptions_created_at_index")
   @@index([paidUntil], map: "billing_subscriptions_paid_until_index")
   @@index([planVersionId], map: "billing_subscriptions_plan_version_id_index")
@@ -337,6 +343,11 @@ model Billing_periods {
 
   discountMinor BigInt? @map("discount_minor")
   duration      Int?
+
+  commitmentCreditMinor BigInt? @map("commitment_credit_minor")
+  commitmentTotalMinor  BigInt? @map("commitment_total_minor")
+  installmentCount      Int?    @map("installment_count")
+  installmentIndex      Int?    @map("installment_index")
 
   @@index([planVersionId], map: "billing_periods_plan_version_id_index")
   @@index([subscriptionId], map: "billing_periods_subscription_id_index")
@@ -478,6 +489,8 @@ model Billing_plan_version_durations {
   id            String                @id
   planVersionId String                @map("plan_version_id")
   planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  installments String? @db.Text
 
   @@index([planVersionId], map: "billing_plan_version_durations_plan_version_id_index")
   @@unique([planVersionId, count], map: "billing_plan_version_durations_plan_version_id_count_unique")

@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { includedProduct } from '../../catalog/contract/index.js'
 import { subscriptionsApi } from './api.js'
-import { assignment, every, money, periodKind, reassignment, ref } from './schemas.js'
+import { assignment, every, installment, money, periodKind, reassignment, ref } from './schemas.js'
 
 const id = z.string()
 const held = { subscriber: ref, subscriptionId: id }
@@ -15,6 +15,7 @@ export const SubscriptionPeriodOpened = subscriptionsApi.event('SubscriptionPeri
     amount: money,
     discountMinor: z.number(),
     duration: z.number(),
+    installment: installment.nullable(),
     kind: periodKind,
     periodId: id,
     planVersionId: id,
@@ -71,6 +72,17 @@ export const SubscriptionCancelled = subscriptionsApi.event('SubscriptionCancell
   type: 'billing.subscription.cancelled',
   version: 1,
 })
+
+export const SubscriptionInstallmentOverdue = subscriptionsApi.event(
+  'SubscriptionInstallmentOverdue',
+  {
+    title: 'Échéance en retard',
+    tag: 'contracts',
+    data: z.object({ ...held, of: z.number(), paid: z.number(), remaining: money }),
+    type: 'billing.subscription.installment-overdue',
+    version: 1,
+  },
+)
 
 export const OfferCreated = subscriptionsApi.event('OfferCreated', {
   title: 'Offre créée',

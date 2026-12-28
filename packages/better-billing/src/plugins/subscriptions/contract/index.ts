@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { subscriptionsApi } from './api.js'
 import {
   durationCount,
+  installmentCount,
   offer,
   offerInput,
   period,
@@ -98,6 +99,7 @@ export const subscribe = subscriptionsApi.command('subscribe', {
   tag: 'contracts',
   input: z.object({
     duration: durationCount.optional(),
+    installments: installmentCount.optional(),
     planVersionId: text,
     quantity: quantity.default(1),
     subscriber,
@@ -130,6 +132,13 @@ export const cancel = subscriptionsApi.command('cancel', {
   input: z.object({ fallbackPlanId: text.nullable().optional(), subscriptionId: text }),
   output: subscription,
 })
+export const endCommitment = subscriptionsApi.command('endCommitment', {
+  effect: 'money',
+  title: 'Abandonner un engagement',
+  tag: 'contracts',
+  input: bySubscription,
+  output: subscription,
+})
 export const changePlan = subscriptionsApi.command('changePlan', {
   effect: 'money',
   title: 'Changer de plan',
@@ -137,6 +146,7 @@ export const changePlan = subscriptionsApi.command('changePlan', {
   input: z.object({
     at: z.enum(['now', 'period-end']).default('now'),
     duration: durationCount.optional(),
+    installments: installmentCount.optional(),
     planVersionId: text,
     quantity: quantity.optional(),
     subscriptionId: text,
@@ -183,6 +193,7 @@ export const acceptOffer = subscriptionsApi.command('acceptOffer', {
   tag: 'offers',
   input: z.object({
     duration: durationCount.optional(),
+    installments: installmentCount.optional(),
     offerId: text,
     quantity: quantity.default(1),
   }),

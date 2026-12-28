@@ -162,6 +162,9 @@ export const writeVersion = async (
   if (new Set(sold.map(({ count }) => count)).size !== sold.length) {
     throw refusal('VALUE_INVALID', 'a duration is listed twice')
   }
+  if (sold.some(({ count, installments }) => installments?.some((of) => count % of !== 0))) {
+    throw refusal('VALUE_INVALID', 'installments must cover whole rhythms')
+  }
   const version = await tx.create(versions, {
     ...seats,
     amountMinor: price.amountMinor,
@@ -191,11 +194,12 @@ export const writeVersion = async (
   if (sold.length > 0) {
     await tx.createMany(
       versionDurations,
-      sold.map(({ count, discount }) => ({
+      sold.map(({ count, discount, installments }) => ({
         count,
         discountType: discount?.type ?? null,
         discountValue:
           (discount?.type === 'fixed' ? discount.amountMinor : discount?.percent) ?? null,
+        installments: installments ? JSON.stringify(installments) : null,
         planVersionId: version.id,
       })),
     )

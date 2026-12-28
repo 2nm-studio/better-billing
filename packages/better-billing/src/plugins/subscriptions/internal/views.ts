@@ -14,6 +14,7 @@ import {
   versionProducts,
   versions,
 } from '../repository/tables.js'
+import { commitmentView } from './commitment.js'
 import type { Sold } from './domain/money.js'
 import { priceFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
@@ -55,24 +56,26 @@ export const durationsOf = async (db: Db, planVersionId: string): Promise<readon
     where: { planVersionId },
   })
   if (rows.length === 0) {
-    return [{ count: 1, discount: null }]
+    return [{ count: 1, discount: null, installments: [1] }]
   }
-  return rows.map(({ count, discountType, discountValue }) => {
+  return rows.map(({ count, discountType, discountValue, installments: split }) => {
+    const installments = split ? (JSON.parse(split) as number[]) : [1]
     if (discountValue === null || !discountType) {
-      return { count, discount: null }
+      return { count, discount: null, installments }
     }
     const discount: Discount =
       discountType === 'fixed'
         ? { amountMinor: discountValue, type: discountType }
         : { percent: discountValue, type: discountType }
-    return { count, discount }
+    return { count, discount, installments }
   })
 }
 
 const pricedDurations = async (db: Db, version: VersionRow) =>
   (await durationsOf(db, version.id)).map((sold) => {
     const amounts = priceFor(version, 1, sold)
-    return { ...amounts, ...sold, perEveryMinor: Math.floor(amounts.totalMinor / sold.count) }
+    const perEveryMinor = Math.floor(amounts.totalMinor / sold.count)
+    return { ...amounts, ...sold, installments: [...sold.installments], perEveryMinor }
   })
 
 const productsOf = async (db: Db, planVersionId: string): Promise<IncludedProduct[]> => {
@@ -186,6 +189,10 @@ export const periodView = (row: PeriodRow): Period => ({
   duration: row.duration ?? 1,
   endsAt: row.endsAt,
   id: row.id,
+  installment:
+    row.installmentIndex && row.installmentCount
+      ? { index: row.installmentIndex, of: row.installmentCount }
+      : null,
   kind: row.kind,
   paymentReference: row.paymentReference,
   quantity: row.quantity,
@@ -202,6 +209,7 @@ export const subscriptionView = async (
   const due = await db.find(periods, { dueKey: row.id })
   return {
     cancelledAt: row.cancelledAt,
+    commitment: commitmentView(row),
     duePeriod: due ? periodView(due) : null,
     duration: row.duration ?? 1,
     id: row.id,

@@ -56,6 +56,8 @@ export const versionDurations = subscriptionsApi.table(
     /** Un montant, ou un pourcentage. */
     discountValue: field.bigint().optional(),
     id: field.id(),
+    /** Les nombres d'échéances en vente, en JSON ; absent : une seule. */
+    installments: field.string().optional(),
     planVersionId: versionId(),
   },
   { indexes: [{ fields: ['planVersionId', 'count'], unique: true }] },
@@ -113,9 +115,16 @@ export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', 
   /** Le jour du mois que les périodes reprennent : 31 janvier, 28 février, 31 mars. */
   anchorDay: field.integer().optional(),
   cancelledAt: field.timestamp().optional(),
+  /** L'engagement en cours : son crédit, ce qui est payé, son total. */
+  commitmentCreditMinor: field.bigint().optional(),
+  commitmentPaid: field.integer().optional(),
+  commitmentPaidMinor: field.bigint().optional(),
+  commitmentTotalMinor: field.bigint().optional(),
   createdAt: field.timestamp({ index: true }),
   duration: field.integer().optional(),
   id: field.id(),
+  /** En combien d'échéances la durée se règle. */
+  installments: field.integer().optional(),
   /** La règle de fin a été appliquée et rien n'a suivi. */
   endedAt: field.timestamp().optional(),
   nextPlanId: field.string().optional(),
@@ -130,6 +139,8 @@ export const periods = subscriptionsApi.table('billing_periods', {
   amountMinor: field.bigint(),
   /** La réclamation de dépassement qui a ouvert la période : une seule fois. */
   claimId: field.string({ unique: true }).optional(),
+  commitmentCreditMinor: field.bigint().optional(),
+  commitmentTotalMinor: field.bigint().optional(),
   createdAt: field.timestamp(),
   creditMinor: field.bigint(),
   currency: field.string(),
@@ -139,6 +150,8 @@ export const periods = subscriptionsApi.table('billing_periods', {
   dueKey: field.string({ unique: true }).optional(),
   endsAt: field.timestamp().optional(),
   id: field.id(),
+  installmentCount: field.integer().optional(),
+  installmentIndex: field.integer().optional(),
   kind: field.enum(['trial', 'first', 'renewal', 'seats', 'change', 'overage']),
   paymentReference: field.string().optional(),
   planVersionId: versionId(),

@@ -6,6 +6,7 @@ import {
   SubscriptionSeatsAdded,
 } from '../contract/events.js'
 import { periods, subscriptionRows } from '../repository/tables.js'
+import { NO_COMMITMENT } from './commitment.js'
 import { endFor, priceFor, prorate, pushedEnd } from './domain/money.js'
 import { nextEnd } from './domain/period.js'
 import { refusal } from './errors.js'
@@ -147,6 +148,10 @@ const endRunning = async (
   return current?.id ?? null
 }
 
+/** Les rythmes que couvre la période : toute la durée, ou la part d'une échéance. */
+const rhythmsOf = ({ duration, installmentCount }: PeriodRow): number =>
+  (duration ?? 1) / (installmentCount ?? 1)
+
 /** Payée avant le terme, la suite commence au terme ; sinon le jour du règlement. */
 const datesOf = (
   subscription: SubscriptionRow,
@@ -165,8 +170,28 @@ const datesOf = (
   const continuing = period.kind === 'renewal' && paidUntil !== null && paidUntil >= at
   const startsAt = continuing ? paidUntil : at
   const day = (continuing && anchorDay) || new Date(startsAt).getUTCDate()
-  const every = { count: version.everyCount * (period.duration ?? 1), unit: version.everyUnit }
+  const every = { count: version.everyCount * rhythmsOf(period), unit: version.everyUnit }
   return { anchorDay: day, endsAt: nextEnd(startsAt, every, day), startsAt }
+}
+
+/** L'engagement après le règlement d'une période de terme. */
+const commitmentAfter = (subscription: SubscriptionRow, period: PeriodRow, creditMinor: number) => {
+  if (period.kind === 'trial') {
+    return {}
+  }
+  const { commitmentCreditMinor, commitmentTotalMinor, installmentCount } = period
+  if (!installmentCount) {
+    return { ...NO_COMMITMENT, installments: 1 }
+  }
+  const first = period.installmentIndex === 1
+  const settled = period.amountMinor + creditMinor
+  return {
+    commitmentCreditMinor,
+    commitmentPaid: first ? 1 : (subscription.commitmentPaid ?? 0) + 1,
+    commitmentPaidMinor: first ? settled : (subscription.commitmentPaidMinor ?? 0) + settled,
+    commitmentTotalMinor,
+    installments: installmentCount,
+  }
 }
 
 const settleTerm = async (
@@ -184,9 +209,12 @@ const settleTerm = async (
   if (period.kind === 'change') {
     const durations = await durationsOf(tx, version.id)
     const sold = durations.find(({ count }) => count === (period.duration ?? 1))
-    const price = sold ? priceFor(version, period.quantity, sold).totalMinor : 0
+    const whole = sold ? priceFor(version, period.quantity, sold).totalMinor : 0
+    // Une échéance se convertit à sa part, sans le crédit reporté sur les suivantes.
+    const price = period.installmentCount ? period.amountMinor + period.creditMinor : whole
     // Un plan gratuit ne convertit rien en jours : ce qui restait est abandonné.
-    creditMinor = price > 0 ? await creditOf(tx, subscription.id, at) : 0
+    const unused = price > 0 ? await creditOf(tx, subscription.id, at) : 0
+    creditMinor = period.installmentCount ? Math.min(unused, period.creditMinor) : unused
     const value = creditMinor + period.amountMinor
     if (price > 0 && value !== price) {
       const end = endFor(value, price, { from: startsAt, to: endsAt })
@@ -205,8 +233,10 @@ const settleTerm = async (
     set: {
       anchorDay,
       duration: period.duration ?? 1,
+      ...commitmentAfter(subscription, period, creditMinor),
       endedAt: null,
-      nextPlanId: null,
+      // Une échéance d'un engagement résilié garde la suite prévue.
+      nextPlanId: (period.installmentIndex ?? 1) > 1 ? subscription.nextPlanId : null,
       nextQuantity: null,
       paidUntil: endsAt,
       planVersionId: version.id,
@@ -219,7 +249,7 @@ const settleTerm = async (
     SubscriptionPeriodActivated,
     {
       assignment: version.assignment,
-      duration: period.kind === 'trial' ? 1 : (period.duration ?? 1),
+      duration: period.kind === 'trial' ? 1 : rhythmsOf(period),
       endsAt,
       every: { count: version.everyCount, unit: version.everyUnit },
       kind: period.kind,
@@ -267,9 +297,13 @@ export const settlePeriod = async (
 
 interface Opening {
   readonly amountMinor: number
+  readonly commitmentCreditMinor?: number | null
+  readonly commitmentTotalMinor?: number | null
   readonly creditMinor: number
   readonly discountMinor: number
   readonly duration: number
+  readonly installmentCount?: number | null
+  readonly installmentIndex?: number | null
   readonly kind: PeriodRow['kind']
   readonly quantity: number
   readonly subscription: SubscriptionRow
@@ -281,9 +315,13 @@ export const openPeriod = async (
   tx: TransactionWriter,
   {
     amountMinor,
+    commitmentCreditMinor = null,
+    commitmentTotalMinor = null,
     creditMinor,
     discountMinor,
     duration,
+    installmentCount = null,
+    installmentIndex = null,
     kind,
     quantity,
     subscription,
@@ -294,6 +332,8 @@ export const openPeriod = async (
   const row = await tx.create(periods, {
     amountMinor,
     claimId: null,
+    commitmentCreditMinor,
+    commitmentTotalMinor,
     createdAt: at,
     creditMinor,
     currency: version.currency,
@@ -301,6 +341,8 @@ export const openPeriod = async (
     dueKey: subscription.id,
     duration,
     endsAt: null,
+    installmentCount,
+    installmentIndex,
     kind,
     paymentReference: null,
     planVersionId: version.id,
@@ -315,6 +357,10 @@ export const openPeriod = async (
       amount: { amountMinor, currency: version.currency },
       discountMinor,
       duration,
+      installment:
+        installmentIndex && installmentCount
+          ? { index: installmentIndex, of: installmentCount }
+          : null,
       kind,
       periodId: row.id,
       planVersionId: version.id,
@@ -346,12 +392,16 @@ export const openOverage = async (
   const row = await tx.create(periods, {
     ...amount,
     claimId,
+    commitmentCreditMinor: null,
+    commitmentTotalMinor: null,
     createdAt: at,
     creditMinor: 0,
     discountMinor: 0,
     dueKey: null,
     duration: null,
     endsAt: null,
+    installmentCount: null,
+    installmentIndex: null,
     kind: 'overage',
     paymentReference: null,
     planVersionId,
@@ -366,6 +416,7 @@ export const openOverage = async (
       amount,
       discountMinor: 0,
       duration: 1,
+      installment: null,
       kind: 'overage',
       periodId: row.id,
       planVersionId,

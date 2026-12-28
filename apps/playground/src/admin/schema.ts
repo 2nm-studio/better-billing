@@ -672,6 +672,7 @@ export const billing_plan_version_durations = pgTable(
     discountType: text('discount_type'),
     discountValue: bigint('discount_value', { mode: 'bigint' }),
     id: text('id').primaryKey(),
+    installments: text('installments'),
     planVersionId: text('plan_version_id').notNull(),
   },
   (table) => [
@@ -755,9 +756,14 @@ export const billing_subscriptions = pgTable(
   {
     anchorDay: integer('anchor_day'),
     cancelledAt: timestamp('cancelled_at', { precision: 3 }),
+    commitmentCreditMinor: bigint('commitment_credit_minor', { mode: 'bigint' }),
+    commitmentPaid: integer('commitment_paid'),
+    commitmentPaidMinor: bigint('commitment_paid_minor', { mode: 'bigint' }),
+    commitmentTotalMinor: bigint('commitment_total_minor', { mode: 'bigint' }),
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     duration: integer('duration'),
     id: text('id').primaryKey(),
+    installments: integer('installments'),
     endedAt: timestamp('ended_at', { precision: 3 }),
     nextPlanId: text('next_plan_id'),
     nextQuantity: integer('next_quantity'),
@@ -788,6 +794,8 @@ export const billing_periods = pgTable(
   {
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
     claimId: text('claim_id').unique(),
+    commitmentCreditMinor: bigint('commitment_credit_minor', { mode: 'bigint' }),
+    commitmentTotalMinor: bigint('commitment_total_minor', { mode: 'bigint' }),
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     creditMinor: bigint('credit_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),
@@ -796,6 +804,8 @@ export const billing_periods = pgTable(
     dueKey: text('due_key').unique(),
     endsAt: timestamp('ends_at', { precision: 3 }),
     id: text('id').primaryKey(),
+    installmentCount: integer('installment_count'),
+    installmentIndex: integer('installment_index'),
     kind: text('kind').notNull(),
     paymentReference: text('payment_reference'),
     planVersionId: text('plan_version_id')

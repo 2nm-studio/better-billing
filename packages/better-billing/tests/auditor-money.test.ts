@@ -37,6 +37,7 @@ describe('money actions', () => {
         'addSeats',
         'cancel',
         'changePlan',
+        'endCommitment',
         'removeSeats',
         'renew',
         'subscribe',

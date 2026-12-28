@@ -459,6 +459,7 @@ CREATE TABLE "billing_plan_version_durations" (
 	"discount_type" text,
 	"discount_value" bigint,
 	"id" text PRIMARY KEY NOT NULL,
+	"installments" text,
 	"plan_version_id" text NOT NULL
 );
 
@@ -500,9 +501,14 @@ CREATE TABLE "billing_trials" (
 CREATE TABLE "billing_subscriptions" (
 	"anchor_day" integer,
 	"cancelled_at" timestamp (3),
+	"commitment_credit_minor" bigint,
+	"commitment_paid" integer,
+	"commitment_paid_minor" bigint,
+	"commitment_total_minor" bigint,
 	"created_at" timestamp (3) NOT NULL,
 	"duration" integer,
 	"id" text PRIMARY KEY NOT NULL,
+	"installments" integer,
 	"ended_at" timestamp (3),
 	"next_plan_id" text,
 	"next_quantity" integer,
@@ -517,6 +523,8 @@ CREATE TABLE "billing_subscriptions" (
 CREATE TABLE "billing_periods" (
 	"amount_minor" bigint NOT NULL,
 	"claim_id" text,
+	"commitment_credit_minor" bigint,
+	"commitment_total_minor" bigint,
 	"created_at" timestamp (3) NOT NULL,
 	"credit_minor" bigint NOT NULL,
 	"currency" text NOT NULL,
@@ -525,6 +533,8 @@ CREATE TABLE "billing_periods" (
 	"due_key" text,
 	"ends_at" timestamp (3),
 	"id" text PRIMARY KEY NOT NULL,
+	"installment_count" integer,
+	"installment_index" integer,
 	"kind" text NOT NULL,
 	"payment_reference" text,
 	"plan_version_id" text NOT NULL,

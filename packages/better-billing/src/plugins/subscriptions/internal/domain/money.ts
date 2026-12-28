@@ -15,6 +15,7 @@ export const priceOf = (
 export interface Sold {
   readonly count: number
   readonly discount: Discount | null
+  readonly installments: readonly number[]
 }
 
 const discountOn = (base: number, discount: Discount | null): number => {

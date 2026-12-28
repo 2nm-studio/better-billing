@@ -58,9 +58,10 @@ const termsFrom = async (ctx: Catalog, input: OfferInput) => {
   const price = input.price ?? source.price
   checkCurrency(price)
   const sold = corrected(source.products, input.products ?? [])
-  const copied = source.durations.map(({ count, discount }) => ({
+  const copied = source.durations.map(({ count, discount, installments }) => ({
     count,
     discount: discount ?? undefined,
+    installments,
   }))
   const terms: Terms = {
     durations: input.durations ?? copied,
@@ -124,10 +125,12 @@ export const acceptOffer = async (
   ctx: Context,
   {
     duration,
+    installments,
     offerId,
     quantity,
   }: {
     readonly duration?: number | undefined
+    readonly installments?: number | undefined
     readonly offerId: string
     readonly quantity: number
   },
@@ -159,7 +162,7 @@ export const acceptOffer = async (
     const started = await start(
       tx,
       version,
-      { duration, quantity, subscriber: offer.subscriber },
+      { duration, installments, quantity, subscriber: offer.subscriber },
       now,
     )
     await tx.updateMany(offers, {
