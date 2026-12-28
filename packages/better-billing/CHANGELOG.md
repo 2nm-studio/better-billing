@@ -1,5 +1,9 @@
 # Changements
 
+## Non publié
+
+- Catalogue : `updateFeature` modifie le nom et l’unité d’une fonctionnalité ; le portail le propose sur la fiche produit.
+
 ## 0.9.1
 
 - Portail : la fiche d’un plan et celle d’un produit affichent le nom des fonctionnalités, saisissable à la création.

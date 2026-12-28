@@ -115,6 +115,38 @@ export const addFeature = async (
   })
 }
 
+export const updateFeature = async (
+  ctx: Context,
+  input: {
+    readonly key: string
+    readonly name?: Readonly<Record<string, string>> | null | undefined
+    readonly productKey: string
+    readonly unit?: string | null | undefined
+  },
+  fallbackLocale: string,
+) => {
+  if (input.name && !input.name[fallbackLocale]) {
+    throw refusal('FEATURE_NAME_INVALID', `${input.key} has no ${fallbackLocale} name`)
+  }
+  return await ctx.transaction(async (tx) => {
+    const row = await open(tx, input.productKey)
+    const where = { key: input.key, productId: row.id }
+    const found = await tx.find(features, where)
+    if (!found) {
+      throw refusal('FEATURE_UNKNOWN', `${input.productKey}.${input.key}`)
+    }
+    const { name, unit } = input
+    const set = {
+      ...(name !== undefined && { name: name ? JSON.stringify(name) : null }),
+      ...(unit !== undefined && { unit }),
+    }
+    if (Object.keys(set).length > 0) {
+      await tx.updateMany(features, { set, where: { id: found.id } })
+    }
+    return await viewOf(tx, row)
+  })
+}
+
 const moveTo = async (ctx: Context, key: string, status: 'archived' | 'published') =>
   await ctx.transaction(async (tx) => {
     const found = await present(tx, key)

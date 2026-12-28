@@ -58,6 +58,7 @@ export const billing = createBilling({ database, plugins: [catalog()] });
 | --- | --- | --- | --- |
 | L'administrateur | « nous avons un nouveau logiciel » | `createProduct`, `addFeature`, `publishProduct` | `ProductPublished` |
 | | corrige un nom | `updateProduct` | |
+| | corrige le nom ou l'unité d'une fonctionnalité | `updateFeature` (clé et type fixés) | |
 | | « ce logiciel est arrêté » | `archiveProduct` | `ProductArchived` |
 | Votre site | montre ce qui existe | `listPublicProducts` | |
 | Un autre plugin | vérifie un produit et ses features | `getProduct` | |

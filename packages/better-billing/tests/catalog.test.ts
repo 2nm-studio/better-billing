@@ -130,4 +130,26 @@ describe('the name of a feature', () => {
       features: [{ name: null }],
     })
   })
+
+  it('renames a feature and changes its unit, never its key or type', async () => {
+    const { billing } = await start()
+    await billing.catalog.createProduct(payroll)
+    const at = { key: 'seats', productKey: 'payroll' }
+    await billing.catalog.addFeature({ ...at, type: 'capacity', unit: 'place' })
+    await billing.catalog.publishProduct({ key: 'payroll' })
+    const name = { en: 'Seats', fr: 'Places' }
+
+    await expect(billing.catalog.updateFeature({ ...at, name })).resolves.toMatchObject({
+      features: [{ key: 'seats', name, type: 'capacity', unit: 'place' }],
+    })
+    await expect(billing.catalog.updateFeature({ ...at, unit: null })).resolves.toMatchObject({
+      features: [{ name, unit: null }],
+    })
+    await expect(
+      billing.catalog.updateFeature({ ...at, name: { fr: 'Places' } }),
+    ).rejects.toMatchObject({ code: 'FEATURE_NAME_INVALID' })
+    await expect(billing.catalog.updateFeature({ ...at, key: 'nothing' })).rejects.toMatchObject({
+      code: 'FEATURE_UNKNOWN',
+    })
+  })
 })

@@ -2,7 +2,7 @@ import {Label} from '@/components/ui/label'
 import {Input} from '@/components/ui/input'
 import {Checkbox} from '@/components/ui/checkbox'
 import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select'
-import {useState} from 'react'
+import {useState,type ReactNode} from 'react'
 import {db,t,locale,date,Row} from '../data/model'
 import {trialRows,trialModes} from '../data/rights'
 import './entitlements.css'
@@ -68,7 +68,7 @@ function keysOf(key:string,lines?:Map<string,Line>){
   return [...catalog,...[...(lines?.keys()||[])].filter(k=>!catalog.includes(k))]
 }
 
-export function CatalogFeatures({features}:{features:Row[]}){
+export function CatalogFeatures({features,edit}:{features:Row[],edit?:(f:Row)=>ReactNode}){
   return <div className="entitlements" data-od-id="product-features">
     <div className="group-head"><h3>{t('Fonctionnalités du produit')}</h3><span className="count">{plural(features.length,'fonctionnalité','fonctionnalités')}</span></div>
     {!features.length&&<p className="inline-empty">{t('Aucune fonctionnalité. Le catalogue ne porte pas de quantité : elle se définit sur chaque plan.')}</p>}
@@ -81,7 +81,8 @@ export function CatalogFeatures({features}:{features:Row[]}){
           <span className="feature-name">{featureName(f)}</span>
           {f.Nom && f.Nom!==f.Clé && <code>{f.Clé}</code>}
           {f.Unité&&<span className="unit">{t('Unité')} : {f.Unité}</span>}
-        </li>)}</ul>
+        
+          {edit?.(f)}</li>)}</ul>
       </section>
     })}
   </div>

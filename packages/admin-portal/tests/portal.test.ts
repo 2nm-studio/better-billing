@@ -243,6 +243,40 @@ describe('the admin portal', () => {
     await expect(open()).resolves.toBeDefined()
   })
 
+  it('renames a feature from the product page, and removes its unit', async () => {
+    const { billing, open, post } = await shop(() => true)
+    await billing.catalog.createProduct({ key: 'payroll', kind: 'service', name: 'Paie' })
+    await billing.catalog.addFeature({
+      key: 'users',
+      productKey: 'payroll',
+      type: 'capacity',
+      unit: 'comptes',
+    })
+
+    const answer = await post(
+      {
+        action: 'updateFeature',
+        row: { id: 'payroll', key: 'payroll' },
+        values: { Clé: 'users', Nom: 'Utilisateurs', 'Nom anglais': 'Users', Unité: '' },
+      },
+      SITE,
+    )
+
+    expect(answer.status).toBe(200)
+    await expect(open()).resolves.toMatchObject({
+      rows: {
+        catalogue: [
+          {
+            Fonctionnalités: [{ Clé: 'users', Nom: 'Utilisateurs', 'Nom anglais': 'Users' }],
+          },
+        ],
+      },
+    })
+    await expect(billing.catalog.getProduct({ key: 'payroll' })).resolves.toMatchObject({
+      features: [{ unit: null }],
+    })
+  })
+
   it('publishes a plan version that moves subscribers at renewal', async () => {
     const { open, post } = await shop(() => true)
     const terms = { Prix: 10_000, Rythme: 'Mois' }

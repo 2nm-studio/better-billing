@@ -80,6 +80,18 @@ export const addFeature = catalogApi.command('addFeature', {
   }),
   output: product,
 })
+export const updateFeature = catalogApi.command('updateFeature', {
+  tag: 'products',
+  title: 'Modifier une fonctionnalité',
+  /** Un champ absent ne change pas ; `null` le retire. La clé et le type sont fixés. */
+  input: z.object({
+    key,
+    name: featureName.nullable().optional(),
+    productKey: key,
+    unit: z.string().min(1).nullable().optional(),
+  }),
+  output: product,
+})
 export const publishProduct = catalogApi.command('publishProduct', {
   tag: 'products',
   title: 'Publier un produit',

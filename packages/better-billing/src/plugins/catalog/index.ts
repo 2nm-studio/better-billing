@@ -13,6 +13,7 @@ import {
   ProductArchived,
   ProductPublished,
   publishProduct,
+  updateFeature,
   updateProduct,
 } from './contract/index.js'
 import * as use from './internal/products.js'
@@ -25,6 +26,7 @@ const contract = catalogApi.define([
   createProduct,
   updateProduct,
   addFeature,
+  updateFeature,
   publishProduct,
   archiveProduct,
   getProduct,
@@ -70,6 +72,12 @@ export const catalog = <const Schema extends SchemaOptions = Record<never, never
         target: ({ key }) => ({ id: key, type: 'product' }),
         ...manage,
         handler: use.publishProduct,
+      },
+      updateFeature: {
+        target: ({ productKey }) => ({ id: productKey, type: 'product' }),
+        ...manage,
+        handler: async (ctx, input) =>
+          await use.updateFeature(ctx, input, options.fallbackLocale ?? 'en'),
       },
       updateProduct: {
         target: ({ key }) => ({ id: key, type: 'product' }),

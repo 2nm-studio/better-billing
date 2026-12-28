@@ -28,6 +28,13 @@ await billing.catalog.createProduct({ key: 'studio', kind: 'service', name: 'Stu
 await billing.catalog.addFeature({ productKey: 'studio', key: 'export', type: 'boolean' })
 await billing.catalog.addFeature({ productKey: 'studio', key: 'ai-credits', type: 'consumable' })
 await billing.catalog.addFeature({ productKey: 'studio', key: 'storage', type: 'capacity', unit: 'Mo' })
+
+// Le nom et l’unité se corrigent ; `null` les retire. La clé et le type sont fixés.
+await billing.catalog.updateFeature({
+  productKey: 'studio',
+  key: 'storage',
+  name: { en: 'Storage', fr: 'Stockage' },
+})
 await billing.catalog.publishProduct({ key: 'studio' })
 ```
 

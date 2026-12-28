@@ -117,6 +117,7 @@ export const productsOf = async (reading: Reading): Promise<readonly Row[]> => {
     Fonctionnalités: one.features.map((feature) => ({
       Clé: feature.key,
       Nom: frenchName(feature.name),
+      'Nom anglais': feature.name?.en,
       Type: FEATURE_TYPE[feature.type] ?? feature.type,
       Unité: feature.unit ?? undefined,
     })),

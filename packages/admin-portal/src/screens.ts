@@ -37,6 +37,7 @@ export const SCREEN_READS: Readonly<Record<string, string>> = {
 /** Les gestes que les écrans proposent : ceux-là seuls sont vérifiés d'avance. */
 export const PERMISSIONS: readonly string[] = [
   'catalog.addFeature',
+  'catalog.updateFeature',
   'catalog.archiveProduct',
   'catalog.createProduct',
   'catalog.publishProduct',

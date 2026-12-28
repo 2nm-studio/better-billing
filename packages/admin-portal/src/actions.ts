@@ -230,6 +230,17 @@ export const GESTURES: Readonly<Record<string, Gesture>> = {
     })
     return { id: rowId(request), screen: 'catalogue' }
   },
+  // La fiche envoie tout : un champ vidé retire le nom ou l'unité.
+  updateFeature: async (acting, request) => {
+    const { values } = request
+    await acting.call('catalog.updateFeature', {
+      key: need(values.Clé, 'Clé'),
+      name: namesOf(values) ?? null,
+      productKey: need(request.row.key, 'key'),
+      unit: text(values.Unité) ?? null,
+    })
+    return { id: rowId(request), screen: 'catalogue' }
+  },
   archiveProduct: onProduct('catalog.archiveProduct'),
   cancelQuote: onQuote('invoicing.cancelQuote'),
   confirm: decide('payments.manual.confirm'),
