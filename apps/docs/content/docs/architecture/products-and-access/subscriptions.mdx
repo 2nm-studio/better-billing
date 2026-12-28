@@ -180,6 +180,86 @@ Un seul appel crée le **plan privé**, sa version et l'offre.
 | L'offre acceptée sert aux renouvellements | la souscription garde sa version |
 | Une renégociation est une nouvelle version du plan privé | `publishPlanVersion` avec `move-at-renewal` : la souscription la prend au renouvellement |
 
+## Durées et remises
+<Status>
+**Proposé, à valider.** Rien de cette section n'est implémenté.
+</Status>
+
+Aujourd'hui, une version a un prix et un rythme. Vendre « 1 mois » et « 12 mois moins 10 % » oblige à créer deux plans sans lien. Le besoin : **un plan, plusieurs durées**, choisie à la souscription et gardée au renouvellement.
+
+### Les mots
+| Terme | Dans le code | Définition | Ce qu'il ne veut pas dire |
+| --- | --- | --- | --- |
+| Durée | `duration` | le nombre de rythmes payés d'un coup : 12 sur un plan au mois | un engagement avec paiement mensuel |
+| Remise | `discount` | ce qu'on retire du prix d'une durée, en pourcentage ou en montant fixe | un coupon saisi par le client ; un crédit |
+
+### Ce qu'on écrit
+```ts
+await billing.subscriptions.createPlan({
+  name: 'Standard',
+  visibility: 'public',
+  price: { amountMinor: 10_000, currency: 'XAF' }, // one `every`
+  every: { count: 1, unit: 'month' },
+  durations: [
+    { count: 1 },
+    { count: 6, discount: { type: 'fixed', amountMinor: 3_000 } },
+    { count: 12, discount: { type: 'percentage', percent: 10 } },
+  ],
+  products,
+});
+
+await billing.subscriptions.subscribe({ subscriber, planVersionId, duration: 12 });
+```
+
+`durations` est la liste complète de ce qui se vend. Sans elle : `[{ count: 1 }]`, le comportement actuel.
+
+### Le calcul
+| | 1 mois | 6 mois | 12 mois |
+| --- | --- | --- | --- |
+| base = prix × places × durée | 10 000 | 60 000 | 120 000 |
+| remise | 0 | 3 000 | 12 000 |
+| à payer | 10 000 | 57 000 | 108 000 |
+| équivalent par mois | 10 000 | 9 500 | 9 000 |
+
+La remise fixe vaut pour toute la période, pas par place, et ne dépasse jamais la base. Le pourcentage est arrondi vers le bas. Les montants lus (`listPublicPlans`, `listPlans`) portent `baseMinor`, `discountMinor`, `totalMinor` et `perEveryMinor` pour chaque durée : l'application ne recalcule rien.
+
+### La souscription
+<Mermaid
+  chart={`flowchart LR
+  S["subscribe (durée 12)"] --> P["période due : 108 000"]
+  P -->|confirmée| A["active 12 mois"]
+  A -->|renew| P
+  A -->|"changePlan (autre durée ou autre plan)"| C["crédit du reste payé, puis nouvelle période"]`}
+/>
+
+| Fonction | Ce qui change |
+| --- | --- |
+| `subscribe`, `acceptOffer` | `duration`, 1 par défaut ; refusée si elle n'est pas vendue |
+| `renew` | garde la durée de la souscription |
+| `changePlan` | `duration` facultative ; même plan et autre durée est permis |
+| `addSeats` | le supplément est la différence des prix d'une période, remise comprise |
+| `createOffer` | recopie les durées, et peut les remplacer : une seule durée impose celle-ci |
+
+La règle [tout part de la confirmation](#tout-part-de-la-confirmation) ne change pas : une « période » devient une durée entière, à son prix remisé. Les compteurs remis à zéro chaque mois le restent pendant une période de 12 mois.
+
+### Données
+| Table | Ajout |
+| --- | --- |
+| `billing_plan_version_durations` (nouvelle) | `planVersionId`, `count`, `discountType?`, `discountValue?` ; **unique** `planVersionId` + `count` |
+| `billing_subscriptions` | `duration?` (absente : 1) |
+| `billing_periods` | `duration?` (absente : 1) |
+
+Les colonnes sont facultatives : les lignes existantes gardent leur sens, sans reprise de données.
+
+### Choix
+| Option | Pour | Contre |
+| --- | --- | --- |
+| **A. Des durées sur la version** (proposé) | un plan, un prix de base ; la remise est figée avec la version | changer une remise publie une version |
+| B. Des remises modifiables à part | activables sans nouvelle version | le prix d'un abonné changerait sans qu'il l'accepte |
+| C. Un prix complet par durée | aucun calcul | économie et pourcentage ne se déduisent plus d'une règle |
+
+On changerait d'avis si les promotions devaient être limitées dans le temps : ce serait alors une notion à part, pas une durée.
+
 ## Du choix au droit
 <Mermaid
   chart={`sequenceDiagram
