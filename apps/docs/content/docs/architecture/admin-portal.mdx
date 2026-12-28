@@ -174,6 +174,39 @@ Ce qui ferait changer d'avis : une fiche trop lente sur un client qui a beaucoup
 
 Les personnes à placer (`setBeneficiaries`) appartiennent au client, pas à un abonnement : elles restent réglées pour le client.
 
+## Les écrans webhooks
+
+<Callout title="Proposé, à valider">
+Pas encore codé, sauf « Appels reçus », aujourd'hui nommé « Messages prestataires ».
+</Callout>
+
+Un groupe **Webhooks** dans le menu, deux sens :
+
+```mermaid
+flowchart LR
+  P[Prestataire de paiement] -->|appelle votre adresse| R[Adresses de réception<br/>Appels reçus]
+  B[Better Billing] -->|envoie un événement| D[Destinations<br/>Envois]
+  D --> A[Votre application]
+```
+
+| Écran | Ce qu'on y voit | Ce qu'on y fait |
+| --- | --- | --- |
+| Adresses de réception | une ligne par prestataire : son nom, l'adresse complète | copier l'adresse, pour la coller chez le prestataire |
+| Appels reçus | prestataire, date, état, essais, erreur | filtrer par état |
+| Destinations | adresse, événements choisis, active ou non | ajouter, modifier, activer ou désactiver, supprimer |
+| Envois | événement, destination, état, essais, réponse reçue, erreur | filtrer par état et par destination |
+
+- **Les adresses de réception ne s'ajoutent pas à l'écran.** Elles viennent du code : un prestataire branché en donne une. On la copie.
+- **Sans `publicUrl`**, seul le chemin est connu : l'écran le dit au lieu de montrer une adresse incomplète.
+- **Les destinations s'ajoutent à l'écran** : une adresse en `https` et des événements cochés dans la liste de ce qui peut sortir.
+- **Le secret de signature ne passe pas par le portail.** Votre application le fournit à `webhooks({ secret })` ; l'écran le rappelle quand on ajoute une destination.
+- **Rien à envoyer, pas d'écran d'envoi** : sans `sends`, « Destinations » et « Envois » n'apparaissent pas.
+- **Permissions** : `webhooks.read` pour voir, `webhooks.manage` pour changer une destination.
+
+### Pas dans ce lot
+
+Voir le contenu d'un appel (en-têtes et corps), renvoyer un envoi à la main et envoyer un essai demandent de nouvelles fonctions dans le plugin `webhooks`. Les reprises automatiques restent celles de la tâche `webhooks.retry`.
+
 ## Ce qui se règle
 | Réglage | Qui | Effet |
 | --- | --- | --- |
