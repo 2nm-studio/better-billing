@@ -2,21 +2,9 @@
 import { z } from 'zod'
 import type { Reading, Ref, Row } from '../context.js'
 import { read, readAll, ref } from '../context.js'
+import { rights } from './rights.js'
 import { ALLOCATION } from './subscriptions.js'
 
-const rights = z.object({
-  rows: z.array(
-    z.object({
-      allocation: z.enum(['per-seat', 'per-seat-pooled', 'per-customer']).nullable(),
-      allowed: z.boolean(),
-      feature: z.string().nullable(),
-      limit: z.number().nullable(),
-      product: z.string(),
-      used: z.number().nullable(),
-      value: z.union([z.boolean(), z.number(), z.string()]).nullable(),
-    }),
-  ),
-})
 const pools = z.array(
   z.object({
     assignment: z.enum(['manual', 'automatic']),
@@ -25,6 +13,7 @@ const pools = z.array(
     products: z.array(z.string()),
     reassignment: z.enum(['free', 'period-end']),
     size: z.number(),
+    subscriptionId: z.string(),
     used: z.number(),
   }),
 )
@@ -38,6 +27,7 @@ const consumptions = z.object({
       operationKey: z.string(),
       product: z.string(),
       status: z.enum(['reserved', 'used', 'released']),
+      subscriptionId: z.string().nullable(),
     }),
   ),
 })
@@ -85,7 +75,7 @@ export const accessOf = async (reading: Reading, customers: readonly Ref[]) => {
           État: USAGE[one.status],
           Date: one.at.slice(0, 10),
           Bénéficiaire: one.beneficiary ? reading.nameOf(one.beneficiary) : client,
-          _: { ..._, key: one.operationKey },
+          _: { ..._, key: one.operationKey, subscriptionId: one.subscriptionId },
         }),
       ),
       droits: (held?.rows ?? [])
@@ -115,7 +105,7 @@ export const accessOf = async (reading: Reading, customers: readonly Ref[]) => {
             Place: holder.seat,
             Date: holder.assignedAt.slice(0, 10),
           })),
-          _: { ..._, id: one.id },
+          _: { ..._, id: one.id, subscriptionId: one.subscriptionId },
         }),
       ),
     }

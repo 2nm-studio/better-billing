@@ -20,8 +20,8 @@ const endings=['Passe au payant','Termine l’abonnement']
 const featureName=(f:Row)=>f.Nom||f.Clé
 const plural=(n:number,one:string,many:string)=>`${n} ${n>1?many:one}`
 const num=(n:number)=>n.toLocaleString(locale)
-const productOf=(key:string)=>db[9].find(p=>p.Clé===key)
-const featuresOf=(key:string):Row[]=>productOf(key)?.Fonctionnalités||[]
+export const productOf=(key:string)=>db[9].find(p=>p.Clé===key)
+export const featuresOf=(key:string):Row[]=>productOf(key)?.Fonctionnalités||[]
 const freePlans=()=>db[10].filter(p=>p.Prix===0&&p.État==='Actif').map(p=>`${p.Nom} · ${p.Version}`)
 const planOf=(version?:string)=>db[10].find(p=>`${p.Nom} · ${p.Version}`===version)
 const lineKey=(key:string,f:string)=>key+'|'+f
@@ -29,7 +29,7 @@ const lineKey=(key:string,f:string)=>key+'|'+f
 type Line={value:any,reset?:string}
 
 // Enlève les listes de droits et l'essai : ils sont affichés par ProductRights et TrialBlock.
-export const withoutRights=(r:Row)=>Object.fromEntries(Object.entries(r).filter(([k])=>!['Produits','Fonctionnalités','Essai'].includes(k)))
+export const withoutRights=(r:Row)=>Object.fromEntries(Object.entries(r).filter(([k])=>!['Produits','Fonctionnalités','Essai','Droits'].includes(k)))
 
 // Lignes de droits d'un plan ou d'une offre. Un produit sans Fonctionnalité est simplement inclus.
 export function rightsOf(r:Row,i:number):Row[]{

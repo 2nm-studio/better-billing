@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import type { Reading, Row } from '../context.js'
 import { major, read, readAll, ref } from '../context.js'
+import { rights } from './rights.js'
 
 export const UNIT = { day: 'Jour', month: 'Mois', week: 'Semaine', year: 'Année' } as const
 export const ALLOCATION = {
@@ -203,6 +204,13 @@ export const subscriptionsOf = async (
           plan.nullable(),
         ))
       const client = reading.nameOf(one.subscriber)
+      // Ce que cet abonnement donne, et lui seul.
+      const held = await read(
+        reading,
+        'entitlements.list',
+        { beneficiary: one.subscriber, customer: one.subscriber, subscriptionId: one.id },
+        rights,
+      )
       const due = [...(one.duePeriod ? [one.duePeriod] : []), ...one.overagesDue]
       return {
         Abonnement: `${version?.name ?? 'Plan'} · ${client}`,
@@ -217,6 +225,16 @@ export const subscriptionsOf = async (
         Résiliation: one.cancelledAt?.slice(0, 10),
         État: SUBSCRIPTION_STATE[one.status],
         Périodes: due.map(periodRow),
+        ...(held && {
+          Droits: held.rows
+            .filter(({ allowed }) => allowed)
+            .map((right) => ({
+              Fonctionnalité: right.feature ?? undefined,
+              Produit: right.product,
+              Utilisé: right.used ?? undefined,
+              Valeur: right.limit ?? right.value ?? true,
+            })),
+        }),
         _: { id: one.id, periodId: due[0]?.id, ref: one.subscriber },
       }
     }),

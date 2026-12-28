@@ -2,6 +2,7 @@
 import { branding } from '@2nm-studio/better-billing/branding'
 import { catalog } from '@2nm-studio/better-billing/catalog'
 import { directory } from '@2nm-studio/better-billing/directory'
+import { entitlements } from '@2nm-studio/better-billing/entitlements'
 import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testBilling } from '../../better-billing/tests/kit/index.js'
@@ -67,6 +68,7 @@ const shop = async (authorize: (request: { action: string }) => boolean) => {
       directory({ patient }),
       catalog(),
       subscriptions(),
+      entitlements(),
       adminPortal(),
     ],
   })
@@ -354,6 +356,50 @@ describe('the admin portal', () => {
         ],
       },
     })
+  })
+
+  it('shows on a subscription what it gives, and what was taken on it', async () => {
+    const { billing, open } = await shop(() => true)
+    await billing.catalog.createProduct({ key: 'hr', kind: 'service', name: 'RH' })
+    await billing.catalog.addFeature({ key: 'accounts', productKey: 'hr', type: 'capacity' })
+    await billing.catalog.publishProduct({ key: 'hr' })
+    const plan = await billing.subscriptions.createPlan({
+      every: { count: 1, unit: 'month' },
+      name: 'Free',
+      price: { amountMinor: 0, currency: 'XAF' },
+      products: [{ includes: { accounts: { value: 5 } }, key: 'hr' }],
+      visibility: 'public',
+    })
+    const customer = { id: 'p-1', type: 'patient' }
+    await billing.subscriptions.subscribe({
+      planVersionId: plan.planVersionId,
+      quantity: 1,
+      subscriber: customer,
+    })
+    await billing.$processEvents()
+    await billing.entitlements.consume({
+      amount: 2,
+      beneficiary: customer,
+      customer,
+      feature: 'accounts',
+      operationKey: 'k-1',
+      product: 'hr',
+    })
+
+    const { rows } = (await open()) as {
+      rows: {
+        abonnements: { _: { id: string }; Droits: object[] }[]
+        consommations: { _: { subscriptionId: string } }[]
+      }
+    }
+
+    const [held] = rows.abonnements
+    expect(held?.Droits).toStrictEqual([
+      // L'accès au produit, puis chacune de ses fonctionnalités.
+      { Produit: 'hr', Valeur: true },
+      { Fonctionnalité: 'accounts', Produit: 'hr', Utilisé: 2, Valeur: 5 },
+    ])
+    expect(rows.consommations[0]?._.subscriptionId).toBe(held?._.id)
   })
 
   it('sells a duration in several payments and shows what remains', async () => {
