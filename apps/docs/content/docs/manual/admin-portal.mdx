@@ -64,6 +64,16 @@ authorize: async ({ caller }) => await isStaff(caller.id),
 
 Chaque geste passe de nouveau par `authorize`, et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
 
+## Les webhooks
+Avec le plugin [webhooks](./webhooks), le menu a un groupe **Webhooks** :
+
+- **Adresses de réception** : l'adresse à coller chez chaque prestataire. Elle vient du code ; réglez `publicUrl` pour l'avoir complète.
+- **Appels reçus** : ce que les prestataires ont envoyé, avec son état.
+- **Destinations** : ajouter une adresse `https` et cocher ses événements, la modifier, la désactiver, la supprimer.
+- **Envois** : ce qui est parti, vers où, et la réponse reçue.
+
+« Destinations » et « Envois » n'apparaissent que si `webhooks` a des événements à envoyer (`sends`). Le secret de signature reste dans votre application. Il faut `webhooks.read` pour voir, `webhooks.manage` pour changer une destination.
+
 ## À savoir
 - Les écrans sont en français.
 - Chaque liste est chargée en entier par le navigateur : au-delà de quelques milliers de lignes, l’ouverture ralentit.

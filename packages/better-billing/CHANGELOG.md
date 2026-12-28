@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Portail admin : écrans webhooks (adresses de réception, appels reçus, destinations, envois). « Messages prestataires » devient « Appels reçus ».
 - Portail admin : la fiche d’un abonnement montre ce qu’il donne avec l’utilisé, ses places et ses consommations.
 - **Changement cassant.** Droits : `beneficiary` est obligatoire sur `check`, `list`, `listConsumptions`, `consume`, `record` et `reserve`. Le client qui agit pour lui-même se nomme aux deux places.
 - Droits : `subscriptionId` limite ces appels à un abonnement ; `listSeatPools` et `listConsumptions` le rendent. Une capacité donnée au client entier a un compteur par abonnement.

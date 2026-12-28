@@ -21,9 +21,10 @@ const priority:Record<number,string[]>={
 8:['État','Erreur','Date','Essais'],9:['État','Genre','Fonctionnalités'],10:['Prix','Rythme','État','Visibilité','Produits'],
 11:['État','Validité','Client','Plan','Prix','Rythme'],12:['État','Payé jusqu’au','Client','Version','Quantité','Résiliation','Périodes'],
 13:['État','Fin','Client','Bénéficiaire','Produit','Fonctionnalité','Valeur'],14:['Utilisées','Capacité','Titulaires'],15:['Quantité','État','Produit','Fonctionnalité','Bénéficiaire','Date'],
-16:['Départ','Arrêt','Étapes'],17:['État','Clé','Étapes','Création'],18:['Résultat','Objet','Auteur','Date'],19:['Montant','Moyen de remboursement','Client','Source','Date','Motif','Référence','Pièce de caisse']
+16:['Départ','Arrêt','Étapes'],17:['État','Clé','Étapes','Création'],18:['Résultat','Objet','Auteur','Date'],19:['Montant','Moyen de remboursement','Client','Source','Date','Motif','Référence','Pièce de caisse'],
+20:['Adresse'],21:['État','Adresse','Événements'],22:['État','Destination','Essais','Réponse','Erreur']
 }
-export const titleKey=['','Client','Facture','Devis','Numéro','Reçu','Paiement','Lien','Prestataire','Nom','Nom','Plan','Abonnement','Client','Client','Client','Workflow','Workflow','Action','Numéro']
+export const titleKey=['','Client','Facture','Devis','Numéro','Reçu','Paiement','Lien','Prestataire','Nom','Nom','Plan','Abonnement','Client','Client','Client','Workflow','Workflow','Action','Numéro','Prestataire','Adresse','Événement']
 export function ordered(r:Row,i:number){
 const keys=priority[i]||[]
 return Object.fromEntries([...new Set([...keys,...Object.keys(r)])].filter(k=>k!==titleKey[i]&&r[k]!=null).map(k=>[k,r[k]]))}

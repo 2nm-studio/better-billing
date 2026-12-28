@@ -2,11 +2,11 @@ import {Button} from '@/components/ui/button'
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu'
 import './bandeau.css'
 import React,{useLayoutEffect,useRef,useState} from 'react'
-import {LayoutDashboard,Users,Files,CreditCard,Layers,ShieldCheck,History,Ellipsis,ChevronDown} from 'lucide-react'
+import {LayoutDashboard,Users,Files,CreditCard,Layers,ShieldCheck,History,Ellipsis,ChevronDown,Radio} from 'lucide-react'
 import {allowed,names,ids,t} from '../data/model'
 import {go} from '../screens/Views'
-export const groups:[string,number[]][]=[['Vue d’ensemble',[0]],['Annuaire',[1]],['Facturation',[2,3,4,5,19]],['Paiements',[6,7,8]],['Offres et abonnements',[9,10,11,12]],['Accès',[13,14,15]],['Suivi',[16,17,18]]]
-const symbols=[LayoutDashboard,Users,Files,CreditCard,Layers,ShieldCheck,History,Ellipsis]
+export const groups:[string,number[]][]=[['Vue d’ensemble',[0]],['Annuaire',[1]],['Facturation',[2,3,4,5,19]],['Paiements',[6,7]],['Offres et abonnements',[9,10,11,12]],['Accès',[13,14,15]],['Webhooks',[20,8,21,22]],['Suivi',[16,17,18]]]
+const symbols=[LayoutDashboard,Users,Files,CreditCard,Layers,ShieldCheck,Radio,History,Ellipsis]
 
 export function fitGroups(widths:number[],more:number,gap:number,available:number){
  const total=widths.reduce((sum,w)=>sum+w,0)+Math.max(0,widths.length-1)*gap

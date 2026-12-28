@@ -16,6 +16,7 @@ import {
 } from './rows/money.js'
 import { journalOf, messagesOf, productsOf, runsOf, workflowsOf } from './rows/operations.js'
 import { offersOf, planRow, plansOf, subscriptionsOf } from './rows/subscriptions.js'
+import { webhooksOf } from './rows/webhooks.js'
 import { MODULES, PERMISSIONS, SCREEN_READS } from './screens.js'
 
 export interface Settings {
@@ -53,6 +54,7 @@ export const snapshotOf = async (settings: Settings) => {
   )
   const byId = new Map(factures.map((row) => [(row._ as { id: string }).id, row]))
   const plans = await plansOf(reading)
+  const { eventTypes, ...hooks } = await webhooksOf(reading)
   const [ledger, commerce, operations, access] = await Promise.all([
     Promise.all([
       quotesOf(reading),
@@ -81,6 +83,7 @@ export const snapshotOf = async (settings: Settings) => {
   const settled = new Set(encaissements.map((row) => (row._ as { paymentId?: string }).paymentId))
   const rows: Record<string, readonly Row[]> = {
     ...access,
+    ...hooks,
     abonnements,
     catalogue,
     clients: people.map(({ row }) => row),
@@ -111,8 +114,11 @@ export const snapshotOf = async (settings: Settings) => {
     host: {
       absent: MODULES.filter((module) => !installed.has(module)),
       denied: [...denied],
+      eventTypes,
       hidden: [
         ...hidden,
+        // Rien à envoyer, pas d'écran d'envoi.
+        ...(eventTypes.length ? [] : ['destinations', 'envois']),
         ...Object.entries(SCREEN_READS).flatMap(([screen, operation]) =>
           unread.has(operation) ? [screen] : [],
         ),

@@ -10,18 +10,19 @@ import Bandeau from './components/Bandeau'
 import QuoteDetail from './components/QuoteDetail'
 import React,{useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Building2,LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Moon,Sun,PanelLeft,Menu,ChevronRight,Plus,ArrowLeft,Undo2,AlertCircle} from 'lucide-react'
+import {Building2,LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Send,Moon,Sun,PanelLeft,Menu,ChevronRight,Plus,ArrowLeft,Undo2,AlertCircle} from 'lucide-react'
 import {ClientFile} from './components/ClientFile'
 import {recipientGaps} from './data/directory'
 import {unsettled,db,ids,host,names,t,date,day,options,create,actions,allowed,can,money,locale} from './data/model'
 import {List,State,Details,Table,go} from './screens/Views'
 import Form from './components/Form'
 import {SubscriptionAccess} from './components/SubscriptionAccess'
+import {Addresses,DestinationForm} from './components/Webhooks'
 import {FeatureEditor} from './components/FeatureEditor'
 import {CatalogFeatures,ProductRights,TrialBlock,SubscriptionNotice,rightsOf,withoutRights} from './components/Entitlements'
 import './tokens.css'
 import './portal.css'
-const icons=[LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Undo2]
+const icons=[LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Undo2,Link2,Send,Route]
 function App(){
 const [hash,H]=useState(location.hash),[dark,D]=useState(host.theme==='Nuit'),[top,T]=useState(host.layout==='Bandeau'),[menu,M]=useState(false),[action,X]=useState(''),[line,R]=useState<{i:number,r:any}>(),[tick,U]=useState(0)
 useEffect(()=>{window.addEventListener('ready',()=>U(x=>x+1));window.addEventListener('row-action',(e:any)=>{R({i:e.detail.i,r:e.detail.r});X(e.detail.a)});window.onhashchange=()=>{H(location.hash);M(false);X('');R(undefined);window.scrollTo(0,0)}},[])
@@ -49,12 +50,12 @@ return <div className={'app ' +(dark?'night ':'')+(top?'top ':'')+(menu?'open':'
 <Actions key={hash} items={buttons.filter(a=>i!==3||a!=='produceDocument')} run={X} detail={!!r}/></div>}
 {!s&&!r&&(i===16||i===17)&&<p>{i===16?'Chaque workflow définit un déclencheur, des étapes et une condition d’arrêt.':'Chaque exécution suit un workflow pour un objet précis, par exemple la relance d’une facture.'}</p>}
 {r&&!s&&(i===2||i===3)&&r.État==='Brouillon'&&recipientGaps(r,db,host).length>0&&<p className="notice" role="status"><AlertCircle aria-hidden="true"/><span>{t('Destinataire incomplet')} : {recipientGaps(r,db,host).join(', ')}. {i===2?t('L’émission sera refusée tant que ces champs manquent.'):t('Le devis peut être émis ; ces champs restent à compléter.')}</span></p>}
-{s?<State s={s}/>:!i?<Home/>:!r?<List key={hash} i={i} f={f}/>:<>
+{s?<State s={s}/>:!i?<Home/>:!r?(i===20?<Addresses/>:<List key={hash} i={i} f={f}/>):<>
 {i===3?<QuoteDetail r={r} produce={buttons.includes('produceDocument')?()=>X('produceDocument'):undefined}/>:i===1?<ClientFile r={r}/>: <section className="box detail"><Details r={withoutRights(ordered(r,i))}/>{i===17&&db[12].some(x=>x.Abonnement===r.Clé)&&<Button variant="ghost" size="portal" className="back" onClick={()=>go(12,db[12].find(x=>x.Abonnement===r.Clé))}>Ouvrir la souscription</Button>}{i===9&&<CatalogFeatures features={r.Fonctionnalités||[]} edit={r.État!=='Archivé'&&can('updateFeature')?f=><FeatureEditor product={r} feature={f}/>:undefined}/>}{i===10&&<><ProductRights rows={rightsOf(r,i)}/><TrialBlock r={r} rows={rightsOf(r,i)}/></>}{i===11&&<ProductRights rows={rightsOf(r,i)}/>}{i===12&&<SubscriptionNotice r={r}/>}{i===12&&r.État!=='Essai'&&(r.Droits?.length?<SubscriptionAccess r={r}/>:<ProductRights rows={rightsOf(r,i)}/>)}{i===14&&<p className="inline-empty">Une place attribuée donne accès au produit à son titulaire. Un bénéficiaire peut aussi recevoir des droits sans occuper de place.</p>}</section>}
 {[11,12].includes(i)&&<Recipients r={r} run={X}/> }
 {i===1&&allowed(2)&&<section className="box detail"><h2>{t('Sommes dues')}</h2>{!db[2].some(x=>x.Client===r.Client&&x.État==='Ouverte')&&<p>Aucune somme due.</p>}{Array.from(new Set(db[2].filter(x=>x.Client===r.Client&&x.État==='Ouverte').map(x=>x.Devise))).map(c=><p key={c}>{money(db[2].filter(x=>x.Client===r.Client&&x.Devise===c&&x.État==='Ouverte').reduce((sum,x)=>sum+x['Reste dû'],0),c)}</p>)}</section>}
 {i===1&&<ClientRecords client={r.Client}/>}</>}
-</article><footer className="signature">© {new Date().getFullYear()} 2NM Studio</footer></main>{action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
+</article><footer className="signature">© {new Date().getFullYear()} 2NM Studio</footer></main>{action==='createDestination'||action==='updateDestination'?<DestinationForm a={action} r={line?line.r:r} close={()=>{X('');R(undefined);U(x=>x+1)}}/>:action&&<Form a={action} r={line?line.r:r} i={line?line.i:i} close={()=>{X('');R(undefined);U(x=>x+1)}}/>}</div>}
 // Les sections vides d'un client tiennent en une ligne : pas une carte par absence.
 function ClientRecords({client}:{client:string}){
   const sections=[12,13,2,3,5,6,19].filter(j=>allowed(j)).map(j=>({j,rows:db[j].filter(x=>x.Client===client)}))

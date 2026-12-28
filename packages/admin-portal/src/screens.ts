@@ -9,11 +9,15 @@ export const MODULES = [
   'entitlements',
   'workflows',
   'auditor',
+  'webhooks',
 ] as const
 
 /** Sans le droit de lire, l'écran disparaît du menu. */
 export const SCREEN_READS: Readonly<Record<string, string>> = {
   abonnements: 'subscriptions.list',
+  adresses: 'webhooks.listAddresses',
+  destinations: 'webhooks.listDestinations',
+  envois: 'webhooks.listDispatches',
   catalogue: 'catalog.listProducts',
   consommations: 'entitlements.listConsumptions',
   corrections: 'invoicing.listAdjustments',
@@ -94,6 +98,9 @@ export const PERMISSIONS: readonly string[] = [
   'subscriptions.renew',
   'subscriptions.subscribe',
   'subscriptions.withdrawOffer',
+  'webhooks.createDestination',
+  'webhooks.removeDestination',
+  'webhooks.updateDestination',
   'workflows.runStep',
   'workflows.start',
   'workflows.stop',

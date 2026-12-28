@@ -215,7 +215,36 @@ const namesOf = (values: Readonly<Record<string, unknown>>) => {
   return en ? { en, ...(fr && { fr }) } : undefined
 }
 
+const destination = (values: Asked['values']) => ({
+  events: values.Événements,
+  url: need(values.Adresse, 'Adresse'),
+})
+
+const toggle =
+  (active: boolean): Gesture =>
+  async (acting, request) => {
+    await acting.call('webhooks.updateDestination', { active, destinationId: rowId(request) })
+    return { id: rowId(request), screen: 'destinations' }
+  }
+
 export const GESTURES: Readonly<Record<string, Gesture>> = {
+  createDestination: async (acting, request) => {
+    await acting.call('webhooks.createDestination', destination(request.values))
+    return { screen: 'destinations' }
+  },
+  disableDestination: toggle(false),
+  enableDestination: toggle(true),
+  removeDestination: async (acting, request) => {
+    await acting.call('webhooks.removeDestination', { destinationId: rowId(request) })
+    return { screen: 'destinations' }
+  },
+  updateDestination: async (acting, request) => {
+    await acting.call('webhooks.updateDestination', {
+      ...destination(request.values),
+      destinationId: rowId(request),
+    })
+    return { id: rowId(request), screen: 'destinations' }
+  },
   ...COMMERCE,
   addFeature: async (acting, request) => {
     const { values } = request
