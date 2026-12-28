@@ -107,6 +107,8 @@ model Billing_grant_values {
   beyondCurrency String? @db.Text @map("beyond_currency")
   beyondMinor    BigInt? @map("beyond_minor")
 
+  resetCount Int? @map("reset_count")
+
   @@index([grantId], map: "billing_grant_values_grant_id_index")
   @@map("billing_grant_values")
 }
@@ -251,6 +253,8 @@ model Billing_plan_versions {
   trialUnit                   String?                       @map("trial_unit")
   billing_plan_trial_features Billing_plan_trial_features[]
 
+  billing_plan_version_durations Billing_plan_version_durations[]
+
   @@index([planId], map: "billing_plan_versions_plan_id_index")
   @@unique([planId, number], map: "billing_plan_versions_plan_id_number_unique")
   @@map("billing_plan_versions")
@@ -302,6 +306,8 @@ model Billing_subscriptions {
   endedAt    DateTime? @map("ended_at")
   nextPlanId String?   @db.Text @map("next_plan_id")
 
+  duration Int?
+
   @@index([createdAt], map: "billing_subscriptions_created_at_index")
   @@index([paidUntil], map: "billing_subscriptions_paid_until_index")
   @@index([planVersionId], map: "billing_subscriptions_plan_version_id_index")
@@ -328,6 +334,9 @@ model Billing_periods {
   subscription     Billing_subscriptions @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
 
   claimId String? @unique(map: "billing_periods_claim_id_unique") @db.VarChar(255) @map("claim_id")
+
+  discountMinor BigInt? @map("discount_minor")
+  duration      Int?
 
   @@index([planVersionId], map: "billing_periods_plan_version_id_index")
   @@index([subscriptionId], map: "billing_periods_subscription_id_index")
@@ -460,4 +469,17 @@ model Billing_trials {
   subscriptionId String   @db.Text @map("subscription_id")
 
   @@map("billing_trials")
+}
+
+model Billing_plan_version_durations {
+  count         Int
+  discountType  String?               @map("discount_type")
+  discountValue BigInt?               @map("discount_value")
+  id            String                @id
+  planVersionId String                @map("plan_version_id")
+  planVersion   Billing_plan_versions @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([planVersionId], map: "billing_plan_version_durations_plan_version_id_index")
+  @@unique([planVersionId, count], map: "billing_plan_version_durations_plan_version_id_count_unique")
+  @@map("billing_plan_version_durations")
 }

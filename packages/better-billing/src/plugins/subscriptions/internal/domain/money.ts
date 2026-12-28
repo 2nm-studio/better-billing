@@ -1,4 +1,5 @@
 /** Les montants au prorata, sans base ni horloge. */
+import type { Discount } from '../../contract/schemas.js'
 
 export interface Window {
   readonly from: string
@@ -10,6 +11,31 @@ export const priceOf = (
   { amountMinor, per }: { readonly amountMinor: number; readonly per: string | null },
   quantity: number,
 ): number => (per ? amountMinor * quantity : amountMinor)
+
+export interface Sold {
+  readonly count: number
+  readonly discount: Discount | null
+}
+
+const discountOn = (base: number, discount: Discount | null): number => {
+  if (!discount) {
+    return 0
+  }
+  return discount.type === 'fixed'
+    ? Math.min(base, discount.amountMinor)
+    : Number((BigInt(base) * BigInt(discount.percent)) / 100n)
+}
+
+/** Le prix d'une durée entière : la remise fixe vaut une fois, quel que soit le nombre de places. */
+export const priceFor = (
+  version: { readonly amountMinor: number; readonly per: string | null },
+  quantity: number,
+  { count, discount }: Sold,
+) => {
+  const baseMinor = priceOf(version, quantity) * count
+  const discountMinor = discountOn(baseMinor, discount)
+  return { baseMinor, discountMinor, totalMinor: baseMinor - discountMinor }
+}
 
 /** La durée d'une période au prix `price`, déduite de ce que vaut la période en cours. */
 export const periodAt = ({ from, to }: Window, value: number, price: number): Window => {

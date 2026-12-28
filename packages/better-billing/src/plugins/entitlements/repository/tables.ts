@@ -68,6 +68,8 @@ export const grantValues = entitlementsApi.table('billing_grant_values', {
   id: field.id(),
   productKey: field.string(),
   reset: field.enum(['day', 'week', 'month', 'year']).optional(),
+  /** La longueur d'une fenêtre, en `reset` ; absente : 1. */
+  resetCount: field.integer().optional(),
   type: field.enum(['boolean', 'capacity', 'consumable', 'value']).optional(),
   value: field.string().optional(),
 })

@@ -18,8 +18,8 @@ const WHOLE: Part = { length: 1, overlap: 1 }
 /** Une fenêtre par jour pendant cent ans. */
 const WINDOWS = 36_600
 
-const boundary = (anchor: string, unit: ResetUnit, index: number): string =>
-  addDuration(anchor, { count: index, unit }, new Date(anchor).getUTCDate())
+const boundary = (anchor: string, unit: ResetUnit, count: number): string =>
+  addDuration(anchor, { count, unit }, new Date(anchor).getUTCDate())
 
 /** La fenêtre qui contient `at`. Sans remise à zéro, c'est le droit entier. */
 export const windowAt = (
@@ -27,15 +27,19 @@ export const windowAt = (
   reset: ResetUnit | null,
   at: string,
   endsAt: string | null,
+  every = 1,
 ): Window => {
   if (!reset) {
     return { end: endsAt, start: anchor }
   }
   let index = 1
-  while (boundary(anchor, reset, index) <= at && index < WINDOWS) {
+  while (boundary(anchor, reset, index * every) <= at && index < WINDOWS) {
     index += 1
   }
-  return { end: boundary(anchor, reset, index), start: boundary(anchor, reset, index - 1) }
+  return {
+    end: boundary(anchor, reset, index * every),
+    start: boundary(anchor, reset, (index - 1) * every),
+  }
 }
 
 /** Une fenêtre entamée, ou coupée par la fin du droit, compte pour ce qu'il en reste. */

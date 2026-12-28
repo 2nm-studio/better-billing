@@ -6,11 +6,11 @@ import {
   SubscriptionSeatsAdded,
 } from '../contract/events.js'
 import { periods, subscriptionRows } from '../repository/tables.js'
-import { endFor, priceOf, prorate, pushedEnd } from './domain/money.js'
+import { endFor, priceFor, prorate, pushedEnd } from './domain/money.js'
 import { nextEnd } from './domain/period.js'
 import { refusal } from './errors.js'
 import type { PeriodRow, SubscriptionRow, VersionRow } from './views.js'
-import { requireVersion, trialProducts, versionView } from './views.js'
+import { durationsOf, requireVersion, trialProducts, versionView } from './views.js'
 
 /** Les périodes réglées qui courent encore : bien moins en pratique. */
 const RUNNING = 100
@@ -165,7 +165,7 @@ const datesOf = (
   const continuing = period.kind === 'renewal' && paidUntil !== null && paidUntil >= at
   const startsAt = continuing ? paidUntil : at
   const day = (continuing && anchorDay) || new Date(startsAt).getUTCDate()
-  const every = { count: version.everyCount, unit: version.everyUnit }
+  const every = { count: version.everyCount * (period.duration ?? 1), unit: version.everyUnit }
   return { anchorDay: day, endsAt: nextEnd(startsAt, every, day), startsAt }
 }
 
@@ -182,7 +182,9 @@ const settleTerm = async (
   let replacesPeriodId: string | null = null
   let { creditMinor } = period
   if (period.kind === 'change') {
-    const price = priceOf(version, period.quantity)
+    const durations = await durationsOf(tx, version.id)
+    const sold = durations.find(({ count }) => count === (period.duration ?? 1))
+    const price = sold ? priceFor(version, period.quantity, sold).totalMinor : 0
     // Un plan gratuit ne convertit rien en jours : ce qui restait est abandonné.
     creditMinor = price > 0 ? await creditOf(tx, subscription.id, at) : 0
     const value = creditMinor + period.amountMinor
@@ -202,6 +204,7 @@ const settleTerm = async (
   await tx.updateMany(subscriptionRows, {
     set: {
       anchorDay,
+      duration: period.duration ?? 1,
       endedAt: null,
       nextPlanId: null,
       nextQuantity: null,
@@ -216,7 +219,9 @@ const settleTerm = async (
     SubscriptionPeriodActivated,
     {
       assignment: version.assignment,
+      duration: period.kind === 'trial' ? 1 : (period.duration ?? 1),
       endsAt,
+      every: { count: version.everyCount, unit: version.everyUnit },
       kind: period.kind,
       periodId: period.id,
       perSeat: version.per === 'seat',
@@ -263,6 +268,8 @@ export const settlePeriod = async (
 interface Opening {
   readonly amountMinor: number
   readonly creditMinor: number
+  readonly discountMinor: number
+  readonly duration: number
   readonly kind: PeriodRow['kind']
   readonly quantity: number
   readonly subscription: SubscriptionRow
@@ -272,7 +279,16 @@ interface Opening {
 /** Une période à 0 est réglée tout de suite. */
 export const openPeriod = async (
   tx: TransactionWriter,
-  { amountMinor, creditMinor, kind, quantity, subscription, version }: Opening,
+  {
+    amountMinor,
+    creditMinor,
+    discountMinor,
+    duration,
+    kind,
+    quantity,
+    subscription,
+    version,
+  }: Opening,
   at: string,
 ): Promise<PeriodRow> => {
   const row = await tx.create(periods, {
@@ -281,7 +297,9 @@ export const openPeriod = async (
     createdAt: at,
     creditMinor,
     currency: version.currency,
+    discountMinor,
     dueKey: subscription.id,
+    duration,
     endsAt: null,
     kind,
     paymentReference: null,
@@ -295,6 +313,8 @@ export const openPeriod = async (
     SubscriptionPeriodOpened,
     {
       amount: { amountMinor, currency: version.currency },
+      discountMinor,
+      duration,
       kind,
       periodId: row.id,
       planVersionId: version.id,
@@ -328,7 +348,9 @@ export const openOverage = async (
     claimId,
     createdAt: at,
     creditMinor: 0,
+    discountMinor: 0,
     dueKey: null,
+    duration: null,
     endsAt: null,
     kind: 'overage',
     paymentReference: null,
@@ -342,6 +364,8 @@ export const openOverage = async (
     SubscriptionPeriodOpened,
     {
       amount,
+      discountMinor: 0,
+      duration: 1,
       kind: 'overage',
       periodId: row.id,
       planVersionId,

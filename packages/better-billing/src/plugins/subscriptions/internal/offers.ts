@@ -2,7 +2,7 @@
 import type { Context, QueryContext, Ref } from '../../../core/index.js'
 import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
 import { OfferCreated } from '../contract/events.js'
-import type { Every, Money } from '../contract/schemas.js'
+import type { DurationInput, Every, Money } from '../contract/schemas.js'
 import { offers, periods, plans, subscriptionRows } from '../repository/tables.js'
 import { refusal } from './errors.js'
 import { start } from './lifecycle.js'
@@ -42,6 +42,7 @@ const corrected = (
 }
 
 interface OfferInput {
+  readonly durations?: readonly DurationInput[] | undefined
   readonly every?: Every | undefined
   readonly from: string
   readonly name?: string | undefined
@@ -57,7 +58,12 @@ const termsFrom = async (ctx: Catalog, input: OfferInput) => {
   const price = input.price ?? source.price
   checkCurrency(price)
   const sold = corrected(source.products, input.products ?? [])
+  const copied = source.durations.map(({ count, discount }) => ({
+    count,
+    discount: discount ?? undefined,
+  }))
   const terms: Terms = {
+    durations: input.durations ?? copied,
     every: input.every ?? source.every,
     existingSubscribers: 'keep',
     fallbackPlanId: version.fallbackPlanId,
@@ -116,7 +122,15 @@ export const getOffer = async (ctx: QueryContext, { offerId }: { readonly offerI
 /** Accepter deux fois rend la même souscription. */
 export const acceptOffer = async (
   ctx: Context,
-  { offerId, quantity }: { readonly offerId: string; readonly quantity: number },
+  {
+    duration,
+    offerId,
+    quantity,
+  }: {
+    readonly duration?: number | undefined
+    readonly offerId: string
+    readonly quantity: number
+  },
 ) =>
   await ctx.transaction(async (tx) => {
     const now = ctx.now()
@@ -142,7 +156,12 @@ export const acceptOffer = async (
       throw refusal('OFFER_EXPIRED', offerId)
     }
     const { version } = await requireVersion(tx, offer.planVersionId)
-    const started = await start(tx, version, { quantity, subscriber: offer.subscriber }, now)
+    const started = await start(
+      tx,
+      version,
+      { duration, quantity, subscriber: offer.subscriber },
+      now,
+    )
     await tx.updateMany(offers, {
       set: { status: 'accepted', subscriptionId: started.subscription.id },
       where: { id: offerId },

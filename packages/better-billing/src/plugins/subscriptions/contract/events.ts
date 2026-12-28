@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { includedProduct } from '../../catalog/contract/index.js'
 import { subscriptionsApi } from './api.js'
-import { assignment, money, periodKind, reassignment, ref } from './schemas.js'
+import { assignment, every, money, periodKind, reassignment, ref } from './schemas.js'
 
 const id = z.string()
 const held = { subscriber: ref, subscriptionId: id }
@@ -13,6 +13,8 @@ export const SubscriptionPeriodOpened = subscriptionsApi.event('SubscriptionPeri
   data: z.object({
     ...held,
     amount: money,
+    discountMinor: z.number(),
+    duration: z.number(),
     kind: periodKind,
     periodId: id,
     planVersionId: id,
@@ -28,7 +30,10 @@ export const SubscriptionPeriodActivated = subscriptionsApi.event('SubscriptionP
   data: z.object({
     ...held,
     assignment,
+    /** Les rythmes payés d'un coup, et le rythme : les quotas se rechargent à chacun. */
+    duration: z.number(),
     endsAt: z.string(),
+    every,
     kind: periodKind,
     periodId: id,
     perSeat: z.boolean(),

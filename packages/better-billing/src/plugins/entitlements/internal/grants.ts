@@ -1,6 +1,6 @@
 /** Ce qu'un client reçoit : à la main, ou quand une période est réglée. */
 import type { Context, Ref, TransactionWriter } from '../../../core/index.js'
-import type { IncludedProduct, ProductInclusion } from '../../catalog/contract/index.js'
+import type { IncludedProduct, ProductInclusion, ResetUnit } from '../../catalog/contract/index.js'
 import { getProduct, includeProduct } from '../../catalog/contract/index.js'
 import { grants, grantValues, seatPools } from '../repository/tables.js'
 import { refusal } from './errors.js'
@@ -12,6 +12,7 @@ const writeValues = async (
   tx: TransactionWriter,
   grantId: string,
   products: readonly IncludedProduct[],
+  renewing?: { readonly count: number; readonly unit: ResetUnit } | null,
 ): Promise<void> => {
   const rows = products.flatMap(({ includes, key }) => [
     {
@@ -22,6 +23,7 @@ const writeValues = async (
       grantId,
       productKey: key,
       reset: null,
+      resetCount: null,
       type: null,
       value: null,
     },
@@ -32,7 +34,8 @@ const writeValues = async (
       featureKey,
       grantId,
       productKey: key,
-      reset,
+      reset: reset ?? (type === 'consumable' ? (renewing?.unit ?? null) : null),
+      resetCount: reset || type !== 'consumable' ? null : (renewing?.count ?? null),
       type,
       value: JSON.stringify(value),
     })),
@@ -102,7 +105,9 @@ export const revoke = async (ctx: Context, { grantId }: { readonly grantId: stri
 
 interface Activated {
   readonly assignment: 'automatic' | 'manual'
+  readonly duration: number
   readonly endsAt: string
+  readonly every: { readonly count: number; readonly unit: ResetUnit }
   readonly kind: 'change' | 'first' | 'overage' | 'renewal' | 'seats' | 'trial'
   readonly periodId: string
   readonly perSeat: boolean
@@ -165,7 +170,8 @@ export const periodActivated = async (ctx: Context, data: Activated): Promise<vo
       sourceKey: periodId,
       startsAt,
     })
-    await writeValues(tx, row.id, products)
+    // Payé pour plusieurs rythmes, un quota se recharge quand même à chacun.
+    await writeValues(tx, row.id, products, data.duration > 1 ? data.every : null)
     if (poolId) {
       await prune(tx, poolId, at)
       if (data.assignment === 'automatic') {

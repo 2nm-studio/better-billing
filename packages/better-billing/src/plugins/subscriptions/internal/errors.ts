@@ -3,6 +3,8 @@ import { BillingError } from '../../../core/index.js'
 export type SubscriptionCode =
   | 'CURRENCY_MISMATCH'
   | 'CURRENCY_UNKNOWN'
+  | 'DURATION_IN_USE'
+  | 'DURATION_NOT_SOLD'
   | 'FALLBACK_NOT_ALLOWED'
   | 'OFFER_EXPIRED'
   | 'OFFER_NOT_FOUND'

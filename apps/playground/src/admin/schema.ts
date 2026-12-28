@@ -542,6 +542,7 @@ export const billing_grant_values = pgTable(
     id: text('id').primaryKey(),
     productKey: text('product_key').notNull(),
     reset: text('reset'),
+    resetCount: integer('reset_count'),
     type: text('type'),
     value: text('value'),
   },
@@ -664,6 +665,29 @@ export const billing_plan_version_products = pgTable(
   ],
 )
 
+export const billing_plan_version_durations = pgTable(
+  'billing_plan_version_durations',
+  {
+    count: integer('count').notNull(),
+    discountType: text('discount_type'),
+    discountValue: bigint('discount_value', { mode: 'bigint' }),
+    id: text('id').primaryKey(),
+    planVersionId: text('plan_version_id').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'billing_plan_version_durations_plan_version_id_bill_2e901156_fk',
+      columns: [table.planVersionId],
+      foreignColumns: [billing_plan_versions.id],
+    }).onDelete('restrict'),
+    index('billing_plan_version_durations_plan_version_id_index').on(table.planVersionId),
+    uniqueIndex('billing_plan_version_durations_plan_version_id_count_unique').on(
+      table.planVersionId,
+      table.count,
+    ),
+  ],
+)
+
 export const billing_plan_version_features = pgTable(
   'billing_plan_version_features',
   {
@@ -732,6 +756,7 @@ export const billing_subscriptions = pgTable(
     anchorDay: integer('anchor_day'),
     cancelledAt: timestamp('cancelled_at', { precision: 3 }),
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
+    duration: integer('duration'),
     id: text('id').primaryKey(),
     endedAt: timestamp('ended_at', { precision: 3 }),
     nextPlanId: text('next_plan_id'),
@@ -766,6 +791,8 @@ export const billing_periods = pgTable(
     createdAt: timestamp('created_at', { precision: 3 }).notNull(),
     creditMinor: bigint('credit_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull(),
+    discountMinor: bigint('discount_minor', { mode: 'bigint' }),
+    duration: integer('duration'),
     dueKey: text('due_key').unique(),
     endsAt: timestamp('ends_at', { precision: 3 }),
     id: text('id').primaryKey(),

@@ -110,7 +110,7 @@ const capacityBucket = (share: Share, feature: string): Counted => {
 
 const consumableBucket = (share: Share, feature: string, at: string): Counted => {
   const { allocation, grant, row, seat } = share
-  const window = windowAt(grant.anchorAt, row.reset, at, grant.endsAt)
+  const window = windowAt(grant.anchorAt, row.reset, at, grant.endsAt, row.resetCount ?? 1)
   const own = allocation === 'per-seat' ? seat : ''
   const ends = [window.end, grant.endsAt]
     .filter((end) => end !== null)

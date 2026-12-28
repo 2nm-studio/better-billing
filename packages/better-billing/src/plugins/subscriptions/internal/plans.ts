@@ -1,4 +1,5 @@
 /** Les plans et leurs versions : une version publiée ne change jamais. */
+
 import type { Context, QueryContext, TransactionWriter } from '../../../core/index.js'
 import type {
   IncludedFeature,
@@ -6,21 +7,24 @@ import type {
   ProductInclusion,
 } from '../../catalog/contract/index.js'
 import { getProduct, includeProduct } from '../../catalog/contract/index.js'
-import type { Every, Money, Trial } from '../contract/schemas.js'
+import type { DurationInput, Every, Money, Trial } from '../contract/schemas.js'
 import {
   plans,
+  subscriptionRows,
   trialFeatures,
+  versionDurations,
   versionFeatures,
   versionProducts,
   versions,
 } from '../repository/tables.js'
 import { refusal } from './errors.js'
 import type { PlanRow, VersionRow } from './views.js'
-import { latestVersion, requireVersion, versionView } from './views.js'
+import { durationsOf, latestVersion, requireVersion, versionView } from './views.js'
 
 export type Catalog = Context<typeof getProduct>
 
 export interface Terms {
+  readonly durations?: readonly DurationInput[] | undefined
   readonly every: Every
   readonly existingSubscribers: VersionRow['existingSubscribers']
   readonly fallbackPlanId?: string | null | undefined
@@ -135,7 +139,17 @@ export const writeVersion = async (
   tx: TransactionWriter,
   plan: PlanRow,
   number: number,
-  { every, existingSubscribers, fallbackPlanId, per, price, products, seats, trial }: Terms,
+  {
+    durations,
+    every,
+    existingSubscribers,
+    fallbackPlanId,
+    per,
+    price,
+    products,
+    seats,
+    trial,
+  }: Terms,
   at: string,
 ): Promise<VersionRow> => {
   const foreign = products
@@ -143,6 +157,10 @@ export const writeVersion = async (
     .some(({ beyond }) => beyond && beyond.currency !== price.currency)
   if (foreign) {
     throw refusal('VALUE_INVALID', 'a price beyond is in another currency than the plan')
+  }
+  const sold = durations ?? []
+  if (new Set(sold.map(({ count }) => count)).size !== sold.length) {
+    throw refusal('VALUE_INVALID', 'a duration is listed twice')
   }
   const version = await tx.create(versions, {
     ...seats,
@@ -167,6 +185,18 @@ export const writeVersion = async (
         ...feature,
         planVersionId: version.id,
         value: JSON.stringify(value),
+      })),
+    )
+  }
+  if (sold.length > 0) {
+    await tx.createMany(
+      versionDurations,
+      sold.map(({ count, discount }) => ({
+        count,
+        discountType: discount?.type ?? null,
+        discountValue:
+          (discount?.type === 'fixed' ? discount.amountMinor : discount?.percent) ?? null,
+        planVersionId: version.id,
       })),
     )
   }
@@ -196,6 +226,7 @@ export const createPlan = async (
   ctx: Catalog,
   input: {
     readonly default?: boolean | undefined
+    readonly durations?: readonly DurationInput[] | undefined
     readonly every: Every
     readonly fallbackPlanId?: string | undefined
     readonly name: string
@@ -207,7 +238,7 @@ export const createPlan = async (
     readonly visibility: PlanRow['visibility']
   },
 ) => {
-  const { every, fallbackPlanId, name, price, seats, visibility } = input
+  const { durations, every, fallbackPlanId, name, price, seats, visibility } = input
   checkCurrency(price)
   const per = input.per ?? null
   const products = await include(ctx, input.products, per === 'seat')
@@ -229,6 +260,7 @@ export const createPlan = async (
       visibility,
     })
     const terms: Terms = {
+      durations,
       every,
       existingSubscribers: 'keep',
       fallbackPlanId,
@@ -242,6 +274,9 @@ export const createPlan = async (
   })
 }
 
+/** Les versions d'un plan : bien moins en pratique. */
+const VERSIONS = 200
+
 const requirePlan = async (db: QueryContext['db'], planId: string) => {
   const plan = await db.find(plans, { id: planId })
   const version = plan ? await latestVersion(db, planId) : null
@@ -251,10 +286,40 @@ const requirePlan = async (db: QueryContext['db'], planId: string) => {
   return { plan, version }
 }
 
+/** On ne change pas la durée d'un abonné à sa place. */
+const requireDurations = async (
+  tx: TransactionWriter,
+  planId: string,
+  sold: readonly number[],
+): Promise<void> => {
+  const known = await tx.list(versions, { limit: VERSIONS, where: { planId } })
+  const before = await Promise.all(known.map(({ id }) => durationsOf(tx, id)))
+  const dropped = [...new Set(before.flat().map(({ count }) => count))].filter(
+    (count) => !sold.includes(count),
+  )
+  const held = {
+    cancelledAt: null,
+    endedAt: null,
+    planVersionId: { in: known.map(({ id }) => id) },
+  }
+  const used = await Promise.all(
+    dropped.map(
+      async (count) =>
+        (await tx.find(subscriptionRows, { ...held, duration: count })) ??
+        (count === 1 ? await tx.find(subscriptionRows, { ...held, duration: null }) : null),
+    ),
+  )
+  const found = dropped.find((_, index) => used[index])
+  if (found) {
+    throw refusal('DURATION_IN_USE', `${found} is paid for by a subscriber`)
+  }
+}
+
 /** La nouvelle version garde la façon de vendre : les places et leur règle. */
 export const publishPlanVersion = async (
   ctx: Catalog,
   input: {
+    readonly durations?: readonly DurationInput[] | undefined
     readonly every: Every
     readonly existingSubscribers: VersionRow['existingSubscribers']
     readonly fallbackPlanId?: string | undefined
@@ -264,7 +329,7 @@ export const publishPlanVersion = async (
     readonly trial?: Trial | undefined
   },
 ) => {
-  const { every, existingSubscribers, fallbackPlanId, planId, price } = input
+  const { durations, every, existingSubscribers, fallbackPlanId, planId, price } = input
   checkCurrency(price)
   const known = await requirePlan(ctx.db, planId)
   if (known.version.currency !== price.currency) {
@@ -280,7 +345,11 @@ export const publishPlanVersion = async (
     if (fallbackPlanId) {
       await requireFallback(tx, fallbackPlanId, price.currency)
     }
+    if (existingSubscribers === 'move-at-renewal') {
+      await requireDurations(tx, planId, durations?.map(({ count }) => count) ?? [1])
+    }
     const terms: Terms = {
+      durations,
       every,
       existingSubscribers,
       fallbackPlanId,

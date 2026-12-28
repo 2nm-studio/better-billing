@@ -1,11 +1,14 @@
 ---
-id: DRAFT-24
+id: BB-57
 title: 'Abonnements : engagement payé en plusieurs échéances'
-status: Draft
+status: Backlog
 assignee: []
 created_date: '2026-12-28T05:37:23Z'
 labels: []
 dependencies: []
+workflow_history:
+  - at: '2026-12-28T05:45:26Z'
+    status: Backlog
 ---
 
 ## Description

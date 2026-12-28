@@ -47,6 +47,20 @@ export const versions = subscriptionsApi.table(
   { indexes: [{ fields: ['planId', 'number'], unique: true }] },
 )
 
+/** Les durées en vente ; aucune ligne : un seul rythme. */
+export const versionDurations = subscriptionsApi.table(
+  'billing_plan_version_durations',
+  {
+    count: field.integer(),
+    discountType: field.enum(['fixed', 'percentage']).optional(),
+    /** Un montant, ou un pourcentage. */
+    discountValue: field.bigint().optional(),
+    id: field.id(),
+    planVersionId: versionId(),
+  },
+  { indexes: [{ fields: ['planVersionId', 'count'], unique: true }] },
+)
+
 export const versionProducts = subscriptionsApi.table(
   'billing_plan_version_products',
   { id: field.id(), planVersionId: versionId(), productKey: field.string() },
@@ -100,6 +114,7 @@ export const subscriptionRows = subscriptionsApi.table('billing_subscriptions', 
   anchorDay: field.integer().optional(),
   cancelledAt: field.timestamp().optional(),
   createdAt: field.timestamp({ index: true }),
+  duration: field.integer().optional(),
   id: field.id(),
   /** La règle de fin a été appliquée et rien n'a suivi. */
   endedAt: field.timestamp().optional(),
@@ -118,6 +133,8 @@ export const periods = subscriptionsApi.table('billing_periods', {
   createdAt: field.timestamp(),
   creditMinor: field.bigint(),
   currency: field.string(),
+  discountMinor: field.bigint().optional(),
+  duration: field.integer().optional(),
   /** L'identifiant de la souscription tant que la période est due : une seule à la fois. */
   dueKey: field.string({ unique: true }).optional(),
   endsAt: field.timestamp().optional(),

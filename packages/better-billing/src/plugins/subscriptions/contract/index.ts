@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { subscriptionsApi } from './api.js'
 import {
+  durationCount,
   offer,
   offerInput,
   period,
@@ -95,7 +96,12 @@ export const subscribe = subscriptionsApi.command('subscribe', {
   effect: 'money',
   title: 'Souscrire',
   tag: 'contracts',
-  input: z.object({ planVersionId: text, quantity: quantity.default(1), subscriber }),
+  input: z.object({
+    duration: durationCount.optional(),
+    planVersionId: text,
+    quantity: quantity.default(1),
+    subscriber,
+  }),
   output: subscribed,
 })
 export const get = subscriptionsApi.query('get', {
@@ -130,6 +136,7 @@ export const changePlan = subscriptionsApi.command('changePlan', {
   tag: 'contracts',
   input: z.object({
     at: z.enum(['now', 'period-end']).default('now'),
+    duration: durationCount.optional(),
     planVersionId: text,
     quantity: quantity.optional(),
     subscriptionId: text,
@@ -174,7 +181,11 @@ export const acceptOffer = subscriptionsApi.command('acceptOffer', {
   effect: 'money',
   title: 'Accepter une offre',
   tag: 'offers',
-  input: z.object({ offerId: text, quantity: quantity.default(1) }),
+  input: z.object({
+    duration: durationCount.optional(),
+    offerId: text,
+    quantity: quantity.default(1),
+  }),
   output: subscribed,
 })
 export const withdrawOffer = subscriptionsApi.command('withdrawOffer', {

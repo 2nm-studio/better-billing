@@ -1,17 +1,21 @@
 /** Relire les lignes sous la forme que le contrat promet. */
+
 import type { QueryContext, Row } from '../../../core/index.js'
 import type { IncludedFeature, IncludedProduct } from '../../catalog/contract/index.js'
 import { includedValue } from '../../catalog/contract/index.js'
-import type { Offer, Period, PlanVersion, Subscription } from '../contract/schemas.js'
+import type { Discount, Offer, Period, PlanVersion, Subscription } from '../contract/schemas.js'
 import type { offers, subscriptionRows } from '../repository/tables.js'
 import {
   periods,
   plans,
   trialFeatures,
+  versionDurations,
   versionFeatures,
   versionProducts,
   versions,
 } from '../repository/tables.js'
+import type { Sold } from './domain/money.js'
+import { priceFor } from './domain/money.js'
 import { statusAt } from './domain/period.js'
 import { refusal } from './errors.js'
 
@@ -42,6 +46,34 @@ export const latestVersion = async (db: Db, planId: string): Promise<VersionRow 
   })
   return latest ?? null
 }
+
+/** Les durées en vente d'une version ; aucune ligne : un seul rythme. */
+export const durationsOf = async (db: Db, planVersionId: string): Promise<readonly Sold[]> => {
+  const rows = await db.list(versionDurations, {
+    limit: INCLUDED,
+    sortBy: { direction: 'asc', field: 'count' },
+    where: { planVersionId },
+  })
+  if (rows.length === 0) {
+    return [{ count: 1, discount: null }]
+  }
+  return rows.map(({ count, discountType, discountValue }) => {
+    if (discountValue === null || !discountType) {
+      return { count, discount: null }
+    }
+    const discount: Discount =
+      discountType === 'fixed'
+        ? { amountMinor: discountValue, type: discountType }
+        : { percent: discountValue, type: discountType }
+    return { count, discount }
+  })
+}
+
+const pricedDurations = async (db: Db, version: VersionRow) =>
+  (await durationsOf(db, version.id)).map((sold) => {
+    const amounts = priceFor(version, 1, sold)
+    return { ...amounts, ...sold, perEveryMinor: Math.floor(amounts.totalMinor / sold.count) }
+  })
 
 const productsOf = async (db: Db, planVersionId: string): Promise<IncludedProduct[]> => {
   const where = { planVersionId }
@@ -128,6 +160,7 @@ export const versionView = async (
   plan: PlanRow,
   version: VersionRow,
 ): Promise<PlanVersion> => ({
+  durations: await pricedDurations(db, version),
   every: { count: version.everyCount, unit: version.everyUnit },
   existingSubscribers: version.existingSubscribers,
   fallbackPlanId: version.fallbackPlanId,
@@ -149,6 +182,8 @@ export const versionView = async (
 export const periodView = (row: PeriodRow): Period => ({
   amount: { amountMinor: row.amountMinor, currency: row.currency },
   creditMinor: row.creditMinor,
+  discountMinor: row.discountMinor ?? 0,
+  duration: row.duration ?? 1,
   endsAt: row.endsAt,
   id: row.id,
   kind: row.kind,
@@ -168,6 +203,7 @@ export const subscriptionView = async (
   return {
     cancelledAt: row.cancelledAt,
     duePeriod: due ? periodView(due) : null,
+    duration: row.duration ?? 1,
     id: row.id,
     nextPlanId: row.nextPlanId,
     nextQuantity: row.nextQuantity,

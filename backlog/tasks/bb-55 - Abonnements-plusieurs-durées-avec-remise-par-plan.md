@@ -1,15 +1,21 @@
 ---
 id: BB-55
 title: 'Abonnements : plusieurs durées avec remise par plan'
-status: Backlog
+status: In Progress
 assignee: []
 created_date: '2026-12-28T04:55:18Z'
+updated_date: '2026-12-28T05:45:26Z'
+field_updated_at:
+  status: '2026-12-28T05:45:26.320Z'
 labels: []
 dependencies: []
 ordinal: 78000
 workflow_history:
   - at: '2026-12-28T04:55:18Z'
     status: Backlog
+  - at: '2026-12-28T05:45:26Z'
+    from: Backlog
+    status: In Progress
 ---
 
 ## Description

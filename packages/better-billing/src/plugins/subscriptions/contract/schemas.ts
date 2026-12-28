@@ -21,6 +21,31 @@ export type Money = z.infer<typeof money>
 export const every = z.object({ count: z.number().int().min(1), unit: resetUnit })
 export type Every = z.infer<typeof every>
 
+/** Le nombre de rythmes payés d'un coup. */
+export const durationCount = z.number().int().min(1).max(120)
+
+export const discount = z.discriminatedUnion('type', [
+  z.object({
+    amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    type: z.literal('fixed'),
+  }),
+  z.object({ percent: z.number().int().min(1).max(100), type: z.literal('percentage') }),
+])
+export type Discount = z.infer<typeof discount>
+
+export const durationInput = z.object({ count: durationCount, discount: discount.optional() })
+export type DurationInput = z.infer<typeof durationInput>
+
+/** Une durée en vente, avec le calcul de son montant pour une place. */
+export const duration = z.object({
+  baseMinor: z.number(),
+  count: z.number(),
+  discount: discount.nullable(),
+  discountMinor: z.number(),
+  perEveryMinor: z.number(),
+  totalMinor: z.number(),
+})
+
 export const visibility = z.enum(['public', 'private'])
 export const planStatus = z.enum(['active', 'archived'])
 export const assignment = z.enum(['manual', 'automatic'])
@@ -54,6 +79,8 @@ export const trial = z.object({
 export type Trial = z.infer<typeof trial>
 
 const terms = {
+  /** Toutes les durées en vente ; absente : un seul rythme. */
+  durations: z.array(durationInput).min(1).max(24).optional(),
   every,
   /** Le plan gratuit pris quand l'abonnement se termine. */
   fallbackPlanId: text.optional(),
@@ -78,6 +105,7 @@ export const versionInput = z.object({
 })
 
 export const planVersion = z.object({
+  durations: z.array(duration),
   every,
   existingSubscribers,
   fallbackPlanId: z.string().nullable(),
@@ -98,6 +126,8 @@ export type PlanVersion = z.infer<typeof planVersion>
 export const period = z.object({
   amount: money,
   creditMinor: z.number(),
+  discountMinor: z.number(),
+  duration: z.number(),
   endsAt: z.string().nullable(),
   id: text,
   kind: periodKind,
@@ -112,6 +142,7 @@ export type Period = z.infer<typeof period>
 export const subscription = z.object({
   cancelledAt: z.string().nullable(),
   duePeriod: period.nullable(),
+  duration: z.number(),
   id: text,
   /** Le plan qui suivra une résiliation. */
   nextPlanId: z.string().nullable(),
@@ -137,6 +168,7 @@ export const offer = z.object({
 export type Offer = z.infer<typeof offer>
 
 export const offerInput = z.object({
+  durations: z.array(durationInput).min(1).max(24).optional(),
   every: every.optional(),
   from: text,
   name: text.optional(),
