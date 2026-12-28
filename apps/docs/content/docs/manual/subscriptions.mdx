@@ -133,7 +133,7 @@ await billing.subscriptions.subscribe({ subscriber: clinic, planVersionId, durat
 ## Payer en plusieurs fois
 
 ```ts
-const period = await billing.subscriptions.subscribe({
+const { period } = await billing.subscriptions.subscribe({
   subscriber: clinic,
   planVersionId,
   duration: 12,
