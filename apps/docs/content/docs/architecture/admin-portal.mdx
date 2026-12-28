@@ -158,9 +158,9 @@ La bibliothèque enregistre déjà l'abonnement d'origine. Les lectures apprenne
 | `entitlements.listSeatPools` | rend `subscriptionId` |
 | `entitlements.listConsumptions` | rend `subscriptionId` (`null` pour un droit accordé à la main) |
 
-### Le seul compteur commun
+### Chaque abonnement a son compte
 
-Une capacité donnée au client entier, sans places, a un seul compteur : `reserve` nomme un client, pas un abonnement. Si deux abonnements du même client la donnent, la fiche de chacun montre sa propre limite, et l'utilisation du client avec la mention « commune avec Plan Studio ». Les places et les consommables restent séparés.
+Droits, places et consommations se lisent abonnement par abonnement, y compris une capacité donnée au client entier : voir [le compte par abonnement](/docs/architecture/products-and-access/entitlements).
 
 ### Choix
 
@@ -170,7 +170,7 @@ Une capacité donnée au client entier, sans places, a un seul compteur : `reser
 | Rendre la liste des origines sur chaque droit | une seule lecture pour tous les abonnements | la limite de chacun reste mêlée aux autres |
 | Le portail déduit l'origine de la version du plan | aucun changement de la bibliothèque | faux avec deux abonnements ou un droit manuel |
 
-Ce qui ferait changer d'avis : si deux abonnements devaient avoir chacun leur compteur de capacité, `reserve` devrait nommer l'abonnement.
+Ce qui ferait changer d'avis : une fiche trop lente sur un client qui a beaucoup d'abonnements justifierait une lecture dédiée.
 
 Les personnes à placer (`setBeneficiaries`) appartiennent au client, pas à un abonnement : elles restent réglées pour le client.
 

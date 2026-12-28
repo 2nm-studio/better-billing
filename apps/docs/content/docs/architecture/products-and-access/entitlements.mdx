@@ -303,3 +303,47 @@ Plusieurs types de places dans un même abonnement (à décider), le report des 
 - La règle 1 avec des appels simultanés, sur PostgreSQL et MySQL, avec Drizzle et Prisma.
 - Un renouvellement garde places et capacités, et remet les consommables à zéro.
 - Un client ne lit pas les droits d'un autre.
+
+## Qui paie, qui utilise, quel abonnement
+
+<Callout title="Proposé, à valider">
+Pas encore codé. Changement cassant : version 0.10.0.
+</Callout>
+
+### `beneficiary` obligatoire
+
+`check`, `list`, `listConsumptions`, `consume`, `record` et `reserve` exigent `customer` et `beneficiary`. Le client qui agit pour lui-même se nomme aux deux places.
+
+```ts
+{ customer: acme, beneficiary: awa } // a person inside an organization
+{ customer: awa, beneficiary: awa } // a solo buyer
+{ customer: acme, beneficiary: acme } // the organization itself, e.g. a scheduled job
+```
+
+Un bénéficiaire égal au client et sans place lit et prend pour le client. Avec une place, il est traité comme toute personne placée.
+
+Une fonction qui devinerait le client actif est écartée : une tâche planifiée ou le portail d'administration agiraient sur un autre client sans rien signaler.
+
+### Le compte par abonnement
+
+Aujourd'hui, une capacité donnée au client entier par deux abonnements n'a qu'un compteur. Chaque abonnement aura le sien, comme les places et les consommables.
+
+| Appel | Sans `subscriptionId` | Avec `subscriptionId` |
+| --- | --- | --- |
+| `check`, `list`, `listConsumptions` | tous les abonnements additionnés | ceux de cet abonnement |
+| `consume`, `record`, `reserve` | remplit les abonnements, le plus ancien d'abord | prend sur celui-là seul |
+
+```mermaid
+flowchart LR
+  R[reserve 7] --> A[Abonnement A : 5 sur 5]
+  R --> B[Abonnement B : 2 sur 3]
+```
+
+Un abonnement terminé garde son compteur dans le total tant que ses places ne sont pas rendues : sinon le client pourrait dépasser sa nouvelle limite. Les comptes pris avant cette version restent dans le total, sans abonnement, et diminuent à mesure qu'ils sont rendus.
+
+### À surveiller quand vous intégrez
+
+- **L'organisation active.** Lisez-la dans la session, côté serveur. Une personne membre de A et de B qui travaille dans B ne doit pas envoyer A : l'appel serait valide et A serait débitée.
+- **L'appartenance.** La bibliothèque ne vérifie pas que le bénéficiaire est membre du client : votre `authorize` le fait.
+- **L'organisation comme bénéficiaire.** Réservez-la aux traitements sans personne ; pour le geste d'une personne, nommez la personne.
+
