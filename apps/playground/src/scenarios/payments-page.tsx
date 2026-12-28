@@ -1,7 +1,8 @@
 // Paiements : de l'argent annoncé à l'argent vérifié.
 import { act } from '../factures/client.js'
+import { useRun, useStored } from './hooks.js'
 import { InvoiceCard } from './invoice-card.js'
-import { Outside, Said, Scenario, Step, useRun, useStored } from './scenario.js'
+import { Outside, Said, Scenario, Step } from './scenario.js'
 
 const Issue = ({
   calls,

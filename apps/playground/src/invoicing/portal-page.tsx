@@ -1,7 +1,8 @@
 // Portail de paiement : quatre situations, sur l'application serveur.
 import { act, billingClient } from '../factures/client.js'
+import { useRun, useStored } from '../scenarios/hooks.js'
 import { InvoiceCard } from '../scenarios/invoice-card.js'
-import { Outside, Said, Scenario, Step, useRun, useStored } from '../scenarios/scenario.js'
+import { Outside, Said, Scenario, Step } from '../scenarios/scenario.js'
 import { HeadlessDemo } from './headless.js'
 
 const Link = ({ partial, name }: { name: string; partial: boolean }) => {

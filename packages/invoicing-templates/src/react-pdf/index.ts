@@ -23,7 +23,7 @@ const isTemplate = (value: unknown): value is DocumentTemplate => typeof value =
 const componentOf = async ({ file, value }: Template): Promise<DocumentTemplate> => {
   let found = value
   if (found === undefined && file !== undefined) {
-    const module: { default?: unknown } = await import(pathToFileURL(file).href)
+    const module: { default?: unknown } = await import(/* @vite-ignore */ pathToFileURL(file).href)
     found = module.default
   }
   if (!isTemplate(found)) {

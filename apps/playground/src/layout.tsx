@@ -1,14 +1,5 @@
 import { useEffect, useState, useTransition } from 'react'
-import {
-  Link,
-  NavLink,
-  Outlet,
-  ScrollRestoration,
-  useLocation,
-  useMatches,
-  useOutletContext,
-} from 'react-router'
-import type { Billing } from './composition/compose.js'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router'
 import { compose } from './composition/compose.js'
 import type { Composed } from './composition/registry-panel.js'
 import { RegistryPanel } from './composition/registry-panel.js'
@@ -102,8 +93,6 @@ export interface Own {
   readonly app: string
   readonly registry: Composed
 }
-
-export const useBilling = () => useOutletContext<Billing>()
 
 /** La date de l'application, et le retour aux données de départ. */
 const Tools = () => {

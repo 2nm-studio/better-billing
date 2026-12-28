@@ -1,8 +1,9 @@
 // Factures : quatre situations, sur l'application serveur.
 import { useState } from 'react'
 import { act, billingClient, read } from '../factures/client.js'
+import { useRun, useStored } from '../scenarios/hooks.js'
 import { InvoiceCard, money } from '../scenarios/invoice-card.js'
-import { Said, Scenario, Step, useRun, useStored } from '../scenarios/scenario.js'
+import { Said, Scenario, Step } from '../scenarios/scenario.js'
 import type { Sent } from '../server/billing.js'
 
 const PAYER = { id: 'p-42', type: 'patient' }

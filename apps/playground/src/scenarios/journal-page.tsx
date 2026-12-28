@@ -2,7 +2,8 @@
 import type { AuditEntry } from '@2nm-studio/better-billing/auditor'
 import { useEffect, useState } from 'react'
 import { read } from '../factures/client.js'
-import { CHANGED, Scenario } from './scenario.js'
+import { CHANGED } from './hooks.js'
+import { Scenario } from './scenario.js'
 
 const OUTCOMES = { done: 'faite', failed: 'en échec', refused: 'refusée' }
 

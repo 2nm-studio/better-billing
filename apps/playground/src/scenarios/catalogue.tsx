@@ -1,5 +1,5 @@
 // Cochez ce dont vous avez besoin : le code à écrire suit.
-import { useStored } from './scenario.js'
+import { useStored } from './hooks.js'
 
 const BB = '@2nm-studio/better-billing'
 

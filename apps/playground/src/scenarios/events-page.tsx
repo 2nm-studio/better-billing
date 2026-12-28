@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import { act, read } from '../factures/client.js'
 import type { eventState } from '../server/evenements.js'
-import { CHANGED, Said, Scenario, Step, useRun } from './scenario.js'
+import { CHANGED, useRun } from './hooks.js'
+import { Said, Scenario, Step } from './scenario.js'
 
 type State = Awaited<ReturnType<typeof eventState>>
 

@@ -1,7 +1,8 @@
 // Notifications : trois situations, sur l'application serveur.
 import { useEffect, useState } from 'react'
 import { act, read } from '../factures/client.js'
-import { CHANGED, Said, Scenario, Step, useRun, useStored } from '../scenarios/scenario.js'
+import { CHANGED, useRun, useStored } from '../scenarios/hooks.js'
+import { Said, Scenario, Step } from '../scenarios/scenario.js'
 import type { Sent } from '../server/billing.js'
 
 interface Notification {

@@ -1,8 +1,8 @@
 // Ce que la clinique sait d'une facture, relu au retour sur cet onglet.
 import { useEffect, useState } from 'react'
 import { act, billingClient } from '../factures/client.js'
+import { CHANGED } from './hooks.js'
 import type { Run } from './scenario.js'
-import { CHANGED } from './scenario.js'
 
 export const money = (amount: number, currency: string) =>
   `${amount.toLocaleString('fr')} ${currency}`

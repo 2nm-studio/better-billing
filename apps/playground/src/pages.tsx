@@ -7,9 +7,9 @@ import {
   Renewal,
   Summary,
 } from './composition/exercises.js'
-import { useBilling } from './layout.js'
 import { Catalogue } from './scenarios/catalogue.js'
 import { Scenario } from './scenarios/scenario.js'
+import { useBilling } from './use-billing.js'
 
 const IN_BROWSER =
   'Ici, des plugins d’essai s’exécutent dans votre navigateur : recharger la page repart à zéro.'
