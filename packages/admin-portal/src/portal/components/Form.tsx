@@ -12,6 +12,7 @@ import {AppDialog} from './AppDialog'
 import React,{useEffect,useRef,useState} from 'react'
 import './plan-form.css'
 import {db,actions,Row,t,host,money,sourcesOf,unsettled,date} from '../data/model'
+import {OneFeature} from './FeatureFields'
 import {describeClient} from '../data/directory'
 import {execute} from '../data/execute'
 import {Details,go} from '../screens/Views'
@@ -24,7 +25,6 @@ if(props.a==='createProduct')return <ProductForm close={props.close}/>
 return actions[props.a][1].includes('lines')?<DocumentEditor {...props}/>:<StandardForm {...props}/>}
 function StandardForm({a,r,i,close}:any){
 
-const [featureType,setFeatureType]=useState('')
 const offer=a==='createOffer'
 const plan=offer||a==='createPlan'||a==='publishPlanVersion'
 const first=offer?-1:0
@@ -54,10 +54,9 @@ const refs:Row={Émetteur:directory,Client:directory,Bénéficiaire:r&&a==='rele
 
 const fieldId=(a==='createSession'?'payment-link':a.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))+'-'+(({Client:'client',Bénéficiaire:'beneficiary',Produit:'product',Fonctionnalité:'feature',Objet:'object',Devise:'currency'} as Record<string,string>)[k]||k.normalize('NFD').replace(/[^a-zA-Z0-9]/g,'').toLowerCase())
 if(k==='Clé')return <Label key={name}>{t(k)}{required?' *':''}<Input name={name} data-od-id={fieldId} required={required} defaultValue={defaultValue} onBlur={e=>{e.currentTarget.value=slug(e.currentTarget.value)}}/></Label>
-if(a==='addFeature'&&k==='Unité')return <Label key={name}>{t(k)}<Input key={String(acceptsUnit(featureType))} name={name} data-od-id="add-feature-unit" disabled={!acceptsUnit(featureType)}/></Label>
 if(refs[k])return <Picker id={prefix?undefined:fieldId} key={name} name={name} label={t(k)} required={required} initial={defaultValue} onPick={k==='Objet'?(value:string|null)=>O(value||''):undefined} items={refs[k]} multiple={['Taxes','Bénéficiaires'].includes(k)} describe={['Client','Bénéficiaire','Bénéficiaires','Émetteur'].includes(k)?(v:string)=>describeClient(v,db,host):undefined}/>
 if(type==='date'||type==='datetime-local')return <DatePicker key={name} label={t(k)} name={name} required={required} defaultValue={defaultValue} time={type==='datetime-local'}/>
-return <Label key={name} className={k==='Adresse de retour'?'wide':undefined}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value);if(a==='addFeature'&&k==='Type')setFeatureType(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Échéances','Durée','Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Échéances','Durée','Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
+return <Label key={name} className={k==='Adresse de retour'?'wide':undefined}>{t(k==='Jours'?'Expiration en jours':k==='Taux'?'Remise (%)':k==='Note'&&a==='reject'?'Motif':k)}{required?' *':''}{opts?<NativeSelect name={name} required={required} defaultValue={defaultValue} onChange={e=>{if(k==='Partiel')B(e.target.value)}}><NativeSelectOption value="">—</NativeSelectOption>{opts.map((x:string)=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect>:<Input name={name} type={type} required={required} defaultValue={defaultValue} min={numeric?(['Échéances','Durée','Quantité','Fréquence','Jours'].includes(k)?1:0):undefined} step={numeric?(['Échéances','Durée','Quantité','Fréquence','Jours'].includes(k)?1:0.01):undefined} max={k==='Taux'?100:undefined} pattern={k==='Devise'?'[A-Z]{3}':undefined}/>}</Label>}
 function group(k:string,data:Row[],set:any,keys:string[],required:boolean){
 return <fieldset><legend>{t(k)}</legend>{data.map((x,n)=><div key={n} className="fields">{keys.map(key=>input(key.replace('?',''),!key.endsWith('?')&&required,x[key.replace('?','')]??(key==='Quantité'?1:''),k+n+'|'))}{data.length>1&&<Button variant="ghost" size="portal" type="button" onClick={()=>set(data.slice(0,-1))}>{t('Retirer la dernière ligne')}</Button>}</div>)}<Button variant="ghost" size="portal" type="button" className="secondary" onClick={()=>set([...data,{}])}>{t(k==='Lignes'?'Ajouter une ligne':'Ajouter un produit')}</Button></fieldset>}
 function field(raw:string){
@@ -65,6 +64,7 @@ let k=raw.replace('?',''),required=k===raw,label=labels[k]
 if(a==='cancel'&&k==='subscriptionId')return <CancelChoice key="suite" r={r}/>
 if(k==='input')return <>{(host.workflowFields||[{name:'Facture',required:true,type:'text'}]).map((x:Row)=>input(x.name,x.required,'','',x.type))}</>
 if(a==='produceDocument'&&k==='type'||a==='start'&&k==='key'||a==='grant'&&k==='key'||k==='workflow'&&r||a==='stop'||k==='key'&&a!=='start'&&r&&a!=='addFeature')return null
+if(a==='addFeature'){if(k==='key')return <OneFeature key="feature"/>;if(['name','nameEn','type','unit'].includes(k))return null}
 switch(k){
 case 'products':return plan?<RightsEditor step={step} offer={offer} key={source||'rights'} initial={base?.Produits||[]} trial={r?.Essai} repli={r?.['Plan de repli']}/>:group('Produits',products,P,['Produit','Fonctionnalité?','Valeur?','Partage?','Remise à zéro?','Dépassement?','Devise?'],required)
 case 'durations':return <Durations key={'durations-'+source} initial={base?.Durées}/>

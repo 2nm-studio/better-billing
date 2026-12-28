@@ -6,14 +6,15 @@ import {Button} from './ui/button'
 import {Input} from './ui/input'
 import {Label} from './ui/label'
 import {NativeSelect,NativeSelectOption} from './ui/native-select'
-import {CatalogFeatures,featureTypes} from './Entitlements'
+import {CatalogFeatures} from './Entitlements'
+import {FeatureFields,noFeature} from './FeatureFields'
 import {can,db,t} from '../data/model'
 import {execute} from '../data/execute'
 import {Details,go} from '../screens/Views'
 import './product-form.css'
 
 const stages=['Produit','Fonctionnalités','Récapitulatif']
-const blank=(id:number)=>({id,Clé:'',Nom:'','Nom anglais':'',Type:'',Unité:''})
+const blank=(id:number)=>({id,...noFeature})
 export function ProductForm({close}:{close:()=>void}){
  const [step,setStep]=useState(0)
  const [product,setProduct]=useState({Nom:'',Genre:'',Clé:''})
@@ -75,18 +76,8 @@ export function ProductForm({close}:{close:()=>void}){
    <p className="plan-hint">{editable?'Les quantités et les valeurs seront définies dans chaque plan.':'Vous n’avez pas les droits pour ajouter des fonctionnalités.'}</p>
    {rows.map((f,i)=>{
     function update(patch:Partial<typeof f>){setRows(rows.map(row=>row===f?{...row,...patch}:row))}
-    return <div key={f.id} className="fields product-feature" data-od-id={'product-feature-'+f.id}>
-     <Label>Clé de la fonctionnalité *<Input required data-od-id={'feature-key-'+f.id} value={f.Clé} onBlur={e=>update({Clé:slug(e.target.value)})} onChange={e=>update({Clé:e.target.value})}/></Label>
-     <Label>Nom (facultatif)<Input data-od-id={'feature-name-'+f.id} value={f.Nom} onChange={e=>update({Nom:e.target.value})}/></Label>
-     <Label>Nom anglais (facultatif)<Input data-od-id={'feature-name-en-'+f.id} value={f['Nom anglais']} onChange={e=>update({'Nom anglais':e.target.value})}/></Label>
-     <Label>Type *<NativeSelect required data-od-id={'feature-type-'+f.id} value={f.Type} onChange={e=>update({Type:e.target.value,Unité:acceptsUnit(e.target.value)?f.Unité:""})}>
-      <NativeSelectOption value="" disabled>Choisir un type</NativeSelectOption>
-      {featureTypes.map(x=><NativeSelectOption key={x.id} value={x.type}>{t(x.type)}</NativeSelectOption>)}
-     </NativeSelect></Label>
-     <Label>Unité (facultatif)<Input data-od-id={'feature-unit-'+f.id} disabled={!acceptsUnit(f.Type)} value={f.Unité} onChange={e=>update({Unité:e.target.value})}/></Label>
-     <Button type="button" variant="ghost" size="icon" aria-label={'Retirer la fonctionnalité '+(i+1)} data-od-id={'remove-feature-'+f.id} onClick={()=>{setRows(rows.filter(x=>x!==f));setError('')}}><Trash2/></Button>
-     {f.Type&&<small>{t(featureTypes.find(x=>x.type===f.Type)!.hint)}</small>}
-    </div>
+    return <FeatureFields key={f.id} id={String(f.id)} legend={t('Fonctionnalité')+' '+(i+1)} value={f} onChange={next=>update(next)}
+     action={<Button type="button" variant="ghost" size="icon" aria-label={'Retirer la fonctionnalité '+(i+1)} data-od-id={'remove-feature-'+f.id} onClick={()=>{setRows(rows.filter(x=>x!==f));setError('')}}><Trash2/></Button>}/>
    })}
    {editable&&<Button variant="ghost" size="portal" className="secondary" type="button" data-od-id="add-product-feature" onClick={()=>{setRows([...rows,blank(nextId.current++)]);setError('')}}><Plus/>Ajouter une fonctionnalité</Button>}
   </section>}

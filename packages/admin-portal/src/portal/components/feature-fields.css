@@ -1,0 +1,8 @@
+.feature-set{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px;margin:0 0 16px;padding:16px;border:1px solid var(--border);border-radius:12px;position:relative;min-width:0}
+.feature-set legend{padding:0 6px;font-weight:600}
+.feature-set .wide{grid-column:1/-1}
+.feature-set [data-slot=label]{flex-direction:column;align-items:stretch;gap:8px}
+.feature-set [data-slot=native-select-wrapper]{width:100%}
+.feature-set small{color:var(--muted);font-size:13px;font-weight:400}
+.feature-set>button{position:absolute;top:-4px;right:8px;width:36px;height:36px;justify-content:center;background:var(--card)}
+@media(max-width:680px){.feature-set{grid-template-columns:minmax(0,1fr)}}
