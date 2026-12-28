@@ -1,6 +1,7 @@
 // Durées, échéances et changement programmé, sur un plan vendu à l'année.
 import { billing } from './billing.js'
 import type { Done, Input } from './factures.js'
+import { plans } from './studio.js'
 
 const month = { count: 1, unit: 'month' as const }
 const companyOf = (id: string) => ({ id, type: 'company' })
@@ -21,10 +22,14 @@ const yearly = async (name: string, price: number) =>
 
 let created: Promise<{ full: string; light: string }> | undefined
 const offers = () => {
-  created ??= (async () => ({
-    full: (await yearly('Studio Annuel', 10_000)).planVersionId,
-    light: (await yearly('Studio Léger', 5000)).planVersionId,
-  }))()
+  created ??= (async () => {
+    // Le produit « studio » est déclaré avec les autres plans.
+    await plans()
+    return {
+      full: (await yearly('Studio Annuel', 10_000)).planVersionId,
+      light: (await yearly('Studio Léger', 5000)).planVersionId,
+    }
+  })()
   return created
 }
 

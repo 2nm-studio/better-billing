@@ -145,8 +145,12 @@ const period = await billing.subscriptions.subscribe({
 - `renew` ouvre l’échéance suivante : votre tâche planifiée ne change pas. `subscription.commitment` dit ce qui est payé et ce qui reste.
 - Une échéance non payée coupe l’accès au terme payé et annonce `SubscriptionInstallmentOverdue`. Payée en retard, elle rouvre l’accès à la confirmation.
 - Une résiliation laisse les échéances restantes dues. `endCommitment` (administration) les abandonne.
-- Un plan qui vaut au moins autant peut remplacer l’engagement aussitôt. Un changement à l’échéance se programme après la dernière échéance payée.
-- Les places d’un engagement en cours ne s’ajoutent pas.
+- Un plan qui vaut au moins autant peut remplacer l’engagement aussitôt. Un plan moins cher se programme avec `scheduleChange` : `renew` l’ouvrira quand l’engagement sera fini.
+- Des places s’ajoutent pendant l’engagement : le prorata de l’échéance en cours se paie, puis les échéances à venir grossissent.
+
+```ts
+await billing.subscriptions.scheduleChange({ subscriptionId, planVersionId: lighter })
+```
 - La bibliothèque ne garde aucune carte et ne calcule aucune indemnité.
 
 ## 7. Une offre privée

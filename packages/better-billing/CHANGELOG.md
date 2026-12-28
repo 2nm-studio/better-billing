@@ -3,7 +3,7 @@
 ## Non publié
 
 - Abonnements : une version de plan vend plusieurs **durées**, chacune avec sa remise (montant ou pourcentage).
-- Abonnements : une durée peut se régler en **plusieurs échéances** (`installments`), avec `endCommitment` et l’événement `SubscriptionInstallmentOverdue`.
+- Abonnements : une durée peut se régler en **plusieurs échéances** (`installments`), avec `scheduleChange`, `endCommitment` et l’événement `SubscriptionInstallmentOverdue`.
 - Portail : saisie et choix des durées et des échéances ; publier une version qui migre au renouvellement fonctionne.
 
 **Migration** : régénérez le schéma (une table `billing_plan_version_durations`, des colonnes facultatives sur `billing_subscriptions`, `billing_periods` et `billing_grant_values`) puis appliquez la migration. Aucune donnée à reprendre : un plan sans durée se vend comme avant.

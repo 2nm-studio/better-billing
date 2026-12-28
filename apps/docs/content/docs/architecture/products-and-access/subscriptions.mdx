@@ -324,8 +324,8 @@ const subscription = await billing.subscriptions.get({ subscriptionId });
 | Résiliation au mois 5 | pas de nouvel engagement ; les 7 échéances restantes sont dues et l'accès continue tant qu'elles sont payées |
 | Passage à un plan plus cher | permis : le payé non consommé est crédité, un nouvel engagement commence |
 | Passage à un plan moins cher | refusé tant que des échéances restent (`COMMITMENT_RUNNING`) |
-| Changement à l'échéance | se programme une fois la dernière échéance payée |
-| Ajouter des places | refusé pendant l'engagement : son total est figé |
+| Changement à l'échéance | `scheduleChange`, à tout moment : la durée suivante le prend |
+| Ajouter des places | permis : le prorata se paie, les échéances à venir augmentent |
 
 Une indemnité de résiliation n'est pas calculée par la bibliothèque : l'application l'émet comme une facture.
 
