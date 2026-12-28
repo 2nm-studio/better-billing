@@ -270,7 +270,7 @@ Les colonnes sont facultatives : les lignes existantes gardent leur sens, sans r
 | `subscriptions` : dates | une période dure `every.count × durée` |
 | `subscriptions` : places | `addSeats` calcule aujourd'hui sur le prix unitaire ; avec une remise fixe il facturerait trop. Il prendra la différence des deux prix remisés |
 | `subscriptions` : offres, essai, plan de repli | durées recopiées ; l'essai est suivi de la durée choisie ; un plan gratuit n'a pas de remise |
-| `entitlements` | aucun code : il lit les dates de la période. Les compteurs avec `reset` restent mensuels |
+| `entitlements` | un consommable sans `reset` se recharge à chaque `every`, quelle que soit la durée payée ; une capacité ne change pas |
 | `payments`, `checkout`, portail client | aucun : ils encaissent le montant de la période |
 | `invoicing` | aucun code ; `amount` et `discountMinor` permettent d'écrire la ligne de remise |
 | `webhooks`, `auditor`, référence d'API, client généré | champs ajoutés, dérivés du contrat ; l'application régénère son client |
@@ -278,11 +278,25 @@ Les colonnes sont facultatives : les lignes existantes gardent leur sens, sans r
 | `catalog`, `directory`, `notifications`, rappels d'essai | aucun |
 | schéma, playground, manuel | 1 table et 3 colonnes facultatives ; parcours et pages à compléter |
 
-### Deux règles à trancher
-| Cas | Proposé |
+### Deux règles
+**Payer plus longtemps ne donne pas moins.** Aujourd'hui, chaque période payée redonne le quota consommable. Au mois, 100 téléchargements par mois ; à l'année, sans cette règle, 100 pour douze mois.
+
+| Ce qui est inclus, sur un plan au mois | Payé au mois | Payé à l'année |
+| --- | --- | --- |
+| 12 comptes (capacité) | 12 | 12 |
+| 100 téléchargements (consommable, sans `reset`) | 100 par mois | 100 par mois |
+| 100 téléchargements avec `reset: 'year'` | 100 par an | 100 par an |
+
+**On ne change pas la durée d'un abonné à sa place.** La Clinique Akwa paie à l'année. Vous publiez une version 2 avec `move-at-renewal`, qui ne vend que 1 et 6 mois : à son renouvellement, la clinique n'aurait plus d'année à acheter. La publication est refusée (`DURATION_IN_USE`). Deux sorties : vendre aussi 12 mois dans la version 2, ou publier avec `keep`.
+
+### Plus tard : s'engager à l'année, payer en plusieurs fois
+Hors de ce lot. Le modèle le permet : une durée de 12 découpée en 3 ou 12 échéances, chacune étant une période à payer.
+
+| Question | Piste |
 | --- | --- |
-| `move-at-renewal` vers une version qui ne vend plus la durée d'un abonné | publication refusée (`DURATION_IN_USE`) : jamais de changement de durée sans accord |
-| compteur consommable **sans** `reset` sur une durée de 12 mois | il est accordé une fois pour toute la période. Proposé : le garder ainsi, et le dire dans le manuel |
+| Faut-il garder une carte ? | non : une échéance impayée arrête l'accès à la fin de la tranche payée |
+| Le reste est-il dû ? | oui, c'est un engagement : un événement le signale, l'application relance ou facture |
+| Résilier avant la fin | arrête le renouvellement, pas les échéances restantes |
 
 ### Choix
 | Option | Pour | Contre |
