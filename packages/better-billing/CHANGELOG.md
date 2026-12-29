@@ -1,5 +1,9 @@
 # Changements
 
+## Non publié
+
+- Page de paiement : « Vérification en cours » affichait 0 FCFA quand le paiement venait d’un autre lien.
+
 ## 0.10.1
 
 - Page de paiement : « Retour » sous le bouton d’action, téléchargement et régénération en boutons à icône, numéro de facture dans l’en-tête et dans le titre de l’onglet.

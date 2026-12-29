@@ -18,10 +18,8 @@ const detailOf = (state: Settled, view: SessionView, merchant: string): string =
     return `Merci, tout est réglé auprès de ${merchant}.`
   }
   if (state === 'processing') {
-    const waiting = view.payments
-      .filter(({ status }) => status === 'processing')
-      .reduce((sum, { amountMinor }) => sum + amountMinor, 0)
-    return `${money(waiting, view.currency)} en attente de confirmation.`
+    // Tout l’argent en vérification, pas seulement celui parti de ce lien.
+    return `${money(view.pendingMinor, view.currency)} en attente de confirmation.`
   }
   return `Demandez un nouveau lien à ${merchant}.`
 }
