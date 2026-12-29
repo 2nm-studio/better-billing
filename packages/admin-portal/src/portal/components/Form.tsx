@@ -20,6 +20,12 @@ import {RightsEditor,CancelChoice,ProductRights,TrialBlock,withoutRights} from '
 const labels:Row={kind:'Genre',name:'Nom',nameEn:'Nom anglais',key:'Clé',type:'Type',unit:'Unité',price:'Prix',every:'Fréquence',duration:'Durée',installments:'Échéances',visibility:'Visibilité',per:'Par place',existingSubscribers:'Abonnés actuels',planVersionId:'Version',quantity:'Quantité',amount:'Quantité',subscriber:'Client',customer:'Client',recipient:'Client',payer:'Client',validUntil:'Validité',from:'Plan',beneficiary:'Bénéficiaire',beneficiaries:'Bénéficiaires',product:'Produit',feature:'Fonctionnalité',value:'Valeur',endsAt:'Fin',context:'Contexte',issuer:'Émetteur',currency:'Devise',dueOn:'Échéance',taxes:'Taxes',reason:'Motif',paymentId:'Paiement',amountMinor:'Montant',version:'Version',method:'Moyen',provider:'Prestataire',target:'Objet',note:'Note',reference:'Référence',expiresInDays:'Jours',partial:'Partiel',returnUrl:'Adresse de retour',anchorOn:'Référence',workflow:'Workflow',fields:'Champs',input:'Facture',source:'Source',refundMethod:'Moyen de remboursement',releaseMoney:'Libérer l’argent'}
 import {Durations} from './Durations'
 import {ProductForm} from './ProductForm'
+// Pas d'adresse `data:` : au-delà de 2 Mo le navigateur la refuse.
+const save=(data:string)=>{const[head='',base64='']=data.split(',')
+const bytes=Uint8Array.from(atob(base64),c=>c.codePointAt(0)??0)
+const url=URL.createObjectURL(new Blob([bytes],{type:head.slice(5,head.indexOf(';'))}))
+const file=document.createElement('a');file.href=url;file.download='document.pdf';file.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+
 export default function Form(props:any){
 if(props.a==='createProduct')return <ProductForm close={props.close}/>
 return actions[props.a][1].includes('lines')?<DocumentEditor {...props}/>:<StandardForm {...props}/>}
@@ -123,7 +129,7 @@ if(groups.issuer)v['Coordonnées émetteur']=groups.issuer
 if(groups.recipient)v['Coordonnées destinataire']=groups.recipient
 document.querySelector(".form-body")?.scrollTo(0,0);R({v,ls,ps,k:crypto.randomUUID()});return}
 execute(a,i,r,review.v,review.ls,review.k,review.ps).then(result=>{
-if(result.url?.startsWith('data:')){const file=document.createElement('a');file.href=result.url;file.download='document.pdf';file.click();close();return}
+if(result.url?.startsWith('data:')){save(result.url);close();return}
 if(result.url){L(result.url);return}
 close();go(result.target,result.row)
 }).catch((err:Error)=>E(err.message))}

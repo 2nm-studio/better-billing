@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import type { SessionView } from '../contract/index.js'
-import type { CheckoutClient, DocumentFile, DocumentRef } from './client.js'
+import type { CheckoutClient, DocumentRef } from './client.js'
 import { day, money } from './format.js'
 import { Icon, PATHS } from './icons.js'
 import { messageOf } from './messages.js'
 import { Options } from './options.js'
+import { save } from './save.js'
 import { Status } from './status.js'
 import { STYLES } from './styles.js'
 import { themeOf } from './theme.js'
@@ -21,13 +22,6 @@ const HEADLINES: Record<SessionView['state'], string> = {
   paid: 'Réglé',
   partially_paid: 'Reste à payer',
   processing: 'Montant dû',
-}
-
-const save = ({ base64, contentType, fileName }: DocumentFile) => {
-  const link = document.createElement('a')
-  link.href = `data:${contentType};base64,${base64}`
-  link.download = fileName ?? 'document.pdf'
-  link.click()
 }
 
 interface Documents {
