@@ -41,10 +41,24 @@ export const billing = createBilling({
         }),
       ],
     }),
-    checkoutPortal({ page: '/payer' }),
+    checkoutPortal(), // la page de paiement est fournie
   ],
 })
 ```
+
+## La page de paiement
+
+Deux cas :
+
+- **La page de Billing** (par défaut) : vous n'écrivez aucun écran, le lien mène à `/api/billing/checkout/{jeton}`. `basePath` ou `relativePath` la déplacent.
+- **Votre page** : vous la codez, par exemple avec `<CheckoutPage />`, et `page` dit où elle se trouve pour que le lien y mène. Billing ne la crée pas.
+
+```ts
+checkoutPortal() // page de Billing
+checkoutPortal({ page: '/payer' }) // votre page : {publicUrl}/payer/{jeton}
+```
+
+Les détails sont dans le [manuel](https://github.com/2nm-studio/better-billing/blob/develop/apps/docs/content/docs/manual/checkout-portal.mdx).
 
 ## Les tables
 
