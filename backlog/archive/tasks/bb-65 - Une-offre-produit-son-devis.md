@@ -4,6 +4,9 @@ title: Une offre produit son devis
 status: Backlog
 assignee: []
 created_date: '2026-12-29T03:12:32Z'
+updated_date: '2026-12-29T05:18:11Z'
+field_updated_at:
+  content: '2026-12-29T05:18:11.928Z'
 labels: []
 dependencies: []
 ordinal: 87000
@@ -25,3 +28,9 @@ Une entreprise qui reçoit une offre sur mesure doit pouvoir télécharger un de
 - [ ] #3 Retirer ou laisser expirer l'offre annule le devis
 - [ ] #4 Page de documentation validée avant les tests et le code ; les offres fonctionnent sans invoicing installé (sans devis)
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Décision de Mahmoud : non retenu. Comme la facture, le devis d'une offre est créé et partagé par l'application, selon son workflow.
+<!-- SECTION:NOTES:END -->
