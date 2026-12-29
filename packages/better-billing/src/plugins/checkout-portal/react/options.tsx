@@ -24,6 +24,40 @@ interface Paying {
 
 const keyOf = ({ method, provider }: Option): string => `${provider}/${method}`
 
+/** Le montant que le payeur choisit, entre le minimum et le reste. */
+const Typed = ({
+  onType,
+  typed,
+  view,
+}: {
+  readonly onType: (value: string) => void
+  readonly typed: string
+  readonly view: SessionView
+}) => {
+  const scale = scaleOf(view.currency)
+  return (
+    <label>
+      Montant
+      <span className="bb-group">
+        <input
+          inputMode="decimal"
+          max={view.payableMinor / scale}
+          min={view.nextMinor / scale}
+          onChange={(event) => onType(event.target.value)}
+          required
+          step={1 / scale}
+          type="number"
+          value={typed}
+        />
+        <span>{symbolOf(view.currency)}</span>
+      </span>
+      <small>
+        Vous pouvez payer en plusieurs fois, au moins {money(view.nextMinor, view.currency)}.
+      </small>
+    </label>
+  )
+}
+
 const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: Option }) => {
   const scale = scaleOf(view.currency)
   const free = view.partial?.mode === 'free'
@@ -48,28 +82,15 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
   return (
     <form action={submit} className="bb-form">
       {instructions ? <p className="bb-instructions">{instructions}</p> : null}
-      <label>
-        Montant
-        <span className="bb-group">
-          <input
-            inputMode="decimal"
-            max={view.payableMinor / scale}
-            min={view.nextMinor / scale}
-            onChange={(event) => setTyped(event.target.value)}
-            readOnly={!free}
-            required
-            step={1 / scale}
-            type="number"
-            value={free ? typed : view.nextMinor / scale}
-          />
-          <span>{symbolOf(view.currency)}</span>
-        </span>
-        {free ? (
-          <small>
-            Vous pouvez payer en plusieurs fois, au moins {money(view.nextMinor, view.currency)}.
-          </small>
-        ) : null}
-      </label>
+      {free ? (
+        <Typed onType={setTyped} typed={typed} view={view} />
+      ) : (
+        // Pas un champ : rien ici ne se modifie.
+        <p className="bb-amount">
+          <span>Montant</span>
+          <strong>{money(amount, view.currency)}</strong>
+        </p>
+      )}
       {option.fields.map(({ label, name }) =>
         name === 'phone' ? (
           // Pas un <label> : il y a deux contrôles, chacun nommé.

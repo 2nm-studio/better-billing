@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Page de paiement : un montant imposé s’affiche dans un cadre, sans champ de saisie.
 - Page de paiement : « Vérification en cours » affichait 0 FCFA quand le paiement venait d’un autre lien.
 
 ## 0.10.1

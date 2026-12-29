@@ -87,6 +87,8 @@ export const STYLES = `
 .bb-pay .bb-submit{display:flex;justify-content:center;gap:.5rem;align-items:center}
 .bb-pay .bb-back{display:flex;justify-content:center;gap:.5rem;align-items:center;min-height:2.75rem;margin-top:.75rem;border-radius:.625rem;color:var(--bb-muted);font-size:.9375rem;font-weight:550;text-decoration:none;transition:color .15s ease-out,background-color .15s ease-out}
 .bb-pay .bb-back:hover{color:var(--bb-ink);background:var(--bb-tint)}
+.bb-pay .bb-form .bb-amount{margin-top:1rem;font-size:.875rem;font-weight:550}
+.bb-pay .bb-amount strong{display:block;margin-top:.375rem;padding:.6875rem .75rem;border-radius:.625rem;background:var(--bb-tint);font-size:1.25rem;font-weight:650}
 .bb-pay .bb-error{margin-bottom:1rem;color:var(--bb-error)}
 /* Téléphone : deux moyens par ligne, logo au-dessus, pour que le formulaire reste proche. */
 @container (max-width:30rem){
