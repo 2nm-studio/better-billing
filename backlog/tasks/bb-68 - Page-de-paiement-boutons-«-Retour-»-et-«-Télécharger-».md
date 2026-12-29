@@ -1,15 +1,21 @@
 ---
 id: BB-68
 title: 'Page de paiement : boutons « Retour » et « Télécharger »'
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-29T05:48:26Z'
+updated_date: '2026-12-29T05:52:57Z'
+field_updated_at:
+  status: '2026-12-29T05:52:57.902Z'
 labels: []
 dependencies: []
 ordinal: 89000
 workflow_history:
   - at: '2026-12-29T05:48:26Z'
     status: Backlog
+  - at: '2026-12-29T05:52:57Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description

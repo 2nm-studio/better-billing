@@ -76,6 +76,17 @@ export const STYLES = `
 @media (prefers-reduced-motion:reduce){.bb-pay .bb-seal::after{animation:none!important}}
 .bb-pay button:disabled{opacity:.55;cursor:wait}
 .bb-pay :focus-visible{outline:2px solid var(--bb-accent);outline-offset:2px}
+.bb-pay .bb-note{display:flex;gap:.375rem;align-items:center;margin-top:.25rem}
+.bb-pay .bb-note .bb-icon{width:.875rem;height:.875rem}
+.bb-pay .bb-doc{flex-wrap:nowrap}
+.bb-pay .bb-doc>span:not(.bb-tools){min-width:0;overflow-wrap:anywhere}
+.bb-pay .bb-doc>.bb-tools{display:flex;flex:none;min-width:0;gap:.375rem}
+.bb-pay .bb-ref{display:block;font-size:.875rem}
+.bb-pay .bb-tool{display:grid;place-items:center;width:2.75rem;height:2.75rem;padding:0;border:1px solid var(--bb-line);border-radius:.625rem;background:var(--bb-ground);color:inherit;cursor:pointer;transition:border-color .15s ease-out,background-color .15s ease-out}
+.bb-pay .bb-tool:hover{border-color:var(--bb-edge);background:var(--bb-tint)}
+.bb-pay .bb-submit{display:flex;justify-content:center;gap:.5rem;align-items:center}
+.bb-pay .bb-back{display:flex;justify-content:center;gap:.5rem;align-items:center;min-height:2.75rem;margin-top:.75rem;border-radius:.625rem;color:var(--bb-muted);font-size:.9375rem;font-weight:550;text-decoration:none;transition:color .15s ease-out,background-color .15s ease-out}
+.bb-pay .bb-back:hover{color:var(--bb-ink);background:var(--bb-tint)}
 .bb-pay .bb-error{margin-bottom:1rem;color:var(--bb-error)}
 /* Téléphone : deux moyens par ligne, logo au-dessus, pour que le formulaire reste proche. */
 @container (max-width:30rem){

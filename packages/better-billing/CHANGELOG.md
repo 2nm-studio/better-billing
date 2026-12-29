@@ -1,5 +1,10 @@
 # Changements
 
+## 0.10.1
+
+- Page de paiement : « Retour » sous le bouton d’action, téléchargement et régénération en boutons à icône, numéro de facture dans l’en-tête et dans le titre de l’onglet.
+- README : la page de paiement fournie ou la vôtre.
+
 ## 0.10.0
 
 - Portail admin : écrans webhooks (adresses de réception, appels reçus, destinations, envois). « Messages prestataires » devient « Appels reçus ».

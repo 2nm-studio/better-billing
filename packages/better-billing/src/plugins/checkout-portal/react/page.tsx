@@ -4,8 +4,9 @@ import { useEffect, useState, useTransition } from 'react'
 import type { SessionView } from '../contract/index.js'
 import type { CheckoutClient, DocumentFile, DocumentRef } from './client.js'
 import { day, money } from './format.js'
+import { Icon, PATHS } from './icons.js'
 import { messageOf } from './messages.js'
-import { Icon, Options } from './options.js'
+import { Options } from './options.js'
 import { Status } from './status.js'
 import { STYLES } from './styles.js'
 import { themeOf } from './theme.js'
@@ -36,8 +37,6 @@ interface Documents {
   readonly regenerate: (ref: DocumentRef) => void
 }
 
-const FILE = 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6'
-
 const DocumentRow = ({
   actions,
   detail,
@@ -49,20 +48,34 @@ const DocumentRow = ({
   readonly reference: DocumentRef
   readonly title: string
 }) => (
-  <li className="bb-row">
-    <Icon path={FILE} />
+  <li className="bb-row bb-doc">
+    <Icon path={PATHS.file} />
     <span>
       {title}
       <small>{detail}</small>
     </span>
-    <button className="bb-link" onClick={() => actions.open(reference)} type="button">
-      Télécharger
-    </button>
-    {actions.failed ? (
-      <button className="bb-link" onClick={() => actions.regenerate(reference)} type="button">
-        Régénérer
+    <span className="bb-tools">
+      {actions.failed ? (
+        <button
+          aria-label={`Régénérer ${title}`}
+          className="bb-tool"
+          onClick={() => actions.regenerate(reference)}
+          title="Régénérer"
+          type="button"
+        >
+          <Icon path={PATHS.redo} />
+        </button>
+      ) : null}
+      <button
+        aria-label={`Télécharger ${title}`}
+        className="bb-tool"
+        onClick={() => actions.open(reference)}
+        title="Télécharger"
+        type="button"
+      >
+        <Icon path={PATHS.download} />
       </button>
-    ) : null}
+    </span>
   </li>
 )
 
@@ -125,13 +138,45 @@ const headlineAmount = ({ currency, dueMinor, payableMinor }: SessionView) =>
 const Already = ({ view }: { readonly view: SessionView }) => (
   <>
     {view.paidMinor > 0 && view.state !== 'paid' ? (
-      <small>Déjà payé : {money(view.paidMinor, view.currency)}</small>
+      <small className="bb-note">
+        <Icon path={PATHS.check} />
+        Déjà payé : {money(view.paidMinor, view.currency)}
+      </small>
     ) : null}
     {view.pendingMinor > 0 && view.payableMinor > 0 ? (
-      <small>En vérification : {money(view.pendingMinor, view.currency)}</small>
+      <small className="bb-note">
+        <Icon path={PATHS.clock} />
+        En vérification : {money(view.pendingMinor, view.currency)}
+      </small>
     ) : null}
   </>
 )
+
+/** Ce qui est dû, de quelle facture, et jusqu'à quand payer. */
+const Summary = ({ view }: { readonly view: SessionView }) => (
+  <>
+    <p aria-live="polite" className="bb-headline">
+      {HEADLINES[view.state]}
+      {view.invoice ? <span className="bb-ref">Facture {view.invoice.number}</span> : null}
+    </p>
+    {view.state === 'paid' ? null : <p className="bb-due">{headlineAmount(view)}</p>}
+    <Already view={view} />
+    {view.state === 'open' || view.state === 'partially_paid' ? (
+      <small className="bb-note">
+        <Icon path={PATHS.clock} />
+        Lien valable jusqu'au {day(view.expiresAt)}
+      </small>
+    ) : null}
+  </>
+)
+
+const Back = ({ to }: { readonly to: string | null | undefined }) =>
+  to ? (
+    <a className="bb-back" href={to}>
+      <Icon path={PATHS.back} />
+      Retour
+    </a>
+  ) : null
 
 const useCheckout = (client: CheckoutClient) => {
   const [view, setView] = useState<SessionView>()
@@ -197,18 +242,8 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
           ) : null}
           {view ? (
             <>
-              <p aria-live="polite" className="bb-headline">
-                {HEADLINES[view.state]}
-              </p>
-              {view.state === 'paid' ? null : <p className="bb-due">{headlineAmount(view)}</p>}
-              <Already view={view} />
-              {payable ? <small>Lien valable jusqu'au {day(view.expiresAt)}</small> : null}
+              <Summary view={view} />
               <History actions={actions} view={view} />
-              {view.returnUrl ? (
-                <p>
-                  <a href={view.returnUrl}>Retour</a>
-                </p>
-              ) : null}
             </>
           ) : (
             <p>Chargement…</p>
@@ -238,6 +273,7 @@ export const CheckoutPage = ({ client, logo, merchant }: CheckoutPageProps) => {
           {view && view.state !== 'open' && view.state !== 'partially_paid' ? (
             <Status merchant={name} state={view.state} view={view} />
           ) : null}
+          <Back to={view?.returnUrl} />
         </div>
       </div>
     </div>

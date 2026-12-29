@@ -1,19 +1,16 @@
 /** Le volet de droite quand il n'y a plus rien à saisir : où en est le paiement. */
 import type { SessionView } from '../contract/index.js'
 import { money } from './format.js'
-import { Icon } from './options.js'
+import { Icon, PATHS } from './icons.js'
 import { STYLES } from './styles.js'
 
 type Settled = 'cancelled' | 'expired' | 'paid' | 'processing'
 
-const CHECK = 'M5 12.5l4.5 4.5L19 7.5'
-const CLOCK = 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18'
-
 const SCREENS: Record<Settled, { icon: string; title: string }> = {
   cancelled: { icon: 'M7 7l10 10M17 7 7 17', title: 'Ce lien a été annulé' },
-  expired: { icon: CLOCK, title: 'Ce lien a expiré' },
-  paid: { icon: CHECK, title: 'Paiement reçu' },
-  processing: { icon: CLOCK, title: 'Vérification en cours' },
+  expired: { icon: PATHS.clock, title: 'Ce lien a expiré' },
+  paid: { icon: PATHS.check, title: 'Paiement reçu' },
+  processing: { icon: PATHS.clock, title: 'Vérification en cours' },
 }
 
 const detailOf = (state: Settled, view: SessionView, merchant: string): string => {
@@ -59,7 +56,7 @@ export const Status = ({
               data-progress={progress}
               key={label}
             >
-              <span>{progress === 'done' ? <Icon path={CHECK} /> : null}</span>
+              <span>{progress === 'done' ? <Icon path={PATHS.check} /> : null}</span>
               {label}
             </li>
           ))}

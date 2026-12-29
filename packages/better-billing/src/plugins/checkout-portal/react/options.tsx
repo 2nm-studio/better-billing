@@ -4,6 +4,7 @@ import { categoryIcons } from '../../payments/contract/index.js'
 import type { SessionView } from '../contract/index.js'
 import type { Chosen } from './client.js'
 import { money, scaleOf, symbolOf } from './format.js'
+import { Icon, PATHS } from './icons.js'
 import { PhoneInput } from './phone-input.js'
 
 type Option = SessionView['options'][number]
@@ -14,12 +15,6 @@ const FAMILIES = {
   card: 'Carte',
   cash: 'Espèces',
 } as const
-
-export const Icon = ({ path }: { readonly path: string }) => (
-  <svg aria-hidden="true" className="bb-icon" viewBox="0 0 24 24">
-    <path d={path} />
-  </svg>
-)
 
 interface Paying {
   readonly onPay: (chosen: Chosen) => void
@@ -89,6 +84,7 @@ const PayForm = ({ onPay, option, pending, view }: Paying & { readonly option: O
         ),
       )}
       <button className="bb-submit" disabled={pending} type="submit">
+        <Icon path={PATHS.lock} />
         {pending ? 'Envoi…' : `Payer ${money(amount, view.currency)}`}
       </button>
     </form>
