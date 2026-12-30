@@ -7,96 +7,113 @@ description: Les fonctions de Billing comme outils pour un agent, avec les même
 
 ## Ce que fait cette partie
 
-Le plugin `mcp`, **facultatif**, ouvre une adresse [MCP](https://modelcontextprotocol.io) : un agent (assistant de code, assistant de l'équipe) y voit vos fonctions comme des **outils** et les appelle au nom d'une personne. Il n'ajoute aucune règle : chaque appel passe par `authorize`, comme en HTTP.
+Un agent (assistant de code, assistant de l'équipe) utilise les fonctions de Billing comme des **outils** [MCP](https://modelcontextprotocol.io), au nom d'une personne. Exemple : « quels clients n'ont pas payé ce mois-ci ? prépare-leur un lien de paiement ».
+
+Deux façons de faire, au choix de l'application :
+
+| Façon | Billing fournit | L'application fournit |
+| --- | --- | --- |
+| Outils à brancher | les outils | son serveur MCP, sa connexion, son journal |
+| Serveur prêt | le serveur MCP et ses outils | la reconnaissance de la personne |
+
+## Outils à brancher
+
+Pour une application qui a déjà son serveur MCP. Un seul serveur à connecter pour l'agent.
+
+```ts
+import { billingTools } from '@2nm-studio/better-billing-mcp';
+
+const server = new McpServer({ name: 'mon-app', version: '1.0.0' });
+server.registerTool('employee_list', /* vos outils */);
+
+for (const { name, description, inputSchema, run } of await billingTools(billing, { caller })) {
+  server.registerTool(name, { description, inputSchema: fromJsonSchema(inputSchema) }, run);
+}
+```
+
+## Serveur prêt
+
+Pour une application sans serveur MCP. La connexion reste la sienne : le plugin demande seulement qui appelle.
 
 ```ts
 import { mcp } from '@2nm-studio/better-billing-mcp';
 
 createBilling({
-  plugins: [invoicing(), payments({ providers }), mcp()],
+  plugins: [
+    invoicing(),
+    mcp({
+      authenticate: async (request) => {
+        const person = await personOfToken(request);
+        return person && { type: 'user', id: person.id };
+      },
+      // facultatif : pour les clients qui se connectent par OAuth
+      authorizationServers: ['https://auth.example.com'],
+    }),
+  ],
   authorize: ({ caller, action }) => canDo(caller, action),
 });
 // adresse : /api/billing/mcp
 ```
+
+Billing ne crée et ne garde **aucun jeton**. C'est `authenticate` qui vérifie le jeton, y compris qu'il a été émis pour cette adresse. Sans personne reconnue, la réponse est 401 ; avec `authorizationServers`, elle indique au client où se connecter.
 
 ## Vocabulaire
 
 | Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
 | --- | --- | --- | --- |
 | Outil | `tool` | une fonction de Billing proposée à un agent | une fonction nouvelle |
-| Portée | `scope` | quelles fonctions deviennent des outils : `client` ou `server` | un droit |
-| Appelant | `caller` | la personne au nom de qui l'agent agit, reconnue par votre application | l'agent lui-même |
+| Appelant | `caller` | la personne au nom de qui l'agent agit | l'agent lui-même |
+| Reconnaissance | `authenticate` | l'application dit qui envoie la requête | un droit |
 
-## Ce qui devient un outil
+## Les droits
 
-| `scope` | Outils |
-| --- | --- |
-| `client` (par défaut) | les fonctions déjà ouvertes en HTTP, celles du [client](./client-sdk) |
-| `server` | en plus, les fonctions du serveur **qui portent une action** |
-
-Une fonction sans action n'est **jamais** un outil : rien ne la garderait. Exemple : créer un lien de paiement (`checkout.createHostedSession`) n'existe qu'avec `scope: 'server'`.
-
-```ts
-mcp({ scope: 'server' });
-```
-
-Un outil porte le nom de la fonction, point remplacé par un tiret bas (`invoicing_list`), son titre, son schéma d'entrée et l'indication « lecture seule » quand elle ne change rien.
-
-## Comment un appel se passe
+Il n'y a **pas d'autre réglage que `authorize`**. Une personne qui a le droit d'appeler une fonction la reçoit comme outil, les autres ne la voient pas. Une fonction sans action n'est jamais un outil : rien ne la garderait.
 
 ```mermaid
 sequenceDiagram
   participant A as Agent
-  participant S as Votre serveur
-  participant M as Plugin mcp
+  participant M as Serveur MCP
   participant F as Fonction
-  A->>S: POST /api/billing/mcp (jeton de la personne)
-  S->>M: requête et appelant
-  M->>M: authorize « mcp.open »
-  M->>F: appel au nom de l'appelant
-  F->>F: authorize « invoicing.list »
+  A->>M: liste des outils (jeton)
+  M->>M: qui appelle ?
+  M-->>A: les outils que cette personne peut utiliser
+  A->>M: appel d'un outil
+  M->>F: appel au nom de la personne
+  F->>F: authorize, sur l'objet demandé
   F-->>A: résultat, ou refus
 ```
 
-| Cas | Réponse à l'agent |
+Quand le droit dépend de l'objet (« ses factures seulement »), l'outil est listé et la règle s'applique à l'appel.
+
+| Cas | Réponse de l'outil |
 | --- | --- |
-| Personne non reconnue | 401 |
-| `mcp.open` refusé | 404 |
-| Fonction refusée | l'outil répond « introuvable », comme en HTTP |
-| Entrée ou règle métier refusée | l'outil répond le code et le message |
+| Fonction refusée | « introuvable », comme en HTTP |
+| Entrée ou règle métier refusée | le code et le message |
 | Panne | « erreur interne », sans détail |
 
-La liste des outils est la même pour toute personne qui ouvre le serveur ; les droits se vérifient à l'appel, car beaucoup dépendent de l'objet demandé.
-
-## Reconnaître la personne
-
-Comme pour le reste de Billing, c'est votre application : elle lit le jeton envoyé par l'agent et passe `caller` à `$handler`.
+Un outil s'appelle `billing_` suivi du nom de la fonction (`billing_invoicing_list`), pour ne pas entrer en collision avec ceux de l'application. Un administrateur en reçoit beaucoup, et un agent choisit moins bien dans une longue liste : `only` la réduit.
 
 ```ts
-app.all('/api/billing/*', async (request) =>
-  billing.$handler(request, { caller: await personOfToken(request) }),
-);
+billingTools(billing, { caller, only: ['invoicing', 'payments'] });
+mcp({ authenticate, only: ['invoicing', 'payments'] });
 ```
-
-Pour donner moins de droits à un agent qu'à la personne, rendez un `caller` distinct (`{ type: 'agent', id }`) et écrivez la règle dans `authorize`.
-
-La connexion par OAuth, que certains clients MCP exigent, n'est pas dans cette version.
 
 ## Ce que le cœur doit changer
 
-Aujourd'hui, un `POST` vers une page de plugin sans en-tête `Origin` est refusé. Un agent n'est pas un navigateur et n'en envoie pas.
+Pour le serveur prêt seulement. Aujourd'hui, un `POST` vers une page de plugin sans en-tête `Origin` est refusé, et un agent n'en envoie pas.
 
-**Proposé** : un `POST` sans `Origin` est accepté si son corps est en JSON, la règle que les fonctions suivent déjà. Un formulaire d'un autre site ne peut pas envoyer de JSON, et une origine inconnue reste refusée.
+**Proposé** : un `POST` sans `Origin` est accepté si son corps est en JSON, la règle que les fonctions suivent déjà. Une origine inconnue reste refusée.
 
 ## Choix d'architecture
 
 | Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
 | --- | --- | --- | --- | --- |
-| Où vit le plugin | un paquet à part | dans le cœur | la dépendance MCP ne pèse que sur ceux qui s'en servent | |
+| Forme | outils à brancher **et** serveur prêt, à partir des mêmes outils | un serveur seulement | une application qui a son MCP n'en veut pas un second | un des deux ne sert à personne |
+| Connexion | à l'application | OAuth dans Billing | les comptes sont chez elle | |
+| Où vit le code | un paquet à part | dans le cœur | la dépendance MCP ne pèse que sur ceux qui s'en servent | |
 | Protocole | le SDK officiel `@modelcontextprotocol/server` | l'écrire nous-mêmes | il suit les versions du protocole | il impose une contrainte à votre serveur |
-| Portée par défaut | `client` | tout | un agent qui émet, annule ou rembourse se choisit | |
-| Droits | `authorize`, inchangé | une liste d'outils par agent | une seule politique à tenir | des règles propres aux agents trop lourdes à écrire |
+| Droits | `authorize`, inchangé | une portée ou une liste par agent | une seule politique à tenir | des règles propres aux agents trop lourdes à écrire |
 
 ## Hors V1
 
-OAuth, les ressources et les modèles de demande MCP, les notifications envoyées à l'agent.
+Les ressources et les modèles de demande MCP, les notifications envoyées à l'agent.
