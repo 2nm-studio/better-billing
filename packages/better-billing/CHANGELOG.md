@@ -1,6 +1,6 @@
 # Changements
 
-## Non publié
+## 0.11.0
 
 - Portail admin : fiche produit en une liste, mots courants avec exemples (Oui ou non, Maximum en même temps, Quota qui se dépense, Réglage). Corrigé : créer un produit avec des fonctionnalités menait à « Introuvable ».
 - Portail admin : un accès refusé affiche une page au lieu de JSON ; option `backUrl` (« Retour à l’application », `/` par défaut). Une page de plugin peut déclarer `refused`.
