@@ -24,7 +24,7 @@ export function SubscriptionAccess({r}:{r:Row}){
   {pools.map(pool=><section key={pool._.id}><div className="sub-head"><h3>{t('Places')}</h3><span className="count">{pool.Utilisées} {t('sur')} {pool.Capacité}</span><RowActions items={options(14,pool)} run={a=>run(a,14,pool)}/></div>
    {pool.Titulaires.length?<ul>{pool.Titulaires.map((h:Row)=><li key={h.Place}><span>{h.Place}. {h.Bénéficiaire}</span><small>{t('depuis le')} {h.Date}</small></li>)}</ul>:<p className="inline-empty">{t('Aucune place attribuée.')}</p>}
   </section>)}
-  <section><div className="sub-head"><h3>{t('Consommations')}</h3>{can('recordUsage')&&<Button variant="ghost" size="portal" className="secondary" type="button" onClick={()=>run('recordUsage',15,{Client:r.Client})}><Gauge/>{t('Saisir une consommation')}</Button>}</div>
+  <section><div className="sub-head"><h3>{t('Consommations')}</h3>{can('recordUsage')&&<Button variant="ghost" size="portal" className="link" type="button" onClick={()=>run('recordUsage',15,{Client:r.Client})}><Gauge/>{t('Saisir une consommation')}</Button>}</div>
    {uses.length?<ul>{uses.slice(0,10).map(u=><li key={u._.key+u.Fonctionnalité}><span>{u.Date} · {nameOf(u.Produit,u.Fonctionnalité)} · {u.Bénéficiaire}</span><b>{u.Quantité} <small>{t(u.État)}</small></b>{options(15,u).length>0&&<RowActions items={options(15,u)} run={a=>run(a,15,u)}/>}</li>)}</ul>:<p className="inline-empty">{t('Rien n’a encore été consommé.')}</p>}
   </section>
  </div>

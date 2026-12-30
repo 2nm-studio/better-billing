@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Portail d’administration : « Saisir une consommation » a le style des autres actions de la fiche.
 - Page de paiement : un document pas encore produit donnait un fichier illisible ; la page propose désormais de le régénérer.
 - Page de paiement et portail d’administration : le téléchargement d’un document de plus de 2 Mo échouait (« erreur réseau »).
 - Page de paiement : un montant imposé s’affiche dans un cadre, sans champ de saisie.
