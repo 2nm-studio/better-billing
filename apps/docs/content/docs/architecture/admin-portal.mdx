@@ -350,6 +350,73 @@ authorize: async ({ caller, action }) => {
 
 `admin.open` ouvre le portail. Chaque écran appelle ensuite ses fonctions au nom de l'appelant : une action refusée n'affiche pas son bouton.
 
+## Quand l'accès est refusé
+
+<Callout title="À valider (BB-70)">Décrit avant d’être construit.</Callout>
+
+Aujourd'hui, une personne sans droit qui ouvre le portail reçoit du JSON dans son navigateur, sans moyen de revenir. Elle verra une page : la marque, une phrase, et un bouton « Retour à l'application ».
+
+| Situation | Statut | Phrase |
+| --- | --- | --- |
+| Personne n'est connecté | 401 | Connectez-vous pour ouvrir cette page. |
+| `authorize` refuse `admin.open` | 404 | Page introuvable ou accès refusé. |
+
+Le statut ne change pas, et la page ne dit ni quelle règle a refusé ni si l'adresse existe.
+
+```mermaid
+flowchart TD
+  A[Le navigateur demande le portail] --> B{Appelant et admin.open ?}
+  B -- oui --> C[Le portail]
+  B -- non --> D{La demande attend du HTML ?}
+  D -- oui --> E[Page de refus]
+  D -- non --> F[JSON, comme aujourd'hui]
+```
+
+Les fonctions, les envois de formulaire et les données chargées par le portail gardent leur réponse JSON.
+
+### L'adresse de retour
+
+```ts
+adminPortal({ backUrl: '/dashboard' });
+```
+
+| Valeur de `backUrl` | Effet |
+| --- | --- |
+| absente | le bouton mène à `/` |
+| un chemin, ou une adresse `http(s)` | le bouton mène là ; autre chose est refusé au démarrage |
+| `false` | pas de bouton |
+
+Le même bouton est dans l'en-tête du portail, pour revenir à l'application à tout moment.
+
+### Ce que le cœur ajoute pour cela
+
+Une page gardée peut déclarer sa réponse de refus. Le cœur refuse toujours avant d'appeler la page ; il demande seulement quoi montrer.
+
+```ts
+pages: {
+  app: {
+    action: 'admin.open',
+    path: '*',
+    serve,
+    // `use` n'ouvre que les fonctions que le plugin exige : ici la marque.
+    refused: async ({ status, use }) => refusalPage(status, await use(getBrand)({ portal: 'admin' })),
+  },
+},
+```
+
+Sans `refused`, une page répond comme aujourd'hui.
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Page de refus | `refused` | ce que voit un navigateur à qui la page est refusée | une page d'erreur technique |
+| Adresse de retour | `backUrl` | la page de votre application où revenir | l'adresse du portail |
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Qui dessine le refus | le plugin, avec `refused` | une page unique du cœur | chaque portail a sa marque et ses mots | plusieurs plugins recopient la même page |
+| Adresses de retour | une seule, `backUrl` | une seconde pour les erreurs | on revient au même endroit | une application veut envoyer vers sa connexion quand personne n'est connecté |
+| Pas connecté | la page de refus | une redirection automatique | la bibliothèque ne connaît pas votre connexion | la ligne précédente |
+
 ## Ce que le cœur ajoute
 **Une page servie sur requête.** Une page ordinaire rend un contenu d'après le registre seul, sans savoir qui appelle. Le portail reçoit la requête, l'appelant et ses fonctions, et les envois de formulaire.
 
