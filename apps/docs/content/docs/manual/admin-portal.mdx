@@ -64,6 +64,14 @@ authorize: async ({ caller }) => await isStaff(caller.id),
 
 Chaque geste passe de nouveau par `authorize`, et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
 
+## Accès refusé et retour
+
+```ts
+adminPortal({ backUrl: '/dashboard' });
+```
+
+Personne non connectée ou sans `admin.open` : le navigateur voit une page à votre marque avec « Retour à l’application ». Le même bouton est dans l’en-tête du portail. Sans `backUrl`, il mène à `/` ; `false` le retire.
+
 ## Les webhooks
 Avec le plugin [webhooks](./webhooks), le menu a un groupe **Webhooks** :
 

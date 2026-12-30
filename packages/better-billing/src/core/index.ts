@@ -87,6 +87,7 @@ export type { HttpHandler } from './http/handler.js'
 export type { HttpMethod, HttpRoute } from './http/routes.js'
 export type {
   PageDefinition,
+  PageRefusal,
   PageRequest,
   PageResponse,
   Pages,

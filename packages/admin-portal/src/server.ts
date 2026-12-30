@@ -3,7 +3,7 @@
  * arrivent par `window.billing` ; ses données sont encore celles de la maquette.
  */
 import type { ServedRequest } from '@2nm-studio/better-billing/core'
-import { AccessError, publicFiles, staticFile } from '@2nm-studio/better-billing/core'
+import { publicFiles, staticFile } from '@2nm-studio/better-billing/core'
 import { z } from 'zod'
 import { asked, lookups, perform } from './actions.js'
 import { SCRIPT, STYLE } from './client-assets.gen.js'
@@ -17,6 +17,7 @@ const script = staticFile('admin.js', SCRIPT)
 
 export interface Portal {
   readonly actions: ReadonlyMap<string, string>
+  readonly backUrl: false | string
   readonly billing: ServedRequest['billing']
   readonly hidden: readonly string[]
   readonly subtitle: false | string | undefined
@@ -26,9 +27,10 @@ export interface Portal {
 
 const brandOf = z.object({ name: z.string(), primary: z.string().nullish() })
 
-const hostOf = async ({ billing, hidden, subtitle, title }: Portal) => {
+const hostOf = async ({ backUrl, billing, hidden, subtitle, title }: Portal) => {
   const brand = brandOf.parse(await billing.call('admin.brand', {}))
   return {
+    ...(backUrl !== false && { backUrl }),
     hidden,
     name: title === false ? '' : (title ?? brand.name),
     ...(brand.primary && { primary: brand.primary }),
@@ -102,17 +104,9 @@ export const render = async (
   if (rest !== '' || request.method !== 'GET') {
     return new Response(null, { status: 404 })
   }
-  let host: Awaited<ReturnType<typeof hostOf>>
-  let snapshot: Awaited<ReturnType<typeof snapshotOf>>
-  try {
-    host = await hostOf(portal)
-    snapshot = await snapshotOf(portal)
-  } catch (error) {
-    if (error instanceof AccessError) {
-      return new Response(null, { status: 404 })
-    }
-    throw error
-  }
+  // Une lecture refusée ici remonte : le cœur répond par la page de refus.
+  const host = await hostOf(portal)
+  const snapshot = await snapshotOf(portal)
   // `no-store` : des noms et des montants ne restent dans aucun cache.
   if (request.headers.get('x-admin-data') === 'snapshot') {
     return Response.json(

@@ -352,9 +352,9 @@ authorize: async ({ caller, action }) => {
 
 ## Quand l'accès est refusé
 
-<Callout title="À valider (BB-70)">Décrit avant d’être construit.</Callout>
+<Callout title="Construit (BB-70)">La page de refus et l’adresse de retour.</Callout>
 
-Aujourd'hui, une personne sans droit qui ouvre le portail reçoit du JSON dans son navigateur, sans moyen de revenir. Elle verra une page : la marque, une phrase, et un bouton « Retour à l'application ».
+Une personne sans droit qui ouvre le portail voit une page : la marque, une phrase, et un bouton « Retour à l'application ».
 
 | Situation | Statut | Phrase |
 | --- | --- | --- |
@@ -398,8 +398,9 @@ pages: {
     action: 'admin.open',
     path: '*',
     serve,
-    // `use` n'ouvre que les fonctions que le plugin exige : ici la marque.
-    refused: async ({ status, use }) => refusalPage(status, await use(getBrand)({ portal: 'admin' })),
+    // Le même `ctx` qu'une lecture : `use` n'ouvre que ce que le plugin exige.
+    refused: async (ctx, { status }) =>
+      refusalPage(status, await ctx.use(getBrand)({ portal: 'admin' })),
   },
 },
 ```

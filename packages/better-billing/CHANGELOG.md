@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Portail admin : un accès refusé affiche une page au lieu de JSON ; option `backUrl` (« Retour à l’application », `/` par défaut). Une page de plugin peut déclarer `refused`.
 - Moyens de paiement : `payments.listMethods` rend tout ce que les prestataires proposent ; un écran du portail l’affiche. Un prestataire déclare ses moyens avec `checkout.methods()`.
 - Liens de paiement : `checkout.renewSession` remplace le lien d’une session ; au portail, « Nouveau lien », et « Annuler » devient « Annuler le lien ».
 - Portail d’administration : « Saisir une consommation » a le style des autres actions de la fiche.

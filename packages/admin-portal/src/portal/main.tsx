@@ -1,3 +1,4 @@
+import './back-app.css'
 import {groups as navigationGroups} from './components/Bandeau'
 import {Button} from '@/components/ui/button'
 import {SidebarProvider,SidebarMenuButton} from '@/components/ui/sidebar'
@@ -45,7 +46,7 @@ return <div className={'app ' +(dark?'night ':'')+(top?'top ':'')+(menu?'open':'
  {allowed(0)&&<><a href="#accueil" data-od-id="breadcrumb-home">{t('Administration')}</a><ChevronRight aria-hidden="true"/></>}
  {r&&!s&&<><a href={'#'+ids[i]} data-od-id="breadcrumb-list">{t(names[i])}</a><ChevronRight aria-hidden="true"/></>}
  <strong aria-current="page" data-od-id="breadcrumb-current">{s==='refus'?t('Introuvable'):r&&!s?t(String(r[titleKey[i]]??Object.values(r)[0])):t(names[i]||'Introuvable')}</strong>
-</nav><div className="grow"/><Button variant="ghost" size="portal" aria-label={t('Disposition')} title={t(top?'Volet':'Bandeau')} onClick={()=>T(!top)}>{top?<PanelLeftOpen/>:<PanelTop/>}</Button><Button variant="ghost" size="portal" aria-label={t('Thème')} title={t(dark?'Jour':'Nuit')} onClick={()=>D(!dark)}>{dark?<Sun/>:<Moon/>}</Button></div>
+</nav><div className="grow"/>{host.backUrl&&<a href={host.backUrl} className="back-app" data-od-id="back-to-app" aria-label={t('Retour à l’application')}><Undo2 aria-hidden="true"/><span>{t('Retour à l’application')}</span></a>}<Button variant="ghost" size="portal" aria-label={t('Disposition')} title={t(top?'Volet':'Bandeau')} onClick={()=>T(!top)}>{top?<PanelLeftOpen/>:<PanelTop/>}</Button><Button variant="ghost" size="portal" aria-label={t('Thème')} title={t(dark?'Jour':'Nuit')} onClick={()=>D(!dark)}>{dark?<Sun/>:<Moon/>}</Button></div>
 <article>{r&&!s&&<Button variant="ghost" size="portal" className="back" onClick={()=>go(i)}><ArrowLeft/>{t(names[i])}</Button>}{(!!i||s)&&<div className="heading"><h1>{s==='refus'?t('Introuvable'):r?t(String(r[titleKey[i]]??Object.values(r)[0])):t(names[i])}</h1>{!i&&<span>{new Date().toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>}
 <Actions key={hash} items={buttons.filter(a=>i!==3||a!=='produceDocument')} run={X} detail={!!r}/></div>}
 {!s&&!r&&(i===16||i===17)&&<p>{i===16?'Chaque workflow définit un déclencheur, des étapes et une condition d’arrêt.':'Chaque exécution suit un workflow pour un objet précis, par exemple la relance d’une facture.'}</p>}

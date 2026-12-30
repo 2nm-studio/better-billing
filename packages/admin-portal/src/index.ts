@@ -3,6 +3,7 @@ import { brand, getBrand } from '@2nm-studio/better-billing/branding/contract'
 import { contract, definePlugin } from '@2nm-studio/better-billing/core'
 import { searchProfiles } from '@2nm-studio/better-billing/directory/contract'
 import { z } from 'zod'
+import { backAddress, refusalPage } from './refused.js'
 import { render } from './server.js'
 
 const adminApi = contract('admin', 1, {
@@ -29,6 +30,8 @@ const SCREENS = {
 export type Section = keyof typeof SCREENS
 
 export interface AdminPortalOptions {
+  /** Où mène « Retour à l'application » ; `/` sinon, `false` retire le bouton. */
+  readonly backUrl?: false | string
   /** `false` retire une section : ni écran, ni lien. */
   readonly modules?: Partial<Readonly<Record<Section, boolean>>>
   /** L'adresse sous `basePath` ; `/admin` sinon. */
@@ -40,11 +43,13 @@ export interface AdminPortalOptions {
 }
 
 export const adminPortal = ({
+  backUrl = '/',
   modules = {},
   relativePath,
   subtitle,
   title,
 }: AdminPortalOptions = {}) => {
+  const back = backAddress(backUrl)
   const hidden = Object.entries(SCREENS).flatMap(([section, screen]) =>
     modules[section as Section] === false ? [screen] : [],
   )
@@ -60,6 +65,16 @@ export const adminPortal = ({
       app: {
         action: 'admin.open',
         path: '*',
+        refused: async (ctx, { status }) => {
+          const { logo, name, primary } = await ctx.use(getBrand)({ portal: 'admin' })
+          return refusalPage({
+            backUrl: back,
+            logo,
+            name: title === false ? '' : (title ?? name),
+            primary,
+            status,
+          })
+        },
         serve: async (served) =>
           await render(
             {
@@ -72,6 +87,7 @@ export const adminPortal = ({
                   named ? [[operation, named] as const] : [],
                 ),
               ),
+              backUrl: back,
               hidden,
               subtitle,
               title,

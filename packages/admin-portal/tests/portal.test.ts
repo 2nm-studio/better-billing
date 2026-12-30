@@ -514,3 +514,47 @@ it('lists every way of paying that is set up', async () => {
     { Catégorie: 'Banque', Devises: 'Toutes', Nom: 'Virement', Prestataire: 'manual' },
   ])
 })
+
+const portalOf = async (options: Parameters<typeof adminPortal>[0]) => {
+  const kit = await testBilling({
+    authorize: ({ caller }) => caller.id === staff.id,
+    publicUrl: SITE,
+    plugins: [branding({ brand: { name: 'Akwa <Sud>' } }), directory({}), adminPortal(options)],
+  })
+  closers.push(kit.close)
+  const open = async (caller: typeof staff | null) =>
+    await kit.billing.$handler(
+      new Request(`${SITE}/api/billing/admin`, { headers: { accept: 'text/html' } }),
+      { caller },
+    )
+  return { open }
+}
+
+it.each([
+  [{ id: 'eve', type: 'user' }, 404, 'Page introuvable ou accès refusé.'],
+  [null, 401, 'Connectez-vous pour ouvrir cette page.'],
+])('draws the refusal with a way back (%o)', async (caller, status, said) => {
+  const { open } = await portalOf({ backUrl: '/dashboard' })
+
+  const answer = await open(caller)
+  const page = await answer.text()
+
+  expect(answer.status).toBe(status)
+  expect(page).toContain(said)
+  expect(page).toContain('href="/dashboard"')
+  expect(page).toContain('Akwa &lt;Sud&gt;')
+})
+
+it('goes back to the root unless told otherwise, or offers nothing', async () => {
+  const usual = await portalOf({})
+  const none = await portalOf({ backUrl: false })
+
+  await expect((await usual.open(null)).text()).resolves.toContain('href="/"')
+  await expect((await none.open(null)).text()).resolves.not.toContain('href=')
+  await expect((await usual.open(staff)).text()).resolves.toContain('"backUrl":"/"')
+})
+
+it('refuses a way back that is not an address', () => {
+  expect(() => adminPortal({ backUrl: 'javascript:alert(1)' })).toThrow('backUrl')
+  expect(() => adminPortal({ backUrl: '//elsewhere.test' })).toThrow('backUrl')
+})

@@ -24,7 +24,7 @@ import type {
 import type { Declared, SchemaOptions } from './database/table.js'
 import type { Effect, Hooks } from './hooks.js'
 import type { HttpRoute } from './http/routes.js'
-import type { Pages } from './pages.js'
+import type { Pages, TypedPages } from './pages.js'
 import type {
   BoundRepository,
   RepositoryCalls,
@@ -244,7 +244,12 @@ export const definePlugin = <
     readonly hooks?: Hooks<Context<Required[number], Optional[number], CallsOf<Pieces>>> | undefined
     readonly on?: readonly Listener<Context<Required[number], Optional[number], CallsOf<Pieces>>>[]
     readonly optional?: Optional
-    readonly pages?: (Pages & { readonly [K in keyof PageRules]: PageRules[K] }) | undefined
+    readonly pages?:
+      | (Pages &
+          TypedPages<QueryContext<Required[number], Optional[number], CallsOf<Pieces>>> & {
+            readonly [K in keyof PageRules]: PageRules[K]
+          })
+      | undefined
     /** Le code du repository du contrat, par ORM. */
     readonly repository?: RepositorySettings<RepositoryOf<Pieces>> | undefined
     readonly requires?: Required

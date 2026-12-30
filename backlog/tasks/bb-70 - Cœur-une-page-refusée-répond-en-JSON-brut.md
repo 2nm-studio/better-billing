@@ -1,15 +1,21 @@
 ---
 id: BB-70
 title: 'Cœur : une page refusée répond en JSON brut'
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-30T15:00:46Z'
+updated_date: '2026-12-30T15:15:30Z'
+field_updated_at:
+  status: '2026-12-30T15:15:30.409Z'
 labels:
   - idee-coeur
 dependencies: []
 workflow_history:
   - at: '2026-12-30T15:05:30Z'
     status: Backlog
+  - at: '2026-12-30T15:15:30Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description

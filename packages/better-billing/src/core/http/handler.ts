@@ -33,6 +33,8 @@ export interface OpenedOperation {
     | undefined
   /** Ce que le registre en montre ; une page n'est pas une fonction. */
   readonly listing?: Omit<PublishedRoute, 'method' | 'operation' | 'path'> | undefined
+  /** La page de refus d'une page gardée qui en déclare une. */
+  readonly refused?: ((status: 401 | 404, rest: string) => Promise<Response>) | undefined
   readonly route: Route
   /** `accepted` est appelé quand l'entrée de l'appelant a passé son schéma. */
   readonly run: (
@@ -204,6 +206,26 @@ export const httpHandler = (
     }
   }
 
+  /** Un navigateur qui demande une page voit celle du plugin ; les autres, du JSON. */
+  const denied = async (
+    request: Request,
+    found: Found | undefined,
+    status: 401 | 404,
+    json: Response,
+  ): Promise<Response> => {
+    const wantsPage =
+      request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html')
+    if (!(wantsPage && found?.refused)) {
+      return json
+    }
+    try {
+      return await found.refused(status, found.rest)
+    } catch (error) {
+      console.error('better-billing: refusal page failed', { error })
+      return json
+    }
+  }
+
   const handle: HttpHandler = async (request, { caller, metadata }) => {
     const url = new URL(request.url)
     const found = find(request.method, url.pathname)
@@ -224,7 +246,8 @@ export const httpHandler = (
     }
     const token = tokenOf(found, request)
     if (!(token || found?.anyone || isRef(caller))) {
-      return failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
+      const json = failure(401, 'UNAUTHENTICATED', 'UNAUTHENTICATED: no caller')
+      return await denied(request, found, 401, json)
     }
     if (!found) {
       return notFound()
@@ -242,7 +265,8 @@ export const httpHandler = (
       })
       return result instanceof Response ? result : reply(200, result)
     } catch (error) {
-      return answerTo(error, accepted, route.operation)
+      const json = answerTo(error, accepted, route.operation)
+      return error instanceof AccessError ? await denied(request, found, 404, json) : json
     }
   }
 

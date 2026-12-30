@@ -81,3 +81,53 @@ describe('a page served on request', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('a page that is refused', () => {
+  const guarded = definePlugin(api.define([get, cancel]), {
+    queries: { getOrder: { access: { action: 'shop.read' }, handler: () => 'order one' } },
+    commands: { cancel: { access: { action: 'shop.cancel' }, handler: () => null } },
+    pages: {
+      app: {
+        action: 'shop.open',
+        path: '*',
+        refused: (ctx, { rest, status }) => ({
+          body: `refused|${status}|${rest}|${ctx.mount.path}`,
+          contentType: 'text/html',
+        }),
+        serve: app,
+      },
+    },
+  })
+  const billing = createBilling({
+    authorize: ({ caller }) => caller.id === 'awa',
+    plugins: [guarded],
+  })
+  const ask = (caller: typeof awa | null, accept: string, method = 'GET') =>
+    billing.$handler(
+      new Request(`${SITE}/api/billing/shop/orders`, {
+        headers: { accept, origin: SITE },
+        method,
+      }),
+      { caller },
+    )
+
+  it.each([
+    [zoe, 404],
+    [null, 401],
+  ])('shows the page of the plugin to a browser (%o)', async (caller, status) => {
+    const response = await ask(caller, 'text/html,*/*')
+
+    expect(response.status).toBe(status)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    await expect(response.text()).resolves.toBe(`refused|${status}|orders|/api/billing/shop`)
+  })
+
+  it.each([
+    ['application/json', 'GET'],
+    ['text/html', 'POST'],
+  ])('keeps the JSON answer for %s %s', async (accept, method) => {
+    const response = await ask(zoe, accept, method)
+
+    expect(response.headers.get('content-type')).toBe('application/json')
+  })
+})

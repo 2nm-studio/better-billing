@@ -37,6 +37,11 @@ export interface ServedRequest extends PageRequest {
  * Une page est gardée par une action, ou publique. Publique, elle est servie à
  * n'importe qui : elle ne doit rien contenir de privé.
  */
+/** Ce qu'on refuse : personne n'est connecté, ou la politique dit non. */
+export interface PageRefusal extends PageRequest {
+  readonly status: 401 | 404
+}
+
 export type PageDefinition = {
   /** Sous l'adresse du plugin ; le nom de la page si absent, vide pour la racine, `*` à la fin pour tout ce qui suit. */
   readonly path?: string | undefined
@@ -46,17 +51,38 @@ export type PageDefinition = {
           /** L'action que la politique doit couvrir. */
           readonly action: string
           readonly public?: never
+          readonly refused?: Refused | undefined
         }
-      | { readonly action?: never; readonly public: true }
+      | { readonly action?: never; readonly public: true; readonly refused?: never }
     ) & { readonly respond: (request: PageRequest) => PageResponse; readonly serve?: never })
   | {
       /** Toujours gardée : elle agit au nom de l'appelant. */
       readonly action: string
       readonly public?: never
+      /** Ce qu'un navigateur voit quand la page lui est refusée ; du JSON sinon. */
+      readonly refused?: Refused | undefined
       readonly respond?: never
       /** Répond à `GET` et à `POST`. */
       readonly serve: (request: ServedRequest) => Promise<Response>
     }
 )
 
+/**
+ * Forme stockée, comme un traitement : `definePlugin` donne au contexte son type.
+ * Le cœur l'appelle avec `Reflect.apply`.
+ */
+export type Refused = (context: never, refusal: PageRefusal) => PageResponse | Promise<PageResponse>
+
 export type Pages = Readonly<Record<string, PageDefinition>>
+
+/** Le contexte de `refused` : celui d'une lecture du plugin. */
+export type TypedPages<Ctx> = Readonly<
+  Record<
+    string,
+    {
+      readonly refused?:
+        | ((context: Ctx, refusal: PageRefusal) => PageResponse | Promise<PageResponse>)
+        | undefined
+    }
+  >
+>

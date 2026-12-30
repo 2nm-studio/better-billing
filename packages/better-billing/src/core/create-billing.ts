@@ -259,7 +259,9 @@ const openedPages = (
   {
     request,
     served,
+    contextOf,
   }: {
+    readonly contextOf: (plugin: string) => unknown
     readonly request: (rest: string) => PageRequest
     readonly served: (caller: Ref, metadata: Metadata | undefined) => ServedBilling
   },
@@ -292,7 +294,19 @@ const openedPages = (
           }
           return answerPage(page.respond(request(String(input ?? ''))))
         })
+      const { refused } = page
       const opened = {
+        refused:
+          refused &&
+          (async (status: 401 | 404, rest: string) => {
+            const drawn: PageResponse = await Reflect.apply(refused, undefined, [
+              contextOf(id),
+              { ...request(rest), status },
+            ])
+            const answered = answerPage(drawn)
+            answered.headers.set('x-content-type-options', 'nosniff')
+            return new Response(answered.body, { headers: answered.headers, status })
+          }),
         anyone: page.public
           ? async (input: unknown, accepted: () => void, metadata?: Metadata) =>
               await serve(input, null, accepted, metadata)
@@ -1143,6 +1157,7 @@ export function createBilling(
       plugins,
       guard,
       {
+        contextOf: (id) => contexts.get(id)?.().query,
         request: (rest) => ({ basePath, registry: finished, rest }),
         served: (caller, metadata) => servedBy($as(caller, { metadata })),
       },
