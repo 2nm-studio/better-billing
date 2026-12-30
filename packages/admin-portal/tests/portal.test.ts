@@ -232,9 +232,9 @@ describe('the admin portal', () => {
       Clé: 'users',
       'Nom anglais': 'Active users',
       Nom: 'Utilisateurs',
-      Type: 'Activation',
+      Type: 'Oui ou non',
     })
-    await added({ Clé: 'export', Nom: 'Export comptable', Type: 'Activation' })
+    await added({ Clé: 'export', Nom: 'Export comptable', Type: 'Oui ou non' })
 
     await expect(billing.catalog.getProduct({ key: 'payroll' })).resolves.toMatchObject({
       features: expect.arrayContaining([

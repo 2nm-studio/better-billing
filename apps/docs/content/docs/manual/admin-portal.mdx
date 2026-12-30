@@ -64,6 +64,17 @@ authorize: async ({ caller }) => await isStaff(caller.id),
 
 Chaque geste passe de nouveau par `authorize`, et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
 
+## Les fonctionnalités d’un produit
+
+| Dans le portail | Dans le code | Exemple |
+| --- | --- | --- |
+| Oui ou non | `boolean` | export comptable inclus, ou pas |
+| Maximum en même temps | `capacity` | 10 utilisateurs ; un départ libère une place |
+| Quota qui se dépense | `consumable` | 500 bulletins par mois |
+| Réglage | `value` | historique gardé 12 mois |
+
+La fiche du produit les liste avec « + Ajouter » : on choisit d’abord ce qu’on vend, puis le nom et, s’il y en a une, l’unité. La clé est remplie d’après le nom, sous « Plus d’options ».
+
 ## Accès refusé et retour
 
 ```ts

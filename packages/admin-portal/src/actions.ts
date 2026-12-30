@@ -58,10 +58,10 @@ const METHODS: Readonly<Record<string, string>> = {
   Virement: 'bank',
 }
 const FEATURE: Readonly<Record<string, string>> = {
-  Activation: 'boolean',
-  Capacité: 'capacity',
-  Consommable: 'consumable',
-  Valeur: 'value',
+  'Oui ou non': 'boolean',
+  'Maximum en même temps': 'capacity',
+  'Quota qui se dépense': 'consumable',
+  Réglage: 'value',
 }
 
 const discountOf = (from: Readonly<Record<string, unknown>>, currency: string) => {

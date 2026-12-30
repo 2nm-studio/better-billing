@@ -5,10 +5,10 @@ import { keyOf, read, readAll } from '../context.js'
 
 const PRODUCT_STATE = { archived: 'Archivé', draft: 'Brouillon', published: 'Publié' } as const
 const FEATURE_TYPE: Readonly<Record<string, string>> = {
-  boolean: 'Activation',
-  capacity: 'Capacité',
-  consumable: 'Consommable',
-  value: 'Valeur',
+  boolean: 'Oui ou non',
+  capacity: 'Maximum en même temps',
+  consumable: 'Quota qui se dépense',
+  value: 'Réglage',
 }
 const RUN_STATE = { done: 'Terminé', running: 'En cours', stopped: 'Arrêté' } as const
 const STEP_STATE = {

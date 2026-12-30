@@ -49,3 +49,12 @@
 .rights-name{font-size:14px;color:var(--fg);font-weight:550;overflow-wrap:anywhere}
 .rights-name em{font-style:normal;font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
 .rights-editor .reset-pick{grid-column:2 / -1}
+.entitlements .feature-list{list-style:none;margin:0;padding:0}
+.entitlements .feature-list li{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--border)}
+.entitlements .feature-list li:last-child{border-bottom:0}
+.entitlements .feature-list .feature-name{display:grid;flex:1 1 0}
+.entitlements .feature-list small{color:var(--muted);font-size:13px;font-weight:400}
+.type-mark{display:inline-flex;flex:none;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--soft);color:var(--ink)}
+.type-mark svg{width:16px;height:16px}
+.entitlements .feature-list .feature-name small{background:none;padding:0}
+.box .entitlements .feature-list li .feature-name small{margin:0;padding:0;background:none;justify-self:start}

@@ -41,7 +41,7 @@ export function ProductForm({close}:{close:()=>void}){
   if(step===1){
    const keys=new Set<string>()
    for(const [i,f] of features.entries()){
-    if(!f.Clé||!f.Type)return setError('Indiquez la clé et le type de la fonctionnalité n° '+(i+1)+'.')
+    if(!f.Clé||!f.Type)return setError('Choisissez un type et donnez un nom à la fonctionnalité n° '+(i+1)+'.')
     if(keys.has(f.Clé))return setError('La clé « '+f.Clé+' » est utilisée plusieurs fois.')
     keys.add(f.Clé)
    }
@@ -51,9 +51,11 @@ export function ProductForm({close}:{close:()=>void}){
  }
  async function create(){
   const result=await execute('createProduct',9,{},info,[],crypto.randomUUID())
-  for(const f of features)await execute('addFeature',9,result.row!,f,[],crypto.randomUUID())
+  // Chaque ajout relit les lignes : on ouvre la dernière lue, pas celle d’avant.
+  let last=result
+  for(const f of features)last=await execute('addFeature',9,result.row!,f,[],crypto.randomUUID())
   close()
-  go(result.target,result.row)
+  go(last.target,last.row)
  }
  const footer=<>{error&&<p role="alert" className="error">{t(error)}</p>}
  <footer data-od-id="product-actions">

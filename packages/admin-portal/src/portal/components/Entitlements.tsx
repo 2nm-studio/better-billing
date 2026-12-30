@@ -1,3 +1,5 @@
+import {Button} from './ui/button'
+import {Gauge,Plus,SlidersHorizontal,ToggleRight,Users} from 'lucide-react'
 import {Label} from '@/components/ui/label'
 import {Input} from '@/components/ui/input'
 import {Checkbox} from '@/components/ui/checkbox'
@@ -8,10 +10,10 @@ import {trialRows,trialModes} from '../data/rights'
 import './entitlements.css'
 
 export const featureTypes=[
-  {type:'Activation',id:'activation',hint:'Accès ouvert ou fermé'},
-  {type:'Capacité',id:'capacite',hint:'Maximum utilisable en même temps'},
-  {type:'Consommable',id:'consommable',hint:'Quantité consommée sur la période'},
-  {type:'Valeur',id:'valeur',hint:'Réglage fixé par le plan'},
+  {type:'Oui ou non',id:'activation',hint:'Export comptable : inclus, ou pas.'},
+  {type:'Maximum en même temps',id:'capacite',hint:'10 utilisateurs. Un départ libère une place.'},
+  {type:'Quota qui se dépense',id:'consommable',hint:'500 bulletins par mois. Chaque bulletin en retire un.'},
+  {type:'Réglage',id:'valeur',hint:'Historique gardé 12 mois. Rien ne se décompte.'},
 ]
 
 const resets=['Jour','Semaine','Mois','Année']
@@ -43,8 +45,8 @@ export function rightsOf(r:Row,i:number):Row[]{
 function shown(f:Row|undefined,line?:Line){
   if(!line||line.value===''||line.value==null)return '—'
   const v=line.value
-  if(f?.Type==='Activation')return t('oui')
-  if(f?.Type==='Valeur')return `« ${v} »`
+  if(f?.Type==='Oui ou non')return t('oui')
+  if(f?.Type==='Réglage')return `« ${v} »`
   if(typeof v==='number')return `${num(v)}${f?.Unité?' '+f.Unité:''}`
   return String(v)
 }
@@ -68,23 +70,24 @@ function keysOf(key:string,lines?:Map<string,Line>){
   return [...catalog,...[...(lines?.keys()||[])].filter(k=>!catalog.includes(k))]
 }
 
-export function CatalogFeatures({features,edit}:{features:Row[],edit?:(f:Row)=>ReactNode}){
+const typeIcons:Record<string,typeof Users>={activation:ToggleRight,capacite:Users,consommable:Gauge,valeur:SlidersHorizontal}
+
+export function TypeIcon({type}:{type:string}){
+  const id=featureTypes.find(x=>x.type===type)?.id
+  const Icon=typeIcons[id||'']||SlidersHorizontal
+  return <span className="type-mark"><Icon aria-hidden="true"/></span>
+}
+
+// Une seule liste : chaque fonctionnalité dit elle-même ce qu'elle est.
+export function CatalogFeatures({features,edit,add}:{features:Row[],edit?:(f:Row)=>ReactNode,add?:()=>void}){
   return <div className="entitlements" data-od-id="product-features">
-    <div className="group-head"><h3>{t('Fonctionnalités du produit')}</h3><span className="count">{plural(features.length,'fonctionnalité','fonctionnalités')}</span></div>
+    <div className="group-head"><h3>{t('Fonctionnalités')}</h3>{add&&<Button type="button" variant="ghost" size="portal" className="secondary" onClick={add}><Plus aria-hidden="true"/>{t('Ajouter')}</Button>}</div>
     {!features.length&&<p className="inline-empty">{t('Aucune fonctionnalité. Le catalogue ne porte pas de quantité : elle se définit sur chaque plan.')}</p>}
-    {featureTypes.map(({type,id,hint})=>{
-      const list=features.filter(f=>f.Type===type)
-      if(!list.length)return null
-      return <section key={type} className="feature-group" data-od-id={'features-'+id}>
-        <div className="group-head"><h3>{t(type)}</h3><p>{t(hint)}</p></div>
-        <ul>{list.map(f=><li key={f.Clé} data-od-id={'feature-'+f.Clé}>
-          <span className="feature-name">{featureName(f)}</span>
-          {f.Nom && f.Nom!==f.Clé && <code>{f.Clé}</code>}
-          {f.Unité&&<span className="unit">{t('Unité')} : {f.Unité}</span>}
-        
-          {edit?.(f)}</li>)}</ul>
-      </section>
-    })}
+    <ul className="feature-list">{features.map(f=><li key={f.Clé} data-od-id={'feature-'+f.Clé}>
+      <TypeIcon type={f.Type}/>
+      <span className="feature-name">{featureName(f)}{f.Unité&&<small>{t('compté en')} : {f.Unité}</small>}</span>
+      <span className="feature-type">{t(f.Type)}</span>
+      {edit?.(f)}</li>)}</ul>
   </div>
 }
 
@@ -184,8 +187,8 @@ export function CancelChoice({r}:{r:Row}){
   </div>
 }
 
-const defaultLine=(f:Row):Line&{on:boolean}=>({on:false,value:f.Type==='Activation'?true:f.Type==='Valeur'?'':1,reset:f.Type==='Consommable'?'Mois':undefined})
-const typed=(f:Row,v:any)=>f.Type==='Activation'?true:f.Type==='Valeur'?String(v):Number(v)
+const defaultLine=(f:Row):Line&{on:boolean}=>({on:false,value:f.Type==='Oui ou non'?true:f.Type==='Réglage'?'':1,reset:f.Type==='Quota qui se dépense'?'Mois':undefined})
+const typed=(f:Row,v:any)=>f.Type==='Oui ou non'?true:f.Type==='Réglage'?String(v):Number(v)
 
 // Éditeur des droits d'un plan (création et nouvelle version) : par produit, chaque fonctionnalité est incluse ou non, puis valorisée. Ajoute l'essai et le plan de repli.
 export function RightsEditor({initial,trial,repli,step,offer=false}:{offer?:boolean,step:number,initial:Row[],trial?:Row,repli?:string}){
@@ -205,7 +208,7 @@ export function RightsEditor({initial,trial,repli,step,offer=false}:{offer?:bool
   for(const key of chosen){
     rowsOut.push({Clé:key})
     for(const f of featuresOf(key)){const l=lines[lineKey(key,f.Clé)];if(!l?.on)continue
-      rowsOut.push({Clé:key,Fonctionnalité:f.Clé,Valeur:typed(f,l.value),...(f.Type==='Consommable'&&l.reset?{'Remise à zéro':l.reset}:{})})}
+      rowsOut.push({Clé:key,Fonctionnalité:f.Clé,Valeur:typed(f,l.value),...(f.Type==='Quota qui se dépense'&&l.reset?{'Remise à zéro':l.reset}:{})})}
   }
   const diffOut:Row[]=[]
   for(const key of chosen)for(const f of featuresOf(key)){const m=modes[lineKey(key,f.Clé)];if(!m||m.mode==='comme le plan')continue
@@ -232,8 +235,8 @@ export function RightsEditor({initial,trial,repli,step,offer=false}:{offer?:bool
           <Label className="incl"><Checkbox checked={!!l.on} onCheckedChange={checked=>patchLine(key,f,{on:checked})}/>
             <span className="rights-name">{featureName(f)}<em>{t(f.Type)}{f.Unité?' · '+f.Unité:''}</em></span>
           </Label>
-          {l.on&&f.Type!=='Activation'&&<Label className="line-value">{f.Type==='Valeur'?'Valeur':'Quantité'}<Input required type={f.Type==='Valeur'?'text':'number'} min={f.Type==='Valeur'?undefined:0} aria-label={featureName(f)} value={l.value} onChange={e=>patchLine(key,f,{value:e.target.value})}/></Label>}
-          {l.on&&f.Type==='Consommable'&&<Label className="reset-pick">{t('Remise à zéro')}<NativeSelect value={l.reset} onChange={e=>patchLine(key,f,{reset:e.target.value})}>{resets.map(x=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect></Label>}
+          {l.on&&f.Type!=='Oui ou non'&&<Label className="line-value">{f.Type==='Réglage'?'Réglage':'Quantité'}<Input required type={f.Type==='Réglage'?'text':'number'} min={f.Type==='Réglage'?undefined:0} aria-label={featureName(f)} value={l.value} onChange={e=>patchLine(key,f,{value:e.target.value})}/></Label>}
+          {l.on&&f.Type==='Quota qui se dépense'&&<Label className="reset-pick">{t('Remise à zéro')}<NativeSelect value={l.reset} onChange={e=>patchLine(key,f,{reset:e.target.value})}>{resets.map(x=><NativeSelectOption key={x} value={x}>{t(x)}</NativeSelectOption>)}</NativeSelect></Label>}
         </div>})}
     </fieldset>)}
     </section>
@@ -248,11 +251,11 @@ export function RightsEditor({initial,trial,repli,step,offer=false}:{offer?:bool
         </div>
         <p className="hint">{t('Chaque ligne reprend le plan. Ne saisissez que les différences.')}</p>
         {chosen.flatMap(key=>featuresOf(key).map(f=>{const m=modes[lineKey(key,f.Clé)]??{mode:'comme le plan',value:defaultLine(f).value}
-          const opts=f.Type==='Activation'?['comme le plan','retirée']:trialModes
+          const opts=f.Type==='Oui ou non'?['comme le plan','retirée']:trialModes
           return <div key={key+f.Clé} className="rights-line trial">
             <span className="rights-name">{productOf(key)?.Nom} · {featureName(f)}</span>
             <NativeSelect aria-label={t('Ligne d’essai')} value={m.mode} onChange={e=>patchMode(key,f,{mode:e.target.value})}>{opts.map(o=><NativeSelectOption key={o} value={o}>{t(o)}</NativeSelectOption>)}</NativeSelect>
-            {m.mode==='autre valeur'&&<Input type={f.Type==='Valeur'?'text':'number'} min={f.Type==='Valeur'?undefined:0} aria-label={t('Valeur d’essai')} value={m.value} onChange={e=>patchMode(key,f,{value:e.target.value})}/>}
+            {m.mode==='autre valeur'&&<Input type={f.Type==='Réglage'?'text':'number'} min={f.Type==='Réglage'?undefined:0} aria-label={t('Valeur d’essai')} value={m.value} onChange={e=>patchMode(key,f,{value:e.target.value})}/>}
           </div>}))}
       </>}
     </fieldset>

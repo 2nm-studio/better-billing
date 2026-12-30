@@ -2,8 +2,7 @@ import {useState,type ReactNode} from 'react'
 import {acceptsUnit,slug} from '../lib/catalogFields'
 import {Input} from './ui/input'
 import {Label} from './ui/label'
-import {NativeSelect,NativeSelectOption} from './ui/native-select'
-import {featureTypes} from './Entitlements'
+import {featureTypes,TypeIcon} from './Entitlements'
 import {t} from '../data/model'
 import './feature-fields.css'
 
@@ -15,18 +14,27 @@ const named=(f:Feature,Nom:string):Feature=>({...f,Nom,Clé:f.cléSaisie?f.Clé:
 const rekeyed=(f:Feature,typed:string):Feature=>{const Clé=slug(typed);return {...f,Clé:Clé||slug(f.Nom),cléSaisie:!!Clé&&f.cléSaisie}}
 
 export function FeatureFields({value:f,onChange,legend,action,id,locked=false}:{value:Feature,onChange:(f:Feature)=>void,legend:string,action?:ReactNode,id:string,locked?:boolean}){
- const hint=featureTypes.find(x=>x.type===f.Type)?.hint
  return <fieldset className="feature-set" data-od-id={'feature-'+id}>
   <legend>{legend}</legend>
   {action}
-  <Label className="wide">{t('Type')} *<NativeSelect name="Type" required disabled={locked} value={f.Type} onChange={e=>onChange({...f,Type:e.target.value,Unité:acceptsUnit(e.target.value)?f.Unité:''})}>
-   <NativeSelectOption value="" disabled>{t('Choisir un type')}</NativeSelectOption>
-   {featureTypes.map(x=><NativeSelectOption key={x.id} value={x.type}>{t(x.type)}</NativeSelectOption>)}
-  </NativeSelect>{hint&&<small>{t(hint)}</small>}</Label>
-  <Label>{t('Nom')}<Input name="Nom" value={f.Nom} onChange={e=>onChange(named(f,e.target.value))}/></Label>
-  <Label>{t('Nom anglais')}<Input name="Nom anglais" placeholder={f.Nom} value={f['Nom anglais']} onChange={e=>onChange({...f,'Nom anglais':e.target.value})}/></Label>
-  <Label className={acceptsUnit(f.Type)?undefined:'wide'}>{t('Clé')} *<Input name="Clé" required disabled={locked} value={f.Clé} onChange={e=>onChange({...f,Clé:e.target.value,cléSaisie:true})} onBlur={e=>onChange(rekeyed(f,e.target.value))}/></Label>
-  {acceptsUnit(f.Type)&&<Label>{t('Unité')}<Input name="Unité" value={f.Unité} onChange={e=>onChange({...f,Unité:e.target.value})}/></Label>}
+  {locked
+   ?<p className="wide feature-kind"><TypeIcon type={f.Type}/>{t(f.Type)}</p>
+   :<div className="wide type-cards" role="radiogroup" aria-label={t('Que voulez-vous vendre ?')}>
+    <span className="question">{t('Que voulez-vous vendre ?')}</span>
+    {featureTypes.map(x=><label key={x.id} className="type-card">
+     <input type="radio" required name={id==='add'?'Type':'type-'+id} value={x.type} checked={f.Type===x.type} onChange={()=>onChange({...f,Type:x.type,Unité:acceptsUnit(x.type)?f.Unité:''})}/>
+     <TypeIcon type={x.type}/>
+     <span><b>{t(x.type)}</b><small>{t(x.hint)}</small></span>
+    </label>)}
+   </div>}
+  <Label className={acceptsUnit(f.Type)?undefined:'wide'}>{t('Nom')}<Input name="Nom" value={f.Nom} onChange={e=>onChange(named(f,e.target.value))}/></Label>
+  {acceptsUnit(f.Type)&&<Label>{t('Compté en')}<Input name="Unité" placeholder={t('bulletin, personne, Go…')} value={f.Unité} onChange={e=>onChange({...f,Unité:e.target.value})}/></Label>}
+  {/* Un champ replié et vide s'ouvre au lieu de bloquer l'envoi sans rien dire. */}
+  <details className="wide more" open={locked||undefined} onInvalidCapture={e=>{e.currentTarget.open=true}}>
+   <summary>{t('Plus d’options')}</summary>
+   <Label>{t('Nom anglais')}<Input name="Nom anglais" placeholder={f.Nom} value={f['Nom anglais']} onChange={e=>onChange({...f,'Nom anglais':e.target.value})}/></Label>
+   <Label>{t('Clé')} *<Input name="Clé" required disabled={locked} value={f.Clé} onChange={e=>onChange({...f,Clé:e.target.value,cléSaisie:true})} onBlur={e=>onChange(rekeyed(f,e.target.value))}/></Label>
+  </details>
  </fieldset>
 }
 
