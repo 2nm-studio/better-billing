@@ -75,6 +75,8 @@ Depuis le navigateur ou avec `billing.$as`, `authorize` décide qui crée : acti
 
 Le jeton n'est rendu qu'une fois : la base n'en garde que l'empreinte. `billing.checkout.cancelSession({ sessionId })` ferme la session.
 
+Lien perdu ou qui a circulé : `billing.checkout.renewSession({ sessionId })` rend une nouvelle adresse pour la même session, avec ses paiements et ses reçus. L'ancienne cesse de répondre. Une session annulée ou expirée est refusée (`SESSION_CLOSED`). Action demandée à `authorize` : `checkout.renew`.
+
 ## Payer en plusieurs fois
 ```ts
 // Montant libre, au moins 10 000 à chaque fois.

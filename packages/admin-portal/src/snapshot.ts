@@ -8,6 +8,7 @@ import { directoryOf, namesFrom } from './rows/directory.js'
 import {
   adjustmentsOf,
   invoicesOf,
+  methodsOf,
   paymentsOf,
   quotesOf,
   refundsOf,
@@ -63,6 +64,7 @@ export const snapshotOf = async (settings: Settings) => {
       paymentsOf(reading, numbers),
       adjustmentsOf(reading, byId),
       sessionsOf(reading, numbers),
+      methodsOf(reading),
     ]),
     Promise.all([productsOf(reading), offersOf(reading), subscriptionsOf(reading, plans)]),
     Promise.all([
@@ -76,7 +78,7 @@ export const snapshotOf = async (settings: Settings) => {
       people.map(({ ref }) => ref),
     ),
   ])
-  const [devis, encaissements, remboursements, paiements, corrections, liens] = ledger
+  const [devis, encaissements, remboursements, paiements, corrections, liens, moyens] = ledger
   const [catalogue, offres, abonnements] = commerce
   const [workflows, parcours, journal, messages] = operations
   // Un paiement déjà encaissé ne se rattache pas une seconde fois.
@@ -94,6 +96,7 @@ export const snapshotOf = async (settings: Settings) => {
     journal,
     liens,
     messages,
+    moyens,
     offres,
     paiements: paiements.map((row) => ({
       ...row,

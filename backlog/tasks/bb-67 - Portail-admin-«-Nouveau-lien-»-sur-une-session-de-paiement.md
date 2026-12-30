@@ -1,15 +1,21 @@
 ---
 id: BB-67
 title: 'Portail admin : « Nouveau lien » sur une session de paiement'
-status: Backlog
+status: Done
 assignee: []
 created_date: '2026-12-29T05:40:38Z'
+updated_date: '2026-12-30T14:07:33Z'
+field_updated_at:
+  status: '2026-12-30T14:07:33.477Z'
 labels: []
 dependencies: []
 ordinal: 88000
 workflow_history:
   - at: '2026-12-29T05:40:38Z'
     status: Backlog
+  - at: '2026-12-30T14:07:33Z'
+    from: Backlog
+    status: Done
 ---
 
 ## Description

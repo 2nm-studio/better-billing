@@ -22,7 +22,7 @@ import {FeatureEditor} from './components/FeatureEditor'
 import {CatalogFeatures,ProductRights,TrialBlock,SubscriptionNotice,rightsOf,withoutRights} from './components/Entitlements'
 import './tokens.css'
 import './portal.css'
-const icons=[LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Undo2,Link2,Send,Route]
+const icons=[LayoutDashboard,Users,FileText,Files,FileMinus,Wallet,CreditCard,Link2,Radio,Package,Layers,Tag,Repeat,ShieldCheck,Armchair,ChartNoAxesColumn,Workflow,Route,History,Undo2,Link2,Send,Route,Wallet]
 function App(){
 const [hash,H]=useState(location.hash),[dark,D]=useState(host.theme==='Nuit'),[top,T]=useState(host.layout==='Bandeau'),[menu,M]=useState(false),[action,X]=useState(''),[line,R]=useState<{i:number,r:any}>(),[tick,U]=useState(0)
 useEffect(()=>{window.addEventListener('ready',()=>U(x=>x+1));window.addEventListener('row-action',(e:any)=>{R({i:e.detail.i,r:e.detail.r});X(e.detail.a)});window.onhashchange=()=>{H(location.hash);M(false);X('');R(undefined);window.scrollTo(0,0)}},[])

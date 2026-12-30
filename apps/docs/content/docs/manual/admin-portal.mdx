@@ -74,6 +74,12 @@ Avec le plugin [webhooks](./webhooks), le menu a un groupe **Webhooks** :
 
 « Destinations » et « Envois » n'apparaissent que si `webhooks` a des événements à envoyer (`sends`). Le secret de signature reste dans votre application. Il faut `webhooks.read` pour voir, `webhooks.manage` pour changer une destination.
 
+## Liens et moyens de paiement
+
+Dans **Sessions Checkout**, « Nouveau lien » remplace le lien d’une session et l’affiche à copier ; « Annuler le lien » la ferme.
+
+**Moyens de paiement** liste ce que vos prestataires proposent au payeur : catégorie, prestataire, devises et montants. L’écran demande `payments.listMethods` ; sans ce droit, il disparaît du menu.
+
 ## À savoir
 - Les écrans sont en français.
 - Chaque liste est chargée en entier par le navigateur : au-delà de quelques milliers de lignes, l’ouverture ralentit.

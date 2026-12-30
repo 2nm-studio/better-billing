@@ -347,3 +347,58 @@ export const sessionsOf = async (
     _: { id: one.sessionId },
   }))
 }
+
+const FAMILY = { bank: 'Banque', card: 'Carte', cash: 'Espèces', mobile_money: 'Mobile money' }
+
+const listedMethod = z.object({
+  badge: z.string().optional(),
+  country: z.string().optional(),
+  currencies: z.array(z.string()).nullable(),
+  excludedCurrencies: z.array(z.string()).optional(),
+  family: z.enum(['bank', 'card', 'cash', 'mobile_money']).optional(),
+  label: z.string(),
+  logo: z.string().optional(),
+  maxMinor: z.number().optional(),
+  method: z.string().optional(),
+  minMinor: z.number().optional(),
+  provider: z.string(),
+})
+
+const devises = ({ currencies, excludedCurrencies }: z.output<typeof listedMethod>): string => {
+  if (currencies) {
+    return currencies.join(', ')
+  }
+  return excludedCurrencies ? `Toutes sauf ${excludedCurrencies.join(', ')}` : 'Toutes'
+}
+
+/** Les limites sont dans la plus petite unité : on ne les écrit qu'avec une seule devise. */
+const limites = ({ currencies, maxMinor, minMinor }: z.output<typeof listedMethod>) => {
+  const [currency, other] = currencies ?? []
+  if (!(currency && !other && (minMinor ?? maxMinor))) {
+    return
+  }
+  const written = (amount: number) => major(amount, currency).toLocaleString('fr-FR')
+  return [
+    minMinor && `dès ${written(minMinor)}`,
+    maxMinor && `jusqu’à ${written(maxMinor)}`,
+    currency,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+export const methodsOf = async (reading: Reading): Promise<readonly Row[]> => {
+  const found = await read(reading, 'payments.listMethods', {}, z.array(listedMethod))
+  return (found ?? []).map((one) => {
+    const amounts = limites(one)
+    return {
+      Nom: one.badge ? `${one.label} · ${one.badge}` : one.label,
+      ...(one.family && { Catégorie: FAMILY[one.family] }),
+      Devises: devises(one),
+      ...(amounts && { Montants: amounts }),
+      ...(one.country && { Pays: one.country }),
+      Prestataire: one.provider,
+      _: { family: one.family, id: `${one.provider}/${one.method ?? ''}`, logo: one.logo },
+    }
+  })
+}

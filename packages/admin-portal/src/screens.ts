@@ -32,6 +32,7 @@ export const SCREEN_READS: Readonly<Record<string, string>> = {
   factures: 'invoicing.list',
   journal: 'auditor.list',
   messages: 'webhooks.listCalls',
+  moyens: 'payments.listMethods',
   paiements: 'payments.list',
   parcours: 'workflows.listRuns',
   remboursements: 'invoicing.listRefunds',

@@ -490,3 +490,27 @@ it('gives a new payment link from the list, to copy', async () => {
   expect(url).toContain('/api/billing/checkout/')
   expect(url).not.toBe(made.url)
 })
+
+it('lists every way of paying that is set up', async () => {
+  const kit = await testBilling({
+    authorize: () => true,
+    publicUrl: SITE,
+    plugins: [
+      branding({ brand: { name: 'Akwa' } }),
+      directory({}),
+      payments({ providers: [manualProvider()] }),
+      adminPortal(),
+    ],
+  })
+  closers.push(kit.close)
+
+  const found = await kit.billing.$handler(
+    new Request(`${SITE}/api/billing/admin`, { headers: { 'x-admin-data': 'snapshot' } }),
+    { caller: staff },
+  )
+  const { rows } = (await found.json()) as { rows: { moyens: object[] } }
+
+  expect(rows.moyens).toMatchObject([
+    { Catégorie: 'Banque', Devises: 'Toutes', Nom: 'Virement', Prestataire: 'manual' },
+  ])
+})
