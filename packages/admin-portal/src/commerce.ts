@@ -220,6 +220,10 @@ export const COMMERCE: Readonly<Record<string, Gesture>> = {
     await acting.call('checkout.cancelSession', { sessionId: rowId(request) })
     return { screen: 'liens' }
   },
+  renewSession: async (acting, request) =>
+    z
+      .object({ url: z.string() })
+      .parse(await acting.call('checkout.renewSession', { sessionId: rowId(request) })),
   changePlan: async (acting, request) => {
     const quantity = numberOf(request.values.Quantité)
     await acting.call('subscriptions.changePlan', {

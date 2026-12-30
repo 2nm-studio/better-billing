@@ -48,6 +48,7 @@ export const PERMISSIONS: readonly string[] = [
   'catalog.updateProduct',
   'checkout.cancelSession',
   'checkout.createHostedSession',
+  'checkout.renewSession',
   'entitlements.assignSeat',
   'entitlements.claimOverage',
   'entitlements.confirm',

@@ -199,6 +199,41 @@ describe('paying from a link', () => {
     })
   })
 
+  it('gives a new link on the same session, and the old one stops answering', async () => {
+    const { billing } = await start()
+    const first = await openOrder(billing, direct)
+    await billing.checkout.pay(wire(first.sessionId, 30_000))
+
+    const renewed = await billing.checkout.renewSession({ sessionId: first.sessionId })
+    const token = renewed.url.slice(`${URL_BASE}/`.length)
+
+    expect(renewed.url).toBe(`${URL_BASE}/${token}`)
+    expect(token).not.toBe(first.token)
+    await expect(billing.checkout.resolve({ token: first.token })).resolves.toBeNull()
+    await expect(billing.checkout.resolve({ token })).resolves.toStrictEqual({
+      sessionId: first.sessionId,
+    })
+    await expect(billing.checkout.get({ sessionId: first.sessionId })).resolves.toMatchObject({
+      pendingMinor: 30_000,
+    })
+  })
+
+  it('renews no link that is cancelled or past its date', async () => {
+    const { billing, clock } = await start()
+    const old = await openOrder(billing, { ...direct, expiresInDays: 1 })
+    const dropped = await openOrder(billing, direct)
+    await billing.checkout.cancelSession({ sessionId: dropped.sessionId })
+    clock.set('2027-01-17T08:00:00.000Z')
+
+    await Promise.all(
+      [old, dropped].map(async ({ sessionId }) => {
+        await expect(billing.checkout.renewSession({ sessionId })).rejects.toMatchObject({
+          code: 'SESSION_CLOSED',
+        })
+      }),
+    )
+  })
+
   it('gives nothing to a caller who only claims to be a session', async () => {
     const { billing } = await start()
     const mine = await openOrder(billing, direct)

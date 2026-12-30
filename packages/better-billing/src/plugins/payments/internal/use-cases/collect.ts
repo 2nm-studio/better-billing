@@ -1,7 +1,12 @@
 /** Les boutons du portail : lus dans la fiche de chaque prestataire. */
 import type { Context } from '../../../../core/index.js'
 import { BillingError } from '../../../../core/index.js'
-import type { AskedOptions, ProviderDetails, startAttempt } from '../../contract/index.js'
+import type {
+  AskedOptions,
+  DeclaredMethod,
+  ProviderDetails,
+  startAttempt,
+} from '../../contract/index.js'
 import { providerDetails } from '../../contract/index.js'
 import { assertCurrency } from '../domain/payment.js'
 import { moveAttempt } from './move-attempt.js'
@@ -40,6 +45,31 @@ export const listOptions = (providers: readonly Declared[], asked: AskedOptions)
         provider: id,
       })),
     )
+
+/** Sans déclaration de ses moyens, un prestataire n'a que son nom. */
+type Listable = Pick<DeclaredMethod, 'label'> & Partial<DeclaredMethod>
+
+/** Ce que chaque prestataire propose au payeur, hors de tout montant. */
+export const listMethods = (providers: readonly Declared[]) =>
+  providers.flatMap(({ details, id }) => {
+    const { checkout, currencies, currencyPolicy } = details
+    if (!checkout) {
+      return []
+    }
+    const known = currencies === 'iso-4217' ? null : currencies
+    const listed = currencyPolicy.mode === 'allow' ? currencyPolicy.currencies : known
+    const excluded = currencyPolicy.mode === 'exclude' ? currencyPolicy.currencies : []
+    const described: readonly Listable[] = checkout.methods?.() ?? [{ label: id }]
+    return described.map((method) => {
+      const own = method.currencies ?? listed
+      return {
+        ...method,
+        currencies: own?.filter((code) => !excluded.includes(code)) ?? null,
+        ...(!own && excluded.length > 0 && { excludedCurrencies: [...excluded] }),
+        provider: id,
+      }
+    })
+  })
 
 export const start = async (
   providers: readonly Declared[],

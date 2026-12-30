@@ -198,6 +198,21 @@ export const cancelSession = async (ctx: Writing, sessionId: string) => {
   return { sessionId }
 }
 
+/** Un autre lien pour la même session : seule l'empreinte change, l'ancien ne répond plus. */
+export const renewSession = async (ctx: Writing, where: Where, sessionId: string) => {
+  const address = addressOfPage(ctx, where)
+  const found = await find(ctx, sessionId)
+  if (found.cancelledAt || found.expiresAt <= ctx.now().toISOString()) {
+    throw refusal('SESSION_CLOSED', sessionId)
+  }
+  const token = newToken()
+  const tokenHash = await hashToken(token)
+  await ctx.transaction(async (tx) => {
+    await tx.updateMany(sessions, { set: { tokenHash }, where: { id: sessionId } })
+  })
+  return { sessionId, url: `${address}/${token}` }
+}
+
 /** Les paiements de la cible depuis l'ouverture de la session, guichet compris. */
 const paymentsOf = async (ctx: Reading, found: Session) =>
   await ctx.use(listPayments)({ limit: PAGE, target: targetOf(found) })

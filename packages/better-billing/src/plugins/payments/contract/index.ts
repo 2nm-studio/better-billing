@@ -3,11 +3,12 @@ import { z } from 'zod'
 import type { RawRequest } from '../../../core/index.js'
 import { contract } from '../../../core/index.js'
 import type { ProviderCheckout } from './checkout.js'
-import { paymentOption } from './checkout.js'
+import { declaredMethod, paymentOption } from './checkout.js'
 
 export type {
   AskedOptions,
   AskedStart,
+  DeclaredMethod,
   PaymentOption,
   ProviderCheckout,
   Started,
@@ -207,6 +208,20 @@ export const listOptions = paymentsApi.query('listOptions', {
   title: 'Lister les moyens de payer',
   input: z.object(money),
   output: z.array(paymentOption.extend({ provider: z.string() })),
+})
+
+/** Une ligne de la liste des moyens configurés. */
+export const listedMethod = declaredMethod.partial({ family: true, method: true }).extend({
+  /** `null` : toutes, sauf `excludedCurrencies`. */
+  currencies: z.array(currency).nullable(),
+  excludedCurrencies: z.array(currency).optional(),
+  provider: z.string(),
+})
+
+export const listMethods = paymentsApi.query('listMethods', {
+  title: 'Lister les moyens configurés',
+  input: z.object({}),
+  output: z.array(listedMethod),
 })
 
 /** Lancer un essai depuis un bouton. */

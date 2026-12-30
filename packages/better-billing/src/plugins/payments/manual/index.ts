@@ -60,6 +60,16 @@ const transfer = (options: ManualOptions): ProviderCheckout | undefined => {
   }
   assertDistinct(declared)
   return {
+    methods: () =>
+      declared.map(({ country, currencies, family, label, logo, method }) => ({
+        ...(badge ? { badge } : {}),
+        ...(country && { country }),
+        ...(currencies.length > 0 && { currencies: [...currencies] }),
+        family,
+        label,
+        ...(logo && { logo }),
+        method,
+      })),
     options: (asked) =>
       declared
         .filter(({ currencies }) => !methods || currencies.includes(asked.currency))

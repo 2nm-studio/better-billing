@@ -53,9 +53,31 @@ export interface Started {
   readonly reference?: string | undefined
 }
 
+/** Un moyen tel qu'il est configuré, avant tout montant. */
+export const declaredMethod = paymentOption
+  .pick({
+    badge: true,
+    country: true,
+    family: true,
+    label: true,
+    logo: true,
+    method: true,
+    via: true,
+    viaLogo: true,
+  })
+  .extend({
+    /** Absent : ce que le prestataire accepte. */
+    currencies: z.array(z.string()).optional(),
+    maxMinor: z.number().int().positive().optional(),
+    minMinor: z.number().int().positive().optional(),
+  })
+export type DeclaredMethod = z.infer<typeof declaredMethod>
+
 /** `start` peut appeler le prestataire : il est joué hors de toute transaction. */
 export interface ProviderCheckout {
   readonly attempt?: Attempting | undefined
+  /** Tous ses moyens ; sans elle, il apparaît par son seul nom. */
+  readonly methods?: (() => readonly DeclaredMethod[]) | undefined
   readonly options: (asked: AskedOptions) => readonly PaymentOption[]
   readonly start: (asked: AskedStart) => Started | Promise<Started>
 }

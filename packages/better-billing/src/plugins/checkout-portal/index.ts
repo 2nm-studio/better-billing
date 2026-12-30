@@ -78,6 +78,7 @@ export const checkoutPortal = <
     createHostedSession,
     createHeadlessSession,
     contracts.cancelSession,
+    contracts.renewSession,
     contracts.resolve,
     contracts.get,
     contracts.listSessions,
@@ -95,6 +96,12 @@ export const checkoutPortal = <
         access: { action: 'checkout.cancel' },
         target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
         handler: async (ctx, { sessionId }) => await sessions.cancelSession(ctx, sessionId),
+      },
+      renewSession: {
+        access: { action: 'checkout.renew' },
+        target: ({ sessionId }) => ({ id: sessionId, type: 'checkout-session' }),
+        handler: async (ctx, { sessionId }) =>
+          await sessions.renewSession(ctx, { page, publicUrl }, sessionId),
       },
       createHeadlessSession: {
         access: creating<Type>(declared, true),

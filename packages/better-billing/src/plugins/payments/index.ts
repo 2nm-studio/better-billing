@@ -5,6 +5,7 @@ import {
   checkReference,
   checkSignature,
   getPayment,
+  listMethods,
   listOptions,
   listPayments,
   PaymentAttemptExpired,
@@ -32,6 +33,7 @@ const contract = paymentsApi.define([
   getPayment,
   listPayments,
   paymentStatusCounts,
+  listMethods,
   listOptions,
   checkSignature,
   checkReference,
@@ -89,6 +91,16 @@ export const payments = <
     queries: {
       // Sans adresse : les corps reçus portent des données de payeurs.
       checkSignature: { handler: async (_ctx, input) => await inbound.signed(offering(), input) },
+      listMethods: {
+        access: { action: 'payments.listMethods' },
+        handler: (ctx) =>
+          collect.listMethods(offering()).map(({ logo, viaLogo, ...method }) => ({
+            ...method,
+            ...(logo && { logo: ctx.fileUrl(logo) }),
+            ...(viaLogo && { viaLogo: ctx.fileUrl(viaLogo) }),
+          })),
+        http: true,
+      },
       listOptions: {
         handler: (ctx, input) =>
           collect.listOptions(offering(), input).map(({ logo, viaLogo, ...option }) => ({

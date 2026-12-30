@@ -109,6 +109,11 @@ export const cancelSession = checkoutApi.command('cancelSession', {
   input: session,
   output: session,
 })
+export const renewSession = checkoutApi.command('renewSession', {
+  title: 'Renouveler un lien',
+  input: session,
+  output: z.object({ sessionId: z.string(), url: z.string() }),
+})
 export const resolve = checkoutApi.query('resolve', {
   title: 'Retrouver un lien par son jeton',
   input: z.object({ token: z.string().min(1) }),

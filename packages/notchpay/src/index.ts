@@ -228,6 +228,19 @@ const build = <const Id extends string>(id: Id, options: NotchPayOptions) => {
     details: {
       checkout: {
         attempt: { opening: 'created', refused: 'failed' },
+        methods: () =>
+          methods.map((method) => ({
+            ...(badge ? { badge } : {}),
+            country: 'CM',
+            family: 'mobile_money' as const,
+            label: METHODS[method].label,
+            logo: METHODS[method].logo,
+            maxMinor: MAX,
+            method,
+            minMinor: MIN,
+            via: 'via Notch Pay',
+            viaLogo: notchPay,
+          })),
         options: ({ amountMinor }) =>
           amountMinor < MIN || amountMinor > MAX
             ? []

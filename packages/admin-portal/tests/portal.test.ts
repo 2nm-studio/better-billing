@@ -1,8 +1,11 @@
 /** The admin portal is served by Billing, to whoever may open it (BB-29). */
 import { branding } from '@2nm-studio/better-billing/branding'
 import { catalog } from '@2nm-studio/better-billing/catalog'
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal'
 import { directory } from '@2nm-studio/better-billing/directory'
 import { entitlements } from '@2nm-studio/better-billing/entitlements'
+import { payments } from '@2nm-studio/better-billing/payments'
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual'
 import { subscriptions } from '@2nm-studio/better-billing/subscriptions'
 import { afterEach, describe, expect, it } from 'vitest'
 import { testBilling } from '../../better-billing/tests/kit/index.js'
@@ -445,4 +448,45 @@ describe('the admin portal', () => {
       },
     })
   })
+})
+
+it('gives a new payment link from the list, to copy', async () => {
+  const kit = await testBilling({
+    authorize: () => true,
+    publicUrl: SITE,
+    plugins: [
+      branding({ brand: { name: 'Akwa' } }),
+      directory({}),
+      payments({ providers: [manualProvider()] }),
+      checkoutPortal({
+        payables: {
+          order: { get: () => ({ amountMinor: 500, currency: 'XAF' }), label: { fr: 'Commande' } },
+        },
+      }),
+      adminPortal(),
+    ],
+  })
+  closers.push(kit.close)
+  const made = await kit.billing.checkout.createHostedSession({
+    expiresInDays: 7,
+    target: { id: 'o-1', type: 'order' },
+  })
+
+  const answer = await kit.billing.$handler(
+    new Request(`${SITE}/api/billing/admin`, {
+      body: JSON.stringify({
+        action: 'renewSession',
+        key: crypto.randomUUID(),
+        row: { id: made.sessionId },
+        values: {},
+      }),
+      headers: { 'content-type': 'application/json', origin: SITE },
+      method: 'POST',
+    }),
+    { caller: staff },
+  )
+  const { url } = (await answer.json()) as { url: string }
+
+  expect(url).toContain('/api/billing/checkout/')
+  expect(url).not.toBe(made.url)
 })
