@@ -207,6 +207,52 @@ flowchart LR
 
 Voir le contenu d'un appel (en-têtes et corps), renvoyer un envoi à la main et envoyer un essai demandent de nouvelles fonctions dans le plugin `webhooks`. Les reprises automatiques restent celles de la tâche `webhooks.retry`.
 
+## Les moyens de paiement
+
+<Callout title="À valider (BB-66)">Décrit avant d’être construit.</Callout>
+
+Un écran en lecture seule, groupe Paiements : tout ce que vos prestataires proposent au payeur, avec logos. Il répond à « qu’est-ce que mes clients peuvent utiliser ? » sans partir d’une facture.
+
+| Colonne | D’où elle vient |
+| --- | --- |
+| Logo et nom | la déclaration du moyen ; sans logo, l’icône de la catégorie |
+| Catégorie | mobile money, carte, banque, espèces |
+| Prestataire | le compte qui encaisse, avec sa pastille (« Démo ») |
+| Devises | celles que le moyen accepte, ou « toutes » |
+| Montants | le minimum et le maximum, s’il y en a |
+| Pays | s’il est déclaré |
+
+`listOptions` répond pour un montant et une devise. Il faut une lecture sans eux :
+
+```ts
+const methods = await billing.payments.listMethods({});
+// [{ provider: 'notchpay', method: 'mtn_momo_cm', family: 'mobile_money',
+//    label: 'MTN MoMo', logo: '…', currencies: ['XAF'], minMinor: 100, maxMinor: 1_000_000 }]
+```
+
+<Mermaid
+  chart={`flowchart LR
+  M[Moyens manuels] --> P[paiements : listMethods]
+  N[Notch Pay] --> P
+  P --> E[Écran Moyens de paiement]`}
+/>
+
+| Terme | Dans le code | Ce que c’est | Ce que ce n’est pas |
+| --- | --- | --- | --- |
+| Moyen de paiement | `method` | ce avec quoi on paie : MTN MoMo, un virement | le prestataire |
+| Prestataire | `provider` | qui encaisse : Notch Pay, vous-même | le moyen |
+| Option | `listOptions` | un moyen proposé pour un montant et une devise précis | la liste complète |
+
+Aucune table : la liste vient du code de configuration. Chaque prestataire la déclare par `checkout.methods()`, facultatif ; un prestataire qui ne la déclare pas apparaît avec son seul nom. Action `payments.listMethods`.
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Source | déclarée par chaque prestataire | appeler `listOptions` avec des montants d’essai | devises et limites seraient devinées | des moyens connus seulement chez le prestataire |
+| Contenu | ce qui est proposé au payeur | aussi le guichet (`checkout: false`) | l’écran montre ce que voit le client | l’équipe veut tout son encaissement |
+| Réglages | dans le code | activer ou masquer à l’écran | rien à stocker ni à protéger | des clients sans développeur |
+
+L’ordre et les noms changés par `checkoutPortal({ options })` ne s’appliquent qu’à la page de paiement.
+
 ## Ce qui se règle
 | Réglage | Qui | Effet |
 | --- | --- | --- |

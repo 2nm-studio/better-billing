@@ -382,6 +382,50 @@ Un paiement en vérification ne bloque plus la page tant qu'il reste une somme �
 | --- | --- |
 | `billing_checkout_sessions` | aucun : cible, montant, payeur, règles, empreinte du jeton, échéance |
 
+## Un nouveau lien
+
+<Callout title="À valider (BB-67)">Décrit avant d’être construit.</Callout>
+
+Un lien ne se recopie pas : la base n’en garde que l’empreinte. Quand le payeur l’a perdu, ou quand il a circulé, l’équipe en demande un autre. L’ancien cesse aussitôt de fonctionner.
+
+```ts
+const { sessionId, url } = await billing.checkout.renewSession({ sessionId });
+// url: https://app.example.com/api/billing/checkout/{newToken}
+```
+
+<Mermaid
+  chart={`sequenceDiagram
+  participant T as Équipe
+  participant B as Billing
+  participant P as Payeur
+  T->>B: renewSession(sessionId)
+  B->>B: nouveau jeton, son empreinte remplace l’ancienne
+  B-->>T: nouveau lien, affiché une fois
+  P->>B: ouvre l’ancien lien
+  B-->>P: lien inconnu
+  P->>B: ouvre le nouveau lien
+  B-->>P: même session, même historique`}
+/>
+
+| Terme | Dans le code | Ce que c’est | Ce que ce n’est pas |
+| --- | --- | --- | --- |
+| Session | `sessionId` | la demande de paiement : cible, montant, règles, échéance | le lien |
+| Lien | `url` | l’adresse secrète qui ouvre la session | une donnée relisible |
+| Renouveler le lien | `renewSession` | remplacer le lien d’une session | prolonger sa validité |
+| Annuler le lien | `cancelSession` | plus aucun paiement par ce lien | annuler un paiement déjà envoyé |
+
+- La session reste la même : montant, échéances, date de fin, paiements et reçus. Seul `tokenHash` change.
+- Possible tant que la session n’est ni annulée ni expirée ; sinon `SESSION_CLOSED`, et l’on crée un lien depuis la facture.
+- Un paiement en vérification n’empêche rien.
+- Action `checkout.renew`, avec la session pour ressource.
+- Au portail : « Nouveau lien » sur la session, qui affiche le lien à copier. Le bouton « Annuler » devient « Annuler le lien ».
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Que devient la session | la même, avec un autre jeton | annuler puis en créer une autre | une autre session ne verrait pas les paiements partiels ni les reçus passés | devoir garder la trace de chaque lien émis |
+| Ancien lien | ne répond plus | reste consultable | un lien qui a circulé ne doit plus montrer la facture | un payeur qui doit garder son accès |
+| Échéance | inchangée | repart à zéro | renouveler n’est pas prolonger | une demande de prolongation |
+
 ## Sécurité
 - Le jeton est tiré au hasard sur 32 octets ; seule son empreinte est gardée.
 - Il donne le droit de voir et de payer **cette** cible, et de télécharger ses documents. La facture en PDF porte le nom et l'adresse du client.

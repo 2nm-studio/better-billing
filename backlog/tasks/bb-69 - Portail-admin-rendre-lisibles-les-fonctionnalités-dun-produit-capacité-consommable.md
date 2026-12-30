@@ -1,13 +1,16 @@
 ---
-id: DRAFT-24
+id: BB-69
 title: >-
   Portail admin : rendre lisibles les fonctionnalités d'un produit (capacité,
   consommable)
-status: Draft
+status: Backlog
 assignee: []
 created_date: '2026-12-28T06:03:19Z'
 labels: []
 dependencies: []
+workflow_history:
+  - at: '2026-12-30T13:30:54Z'
+    status: Backlog
 ---
 
 ## Description
