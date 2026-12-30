@@ -17,6 +17,7 @@
     "api-reference",
     "client-sdk",
     "cli",
+    "mcp",
     "---Écrire un plugin---",
     "plugin-packages",
     "plugin-testing",

@@ -1,11 +1,14 @@
 ---
-id: DRAFT-6
+id: BB-71
 title: 'Plugin MCP : exposer les capacités des plugins aux agents'
-status: Draft
+status: Backlog
 assignee: []
 created_date: '2026-12-24T18:10:32Z'
 labels: []
 dependencies: []
+workflow_history:
+  - at: '2026-12-30T15:57:32Z'
+    status: Backlog
 ---
 
 ## Description

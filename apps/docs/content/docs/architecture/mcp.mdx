@@ -1,0 +1,102 @@
+---
+title: MCP
+description: Les fonctions de Billing comme outils pour un agent, avec les mêmes droits qu'en HTTP.
+---
+
+<Callout title="À valider (BB-71)">Décrit avant d’être construit.</Callout>
+
+## Ce que fait cette partie
+
+Le plugin `mcp`, **facultatif**, ouvre une adresse [MCP](https://modelcontextprotocol.io) : un agent (assistant de code, assistant de l'équipe) y voit vos fonctions comme des **outils** et les appelle au nom d'une personne. Il n'ajoute aucune règle : chaque appel passe par `authorize`, comme en HTTP.
+
+```ts
+import { mcp } from '@2nm-studio/better-billing-mcp';
+
+createBilling({
+  plugins: [invoicing(), payments({ providers }), mcp()],
+  authorize: ({ caller, action }) => canDo(caller, action),
+});
+// adresse : /api/billing/mcp
+```
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Outil | `tool` | une fonction de Billing proposée à un agent | une fonction nouvelle |
+| Portée | `scope` | quelles fonctions deviennent des outils : `client` ou `server` | un droit |
+| Appelant | `caller` | la personne au nom de qui l'agent agit, reconnue par votre application | l'agent lui-même |
+
+## Ce qui devient un outil
+
+| `scope` | Outils |
+| --- | --- |
+| `client` (par défaut) | les fonctions déjà ouvertes en HTTP, celles du [client](./client-sdk) |
+| `server` | en plus, les fonctions du serveur **qui portent une action** |
+
+Une fonction sans action n'est **jamais** un outil : rien ne la garderait. Exemple : créer un lien de paiement (`checkout.createHostedSession`) n'existe qu'avec `scope: 'server'`.
+
+```ts
+mcp({ scope: 'server' });
+```
+
+Un outil porte le nom de la fonction, point remplacé par un tiret bas (`invoicing_list`), son titre, son schéma d'entrée et l'indication « lecture seule » quand elle ne change rien.
+
+## Comment un appel se passe
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant S as Votre serveur
+  participant M as Plugin mcp
+  participant F as Fonction
+  A->>S: POST /api/billing/mcp (jeton de la personne)
+  S->>M: requête et appelant
+  M->>M: authorize « mcp.open »
+  M->>F: appel au nom de l'appelant
+  F->>F: authorize « invoicing.list »
+  F-->>A: résultat, ou refus
+```
+
+| Cas | Réponse à l'agent |
+| --- | --- |
+| Personne non reconnue | 401 |
+| `mcp.open` refusé | 404 |
+| Fonction refusée | l'outil répond « introuvable », comme en HTTP |
+| Entrée ou règle métier refusée | l'outil répond le code et le message |
+| Panne | « erreur interne », sans détail |
+
+La liste des outils est la même pour toute personne qui ouvre le serveur ; les droits se vérifient à l'appel, car beaucoup dépendent de l'objet demandé.
+
+## Reconnaître la personne
+
+Comme pour le reste de Billing, c'est votre application : elle lit le jeton envoyé par l'agent et passe `caller` à `$handler`.
+
+```ts
+app.all('/api/billing/*', async (request) =>
+  billing.$handler(request, { caller: await personOfToken(request) }),
+);
+```
+
+Pour donner moins de droits à un agent qu'à la personne, rendez un `caller` distinct (`{ type: 'agent', id }`) et écrivez la règle dans `authorize`.
+
+La connexion par OAuth, que certains clients MCP exigent, n'est pas dans cette version.
+
+## Ce que le cœur doit changer
+
+Aujourd'hui, un `POST` vers une page de plugin sans en-tête `Origin` est refusé. Un agent n'est pas un navigateur et n'en envoie pas.
+
+**Proposé** : un `POST` sans `Origin` est accepté si son corps est en JSON, la règle que les fonctions suivent déjà. Un formulaire d'un autre site ne peut pas envoyer de JSON, et une origine inconnue reste refusée.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Où vit le plugin | un paquet à part | dans le cœur | la dépendance MCP ne pèse que sur ceux qui s'en servent | |
+| Protocole | le SDK officiel `@modelcontextprotocol/server` | l'écrire nous-mêmes | il suit les versions du protocole | il impose une contrainte à votre serveur |
+| Portée par défaut | `client` | tout | un agent qui émet, annule ou rembourse se choisit | |
+| Droits | `authorize`, inchangé | une liste d'outils par agent | une seule politique à tenir | des règles propres aux agents trop lourdes à écrire |
+
+## Hors V1
+
+OAuth, les ressources et les modèles de demande MCP, les notifications envoyées à l'agent.
