@@ -175,6 +175,52 @@ Ce qui ferait changer d'avis : une fiche trop lente sur un client qui a beaucoup
 
 Les personnes à placer (`setBeneficiaries`) appartiennent au client, pas à un abonnement : elles restent réglées pour le client.
 
+## La fiche d'un produit
+
+<Callout title="À valider (BB-69)">Décrit avant d’être construit.</Callout>
+
+La fiche actuelle range les fonctionnalités sous quatre titres abstraits (Activation, Capacité, Consommable, Valeur). L'explication est loin à droite, sans exemple, et le formulaire ne la montre qu'après le choix.
+
+### Les mots
+
+| Dans le code | Aujourd'hui | Proposé | Exemple affiché |
+| --- | --- | --- | --- |
+| `boolean` | Activation | Oui ou non | Export comptable : inclus, ou pas. |
+| `capacity` | Capacité | Maximum en même temps | 10 utilisateurs. Un départ libère une place. |
+| `consumable` | Consommable | Quota qui se dépense | 500 bulletins par mois. Chaque bulletin en retire un. |
+| `value` | Valeur | Réglage | Historique gardé 12 mois. Rien ne se décompte. |
+
+Ces mots remplacent les anciens partout dans le portail (fiche, plans, droits). Le code et l'API ne changent pas.
+
+### La fiche
+
+Une seule liste, sans titres de groupe. Chaque fonctionnalité dit elle-même ce qu'elle est :
+
+```text
+Fonctionnalités                                  + Ajouter
+──────────────────────────────────────────────────────────
+[✓]  Export comptable            Oui ou non            ✎
+[👥]  Utilisateurs                Maximum en même temps  ✎
+      compté en : personne
+[▮▮]  Bulletins de paie           Quota qui se dépense   ✎
+      compté en : bulletin
+[⚙]  Historique conservé          Réglage                ✎
+      compté en : mois
+```
+
+La clé technique passe dans la fenêtre de modification.
+
+### Ajouter une fonctionnalité
+
+1. **Que voulez-vous vendre ?** Quatre choix visibles, chacun avec son exemple, à la place de la liste déroulante.
+2. **Son nom**, puis « compté en » quand le type a une unité.
+3. **Plus d'options**, replié : nom anglais et clé. La clé reste remplie d'après le nom.
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Rangement | une liste | quatre groupes | un produit a peu de fonctionnalités ; les titres prennent plus de place qu'elles | un produit en a des dizaines |
+| Choix du type | quatre cartes | liste déroulante | l'exemple se lit avant de choisir | un cinquième ou sixième type |
+
 ## Les écrans webhooks
 
 <Callout title="Construit">
