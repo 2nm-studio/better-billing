@@ -3,3 +3,9 @@
 .back-app:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .back-app svg{width:16px;height:16px}
 @media (max-width:640px){.back-app span{display:none}.back-app{padding:0 10px}}
+
+/* Le bouton prend de la place : le fil d'Ariane se tronque au lieu de couper les mots. */
+.breadcrumbs{min-width:0}
+.breadcrumbs a,.breadcrumbs strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Sans cela, l'espace vide prend la moitié de l'en-tête. */
+.toolbar.toolbar .breadcrumbs{flex-grow:12}
