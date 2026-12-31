@@ -1,0 +1,11 @@
+name: Idée
+description: Proposer une fonction ou un changement
+labels: [ enhancement ]
+body:
+  - type: textarea
+    attributes: { label: Le besoin, description: Ce que vous essayez de faire. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Ce que vous proposez }
+  - type: textarea
+    attributes: { label: Ce que vous faites aujourd’hui à la place }

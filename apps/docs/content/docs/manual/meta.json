@@ -1,0 +1,30 @@
+{
+  "title": "Guides",
+  "defaultOpen": true,
+  "pages": [
+    "---Démarrer---",
+    "composition",
+    "data",
+    "api-reference",
+    "addresses",
+    "directory-branding",
+    "admin-portal",
+    "---Vendre des abonnements---",
+    "catalog",
+    "subscriptions",
+    "entitlements",
+    "usage-billing",
+    "---Encaisser---",
+    "payments",
+    "checkout-portal",
+    "webhooks",
+    "---Facturer---",
+    "invoicing",
+    "invoicing-delivery",
+    "---Automatiser et prévenir---",
+    "scheduled-tasks",
+    "workflows",
+    "notifications",
+    "auditor"
+  ]
+}

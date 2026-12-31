@@ -1,0 +1,98 @@
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Billing_workflow_runs {
+  anchorOn  DateTime? @db.Date @map("anchor_on")
+  createdAt DateTime  @map("created_at")
+  id        String    @id
+  input     Json
+  key       String    @db.VarChar(255)
+  status    String
+  version   Int
+  workflow  String    @db.VarChar(255)
+
+  @@index([status], map: "billing_workflow_runs_status_index")
+  @@unique([workflow, key], map: "billing_workflow_runs_workflow_key_unique")
+  @@map("billing_workflow_runs")
+}
+
+model Billing_workflow_steps {
+  attempts    Int
+  doneAt      DateTime? @map("done_at")
+  dueAt       DateTime  @map("due_at")
+  error       String?   @db.Text
+  id          String    @id
+  lockedUntil DateTime? @map("locked_until")
+  runId       String    @db.VarChar(255) @map("run_id")
+  status      String
+  step        String    @db.VarChar(255)
+
+  @@index([dueAt], map: "billing_workflow_steps_due_at_index")
+  @@index([runId], map: "billing_workflow_steps_run_id_index")
+  @@index([status], map: "billing_workflow_steps_status_index")
+  @@unique([runId, step], map: "billing_workflow_steps_run_id_step_unique")
+  @@map("billing_workflow_steps")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @db.Text @map("auth_id")
+  authType    String? @db.Text @map("auth_type")
+  causationId String? @db.Text @map("causation_id")
+  data        String  @db.Text
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String  @db.Text
+  subject     String? @db.Text
+  time        String  @db.Text
+  type        String  @db.VarChar(255)
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique") @db.VarChar(255)
+  id          String @id
+  lockedUntil String @db.Text @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String  @db.VarChar(255)
+  error    String  @db.Text
+  eventId  String  @db.VarChar(255) @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @db.Text @map("retry_at")
+  subject  String? @db.Text
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
+}

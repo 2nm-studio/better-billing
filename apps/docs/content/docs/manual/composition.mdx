@@ -1,0 +1,521 @@
+---
+title: Composer des plugins
+description: Écrire un plugin, l'assembler avec d'autres et appeler ses fonctions.
+---
+
+<Callout type="info">
+Better Billing est en développement : les interfaces peuvent changer avant la version 1.
+</Callout>
+
+Une application Better Billing est un cœur et des plugins. Chaque plugin a deux moitiés : un **contrat**, ce qu'il offre, et un **plugin**, le code qui le réalise. `createBilling` les assemble en un seul objet, `billing`.
+
+Ce manuel écrit deux plugins, `payments` et `orders`, qui gardent tout en mémoire ([Les données d'un plugin](/docs/manual/data) ajoute les tables). **Ce sont des exemples que vous écrivez vous-même** : ils sont distincts du [plugin des paiements](/docs/manual/payments) de la bibliothèque. Les schémas utilisent Zod 4 ; tout schéma conforme à [Standard Schema](https://standardschema.dev) **et** à [Standard JSON Schema](https://standardschema.dev/json-schema) convient : il vérifie une valeur et sait se décrire. La bibliothèque est en modules ESM.
+
+## 1. Écrire un contrat
+
+Un contrat a un identifiant et une version. Il déclare ses pièces une par une :
+
+- une **commande** change des données ;
+- une **requête** lit, sans effet ;
+- un **événement** raconte un fait passé ;
+- un **emplacement** est une place que d'autres peuvent remplir.
+
+Les noms d'événements commencent par une majuscule, les autres par une minuscule.
+
+```ts title="payments/contract.ts"
+import { type CloudEvent, contract } from '@2nm-studio/better-billing'
+import { z } from 'zod'
+
+const api = contract('payments', 1)
+
+export const createPayment = api.command('create', {
+  input: z.object({
+    orderId: z.string().min(1),
+    amountMinor: z.string().regex(/^\d+$/),
+    currency: z.string().length(3),
+    provider: z.string(),
+  }),
+  output: z.object({ paymentId: z.string() }),
+})
+
+export const getPayment = api.query('get', {
+  input: z.object({ paymentId: z.string() }),
+  output: z.object({ paymentId: z.string(), orderId: z.string() }),
+})
+
+export const PaymentConfirmedData = z.object({ paymentId: z.string(), orderId: z.string() })
+export type PaymentConfirmedData = z.infer<typeof PaymentConfirmedData>
+
+export const PaymentConfirmed = api.event('PaymentConfirmed', {
+  type: 'billing.payment.confirmed',
+  version: 1,
+  data: PaymentConfirmedData,
+})
+export type PaymentConfirmed = CloudEvent<PaymentConfirmedData>
+
+export const paymentProvider = api.slot('provider', {
+  collect: {
+    input: z.object({ amountMinor: z.string(), currency: z.string() }),
+    output: z.object({ reference: z.string() }),
+  },
+})
+
+export const paymentsContract = api.define([
+  createPayment,
+  getPayment,
+  PaymentConfirmed,
+  paymentProvider,
+])
+```
+
+Exportez chaque pièce séparément : un autre plugin n'importe que celles qu'il utilise.
+
+## 2. Écrire le plugin
+
+`definePlugin` demande une fonction pour chaque commande et chaque requête du contrat. S'il en manque une, ou s'il y en a une en trop, le code ne compile pas.
+
+```ts title="payments/plugin.ts"
+import { definePlugin, type Filler } from '@2nm-studio/better-billing'
+import { paymentProvider, paymentsContract } from './contract.js'
+
+export const payments = (options: { providers: Filler<'payments', 'provider'>[] }) => {
+  // En mémoire pour l'exemple ; les tables sont dans « Les données d'un plugin ».
+  // La clé est notre identifiant ; la référence du prestataire est gardée à côté.
+  const saved = new Map<string, { orderId: string; reference: string }>()
+
+  return definePlugin(paymentsContract, {
+    commands: {
+      create: {
+        handler: async (ctx, input) => {
+          const provider = ctx.slot(paymentProvider).get(input.provider)
+          if (!provider) {
+            throw new Error(`unknown provider: ${input.provider}`)
+          }
+          const { reference } = await provider.collect(input)
+          const paymentId = crypto.randomUUID()
+          saved.set(paymentId, { orderId: input.orderId, reference })
+          return { paymentId }
+        },
+      },
+    },
+    queries: {
+      get: {
+        handler: (_ctx, { paymentId }) => {
+          const payment = saved.get(paymentId)
+          if (!payment) {
+            throw new Error(`unknown payment: ${paymentId}`)
+          }
+          return { paymentId, orderId: payment.orderId }
+        },
+      },
+    },
+    slots: { provider: options.providers },
+  })
+}
+```
+
+- `input` est déjà vérifié et typé : une entrée invalide n'arrive jamais jusqu'à vous.
+- La réponse est vérifiée aussi : si elle ne respecte pas `output`, l'appel échoue.
+- `ctx.slot(…)` rend ce qui remplit l'emplacement, rangé par identifiant.
+- `paymentId` est **notre** identifiant ; `reference` est celle du **prestataire**. Ne prenez jamais l'une pour l'autre : deux prestataires peuvent donner la même référence.
+
+### Tout ou rien : `atomic`
+
+Une réponse qui ne respecte pas son schéma donne `OUTPUT_INVALID`, mais ce qui est déjà écrit le reste. Pour qu'une commande n'écrive rien quand elle échoue, déclarez-la atomique dans le contrat :
+
+```ts
+const add = api.command('add', { atomic: true, input: note, output: saved });
+```
+
+Tous ses `ctx.transaction` ne font alors qu'une transaction, validée quand la réponse est acceptée. Lisez avec `ctx.db` avant le premier bloc et avec `tx` après ; `ctx.use` est refusé après le premier bloc.
+
+N'écrivez **pas** `atomic` quand un fournisseur est appelé entre deux écritures : un paiement « en attente » doit être enregistré avant l'appel.
+
+### Lire l'heure
+
+Dans un plugin, l'instant présent est `ctx.now()`, jamais `new Date()`. L'application peut alors le fixer, par exemple pour tester une échéance :
+
+```ts
+createBilling({ advanced: { clock: () => new Date('2027-01-16T08:00:00Z') }, plugins });
+```
+
+Sans `advanced.clock`, c'est l'heure de la machine. Les événements et les reprises suivent la même horloge.
+
+### Publier votre plugin dans son paquet
+
+Un plugin livré à part importe `@2nm-studio/better-billing/core` et déclare `@2nm-studio/better-billing` en dépendance de pair : l'application n'en a ainsi qu'une copie.
+
+## 3. Remplir un emplacement
+
+Un fournisseur donne les fonctions que l'emplacement demande. En oublier une ne compile pas.
+
+```ts title="payments/manual-provider.ts"
+import { paymentProvider } from './contract.js'
+
+export const manualProvider = paymentProvider.fill('manual', {
+  collect: ({ amountMinor, currency }) => ({ reference: `manual-${amountMinor}-${currency}` }),
+})
+```
+
+Il n'apparaît pas sur `billing` : seul `payments` l'appelle. Pour l'instant il n'apporte que ses fonctions, sans données ni événements à lui.
+
+## 4. Appeler un autre plugin
+
+`orders` utilise `payments`. Il déclare ce dont il a besoin dans `requires`, puis l'appelle avec `ctx.use`.
+
+```ts title="orders/contract.ts"
+import { contract } from '@2nm-studio/better-billing'
+import { z } from 'zod'
+
+const api = contract('orders', 1)
+
+export const checkout = api.command('checkout', {
+  input: z.object({ orderId: z.string().min(1), amountMinor: z.string() }),
+  output: z.object({ orderId: z.string(), paymentId: z.string() }),
+})
+
+export const ordersContract = api.define([checkout])
+```
+
+```ts title="orders/plugin.ts"
+import { type Context, definePlugin, on } from '@2nm-studio/better-billing'
+import { createPayment, PaymentConfirmed } from '../payments/contract.js'
+import { ordersContract } from './contract.js'
+
+const markPaid = async (_ctx: Context, event: PaymentConfirmed) => {
+  // event.data.orderId : la commande à marquer payée, une seule fois par event.id.
+}
+
+export const orders = () =>
+  definePlugin(ordersContract, {
+    requires: [createPayment],
+    commands: {
+      checkout: {
+        handler: async (ctx, { orderId, amountMinor }) => {
+          const { paymentId } = await ctx.use(createPayment)({
+            orderId,
+            amountMinor,
+            currency: 'XAF',
+            provider: 'manual',
+          })
+          return { orderId, paymentId }
+        },
+      },
+    },
+    on: [on(PaymentConfirmed, markPaid)],
+  })
+```
+
+- `ctx.use` n'accepte que les pièces déclarées. Une autre ne compile pas.
+- Pour une dépendance **facultative**, déclarez-la dans `optional`. `ctx.use` peut alors rendre `undefined` : `await ctx.use(createPayment)?.(input)`.
+- Si `payments` change de version majeure, déclaré par `contract('payments', 2)`, `orders` est refusé tant qu'il n'est pas adapté.
+
+## 5. Publier et écouter un événement
+
+Un plugin publie ses propres événements, dans une transaction. Dans `create`, après l'encaissement :
+
+```ts
+await ctx.transaction(async (tx) => {
+  await tx.publish(
+    PaymentConfirmed,
+    { paymentId, orderId: input.orderId },
+    { subject: `payment/${paymentId}` }
+  );
+});
+```
+Vos données écrites dans la même transaction et l'événement sont enregistrés ensemble, ou pas du tout. Un `data` refusé par son schéma annule tout. Les montants et les dates s'écrivent en texte.
+
+`on(PaymentConfirmed, markPaid)` abonne `orders` aux paiements confirmés. L'écouteur reçoit le contexte de son plugin, puis l'événement entier, au format [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) : `event.id`, `event.time`, `event.source`, et vos données dans `event.data`.
+
+Écrit directement dans `on(…)`, `event` est déduit. Pour appeler une autre fonction depuis un écouteur, son contexte nomme ce qu'il appelle : `ctx: Context<typeof createPayment>`.
+
+### Quand l'écouteur est appelé
+À la fin de la commande qui a publié, dans le même programme. Rien à installer.
+
+**Un écouteur qui plante ne fait pas échouer la commande.** L'encaissement reste confirmé ; l'événement est mis de côté et réessayé après 10 secondes, puis 1, 5, 10, 15, 20, 30 et 45 minutes, puis toutes les 30 minutes. Vous pouvez donner vos attentes, en secondes, avec `advanced.events.retryDelays` ; la dernière se répète. Les événements du même `subject` attendent derrière lui, les autres passent.
+
+Un « non » métier n'est pas un échec : la facture n'existe pas ? L'écouteur le constate, publie un événement s'il faut prévenir quelqu'un, et se termine.
+
+Écrivez dans **une seule** transaction : elle marque en même temps l'événement comme traité, donc il n'est jamais appliqué deux fois. 
+
+**Une étape, une opération ; la suite part de l'événement qu'elle annonce.** Pour enregistrer puis envoyer un e-mail, écrivez deux écouteurs : le premier écrit et publie un événement, le second l'écoute et envoie. S'il échoue, il est rappelé seul. Il peut donc envoyer deux fois : passez `event.id` comme clé d'idempotence. Un appel placé **après** la transaction, dans le même écouteur, n'est jamais refait.
+
+Ajoutez une tâche planifiée, chaque minute, pour les nouvelles tentatives :
+
+```ts
+const { processed, failed } = await billing.$processEvents();
+```
+Sur un hébergement qui permet de finir le travail après la réponse (Vercel, Cloudflare), la commande n'attend plus les écouteurs :
+
+```ts
+createBilling({ database, plugins, advanced: { backgroundTasks: { handler: waitUntil } } });
+```
+Le détail est dans [Traitement des événements](/docs/architecture/delivery).
+
+## 6. Assembler et appeler
+
+```ts title="billing.ts"
+import { createBilling } from '@2nm-studio/better-billing'
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { db } from './db.js' // votre base, avec Drizzle
+import * as schema from './db-schema.js' // votre schéma, tables des événements comprises
+import { orders } from './orders/plugin.js'
+import { manualProvider } from './payments/manual-provider.js'
+import { payments } from './payments/plugin.js'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [orders(), payments({ providers: [manualProvider] })],
+})
+```
+
+Un plugin qui déclare un événement a besoin d'une base. Les tables à ajouter à votre schéma sont décrites dans [Les tables des événements](/docs/architecture/events#les-tables), [Les tables du traitement](/docs/architecture/delivery#les-tables) et [Un tour par plugin](/docs/architecture/database#un-tour-par-plugin). La génération du schéma les écrit toutes.
+
+L'ordre de la liste ne compte pas. Chaque fonction est rangée sous son plugin :
+
+```ts
+const { paymentId } = await billing.orders.checkout({ orderId: 'order-1', amountMinor: '30000' });
+// paymentId : un identifiant à nous, pas la référence du prestataire
+
+await billing.payments.get({ paymentId });
+// { paymentId, orderId: 'order-1' }
+```
+
+`billing.$registry` dit ce qui a été composé :
+
+| Champ | Contenu |
+|---|---|
+| `plugins` | les identifiants, dépendances d'abord : `['payments', 'orders']` |
+| `operations` | les commandes et requêtes par nom complet : `payments.create` |
+| `events` | les événements par type et version : `billing.payment.confirmed@1` |
+| `listeners` | qui écoute quoi |
+
+Écrivez la liste des plugins directement dans `createBilling`. Si elle est construite à l'exécution (`push`, filtre), les types ne disent plus ce qui est vraiment là.
+
+## 7. Dire qui a le droit
+
+Votre code peut tout appeler avec `billing.*` : une tâche de nuit, un script, votre back-office. Pour agir **au nom d'une personne**, passez par `$as` ; l'appel est alors vérifié.
+
+```ts
+const awa = { type: 'user', id: session.userId };
+await billing.$as(awa).payments.get({ paymentId });
+```
+
+`{ type, id }` est une référence de chez vous : une personne, une entreprise, une application. La bibliothèque ne gère aucun compte.
+
+**Le plugin** nomme l'action et charge l'objet visé, à côté du traitement :
+
+```ts title="payments/plugin.ts"
+get: {
+  access: {
+    action: 'payments.read',
+    // `null` : le paiement n'existe pas.
+    resource: (ctx, { paymentId }) => ctx.db.find(payments, { id: paymentId }),
+  },
+  handler: …
+},
+```
+
+`action` peut manquer : le nom est alors `plugin.fonction`. `resource` peut manquer : l'appel ne vise aucun objet en particulier.
+
+Ce que `resource` renvoie :
+
+| Valeur | Effet |
+| --- | --- |
+| l'objet | `authorize` le reçoit, avec son type |
+| `null`, `undefined` ou une `BillingError` | introuvable : refusé, `authorize` n'est pas appelé |
+| `NO_RESOURCE` | cet appel ne vise aucun objet : `authorize` décide, sans `resource` |
+
+`NO_RESOURCE` sert quand une même fonction vise tantôt un objet, tantôt rien :
+
+```ts
+import { NO_RESOURCE } from '@2nm-studio/better-billing';
+
+resource: (ctx, { paymentId }) =>
+  paymentId ? ctx.db.find(payments, { id: paymentId }) : NO_RESOURCE,
+```
+
+Écrit dans le plugin, `access` garde son nom d'action dans les types. Rangé dans une constante, ajoutez `as const` : sans lui le nom devient `string` et l'action disparaît des types de `authorize`.
+
+```ts
+const readPayment = { action: 'payments.read', resource: loadPayment } as const;
+```
+
+## Fichiers, pages et jetons d'un plugin
+
+**Fichiers publics.** `staticFile(nom, base64)`, appelé en tête de module, déclare un fichier (image, `js`, `css`) que le cœur sert sans appelant. Il rend une référence ; `ctx.fileUrl(référence)` en donne l'adresse complète.
+
+```ts
+import { staticFile } from '@2nm-studio/better-billing/core';
+
+const badge = staticFile('badge.png', 'iVBORw0KGgo…');
+```
+
+**Pages.** Une page demande une `action`, ou `public: true` si n'importe qui peut la lire :
+
+```ts
+pages: {
+  help: {
+    public: true,
+    respond: () => ({ body: '<p>Aide</p>', contentType: 'text/html; charset=utf-8' }),
+  },
+}
+```
+
+**Jetons.** Une règle d'accès peut reconnaître un jeton porté par un en-tête, à la place d'un appelant. `verify` rend le porteur, ou `undefined` : `authorize` n'est pas consulté. C'est ainsi qu'un lien de paiement marche sans compte.
+
+```ts
+access: {
+  action: 'orders.track',
+  token: {
+    header: 'x-order-token',
+    verify: async (ctx, token, { orderId }) =>
+      (await isTokenOf(ctx, token, orderId)) ? { type: 'order-link', id: orderId } : undefined,
+  },
+}
+```
+
+**Votre application** décide, avec une seule fonction :
+
+```ts title="billing.ts"
+export const billing = createBilling({
+  database,
+  plugins: [orders(), payments({ providers: [manualProvider()] })],
+  authorize: async ({ action, caller, resource }) => {
+    if (action === 'payments.read' && resource) return isOrderOf(resource.target.id, caller);
+    return caller.type === 'staff';
+  },
+});
+```
+
+`action` donne leur type à `input` et `resource`. La requête porte aussi `billing`, le SDK serveur. Dans un fichier à part, sans type à importer : `billing.$authorize(fonction)`, une seule fois, et importez ce fichier depuis votre serveur.
+
+Tout ce qui n'est pas autorisé est refusé : une fonction sans `access`, aucune fonction `authorize`, un appelant `null`, un objet qui n'existe pas. La réponse est toujours la même :
+
+```ts
+import { AccessError } from '@2nm-studio/better-billing';
+
+try {
+  await billing.$as(bruno).payments.get({ paymentId });
+} catch (error) {
+  if (error instanceof AccessError) {
+    error.code; // 'ACCESS_DENIED' : répondez « introuvable »
+  }
+}
+```
+
+La raison du refus est écrite dans la console du serveur : `closed` (pas de règle), `anonymous`, `not-found` ou `refused`.
+
+Trois choses à savoir :
+
+- La vérification se fait **à l'entrée**. Ce qu'une commande appelle ensuite avec `ctx.use`, et ce que font les écouteurs, n'est pas revérifié.
+- Les événements publiés pendant un appel `$as` portent son auteur : `event.authtype` (le `type` de la référence) et `event.authid`. Utilisez des identifiants internes, jamais un e-mail.
+- Pour une liste, regardez le champ sur lequel elle **filtre** (`input`). Vérifier l'un et filtrer sur un autre ferait fuir des données : testez-le.
+
+Les choix derrière ces règles : [architecture de l'autorisation](/docs/architecture/authorization).
+
+## 8. Appeler par HTTP
+Un navigateur ou un autre produit passe par le réseau. **Le plugin** ouvre les fonctions une à une avec `http`, à côté de leur règle d'accès :
+
+```ts title="payments/plugin.ts"
+queries: {
+  get: {
+    access: readPayment,
+    http: { path: ':paymentId' },
+    handler: …,
+  },
+},
+```
+```http
+GET /api/billing/payments/pay_12
+```
+
+- `http: true` : `GET` pour une requête, `POST` pour une commande, et le nom de la fonction comme chemin (`getStatus` donne `/api/billing/payments/get-status`).
+- `http: { method, path }` : `GET`, `POST`, `PUT`, `PATCH` ou `DELETE` ; `:paymentId` remplit ce champ de l'entrée.
+- Sans `http`, la fonction n'a pas d'adresse. Une fonction ouverte doit avoir une règle `access`.
+- `GET` et `DELETE` lisent l'entrée dans l'adresse, les autres dans un corps JSON. Le texte de l'adresse est converti selon votre schéma : `?limit=20` donne le nombre 20.
+- Gardez `GET` pour ce qui ne modifie rien : un simple lien sur un autre site peut le déclencher avec la session de la personne.
+
+**Votre application** pose une route et dit qui appelle. Avec Hono :
+
+```ts title="server.ts"
+app.use('/api/billing/*', async (c, next) => {
+  const session = await auth.getSession(c.req.raw); // votre système de connexion
+  c.set('caller', session ? { type: 'user', id: session.userId } : null);
+  await next();
+});
+
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+```
+Toute fonction qui reçoit une requête web standard convient. Ne lisez pas le corps avant elle : il ne se lit qu'une fois.
+
+Une requête HTTP suit les règles de `billing.$as` : `authorize` décide. Deux options de `createBilling` s'y ajoutent :
+
+| Option | Rôle | Sans elle |
+| --- | --- | --- |
+| `basePath` | le début des adresses | `/api/billing` |
+| `trustedOrigins` | les autres sites dont le navigateur peut appeler | le même site seulement |
+
+Les réponses d'erreur ont la forme `{ code, message }` :
+
+| Statut | Quand |
+| --- | --- |
+| 400 | entrée illisible ou refusée par le schéma, détail dans `issues` |
+| 401 | aucun appelant |
+| 403 | le navigateur vient d'un site inconnu |
+| 404 | accès refusé, objet ou adresse inconnus |
+| 415 | un `POST`, `PUT` ou `PATCH` non annoncé en JSON |
+| 422 | refus métier du plugin |
+| 500 | tout le reste ; le détail est dans vos journaux |
+
+Pour qu'un plugin dise « non » avec un message lisible par l'appelant :
+
+```ts
+import { BillingError } from '@2nm-studio/better-billing';
+
+throw new BillingError('PAYMENT_ALREADY_CAPTURED', 'Le paiement est déjà encaissé.');
+```
+
+Les choix derrière ces règles : [architecture HTTP](/docs/architecture/http).
+
+## 9. Traiter les erreurs
+
+### Pendant un appel
+
+```ts
+import { ValidationError } from '@2nm-studio/better-billing';
+
+try {
+  await billing.orders.checkout({ orderId: '', amountMinor: '30000' });
+} catch (error) {
+  if (error instanceof ValidationError) {
+    error.code; // 'INPUT_INVALID', 'OUTPUT_INVALID' ou 'EVENT_INVALID'
+    error.message; // 'INPUT_INVALID: orders.checkout'
+    error.issues; // le détail donné par votre schéma
+  }
+}
+```
+
+Une erreur que vous lancez vous-même dans une fonction arrive telle quelle à l'appelant.
+
+### Au démarrage
+
+Une composition incorrecte lance une `CompositionError` : l'application ne démarre pas. TypeScript en refuse une partie avant cela, comme un plugin requis absent de la liste.
+
+| Code | Que faire |
+|---|---|
+| `DEPENDENCY_MISSING` | ajouter à la liste le plugin demandé |
+| `DATABASE_MISSING` | donner une `database` |
+| `SCHEMA_UNDOCUMENTABLE` | remplacer le type qui ne se décrit pas (`bigint`, `Date`, transformation) par un texte |
+| `DEPENDENCY_VERSION_MISMATCH` | composer la version majeure attendue |
+| `DEPENDENCY_CYCLE` | deux plugins s'appellent l'un l'autre : n'appeler que dans un sens (écouter est libre) |
+| `LISTENER_DUPLICATE` | garder un seul écouteur par événement dans un plugin |
+| `PLUGIN_ID_DUPLICATE`, `SLOT_INSTANCE_DUPLICATE` | renommer l'un des deux |
+| `HTTP_ACCESS_MISSING` | donner une règle `access` à la fonction ouverte |
+| `HTTP_INPUT_INVALID` | l'entrée n'est pas un objet, le chemin nomme un champ absent, ou un objet passe par `GET` ou `DELETE` |
+| `HTTP_ROUTE_INVALID`, `HTTP_ADDRESS_CONFLICT` | corriger le chemin, ou en changer un |
+| `TRUSTED_ORIGIN_INVALID` | écrire une adresse complète, comme `https://admin.example.com` |
+
+La liste complète est dans [Refus au démarrage](/docs/architecture/composition#refus-au-démarrage).
+
+Pour comprendre les choix derrière ces règles : [architecture de la composition](/docs/architecture/composition).

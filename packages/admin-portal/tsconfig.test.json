@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM"],
+    "rootDir": "../..",
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@2nm-studio/better-billing/core": [
+        "../better-billing/src/core/index.ts"
+      ],
+      "@2nm-studio/better-billing/payments/manual": [
+        "../better-billing/src/plugins/payments/manual/index.ts"
+      ],
+      "@2nm-studio/better-billing/*": [
+        "../better-billing/src/plugins/*/index.ts"
+      ]
+    }
+  },
+  "include": ["src", "tests", "vitest.config.ts"],
+  "exclude": ["src/portal"]
+}

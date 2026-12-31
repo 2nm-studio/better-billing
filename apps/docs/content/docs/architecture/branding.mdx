@@ -1,0 +1,67 @@
+---
+title: Marque
+description: Un nom, un logo, des couleurs et un thème, déclarés une fois pour tous les portails.
+---
+
+<Status title="Construit">
+Construit, sauf le thème, qui viendra avec les portails.
+</Status>
+
+## Ce que fait cette partie
+
+La page de paiement et l'admin portal montrent la même entreprise. Le plugin `branding` la décrit une fois.
+
+```ts
+branding({
+  brand: {
+    name: 'Clinique Akwa',
+    logo: 'https://clinique.example/logo.svg',
+    primary: '#4338ca',
+  },
+});
+
+// Ou une fonction, quand la marque dépend de l'appel
+branding({ brand: ({ portal, payer, target }) => brandFor(payer) });
+```
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Marque | `brand` | nom, logo, couleurs et thème de l'entreprise | la structure des écrans |
+| Couleur principale | `primary` | la couleur que vous donnez | obligatoire |
+| Couleur secondaire | `secondary` | donnée par vous, sinon calculée | tirée au hasard |
+| Thème | `theme` | l'apparence : typographie et traitement des couleurs | la disposition |
+| Disposition | `layout` | la structure d'un portail, réglée sur le portail | un thème |
+
+## Règles
+
+- Seul `name` est obligatoire. Les couleurs s'écrivent en hexadécimal.
+- La couleur secondaire est **calculée à partir de la principale** : même entrée, même résultat, sur toute machine.
+- La couleur du texte posé sur ces couleurs est choisie pour rester lisible.
+- Sans le plugin, la page de paiement garde son apparence par défaut.
+
+## Comment les portails l'utilisent
+
+<Mermaid
+  chart={`flowchart LR
+  A[Votre application] -- brand --> B[branding]
+  C[checkout] -. facultatif .-> B
+  P[admin portal] -- obligatoire --> B`}
+/>
+
+`checkout` perd son option `brand`. La couleur secondaire est calculée par ce plugin : la première, sa teinte tournée de 60° dans l'espace OKLCH.
+
+## Modèle de données
+
+Aucune table : la marque est de la configuration.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Où | un plugin | une option du cœur ; une option par portail | le cœur ne change pas, et les portails restent d'accord | des documents ou des messages qui en ont besoin aussi |
+| Disposition | réglée sur chaque portail | dans la marque | chaque portail a ses propres structures | des dispositions communes |
+| Couleur secondaire | un calcul dans un espace de couleurs perceptuel | une table de paires ; le hasard | prévisible et lisible | des résultats jugés laids |
+
+Le calcul tient en quelques lignes, sans dépendance.

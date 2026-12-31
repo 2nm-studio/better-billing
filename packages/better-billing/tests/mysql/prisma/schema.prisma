@@ -1,0 +1,180 @@
+// Le schéma d'une application Prisma avant Better Billing. La génération le complète dans prisma/schema.prisma.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "./generated"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/// Une table qui existait avant Better Billing, avec ses propres noms.
+model Transaction {
+  amountMinor  String  @map("amount")
+  id           String  @id
+  internalNote String? @map("internal_note")
+  note         String?
+  orderRef     String  @map("order_ref")
+  status       String
+
+  @@map("transactions")
+}
+
+model Shop_invoices {
+  id          String @id
+  recipientId String @db.Text @map("recipient_id")
+  status      String
+
+  @@map("shop_invoices")
+}
+
+model Shop_journal {
+  id     String @id
+  saleId String @db.Text @map("sale_id")
+
+  @@map("shop_journal")
+}
+
+model Billing_payments {
+  amountMinor String  @db.Text @map("amount_minor")
+  id          String  @id
+  note        String? @db.Text
+  orderId     String  @db.Text @map("order_id")
+  status      String
+
+  @@map("billing_payments")
+}
+
+model Ledger_lines {
+  id       String   @id
+  note     String?  @db.Text
+  orderId  String   @db.Text @map("order_id")
+  quantity Int?
+  urgent   Boolean?
+
+  @@map("ledger_lines")
+}
+
+model Shop_orders {
+  id            String          @id
+  reference     String          @db.Text
+  channel       String          @default("web")
+  terminal      String?         @db.Text
+  internalRef   String?         @db.Text @map("internal_ref")
+  source        String          @default("app")
+  stamp         String?         @db.Text
+  shop_receipts Shop_receipts[]
+
+  @@map("shop_orders")
+}
+
+model Shop_receipts {
+  id                     String               @id
+  number                 String               @unique(map: "shop_receipts_number_unique") @db.VarChar(255)
+  orderId                String               @map("order_id")
+  previousId             String?              @map("previous_id")
+  order                  Shop_orders          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  previous               Shop_receipts?       @relation("Shop_receipts_previous", fields: [previousId], references: [id], onDelete: SetNull)
+  shop_receipts_previous Shop_receipts[]      @relation("Shop_receipts_previous")
+  shop_receipt_lines     Shop_receipt_lines[]
+
+  @@index([orderId], map: "shop_receipts_order_id_index")
+  @@map("shop_receipts")
+}
+
+model Shop_receipt_lines {
+  id        String        @id
+  position  Int
+  receiptId String        @map("receipt_id")
+  receipt   Shop_receipts @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@unique([receiptId, position], map: "shop_receipt_lines_receipt_id_position_unique")
+  @@map("shop_receipt_lines")
+}
+
+model Shop_renewals {
+  amount       BigInt
+  credit       BigInt    @default(0)
+  customerType String    @db.VarChar(255) @map("customer_type")
+  customerId   String    @db.VarChar(255) @map("customer_id")
+  details      Json?
+  dueOn        DateTime  @db.Date @map("due_on")
+  id           String    @id
+  issuedAt     DateTime  @map("issued_at")
+  mandateType  String?   @db.VarChar(255) @map("mandate_type")
+  mandateId    String?   @db.VarChar(255) @map("mandate_id")
+  openedAt     DateTime  @default("2026-01-01T00:00:00.000Z") @map("opened_at")
+  paidAt       DateTime? @map("paid_at")
+  since        DateTime  @default("2026-01-01T00:00:00Z") @db.Date
+  tags         Json
+
+  @@index([amount], map: "shop_renewals_amount_index")
+  @@index([customerType, customerId], map: "shop_renewals_customer_type_customer_id_index")
+  @@index([dueOn], map: "shop_renewals_due_on_index")
+  @@unique([mandateType, mandateId], map: "shop_renewals_mandate_type_mandate_id_unique")
+  @@map("shop_renewals")
+}
+
+model Shop_sales {
+  id     String @id
+  status String
+
+  @@map("shop_sales")
+}
+
+model Billing_turns {
+  id    String @id
+  name  String @unique(map: "billing_turns_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_turns")
+}
+
+model Billing_event_counters {
+  id    String @id
+  name  String @unique(map: "billing_event_counters_name_unique") @db.VarChar(255)
+  value Int
+
+  @@map("billing_event_counters")
+}
+
+model Billing_events {
+  authId      String? @db.Text @map("auth_id")
+  authType    String? @db.Text @map("auth_type")
+  causationId String? @db.Text @map("causation_id")
+  data        String  @db.Text
+  id          String  @id
+  position    Int     @unique(map: "billing_events_position_unique")
+  source      String  @db.Text
+  subject     String? @db.Text
+  time        String  @db.Text
+  type        String  @db.VarChar(255)
+
+  @@index([type], map: "billing_events_type_index")
+  @@map("billing_events")
+}
+
+model Billing_event_cursors {
+  consumer    String @unique(map: "billing_event_cursors_consumer_unique") @db.VarChar(255)
+  id          String @id
+  lockedUntil String @db.Text @map("locked_until")
+  position    Int
+
+  @@map("billing_event_cursors")
+}
+
+model Billing_event_failures {
+  attempts Int
+  consumer String  @db.VarChar(255)
+  error    String  @db.Text
+  eventId  String  @db.VarChar(255) @map("event_id")
+  id       String  @id
+  position Int
+  retryAt  String  @db.Text @map("retry_at")
+  subject  String? @db.Text
+
+  @@unique([consumer, eventId], map: "billing_event_failures_consumer_event_id_unique")
+  @@map("billing_event_failures")
+}

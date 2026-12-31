@@ -1,0 +1,342 @@
+---
+title: Émettre devis et factures
+description: Installer le plugin invoicing, émettre des devis, des factures et des avoirs.
+---
+
+<Callout type="info">
+Le plugin `invoicing` sait faire les devis, les factures, les paiements et acomptes avec leurs reçus, les avoirs, les notes de débit et les sommes dues, avec leurs documents PDF.
+</Callout>
+
+`invoicing` dit ce qui est dû. La [page d'architecture](/docs/architecture/invoicing) explique les choix ; celle-ci montre comment s'en servir.
+
+## Langage omniprésent
+### La philosophie
+- **Une facture émise ne change plus.** Elle dit ce qui a été réclamé ce jour-là. Pour la corriger, on ajoute un document à côté ; on ne réécrit pas l'histoire.
+- **L'argent et les documents sont deux choses.** Encaisser, c'est recevoir de l'argent. Le reçu est le document qui le prouve. La facture, elle, dit ce qui est dû.
+- **Rien ne sort tout seul de chez vous.** Better Billing calcule ce qui est dû, payé ou en trop. Il ne rembourse personne.
+
+### Les mots
+| Mot | Autres noms | Dans le code | Ce que ça dit | Effet sur le dû |
+| --- | --- | --- | --- | --- |
+| Devis | proposition de prix | `quote` | « voici ce que ça coûterait » | aucun |
+| Facture | | `invoice` | « vous me devez » | crée le dû |
+| Encaissement | règlement, paiement reçu | `settlement` | l'argent est arrivé ; ce n'est **pas** un document | le diminue, s'il est imputé à une facture |
+| Acompte | avance | `advance` | un encaissement reçu **avant** la facture | diminue la prochaine facture |
+| Reçu | quittance | `receipt` | « j'ai bien reçu » : le document d'un encaissement | aucun par lui-même |
+| Avoir | note de crédit, *credit note* | `creditNote` | « vous me devez moins » | le diminue |
+| Note de débit | *debit note* | `debitNote` | « vous me devez plus » | l'augmente |
+| Annulation | | `void` | « cette facture n'aurait pas dû exister » | le supprime |
+| Remplacement | | `replace` | annuler et refaire en un geste | celui de la nouvelle facture |
+
+### Un exemple
+| Moment | Vous faites | Le patient doit |
+| --- | --- | --- |
+| Il demande un prix | un devis | rien |
+| Les soins sont faits | une facture de 100 000 | 100 000 |
+| Il paie 40 000 | un encaissement, qui donne un reçu | 60 000 |
+| Vous aviez compté 10 000 de trop | un avoir de 10 000 | 50 000 |
+| Un soin de 5 000 a été oublié | une note de débit de 5 000 | 55 000 |
+
+### Les questions fréquentes
+**Un avoir existe-t-il sans facture ?** Non. Il corrige toujours une facture précise, dont il garde la devise et les taux.
+
+**La facture est déjà payée et je fais un avoir : où va l'argent ?** Il reste chez vous, affiché dans `overpaidMinor`, jusqu'à un remboursement (`recordRefund`). Il n'est pas reporté tout seul sur la facture suivante.
+
+**Pourquoi une note de débit et pas une nouvelle facture ?** La note de débit complète la **même** dette : même facture, mêmes taux, un seul reste à payer. Une nouvelle facture crée une dette séparée, avec sa propre échéance. Les deux sont permises.
+
+**Une annulation est-elle une facture négative ?** Non. `void` change l'état de la facture : son numéro reste, rien d'autre n'est créé. Si de l'argent est arrivé, elle demande `releaseMoney: true`. Elle reste refusée si la facture a déjà une correction.
+
+**Un reçu peut-il exister sans facture ?** Oui : c'est le reçu d'un acompte.
+
+**L'acompte s'applique-t-il tout seul ?** Oui, à l'émission de la prochaine facture du même destinataire, du même `context` et de la même devise. Donnez un `context` (un séjour, une commande) pour qu'un acompte ne paie pas autre chose que ce pour quoi il a été versé. La façon de le comptabiliser dépend de votre plan comptable : voyez-la avec votre comptable.
+
+## 1. Installer
+
+`receivables` additionne par destinataire : vous donnez son code pour votre ORM, Drizzle ou Prisma.
+
+```ts title="billing.ts"
+import { createBilling } from '@2nm-studio/better-billing'
+import { drizzleAdapter } from '@2nm-studio/better-billing/adapters/drizzle'
+import { invoicing } from '@2nm-studio/better-billing/invoicing'
+import { drizzleInvoicing } from '@2nm-studio/better-billing/invoicing/drizzle'
+
+export const billing = createBilling({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  plugins: [
+    invoicing({
+      repository: { drizzle: drizzleInvoicing },
+      currencies: ['XAF', 'EUR'],
+      defaultCurrency: 'XAF',
+      taxes: { vat: { label: 'TVA', rateBp: 1925 } },
+      defaultTaxes: { lines: ['vat'], document: [] },
+      issuer: {
+        ref: { type: 'company', id: 'akwa' },
+        details: { name: 'Clinique Akwa', taxId: 'M0123456789' },
+      },
+      numbering: ({ documentType, year }) => ({
+        sequenceId: `${documentType}-${year}`,
+        format: `${documentType}-${year}-{sequence:4}`,
+      }),
+      timeZone: 'Africa/Douala',
+    }),
+  ],
+})
+```
+
+Avec Prisma : `prismaInvoicing`, de `@2nm-studio/better-billing/invoicing/prisma`.
+
+Un réglage est une valeur ou une fonction appelée à chaque document. Une valeur fausse empêche le démarrage (`SETTINGS_INVALID`). `rateBp` est en centièmes de pour cent : 1925 vaut 19,25 %.
+
+Les tables se génèrent comme les autres : voir [Les données d'un plugin](/docs/manual/data).
+
+## 2. Émettre une facture
+
+Les montants sont des entiers dans la plus petite unité de la devise : 15000 XAF, ou 1999 pour 19,99 EUR.
+
+```ts
+const invoice = await billing.invoicing.issue({
+  idempotencyKey: 'sejour-812',
+  // La fiche vient de l'annuaire ; sans lui, donnez `details: { firstName: 'Awa', lastName: 'Ndiaye' }`.
+  recipient: { ref: { type: 'patient', id: 'p-42' } },
+  discount: { rateBp: 500 },
+  lines: [
+    { description: 'Chambre, nuit', quantity: 2, unitAmountMinor: 15_000, discount: { rateBp: 1000 } },
+    { description: 'Analyses', quantity: 1, unitAmountMinor: 10_000 },
+  ],
+})
+// totalMinor 41917, taxMinor 6767, dueMinor 41917
+```
+
+- La **clé d'idempotence** protège d'un double envoi : la même clé rend le même document.
+- `taxes: []` sur une ligne l'exonère ; sans `taxes`, les taxes par défaut s'appliquent.
+- À l'émission, les lignes, les noms, les montants et le numéro ne changent plus.
+
+Pour préparer avant d'émettre : `createDraft`, `updateDraft`, `discardDraft`, puis `issue({ invoiceId, idempotencyKey })`. Un brouillon n'a pas de numéro.
+
+## 3. Devis
+
+```ts
+const quote = await billing.invoicing.issueQuote({
+  idempotencyKey: 'devis-9',
+  recipient,
+  lines,
+  validUntil: '2027-01-31',
+})
+
+const invoice = await billing.invoicing.convertQuote({
+  idempotencyKey: 'devis-9-facture',
+  quoteId: quote.quoteId,
+})
+```
+
+La facture reprend les lignes, les prix et les taux du devis. Un devis ne devient facture qu'une fois, et plus après `validUntil` (`QUOTE_EXPIRED`). Aussi : `createQuoteDraft`, `updateQuoteDraft`, `discardQuote`, `cancelQuote`.
+
+## 4. Encaisser
+
+Avec le plugin [`payments`](/docs/manual/payments), il n'y a rien à appeler : un paiement réussi dont la cible est `{ type: 'invoice', id: invoiceId }` paie la facture et émet son reçu, dès que les événements sont traités (`billing.$processEvents()`).
+
+```ts
+await billing.payments.manual.record({
+  payer: { type: 'patient', id: 'p-42' },
+  target: { type: 'invoice', id: invoice.invoiceId },
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+await billing.$processEvents()
+// la facture : paidMinor 20000, dueMinor 21917
+```
+
+Sans `payments`, vous l'enregistrez vous-même. `paymentId` est **votre** référence de l'encaissement : elle n'est prise qu'une fois.
+
+```ts
+await billing.invoicing.recordPayment({
+  idempotencyKey: 'caisse-77',
+  paymentId: 'recu-caisse-77',
+  invoiceId,
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+```
+
+Avec `payments`, `recordPayment` lit le montant du paiement et refuse celui qui n'a pas réussi.
+
+**Un acompte** arrive avant la facture. Il paie la prochaine facture émise pour le même destinataire, le même `context` et la même devise.
+
+```ts
+const context = { type: 'stay', id: 'sejour-1' }
+await billing.invoicing.recordAdvance({
+  idempotencyKey: 'adv-1',
+  paymentId: 'recu-caisse-12',
+  recipient: { type: 'patient', id: 'p-42' },
+  context,
+  amountMinor: 20_000,
+  currency: 'XAF',
+})
+// puis issue({ ..., context }) : dueMinor 21917
+```
+
+L'argent qui ne peut pas être imputé (facture annulée ou inconnue, autre devise, trop-perçu) n'est pas perdu : il reste dans `availableMinor`. Voir `listSettlements`.
+
+Si un paiement vise une facture inconnue, le reçu est signé par l'émetteur des réglages. Sans émetteur connu (`issuer` absent ou dynamique sans valeur), l'argent est gardé quand même, sans reçu : `number` vaut `null`.
+
+## 5. Corriger
+
+| Vous voulez | Fonction | Condition |
+| --- | --- | --- |
+| Annuler | `void({ invoiceId })` | ni argent reçu, ni correction |
+| Refaire | `replace({ invoiceId, ...facture })` | la même |
+| Diminuer ce qui est dû | `issueCreditNote({ invoiceId, lines, reason })` | pas plus que le total |
+| L'augmenter | `issueDebitNote({ invoiceId, lines, reason })` | facture émise |
+
+Un avoir garde la devise et les taux de la facture. Il ne rembourse rien : l'argent à rendre apparaît dans `overpaidMinor`.
+
+## Rendre l'argent
+Une facture qui a reçu de l'argent s'annule ou se remplace si vous le détachez :
+
+```ts
+await billing.invoicing.void({ invoiceId, releaseMoney: true });
+// ou replace({ invoiceId, releaseMoney: true, ...facture }) : la nouvelle reprend l'argent
+```
+
+Pour le rendre au client, depuis un trop-perçu (`invoiceId`) ou un encaissement non utilisé (`settlementId`) :
+
+```ts
+const refund = await billing.invoicing.recordRefund({
+  idempotencyKey: 'rbt-1',
+  source: { invoiceId },
+  amountMinor: 3000,
+  currency: 'XAF',
+  method: 'cash', // mobile_money, bank, other
+  reason: 'Trop-perçu',
+});
+// refund.number, et son PDF : getDocument({ type: 'refund', id: refund.refundId })
+```
+
+| Refus | Pourquoi |
+| --- | --- |
+| `NOTHING_TO_REFUND` | rien à rendre |
+| `REFUND_TOO_LARGE` | plus que ce qui reste |
+| `CURRENCY_MISMATCH` | autre devise que l'argent reçu |
+
+Le remboursement enregistre un argent que **vous** rendez : il ne déclenche rien chez un prestataire de paiement. Il ne se défait pas. Votre fonction `numbering` reçoit `documentType: 'refund'` ; `authorize` ouvre `invoicing.recordRefund`. `listRefunds` les relit.
+
+L'avoir et la note de débit ont aussi leur PDF : `type: 'credit-note'` ou `'debit-note'`, avec l'identifiant de l'avoir.
+
+## 6. Lire
+
+```ts
+await billing.invoicing.get({ invoiceId })
+await billing.invoicing.list({ limit: 20, status: 'open' })
+await billing.invoicing.listQuotes({ limit: 20 })
+await billing.invoicing.receivables({ limit: 20 })
+// [{ recipient: { type: 'patient', id: 'p-42' }, currency: 'XAF', dueMinor: 41917, invoices: 1 }]
+```
+
+Les lectures ont aussi une adresse HTTP, sous les mêmes règles : `list`, `get`, `getDocument`, `receivables`, `listSettlements`, `settlementOfPayment`, `listQuotes`, `getQuote`.
+
+```ts
+await fetch('/api/billing/invoicing/list', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ limit: 20, recipient: { type: 'patient', id: 'p-42' } }),
+});
+```
+`authorize` lit le destinataire demandé dans `input.recipient` : un client ne lit que ses factures. Sans `recipient`, réservez cet appel à votre personnel. Émettre, annuler ou noter un règlement reste côté serveur.
+
+## Documents PDF
+
+Factures, reçus et devis ont un PDF, rangé dans **votre** stockage. Installez le moteur voulu (React PDF avec `react`, ou Typst) et donnez-le au plugin :
+
+```ts
+import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
+import {
+  reactRenderer,
+  reactTemplates,
+} from '@2nm-studio/better-billing-invoicing-templates/react-pdf'
+
+invoicing({
+  renderers: [reactRenderer()],
+  // Un thème par document ; sans ligne, c’est `aurora`.
+  templates: { quote: reactTemplates.orion },
+  storage: folderStorage('./documents'),
+  // facultatifs
+  logo: 'https://exemple.com/logo.png', // ou data:, octets, ou ({ issuer }) => …
+  colors: { primary: '#4338CA' },
+  paymentUrl: ({ invoiceId }) => `https://exemple.com/payer/${invoiceId}`,
+  variables: { payment: 'Par Mobile Money.', terms: 'Acompte à l’admission.' },
+  locale: 'fr-FR',
+})
+```
+
+### Un texte qui suit vos moyens de paiement
+« Comment payer » reprend `variables.payment`. Au lieu d'un texte fixe, donnez une fonction : elle est appelée à chaque document, avec ce qu'il reste à payer.
+
+```ts
+const families = {
+  mobile_money: 'Mobile Money',
+  card: 'carte bancaire',
+  bank: 'virement',
+  cash: 'à la caisse',
+};
+
+invoicing({
+  variables: async ({ amountMinor, currency, documentType }) => {
+    if (documentType !== 'invoice') {
+      return {};
+    }
+    const options = await billing.payments.listOptions({ amountMinor, currency });
+    const ways = new Set(options.map(({ family }) => families[family]));
+    return { payment: `Moyens acceptés : ${[...ways].join(', ')}.` };
+  },
+});
+```
+
+| Reçu par la fonction | Ce que c'est |
+| --- | --- |
+| `documentType` | `invoice`, `quote` ou `receipt` |
+| `amountMinor`, `currency` | le reste à payer d'une facture ; sinon le montant du document |
+| `issuer`, `recipient` | les références de l'émetteur et du destinataire |
+
+Le PDF produit est gardé : il porte les moyens disponibles **le jour où il a été fait**, pas ceux d'aujourd'hui.
+
+```ts
+const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
+if (file.status === 'ready') {
+  return new Response(Buffer.from(file.base64, 'base64'), {
+    headers: { 'content-type': file.contentType },
+  })
+}
+```
+
+- `type` : `invoice`, `receipt` (avec le `settlementId`) ou `quote`.
+- Le PDF est produit après l'émission, par les [événements](/docs/architecture/delivery) : appelez `$processEvents()` comme pour le reste.
+- Une facture payée ou annulée a une nouvelle version ; `version: 1` rend l'original.
+- `payment` s'affiche sous « Comment payer », `terms` sous les conditions du devis (gabarits par défaut).
+- Sauvegardez le dossier avec la base.
+
+## Les refus
+
+Un refus métier est une `BillingError` avec un `code`.
+
+| Code | Raison |
+| --- | --- |
+| `CURRENCY_UNSUPPORTED` | devise hors de `currencies` |
+| `TAX_UNKNOWN` | taxe non définie |
+| `DISCOUNT_TOO_LARGE` | réduction plus grande que son montant |
+| `ISSUER_MISSING`, `RECIPIENT_DETAILS_MISSING` | ni donné, ni réglé |
+| `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_EMPTY` | l'état de la facture ne le permet pas |
+| `INVOICE_HAS_SETTLEMENT`, `INVOICE_HAS_ADJUSTMENT` | déjà payée ou corrigée |
+| `DOCUMENT_NOT_FOUND` | brouillon, ou règlement sans reçu |
+| `DOCUMENT_NOT_CONFIGURED` | ni moteur, ni stockage |
+| `DOCUMENT_ALTERED` | le fichier rangé n'est plus celui qui a été produit |
+| `LOGO_INVALID`, `LOGO_UNAVAILABLE` | logo qui n'est pas PNG ou JPEG, ou injoignable |
+| `CREDIT_TOO_LARGE` | avoirs supérieurs au dû |
+| `PAYMENT_NOT_FOUND`, `PAYMENT_NOT_SUCCEEDED`, `PAYMENT_MISMATCH` | `payments` ne confirme pas ce que vous donnez |
+| `PAYMENT_DETAILS_MISSING` | sans `payments`, il faut le montant et la devise |
+| `PAYMENT_ALREADY_RECORDED` | ce `paymentId` a déjà servi ailleurs |
+| `QUOTE_NOT_DRAFT`, `QUOTE_NOT_OPEN`, `QUOTE_EXPIRED` | l'état du devis ne le permet pas |
+| `IDEMPOTENCY_CONFLICT` | clé déjà prise par une autre commande |
+
+## Événements
+
+`billing.invoice.issued`, `.settled`, `.voided`, `.replaced` ; `billing.receipt.issued`, `billing.settlement.unallocated` ; `billing.quote.issued`, `.converted` ; `billing.credit-note.issued`, `billing.debit-note.issued` ; `billing.document.produced`. Voir [Événements](/docs/architecture/events) pour les écouter.

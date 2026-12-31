@@ -1,0 +1,83 @@
+name: Publish to npm
+
+# Publication publique : seulement quand un tag `v*` est poussé.
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # provenance
+    env:
+      pnpm_config_registry: https://registry.npmjs.org/
+    steps:
+      - name: Checkout
+        # Dépôt en SHA-256 : actions/checkout ne retrouve pas le commit, on clone par le tag.
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        # Turborepo ne transmet pas pnpm_config_registry aux tâches sans ce mode.
+        run: pnpm test --env-mode=loose
+
+      # `publishConfig` vise le registre local et l'emporte sur toute option : on le réécrit ici.
+      - name: Point the packages to npm
+        run: |
+          for package in better-billing admin-portal notchpay invoicing-templates; do
+            node -e '
+              const fs = require("node:fs")
+              const file = process.argv[1]
+              const json = JSON.parse(fs.readFileSync(file))
+              json.publishConfig = { access: "public", registry: "https://registry.npmjs.org/" }
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n")
+            ' "packages/$package/package.json"
+          done
+
+      # Le jeton ne sait que déposer : chaque version s'approuve ensuite sur npmjs.com (2FA).
+      - name: Stage the packages
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          pnpm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          pnpm --recursive \
+            --filter @2nm-studio/better-billing \
+            --filter @2nm-studio/better-billing-admin-portal \
+            --filter @2nm-studio/better-billing-notchpay \
+            --filter @2nm-studio/better-billing-invoicing-templates \
+            stage publish --no-git-checks --provenance

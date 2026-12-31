@@ -10,6 +10,8 @@ const app = {
 }
 
 export default defineConfig({
+  // Le playground a sa propre configuration (e2e.playground.config.ts).
+  tests: 'tests/*.e2e.ts',
   targets: [
     { name: 'moli-fast', engine: web({ browser: moli({ layout: false }) }), app },
     {

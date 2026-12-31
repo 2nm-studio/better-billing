@@ -1,6 +1,5 @@
-import { createFileRoute, notFound } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
-import { docsClient, source } from '@/lib/source';
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createServerFn } from '@tanstack/react-start'
 import {
   DocsBody,
   DocsDescription,
@@ -8,31 +7,35 @@ import {
   DocsTitle,
   MarkdownCopyButton,
   ViewOptionsPopover,
-} from 'fumadocs-ui/layouts/docs/page';
-import { getPageImageUrl, gitConfig } from '@/lib/shared';
-import { Suspense, use } from 'react';
-import { useMDXComponents } from '@/components/mdx';
+} from 'fumadocs-ui/layouts/docs/page'
+// biome-ignore lint/correctness/noUnresolvedImports: false positive, React exports Suspense
+import { Suspense, use } from 'react'
+import { useMDXComponents } from '@/components/mdx'
+import { getPageImageUrl, gitConfig } from '@/lib/shared'
+import { docsClient, source } from '@/lib/source'
 
 export const Route = createFileRoute('/docs/$')({
   component: Page,
   loader: async ({ params }) => {
-    const slugs = params._splat?.split('/') ?? [];
-    const data = await serverLoader({ data: slugs });
-    await docsClient.getPage(data.path)?.preload();
-    return data;
+    const slugs = params._splat?.split('/') ?? []
+    const data = await serverLoader({ data: slugs })
+    await docsClient.getPage(data.path)?.preload()
+    return data
   },
   head: ({ loaderData }) => ({
     meta: loaderData ? [{ property: 'og:image', content: loaderData.imageUrl }] : [],
   }),
-});
+})
 
 const serverLoader = createServerFn({
   method: 'GET',
 })
   .validator((slugs: string[]) => slugs)
-  .handler(async ({ data: slugs }) => {
-    const page = source.getPage(slugs);
-    if (!page) throw notFound();
+  .handler(({ data: slugs }) => {
+    const page = source.getPage(slugs)
+    if (!page) {
+      throw notFound()
+    }
 
     return {
       path: page.path,
@@ -40,8 +43,8 @@ const serverLoader = createServerFn({
       description: page.data.description,
       markdownUrl: `${page.url}.md`,
       imageUrl: getPageImageUrl(page).url,
-    };
-  });
+    }
+  })
 
 function Content({
   path,
@@ -49,41 +52,43 @@ function Content({
   description,
   markdownUrl,
 }: {
-  path: string;
-  title: string;
-  description?: string;
-  markdownUrl: string;
+  path: string
+  title: string
+  description?: string
+  markdownUrl: string
 }) {
-  const page = docsClient.getPage(path);
-  if (!page) throw new Error(`unknown page: ${path}`);
+  const page = docsClient.getPage(path)
+  if (!page) {
+    throw new Error(`unknown page: ${path}`)
+  }
 
-  const { toc } = use(page.load());
-  const MDX = page.body;
+  const { toc } = use(page.load())
+  const MDX = page.body
 
   return (
     <DocsPage toc={toc}>
       <DocsTitle>{title}</DocsTitle>
       <DocsDescription>{description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
+      <div className="-mt-4 flex flex-row items-center gap-2 border-b pb-6">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover
-          markdownUrl={markdownUrl}
           githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/content/docs/${encodeURI(path)}`}
+          markdownUrl={markdownUrl}
         />
       </div>
       <DocsBody>
         <MDX components={useMDXComponents()} />
       </DocsBody>
     </DocsPage>
-  );
+  )
 }
 
 function Page() {
-  const data = Route.useLoaderData();
+  const data = Route.useLoaderData()
 
   return (
     <Suspense>
       <Content {...data} />
     </Suspense>
-  );
+  )
 }

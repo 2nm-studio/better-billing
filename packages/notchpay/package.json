@@ -1,0 +1,36 @@
+{
+  "name": "@2nm-studio/better-billing-notchpay",
+  "version": "0.11.0",
+  "description": "Better Billing — prestataire Notch Pay : Orange Money et MTN MoMo au Cameroun.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2nm-studio/better-billing.git",
+    "directory": "packages/notchpay"
+  },
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing": "workspace:*"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing": "workspace:^"
+  },
+  "publishConfig": {
+    "registry": "http://127.0.0.1:7677/npm/"
+  }
+}

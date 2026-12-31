@@ -1,0 +1,51 @@
+export type CompositionCode =
+  | 'AUTHORIZE_ALREADY_SET'
+  | 'PUBLIC_FILE_INVALID'
+  | 'COLUMN_DUPLICATE'
+  | 'DATABASE_MISSING'
+  | 'FIELD_INVALID'
+  | 'FIELD_UNFILLABLE'
+  | 'HTTP_ACCESS_MISSING'
+  | 'HTTP_ADDRESS_CONFLICT'
+  | 'HTTP_INPUT_INVALID'
+  | 'HTTP_ROUTE_INVALID'
+  | 'IDENTIFIER_INVALID'
+  | 'INDEX_INVALID'
+  | 'IDENTIFIER_TOO_LONG'
+  | 'REFERENCE_INVALID'
+  | 'RENAME_UNKNOWN'
+  | 'REPOSITORY_INVALID'
+  | 'REPOSITORY_UNSUPPORTED'
+  | 'SCHEMA_UNDOCUMENTABLE'
+  | 'SCHEMA_MISMATCH'
+  | 'TABLE_DUPLICATE'
+  | 'TABLE_MISSING'
+  | 'TABLE_NOT_OWNED'
+  | 'TAG_UNKNOWN'
+  | 'DEPENDENCY_CYCLE'
+  | 'DEPENDENCY_MISSING'
+  | 'DEPENDENCY_UNDECLARED'
+  | 'DEPENDENCY_VERSION_MISMATCH'
+  | 'EVENT_TYPE_DUPLICATE'
+  | 'LISTENER_DUPLICATE'
+  | 'RETRY_DELAYS_INVALID'
+  | 'OPERATION_HANDLER_MISSING'
+  | 'TASK_UNKNOWN'
+  | 'OPERATION_NAME_CONFLICT'
+  | 'PLUGIN_ID_DUPLICATE'
+  | 'PLUGIN_ID_INVALID'
+  | 'PLUGIN_OPTION_INVALID'
+  | 'SLOT_DETAILS_INVALID'
+  | 'SLOT_FILLER_INVALID'
+  | 'SLOT_INSTANCE_DUPLICATE'
+  | 'TRUSTED_ORIGIN_INVALID'
+
+export class CompositionError extends Error {
+  override readonly name = 'CompositionError'
+  readonly code: CompositionCode
+
+  constructor(code: CompositionCode, detail: string, options?: ErrorOptions) {
+    super(`${code}: ${detail}`, options)
+    this.code = code
+  }
+}

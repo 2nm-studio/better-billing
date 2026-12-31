@@ -1,0 +1,60 @@
+.list-filter .journal-range[data-od-id="journal-dates"] {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  border:0;
+  min-width:0;
+  width:454px;
+  max-width:100%;
+}
+.journal-range[data-od-id="journal-dates"] > [data-slot=field] {
+  position:relative;
+  flex-direction:row;
+  align-items:center;
+  gap:0;
+  min-width:0;
+  height:44px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:8px;
+}
+.list-filter [data-od-id="journal-dates"] [data-slot=field] label {
+  flex:none;
+  width:auto;
+  padding:0 0 0 12px;
+  line-height:1.45;
+}
+[data-od-id="journal-dates"] [data-slot=input-group] {
+  flex:1;
+  min-width:0;
+  height:100%;
+  border:0;
+  box-shadow:none;
+}
+.list-filter [data-od-id="journal-dates"] [data-slot=input-group] input {
+  width:0;
+  flex:1;
+  padding:0 0 0 8px;
+  height:100%;
+  background:transparent;
+  border:none;
+  outline:none;
+}
+[data-od-id="journal-dates"] [data-slot=field]:focus-within {
+  outline:2px solid var(--muted);
+  outline-offset:2px;
+}
+[data-od-id="journal-dates"] [data-slot=input-group-addon] {padding:0}
+[data-od-id="journal-dates"] [data-slot=input-group-addon] button {
+  width:44px;
+  height:44px;
+  margin:0;
+  padding:0;
+  justify-content:center;
+}
+@media(max-width:1160px){
+  .list-filter .journal-range[data-od-id="journal-dates"] {width:100%}
+}
+@media(max-width:620px){
+  .list-filter .journal-range[data-od-id="journal-dates"] {grid-template-columns:minmax(0,1fr);gap:10px}
+}

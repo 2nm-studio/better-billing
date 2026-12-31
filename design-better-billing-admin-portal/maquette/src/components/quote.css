@@ -1,0 +1,27 @@
+.quote-sheet{container-type:inline-size;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.quote-sheet .quote-meta{display:grid;grid-template-columns:1.5fr 1fr auto;gap:22px;align-items:start;padding:28px}
+.quote-sheet small{display:block;margin:0 0 7px;padding:0;background:none;color:var(--muted);font-size:12px;font-weight:500}
+.quote-sheet .quote-meta strong{display:block;font-size:18px;line-height:1.25;letter-spacing:-.025em}
+.quote-sheet .quote-meta>div{font-weight:550}
+.quote-sheet .quote-row{display:grid;grid-template-columns:minmax(0,1.65fr) .7fr 1fr 1fr;gap:16px;padding:22px 28px;border-block-start:1px solid var(--border);text-align:right;font-size:13px}
+.quote-sheet .quote-labels{padding-block:12px;color:var(--muted);background:var(--bg);font-size:12px;font-weight:550}
+.quote-sheet .quote-row>div:first-child{text-align:left}
+.quote-sheet [role=cell]:first-child,.quote-sheet [role=cell]:nth-child(4){font-weight:600}
+.quote-sheet [role=cell] small{display:none}
+.quote-sheet .quote-total,.quote-sheet .quote-doc{display:flex;align-items:center;justify-content:flex-end;gap:16px 28px;flex-wrap:wrap;border-top:1px solid var(--border);padding:22px 28px}
+.quote-sheet .quote-total b{font-size:clamp(20px,4cqi,26px);letter-spacing:-.035em}
+.quote-sheet .quote-total span{font-weight:550}
+.quote-sheet .quote-doc{padding-block:14px}
+.quote-sheet .quote-doc button{padding:0 14px;border-radius:8px;border:1px solid var(--border);font-weight:550;font-size:13px}
+.quote-sheet .quote-doc button:hover{border-color:var(--ink);color:var(--fg);background:var(--bg)}
+.quote-sheet .quote-more{grid-column:1/-1;text-align:left;padding:0 28px 16px}
+.quote-sheet .quote-row .quote-more{padding:0}
+@container(max-width:550px){
+ .quote-sheet .quote-meta{grid-template-columns:1fr auto;padding:20px;gap:18px}
+ .quote-sheet .quote-meta>div:first-child,.quote-sheet [role=cell]:first-child{grid-column:1/-1}
+ .quote-sheet .quote-labels{display:none}
+ .quote-sheet [role=cell] small{display:block}
+ .quote-sheet .quote-row{grid-template-columns:.7fr 1fr 1fr;padding:18px 20px;gap:14px 8px}
+ .quote-sheet [role=cell]:nth-child(2){text-align:left}
+ .quote-sheet .quote-total,.quote-sheet .quote-doc{padding:16px 20px;justify-content:space-between}
+}

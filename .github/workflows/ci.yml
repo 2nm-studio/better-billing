@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [ main, develop ]
 
 permissions:
   contents: read
@@ -17,27 +17,20 @@ jobs:
     name: Install, lint, typecheck, test, build
     runs-on: ubuntu-latest
     env:
-      # La CI n'utilise jamais le registre local pnpr (127.0.0.1) : registre npm public forcé.
-      npm_config_registry: https://registry.npmjs.org/
-      PNPM_HOME: ${{ runner.temp }}/pnpm
+      # La CI n'utilise jamais le registre local : cette variable passe avant la configuration
+      # du dépôt, qui reste celle du développement. pnpm ne lit pas `npm_config_*`.
+      pnpm_config_registry: https://registry.npmjs.org/
     steps:
+      # Dépôt en SHA-256 : actions/checkout ne retrouve pas les commits, on clone puis on prend la référence.
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Force public registry in workspace config
         run: |
-          node -e "
-            const fs = require('fs');
-            const f = 'pnpm-workspace.yaml';
-            let s = fs.readFileSync(f, 'utf8');
-            s = s.replace(/http:\/\/127\.0\.0\.1:7677\/npm\//g, 'https://registry.npmjs.org/');
-            s = s.replace(/\n\s*serverType: pnpr/g, '');
-            fs.writeFileSync(f, s);
-          "
-          echo '--- check: no local registry left'
-          if grep -R "127.0.0.1" pnpm-workspace.yaml .npmrc; then echo "local registry still configured"; exit 1; fi
+          git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -49,8 +42,15 @@ jobs:
         with:
           version: 12.30.1
 
+      - name: Check the registry is the public one
+        run: test "$(pnpm config get registry)" = "$pnpm_config_registry"
+
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+
+      # Avant le lint : il résout les imports entre paquets sur leurs sorties.
+      - name: Build
+        run: pnpm build
 
       - name: Lint
         run: pnpm check
@@ -59,7 +59,8 @@ jobs:
         run: pnpm typecheck
 
       - name: Test
-        run: pnpm test
+        # Turborepo ne transmet pas pnpm_config_registry aux tâches sans ce mode.
+        run: pnpm test --env-mode=loose
 
       - name: Upload Allure results
         if: always()
@@ -69,41 +70,23 @@ jobs:
           path: packages/better-billing/allure-results
           if-no-files-found: ignore
 
-      - name: Build
-        run: pnpm build
-
-      - name: Pack smoke test
-        run: |
-          cd packages/better-billing
-          pnpm pack --pack-destination "$RUNNER_TEMP"
-          tarball=$(ls "$RUNNER_TEMP"/2nm-studio-better-billing-*.tgz)
-          tar -tzf "$tarball" | tee "$RUNNER_TEMP/pack-list.txt"
-          grep -q 'package/dist/index.js' "$RUNNER_TEMP/pack-list.txt"
-          grep -q 'package/package.json' "$RUNNER_TEMP/pack-list.txt"
-          if grep -q 'package/tests/' "$RUNNER_TEMP/pack-list.txt"; then echo "tests leaked into the package"; exit 1; fi
-
   commits:
     name: Conventional Commits (commitlint)
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     env:
-      npm_config_registry: https://registry.npmjs.org/
+      pnpm_config_registry: https://registry.npmjs.org/
     steps:
+      # Dépôt en SHA-256 : actions/checkout ne retrouve pas les commits, on clone puis on prend la référence.
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Force public registry in workspace config
         run: |
-          node -e "
-            const fs = require('fs');
-            const f = 'pnpm-workspace.yaml';
-            let s = fs.readFileSync(f, 'utf8');
-            s = s.replace(/http:\/\/127\.0\.0\.1:7677\/npm\//g, 'https://registry.npmjs.org/');
-            s = s.replace(/\n\s*serverType: pnpr/g, '');
-            fs.writeFileSync(f, s);
-          "
+          git clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      # Ce fichier vise le registre local, absent ici.
+      - name: Drop the local registry settings
+        run: rm .npmrc
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -114,6 +97,9 @@ jobs:
         uses: pnpm/action-setup@v4
         with:
           version: 12.30.1
+
+      - name: Check the registry is the public one
+        run: test "$(pnpm config get registry)" = "$pnpm_config_registry"
 
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile

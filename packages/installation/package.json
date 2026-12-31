@@ -1,0 +1,22 @@
+{
+  "name": "@2nm-studio/better-billing-installation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Jamais publié : installe les paquets comme le ferait un utilisateur et garde leurs frontières.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "lint": "biome check tests vitest.config.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing": "workspace:*",
+    "@2nm-studio/better-billing-digest": "workspace:*",
+    "@2nm-studio/better-billing-notes": "workspace:*",
+    "@electric-sql/pglite": "0.6.3",
+    "@prisma/client": "7.10.1",
+    "drizzle-orm": "0.45.4",
+    "vitest": "5.1.2"
+  }
+}

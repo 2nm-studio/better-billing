@@ -7,7 +7,7 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 
 - Avant de toucher au code, lire ce fichier, puis `backlog/config.yml` pour les statuts et les types de tickets.
 - Les skills du projet sont dans `.agents/skills/` (OpenSpec, Oracles, e2e, TanStack Router/Start). Les charger quand la tâche correspond à leur description.
-- La source de vérité de l'architecture et des décisions est le Business Atlas, fiche `better-billing`. Frameworks à consulter selon le sujet :
+- Ordre d'autorité : les demandes de Mahmoud, puis les documents de conception de `~/Documents/PARA/1 PROJECTS/Better Billing/` (lire `README.md`), puis le Business Atlas, fiche `better-billing`. Frameworks de l'Atlas selon le sujet :
   - `bb-technology-choices` : choix techniques.
   - `bb-architecture` : architecture.
   - `bb-pglite` : base locale PGlite.
@@ -17,6 +17,45 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
   - `bb-backlog-openspec` : Backlog.md et OpenSpec.
   - `bb-playground`, `bb-public-docs` : playground et documentation.
 - Les décisions du prompt de bootstrap priment sur l'Atlas quand les deux divergent.
+
+## Méthode de travail (fixée par Mahmoud)
+
+### Qui fait quoi
+
+- **Cœur** (tout le périmètre de la phase 0) : la conversation principale l'implémente elle-même, tests unitaires compris. Aucun code du cœur n'est délégué.
+- **Recherches** : agents en parallèle, modèle Haiku, effort moyen. Ils ne modifient rien ; la conversation principale vérifie et conçoit.
+- **Plugins en parallèle** : une conversation par plugin, en Sonnet effort moyen (mode ultra code permis). Demander l'autorisation de Mahmoud avant de les lancer. Deux conversations secondaires au maximum en même temps.
+- Premiers plugins : la principale prend `payments` ou `invoicing` (recommandations d'architecture à proposer alors : cas d'usage, agrégats riches) ; l'autre des deux en Sonnet effort élevé ; `catalog` en Sonnet moyen. OpenAPI puis AsyncAPI vont à ceux qui finissent les premiers.
+- Pendant ce temps, la conversation principale implémente le plugin le plus complexe, donne aux autres leurs instructions avec les choix d'architecture, et relit leur travail.
+- Avant de lancer une conversation, commiter sur `develop` ce qu'elle doit lire (ce fichier, ses tickets).
+
+### Cycle de chaque plugin et de chaque capacité du cœur
+
+1. Ticket Backlog.md (et changement OpenSpec si besoin).
+2. Documentation d'abord, dans FumaDocs (`apps/docs`) : une page ou une section par plugin, avec :
+   - l'architecture et les choix d'architecture : options comparées, raisons, ce qui ferait changer d'avis ;
+   - le fonctionnement, en diagrammes Mermaid ;
+   - le modèle de données, en Mermaid, avec les tableaux qui le décrivent ;
+   - le langage omniprésent (ubiquitous language) du domaine : chaque terme, son nom dans le code, sa définition, ce qu'il ne veut pas dire. Ces mots sont ensuite les seuls employés dans le code, l'API et la documentation.
+3. Mahmoud valide la page.
+4. TDD : les tests sont écrits d'abord et échouent.
+5. Implémentation.
+6. Parcours dans le playground.
+7. Retour sur la documentation : vérifier que le code correspond aux choix de départ. Écart léger : ajuster la page. Si la page demande de gros changements, c'est une alerte : s'arrêter et y réfléchir avec Mahmoud.
+8. Quand tout est cohérent, écrire le manuel utilisateur.
+
+La documentation s'adresse aux développeurs qui vont utiliser la bibliothèque et à ceux qui l'évaluent.
+
+Ne jamais écrire les tests ou le code avant les étapes 2 et 3.
+
+### Point d'arrêt : une limite du cœur
+
+Si, en développant un module, une limite semble venir du cœur :
+
+1. Ne pas modifier le cœur et ne pas contourner la limite.
+2. Créer un ticket d'idée : `pnpm exec backlog draft create "Cœur : <limite>" -l idee-coeur -d "<module, besoin, limite, proposition>"`.
+3. S'arrêter sur ce point et en discuter avec Mahmoud : la modification est-elle nécessaire ou utile ? Une conversation secondaire le signale à la conversation principale, qui le porte à Mahmoud.
+4. Le cœur ne change qu'après son accord, en suivant le cycle ci-dessus (documentation d'abord).
 
 ## Commandes
 
@@ -28,6 +67,7 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 - Playground : `pnpm --filter playground dev` sur le port 6050.
 - Base locale : `pnpm db:dev` sur `127.0.0.1:6433`, stockage git-ignoré dans `.pglite/`, `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:6433/postgres`.
 - E2E : `pnpm --filter @2nm-studio/e2e-suite run test:e2e` (tag `browser:fast`, cibles `moli-fast` et `moli-layout`).
+- La CI ne lance que les tests unitaires (`pnpm test`). Les tests E2E se lancent sur le poste, jamais dans la CI : ils épuisent les quotas.
 - Registre local : pnpr sur `127.0.0.1:7677`, voir `~/Projects/2nm-studio/ventures-apps/pnpr`. Le développement utilise ce registre via `.npmrc` ; la CI force le registre public.
 
 ## Ports
@@ -49,10 +89,16 @@ Le code, les noms de fichiers et les identifiants sont en anglais ; les échange
 <!-- BACKLOG.MD GUIDELINES START -->
 <!-- backlog.md-instructions-version: 2.0.0 -->
 <h2>Backlog.md</h2>
-<p>This project uses Backlog.md for tasks (plans, acceptance criteria, Q&amp;A), drafts, milestones, docs and project decisions.</p>
+<p>
+  This project uses Backlog.md for tasks (plans, acceptance criteria, Q&amp;A), drafts, milestones,
+  docs and project decisions.
+</p>
 <ul>
-<li><code>backlog agent-instructions</code> — Start here for Backlog work.</li>
-<li><code>backlog &lt;command&gt; --help</code> — Commands and options (record changes via CLI only).</li>
+  <li><code>backlog agent-instructions</code> — Start here for Backlog work.</li>
+  <li>
+    <code>backlog &lt;command&gt; --help</code> — Commands and options (record changes via CLI
+    only).
+  </li>
 </ul>
 <!-- BACKLOG.MD GUIDELINES END -->
 

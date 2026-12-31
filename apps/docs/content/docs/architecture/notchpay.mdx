@@ -1,0 +1,137 @@
+---
+title: Notch Pay
+description: Proposer Orange Money et MTN Mobile Money avec Notch Pay, à côté du virement.
+---
+
+<Status type="warn" title="Implémenté">Vérifié contre un faux réseau, pas encore en bac à sable. L'expiration des tentatives est codée.</Status>
+
+## Les mots
+| Mot | Ici |
+| --- | --- |
+| Prestataire | qui traite l'argent : `notchpay`, `manual` |
+| Moyen | comment on paie : `orange_money_cm`, `mtn_momo_cm`, `bank_transfer` |
+| Option | un bouton de la page : un moyen chez un prestataire |
+
+Deux prestataires, ici trois options.
+
+## Comment on apprend le résultat
+Avec `webhookHashKey`, déclarez chez Notch Pay l'adresse `<basePath>/webhooks/payments/notchpay` sur votre domaine (`basePath` de `createBilling`, `/api/billing` par défaut ; celui d'un plugin ne la déplace pas) : le [webhook](./webhooks) met la tentative à jour aussitôt. La tâche `payments.verify`, chaque minute, reste le filet (`billing.$schedule`).
+
+La tentative est enregistrée **avant** l'appel. Un refus de Notch Pay (`4xx`) la ferme ; une absence de réponse au débit la laisse ouverte, car l'argent a pu partir.
+
+## Brancher les deux
+```ts
+const billing = createBilling({
+  publicUrl: 'https://clinique.example',
+  database,
+  authorize,
+  plugins: [
+    payments({
+      providers: [
+        manualProvider({
+          currencyPolicy: { mode: 'allow', currencies: ['XAF', 'EUR'] },
+          instructions: ({ amountMinor, currency }) => ({
+            format: 'text',
+            value: `Virez ${amountMinor} ${currency} au compte de la clinique.`,
+          }),
+        }),
+        notchPayProvider({
+          id: 'notchpayCm',
+          publicKey: process.env.NOTCHPAY_PUBLIC_KEY,
+          privateKey: process.env.NOTCHPAY_PRIVATE_KEY,
+          currencyPolicy: { mode: 'allow', currencies: ['XAF'] },
+          methods: ['orange_money_cm', 'mtn_momo_cm'],
+        }),
+      ],
+    }),
+    invoicing(),
+    checkoutPortal({ page: '/payer' }),
+  ],
+});
+```
+Vous n'écrivez aucune liste de boutons : la page la tire des prestataires.
+
+`methods` parle votre langue. Les canaux (`cm.orange`, `cm.mtn`) sont propres à Notch Pay : vous ne les écrivez jamais.
+
+## Ce que Notch Pay déclare
+La forme est celle des [moyens de paiement du portail](./checkout-portal#ce-quun-prestataire-déclare).
+
+Chaque bouton est rendu par le prestataire, avec ses logos déclarés par `staticFile` :
+
+```ts
+{
+  method: 'orange_money_cm',
+  category: 'mobile_money',
+  family: 'mobile_money',
+  country: 'CM',
+  label: 'Orange Money',
+  logo: orangeMoney, // référence rendue par staticFile
+  via: 'via Notch Pay',
+  viaLogo: notchPay,
+  fields: [{ name: 'phone', label: 'Numéro Orange Money' }],
+}
+```
+| Moyen | Canal Notch Pay | Pays | Devise |
+| --- | --- | --- | --- |
+| `orange_money_cm` | `cm.orange` | Cameroun | XAF |
+| `mtn_momo_cm` | `cm.mtn` | Cameroun | XAF |
+
+## Les devises
+Chaque prestataire dit ce qu'il **sait** traiter ; `currencyPolicy` ne fait que **restreindre**. Les canaux camerounais de Notch Pay sont en XAF.
+
+| Réglage sur Notch Pay | Effet |
+| --- | --- |
+| rien, ou `{ mode: 'allow-all' }` | tout ce qu'il sait traiter : XAF |
+| `{ mode: 'allow', currencies: ['XAF'] }` | XAF |
+| `{ mode: 'exclude', currencies: ['XAF'] }` | plus aucun bouton Notch Pay |
+| `{ mode: 'allow', currencies: ['EUR'] }` | aucun bouton : permettre n'ajoute rien |
+
+## Ce que voit le payeur
+| Ce qui est dû | Boutons |
+| --- | --- |
+| 25 000 XAF | Orange Money, MTN Mobile Money, Virement |
+| 40 EUR | Virement |
+| 50 XAF | Virement (Notch Pay : de 100 à 5 000 000 XAF) |
+
+| Bouton | Il saisit | Après le clic |
+| --- | --- | --- |
+| Orange Money, via Notch Pay | son numéro | confirme sur son téléphone ; la page attend |
+| MTN Mobile Money, via Notch Pay | son numéro | pareil |
+| Virement | la référence de son virement | une personne confirme (`payments.manual.confirm`) |
+
+Ordonner, renommer ou masquer :
+```ts
+checkoutPortal({
+  page: '/payer',
+  options: (offered) => offered.filter(({ method }) => method !== 'mtn_momo_cm'),
+});
+```
+
+## Ce que fait le prestataire
+| Moment | Appel à Notch Pay |
+| --- | --- |
+| Clic | `POST /payments` (montant, devise, référence, numéro) |
+| Puis | `PUT /payments/{référence}` avec `channel` et `data.phone` |
+| Vérification | `GET /payments/{référence}` |
+| Webhook | voir [les webhooks](./webhooks) : `x-notch-signature`, HMAC-SHA256 du corps brut |
+
+| Notch Pay | Better Billing |
+| --- | --- |
+| `pending`, `processing` | `processing` |
+| `complete` | `succeeded` |
+| `failed`, `canceled`, `expired` | `failed` |
+
+**Sources** : la documentation officielle de Notch Pay (paiements, canaux, webhooks) et un adaptateur déjà en service. À confirmer en bac à sable : la référence qui revient dans le webhook.
+
+## Ce que le portail doit changer d'abord
+La déduction des boutons existe déjà. Quatre points manquent pour un prestataire à distance :
+
+| Manque | Pourquoi ça compte | Proposé |
+| --- | --- | --- |
+| La tentative est enregistrée **après** l'appel au prestataire | un débit peut rester sans trace ; un webhook rapide ne trouve rien | l'enregistrer avant, puis appeler |
+| `start` ne reçoit ni l'identifiant de la tentative ni l'adresse de retour | impossible de donner notre référence à Notch Pay | les lui donner |
+| Rien à afficher après le clic | le payeur ne sait pas qu'il doit confirmer | `start` rend un message |
+| Un numéro refusé n'a pas de message propre | le payeur ne sait pas quoi corriger | `start` rend une erreur lisible |
+
+## Expiration
+Proposé : Notch Pay déclare une expiration de 30 minutes par défaut, 5 au minimum. Voir [Expiration d'une tentative](/docs/architecture/payments#expiration-dune-tentative).

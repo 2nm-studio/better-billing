@@ -1,0 +1,105 @@
+---
+title: Portail d’administration
+description: Monter l’interface de votre équipe sur votre serveur, avec votre authentification.
+---
+
+<Callout type="warn" title="Licence entreprise">
+Le portail d’administration n’est pas sous licence MIT. Vous pouvez l’essayer et développer avec ; pour la production, demandez une licence à [contact@mahmoudjoya.com](mailto:contact@mahmoudjoya.com).
+</Callout>
+
+Le portail est un plugin. Votre serveur le sert, sous `authorize` ; vous n’écrivez aucun écran.
+
+## Installer
+```bash
+pnpm add @2nm-studio/better-billing-admin-portal zod
+```
+
+## Brancher
+`directory` et `branding` sont obligatoires : sans eux, Billing refuse de démarrer. Les autres plugins sont facultatifs, et un plugin absent n’a pas d’écran.
+
+```ts
+import { branding } from '@2nm-studio/better-billing/branding';
+import { directory } from '@2nm-studio/better-billing/directory';
+import { adminPortal } from '@2nm-studio/better-billing-admin-portal';
+
+createBilling({
+  database,
+  publicUrl: 'https://app.example',
+  plugins: [
+    ...yourBillingPlugins,
+    directory(people),
+    branding({ brand }),
+    adminPortal({ title: 'Acme' }),
+  ],
+  authorize,
+});
+```
+
+| Option | Effet |
+| --- | --- |
+| `title`, `subtitle` | les libellés en haut du menu ; `false` les retire |
+| `modules` | `{ quotes: false }` retire une section |
+| `relativePath` | l’adresse sous `basePath` ; `/admin` sinon |
+
+## Servir
+Le portail s’ouvre à `/api/billing/admin`. Confiez à `billing.$handler` toutes les requêtes sous `/api/billing`, adresses profondes comprises, **avec la personne connectée** :
+
+```ts
+billing.$handler(request, { caller });
+```
+
+Les formes pour Hono et TanStack Start sont dans [les adresses](./addresses). Dans votre application, un simple lien vers `/api/billing/admin` suffit : la session que votre serveur lit déjà identifie la personne.
+
+## Autoriser
+| Situation | Réponse |
+| --- | --- |
+| pas d’appelant | 401 |
+| `authorize` refuse `admin.open` | 404 |
+| lecture refusée | l’écran disparaît |
+| action refusée | le bouton disparaît |
+
+```ts
+authorize: async ({ caller }) => await isStaff(caller.id),
+```
+
+Chaque geste passe de nouveau par `authorize`, et exige l’en-tête `Origin` de votre site (`publicUrl` ou `trustedOrigins`).
+
+## Les fonctionnalités d’un produit
+
+| Dans le portail | Dans le code | Exemple |
+| --- | --- | --- |
+| Oui ou non | `boolean` | export comptable inclus, ou pas |
+| Maximum en même temps | `capacity` | 10 utilisateurs ; un départ libère une place |
+| Quota qui se dépense | `consumable` | 500 bulletins par mois |
+| Réglage | `value` | historique gardé 12 mois |
+
+La fiche du produit les liste avec « + Ajouter » : on choisit d’abord ce qu’on vend, puis le nom et, s’il y en a une, l’unité. La clé est remplie d’après le nom, sous « Plus d’options ».
+
+## Accès refusé et retour
+
+```ts
+adminPortal({ backUrl: '/dashboard' });
+```
+
+Personne non connectée ou sans `admin.open` : le navigateur voit une page à votre marque avec « Retour à l’application ». Le même bouton est dans l’en-tête du portail. Sans `backUrl`, il mène à `/` ; `false` le retire.
+
+## Les webhooks
+Avec le plugin [webhooks](./webhooks), le menu a un groupe **Webhooks** :
+
+- **Adresses de réception** : l'adresse à coller chez chaque prestataire. Elle vient du code ; réglez `publicUrl` pour l'avoir complète.
+- **Appels reçus** : ce que les prestataires ont envoyé, avec son état.
+- **Destinations** : ajouter une adresse `https` et cocher ses événements, la modifier, la désactiver, la supprimer.
+- **Envois** : ce qui est parti, vers où, et la réponse reçue.
+
+« Destinations » et « Envois » n'apparaissent que si `webhooks` a des événements à envoyer (`sends`). Le secret de signature reste dans votre application. Il faut `webhooks.read` pour voir, `webhooks.manage` pour changer une destination.
+
+## Liens et moyens de paiement
+
+Dans **Sessions Checkout**, « Nouveau lien » remplace le lien d’une session et l’affiche à copier ; « Annuler le lien » la ferme.
+
+**Moyens de paiement** liste ce que vos prestataires proposent au payeur : catégorie, prestataire, devises et montants. L’écran demande `payments.listMethods` ; sans ce droit, il disparaît du menu.
+
+## À savoir
+- Les écrans sont en français.
+- Chaque liste est chargée en entier par le navigateur : au-delà de quelques milliers de lignes, l’ouverture ralentit.
+- Télécharger une pièce demande un `renderers` et un `storage` sur `invoicing`.

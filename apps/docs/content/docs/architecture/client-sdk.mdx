@@ -1,0 +1,83 @@
+---
+title: SDK client
+description: Appeler Better Billing depuis une autre application ou un navigateur.
+---
+
+<Status title="Implémenté">Sous-chemin `client` et [commande `better-billing client`](./cli).</Status>
+
+Côté serveur, le SDK existe déjà : c'est l'objet `billing`. Le SDK client appelle les mêmes fonctions à distance.
+
+Il sert quand le client est **déployé à part** du serveur (navigateur, application mobile, autre service). Il passe alors par HTTP, et donc **toujours** par l'autorisation, où que soit son code. Du code qui tourne dans le serveur appelle `billing` directement, sans SDK client.
+
+## D'où viennent les types
+La seule différence entre ces deux cas. L'appel et l'autorisation sont les mêmes.
+
+| Le code du client | Les types |
+| --- | --- |
+| dans le même dépôt que le serveur | importés depuis `billing` (le type seul, aucun code serveur) |
+| dans un autre dépôt | dans un fichier généré depuis l'adresse de votre serveur |
+
+Un projet extérieur ne peut pas importer votre code serveur, et n'a pas à le faire.
+
+Dans les deux cas, le client a besoin de `api`, la méthode et le chemin de chaque fonction : à l'exécution, les types ont disparu. La commande l'écrit à partir du [document OpenAPI](./api-reference) (plugin `openapi()`).
+
+```sh
+# À relancer quand votre API change
+pnpm exec better-billing client -t "$TOKEN" \
+  -u https://compte.exemple.com/api/billing/openapi/document
+```
+```ts
+import { createBillingClient } from '@2nm-studio/better-billing/client';
+import { api, type Api } from './billing-api.js';
+// Même dépôt : vous pouvez préférer `import type { billing } from './serveur.js'`
+// et écrire createBillingClient<typeof billing>.
+
+const client = createBillingClient<Api>({
+  api,
+  publicUrl: 'https://compte.exemple.com',
+  headers: () => ({ authorization: `Bearer ${token}` }),
+});
+
+await client.invoicing.list({ recipient, limit: 20 });
+```
+Une réponse arrive en JSON : un instant y est un texte. Un refus lève `BillingClientError` (`status`, `code`, `issues`).
+
+La commande `better-billing` est livrée **dans le paquet** (champ `bin` de son `package.json`) : la publier, c'est publier le paquet, et `pnpm exec` la lance là où il est installé. 
+
+Le fichier généré contient les types, et `api` : la méthode et le chemin de chaque fonction. Il ne contient aucun code serveur. Le projet extérieur installe la bibliothèque pour `client` seulement.
+
+```mermaid
+sequenceDiagram
+  Client->>Application: requête et jeton
+  Application->>Application: qui appelle ? (caller)
+  Application->>Better Billing: $handler(request, { caller })
+  Better Billing->>Application: authorize(caller, action, input, resource)
+  Better Billing-->>Client: résultat ou refus
+```
+
+## Autorisations
+Rien de nouveau : le SDK passe par les mêmes adresses, donc par la même fonction `authorize`. Il transporte le jeton ; votre application en déduit `caller`.
+
+Un jeton que Billing vérifie lui-même, comme celui d'un lien de paiement, se passe en second argument : `client.checkout.get({ sessionId }, { token })`. Il part dans l'en-tête que la fonction attend.
+
+## Les façons de le construire
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Types déduits de `billing` | rien à générer | même dépôt seulement |
+| B. Fichier généré depuis OpenAPI (proposé, avec A) | marche partout ; connaît `GET` et `POST` | à relancer quand l'API change |
+| C. Paquet de types que vous publiez | versionné comme une dépendance | un paquet à publier à chaque changement |
+
+Un autre langage que TypeScript prend le [document OpenAPI](./api-reference) avec un générateur du marché.
+
+## Ce qui a été tranché en codant
+- Même dépôt ou non, `api` est généré : le serveur n'accepte pas `POST` pour les lectures, et le cœur ne change pas.
+- Le document OpenAPI passe par `authorize` (action `openapi.document`) : la commande prend `--header`, ou un fichier enregistré.
+
+## Vocabulaire
+| Terme | Dans le code | Sens | Ne veut pas dire |
+| --- | --- | --- | --- |
+| SDK serveur | `billing` | appels directs, sans contrôle d'accès | une API HTTP |
+| SDK client | `createBillingClient` | appels à distance, sous `authorize` | un accès à la base |
+| Appelant | `caller` | qui fait la requête, donné par votre application | le destinataire d'une facture |
+
+Sa place : un sous-chemin du paquet, `@2nm-studio/better-billing/client`.

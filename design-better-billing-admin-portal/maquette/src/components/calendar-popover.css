@@ -1,0 +1,8 @@
+/* Le calendrier utilise une table. Dans ce seul popover, restituer les
+   couches Tailwind de shadcn sous les règles non stratifiées du portail. */
+[data-slot="popover-content"] [data-slot="calendar"] :is(table, thead, tbody, tr, th, td, button, svg) {
+  all: revert-layer;
+}
+[data-slot="popover-content"] [data-slot="calendar"] button:enabled {
+  cursor: pointer;
+}

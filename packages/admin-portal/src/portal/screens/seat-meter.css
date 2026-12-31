@@ -1,0 +1,6 @@
+/* Jauge d'occupation des places (liste Places) */
+.stream .seat-meter{display:grid;gap:8px;justify-items:end;min-width:150px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stream .seat-meter strong{color:var(--fg);font-weight:650}
+.seat-meter [data-slot=progress]{width:150px}
+.seat-meter [data-slot=progress-track]{height:6px;background:color-mix(in oklch,var(--fg) 12%,var(--surface))}
+.seat-meter [data-slot=progress-indicator]{background:var(--accent)}

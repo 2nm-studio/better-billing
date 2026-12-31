@@ -1,0 +1,199 @@
+---
+title: Annuaire
+description: Décrire une fois vos personnes et organisations, pour que tous les plugins les reconnaissent.
+---
+
+<Status title="Construit">
+Construit. Manuel : [Annuaire et marque](../manual/directory-branding).
+</Status>
+
+## Ce que fait cette partie
+
+La facturation ne connaît d'un client qu'une référence, `{ type: 'patient', id: 'p_7' }`. Elle ne sait ni son nom ni son adresse. Vos données, elles, les connaissent. Le plugin `directory` est le seul endroit où vous les lui donnez.
+
+```ts
+directory({
+  user: {
+    get: async (id) => toProfile(await db.users.find(id)),
+    search: async ({ query, cursor, limit }) => searchUsers(query, cursor, limit),
+  },
+  organization: { get, getMany, search },
+  patient: { kind: 'user', label: { fr: 'Patient', en: 'Patient' }, get, search },
+});
+```
+
+Chaque clé est un **type de référence**. La référence reste `patient` : rien n'est converti.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Annuaire | `directory` | vos fonctions qui décrivent les références | une base de clients tenue par la bibliothèque |
+| Type | `ref.type` | la clé de l'annuaire : `patient` | un rôle ou un droit |
+| Forme | `kind` | `user` (une personne) ou `organization` | un changement de type |
+| Libellé | `label` | le nom affiché du type, traduisible | le nom d'un client |
+| Fiche | `Profile` | ce qu'on sait afficher d'une référence | la ligne de votre table |
+
+## Contrat
+
+| Fonction | Entrée | Rend | Vous la fournissez |
+| --- | --- | --- | --- |
+| `get` | un identifiant | une fiche, ou `null` | toujours |
+| `getMany` | des identifiants | les fiches trouvées | si vous voulez ; sinon `get` est appelé un par un |
+| `search` | `query`, `cursor`, `limit` | une page de fiches et le curseur suivant | pour pouvoir choisir un client à l'écran |
+
+Les champs de la fiche sont décrits dans [La fiche commune](#la-fiche-commune). Les sources sont typées avec ces champs (`DirectoryRow`), et `null` y est permis : il devient un texte vide avant la validation.
+
+`user` et `organization` n'ont pas besoin de `kind`. Tout autre type le déclare. Sans `label`, un écran montre le type tel quel.
+
+Le plugin publie `directory.get`, `directory.getMany`, `directory.search` et `directory.types`. En HTTP, ils sont fermés tant que `authorize` ne les ouvre pas (actions `directory.read` et `directory.search`) : ce sont des données personnelles.
+
+## Comment les autres l'utilisent
+
+<Mermaid
+  chart={`flowchart LR
+  A[Votre application] -- fonctions --> D[directory]
+  I[invoicing] -. facultatif .-> D
+  C[checkout] -. facultatif .-> D
+  P[admin portal] -- obligatoire --> D`}
+/>
+
+**Facturation.** Les coordonnées d'un destinataire viennent de l'appel, sinon de l'annuaire. L'option `recipient` disparaît. `issuer` reste : choisir qui émet est une règle de facturation. La facture **garde une copie** des coordonnées : un client renommé ne change pas ses anciennes factures.
+
+```ts
+await billing.invoicing.issue({
+  recipient: { ref: { type: 'organization', id: 'org_42' } },
+  lines,
+});
+```
+
+Sans coordonnées dans l'appel ni dans l'annuaire : refus `RECIPIENT_DETAILS_MISSING`, comme aujourd'hui.
+
+## Modèle de données
+
+Aucune table. La bibliothèque ne garde pas vos clients.
+
+## Choix d'architecture
+
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Où | un plugin | une option du cœur ; une option dans chaque plugin | le cœur ne change pas, et on déclare une seule fois | des besoins très différents d'un plugin à l'autre |
+| Forme | des fonctions par type | une seule fonction qui reçoit la référence | chaque type vient d'une table différente | un annuaire déjà unique chez la plupart |
+| Dépendance | facultative, sauf pour l'admin portal | obligatoire partout | les coordonnées peuvent être passées à l'appel | des oublis répétés |
+| Recherche dans les listes de facturation | par référence | par nom | la bibliothèque n'a pas les noms | un besoin réel de chercher par nom |
+
+## La fiche commune
+<Status title="Construit">
+Construit. Seul le préremplissage du paiement reste à décider.
+</Status>
+
+Avant, `user` et `organization` avaient la même fiche : `name`, `email`, `phone`, `address`, `taxId`, `imageUrl`. Une personne n'avait ni prénom ni nom de famille, une entreprise n'avait pas de forme juridique, il n'y avait qu'un téléphone, et les gabarits recevaient du texte déjà assemblé.
+
+### Ce que vous renverriez
+```ts
+directory({
+  organization: {
+    get: async (id) => ({
+      name: 'Clinique Akwa',
+      legalForm: 'SARL',
+      taxId: 'M012345678901A',
+      emails: [
+        { address: 'compta@clinique.example', label: 'Comptabilité' },
+        { address: 'direction@clinique.example', label: 'Direction' },
+      ],
+      phones: [{ countryCode: '+237', number: '233000000', extension: '12', label: 'Accueil' }],
+      address: { line1: 'Rue Joss', city: 'Douala', country: 'CM' },
+    }),
+  },
+  patient: {
+    kind: 'user',
+    get: async (id) => ({
+      firstName: 'Awa',
+      lastName: 'Ndiaye',
+      emails: [{ address: 'awa@exemple.cm' }],
+      phones: [{ countryCode: '+237', number: '690000000', label: 'Mobile' }],
+      address: { line1: 'Rue des Manguiers', city: 'Yaoundé', country: 'CM' },
+    }),
+  },
+});
+```
+
+| Champ | `user` | `organization` |
+| --- | --- | --- |
+| Identité | `firstName`, `lastName` | `name`, `legalForm` (SARL, SAS, SASU…) |
+| `fullName`, **calculé**, jamais à fournir | prénom et nom : « Awa Ndiaye » | nom, suivi de la forme juridique s'il y en a une : « Clinique Akwa SARL », ou « Clinique Akwa » |
+| `taxId` | facultatif | facultatif, souvent exigé |
+| `emails` | une liste, avec un libellé facultatif | la même |
+| `phones` | une liste : `countryCode` et `number` obligatoires, `areaCode` (indicatif régional), `extension` (poste) et `label` facultatifs | la même |
+| `address` | facultative ; voir ci-dessous | la même |
+| `imageUrl` | photo | logo |
+
+Le **premier** e-mail et le premier téléphone de chaque liste sont les principaux : ce sont eux qui reçoivent les envois et les relances. Les gabarits peuvent les imprimer tous.
+
+Une personne et une organisation ont les **mêmes coordonnées** : `emails`, `phones` et `address`.
+
+| Champ de `address` | Obligatoire quand une adresse est donnée |
+| --- | --- |
+| `line1` | oui |
+| `line2` | non |
+| `city` | oui |
+| `region` | non |
+| `postalCode` | non, mais vous pouvez l'exiger : `'address.postalCode'` |
+| `country` (code ISO, `CM`) | oui |
+
+Une adresse sans l'un des trois champs obligatoires compte comme **absente** : elle n'est pas imprimée à moitié, et `missing` la signale.
+
+La forme juridique est facultative. Une personne dont vous n'avez qu'un champ de nom : rendez `name`.
+
+Un téléphone sans `countryCode` ou sans `number` compte comme absent. Un SMS compose l'indicatif puis l'indicatif régional s'il y en a un et le numéro, sans le poste.
+
+### Ce qu'une facture demanderait
+La référence seule. L'annuaire fait le reste, et la facture garde une copie de la fiche.
+
+```ts
+await billing.invoicing.issue({
+  recipient: { ref: { type: 'patient', id: 'p-42' } },
+  lines,
+});
+```
+
+`details` reste accepté pour un client qui n'est dans aucune de vos tables (vente au comptoir), avec les mêmes champs que la fiche.
+
+### Quand une donnée obligatoire manque
+Vous déclarez ce que vos documents exigent. Par défaut, seul un nom l'est.
+
+```ts
+invoicing({
+  required: { organization: ['taxId', 'address'] },
+});
+```
+
+<Mermaid
+  chart={`flowchart TD
+  R[référence] --> F[fiche de l'annuaire]
+  F --> C{champs exigés présents ?}
+  C -- oui --> E[émission]
+  C -- non, brouillon ou devis --> B[accepté, le gabarit reçoit missing]
+  C -- non, facture --> X[refus RECIPIENT_DETAILS_INCOMPLETE, avec la liste]`}
+/>
+
+### Ce que recevraient les gabarits
+`issuer` et `recipient` : `kind`, `fullName`, `taxId`, `emails`, `phones`, `address` et `missing`. Un champ absent n'est pas imprimé : ni ligne vide, ni « undefined ». `missing` permet de signaler un brouillon incomplet. Les gabarits React PDF et Typst fournis seraient adaptés.
+
+### Qui en profiterait
+| Plugin | Usage |
+| --- | --- |
+| `invoicing` | émetteur, destinataire, adresse e-mail d'envoi et de relance |
+| `subscriptions` | relances d'essai : `directoryTrialRemindersWorkflow`, sans fonction `to` |
+| `notifications` | trouver l'e-mail ou le téléphone à partir d'une référence |
+| `payments`, `checkout` | préremplir le paiement : **non fait**. Toute personne qui a le lien verrait le téléphone du payeur ; ce serait une option à activer |
+| portail d'administration | afficher et chercher des clients |
+
+L'annuaire reste **facultatif** pour chacun : sans lui, ces valeurs sont données à l'appel, comme aujourd'hui.
+
+### Choix retenus
+| Question | Retenu | Autre possibilité | Ce qui ferait changer |
+| --- | --- | --- | --- |
+| Donnée exigée absente | refuser la facture, accepter brouillon et devis | imprimer « non renseigné » | des clients souvent sans numéro fiscal |
+| `details` à l'appel | gardé, en exception | annuaire obligatoire | aucune vente à des inconnus |
+| Adresse | en champs | un texte libre | des adresses impossibles à découper |

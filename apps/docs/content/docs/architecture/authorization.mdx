@@ -1,0 +1,190 @@
+---
+title: Autorisation
+description: Qui a le droit d'appeler quoi, et sur quoi.
+---
+
+<Status title="Codé">
+`authorize` remplace `policies` et `fallback`, disponible à partir de la prochaine version ; la 0.5.0 publiée utilise encore les anciennes options.
+</Status>
+
+## Ce que fait cette partie
+
+Un logiciel de paie a deux clients, Awa et Bruno, et une comptable, Claire.
+
+| Demande | Réponse attendue |
+| --- | --- |
+| Awa lit sa facture `inv_12` | la facture |
+| Bruno lit `inv_12`, en devinant le numéro | introuvable |
+| Bruno lit `inv_999`, qui n'existe pas | introuvable, la même réponse |
+| Awa annule sa facture | introuvable |
+| Claire annule `inv_12` | annulée |
+| La tâche de nuit crée les factures du mois | créées |
+
+La bibliothèque ne sait pas qui est comptable chez vous. Le partage est donc le suivant :
+
+| | Le plugin, qui connaît ses données | L'application, qui connaît son métier |
+| --- | --- | --- |
+| Dit | le nom, le titre, la nature de l'action, l'objet visé | qui a le droit |
+| Ne dit jamais | qui a le droit | comment charger l'objet |
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Référence | `Ref` `{ type, id }` | ce qui désigne une personne, une entreprise ou une application de chez vous | un compte géré par la bibliothèque |
+| Appelant | `caller` | la référence de celui au nom de qui l'appel est fait | le client de la facture |
+| Action | `invoicing.get` | le nom du droit demandé | le nom d'un rôle |
+| Ressource | `resource` | l'objet visé par l'appel, chargé par le plugin : une ligne ou un objet composé | l'entrée envoyée ; forcément une seule table |
+| Décision | `authorize` | votre unique fonction, qui répond oui ou non | une liste de rôles dans le plugin |
+| Appel de confiance | `billing.*` | votre code agit pour lui-même | un appel d'utilisateur |
+| Appel au nom de | `billing.$as(caller).*` | votre code agit pour quelqu'un : `authorize` est appelée | une connexion |
+
+## Écrire `authorize`
+```ts
+export const billing = createBilling({
+  database,
+  plugins,
+  authorize: async ({ caller, action, input, resource }) => {
+    switch (action) {
+      case 'invoicing.get':
+        return canReadInvoices(caller, resource.recipient);
+      case 'invoicing.list':
+        return input.recipient !== undefined && canReadInvoices(caller, input.recipient);
+      default:
+        return isStaff(caller);
+    }
+  },
+});
+```
+| Argument | C'est | Vient de |
+| --- | --- | --- |
+| `caller` | qui appelle | votre middleware |
+| `billing` | le SDK serveur, pour lire autre chose | le cœur |
+| `action` | le droit demandé ; il donne leur type à `input` et `resource` | le plugin |
+| `input` | ce qui a été envoyé, déjà validé | la requête |
+| `resource` | l'objet visé, déjà chargé ; `undefined` si l'action n'en vise aucun | le plugin |
+
+Billing n'accorde rien de lui-même : être destinataire d'une facture ne donne aucun droit. `canReadInvoices` et `isStaff` sont à vous. Vous organisez vos vérifications comme vous voulez : un `switch`, des cas regroupés, ou toute la requête passée à une fonction ou une classe.
+
+Une action partagée par plusieurs fonctions peut avoir une ressource dans un cas et pas dans l'autre (lire un paiement, lister les paiements) : TypeScript vous demande de le vérifier.
+
+### Lire une information de plus
+La ressource suffit souvent. Sinon, la requête porte aussi `billing`, le SDK serveur, de confiance : aucun import, aucun type à écrire.
+
+```ts
+authorize: async ({ caller, action, resource, billing }) => {
+  if (action === 'invoicing.issueCreditNote' && resource.status === 'paid') return isBoss(caller);
+  if (action === 'subscriptions.cancel') {
+    const { rows } = await billing.invoicing.list({ recipient: resource.subscriber });
+    return rows.every((invoice) => invoice.status === 'paid');
+  }
+  return isStaff(caller);
+},
+```
+
+### Dans un fichier à part
+L'instance connaît ses plugins : aucun type à importer.
+
+```ts
+// authorize.ts
+import { billing } from './billing';
+
+billing.$authorize(async ({ caller, action, resource }) => {
+  // la même fonction
+});
+
+// server.ts : sans cet import, rien n'est enregistré
+import './authorize';
+```
+Sans fonction enregistrée, tout appel par `$as` ou HTTP est refusé et le journal le dit. Une seconde fonction est une erreur.
+
+### La page de paiement
+Vous n'écrivez rien. Le jeton d'un lien n'ouvre que sa session : `get`, `pay`, `document` et `regenerateDocument`. Le cœur le vérifie lui-même, sans appeler `authorize`.
+
+Ce droit vient du jeton vérifié par Billing, jamais de la valeur de `caller` : un `{ type: 'checkout-session' }` fabriqué par `$as` ou par un middleware n'ouvre rien. Votre décision porte sur la création de la session. `checkoutPolicies()` et `sessionCaller` disparaissent, sans remplaçant : votre page serveur appelle `billing.checkout.*` après `resolve`. Les trois parcours sont dans [Checkout](./checkout#qui-vérifie-quoi).
+
+## Côté plugin
+
+Une fonction sans `access` reste réservée à votre serveur. Le nom de l'action est celui de la fonction, précédé du plugin ; `action` s'écrit quand plusieurs fonctions partagent un droit.
+
+```ts
+get: {
+  access: { resource: (ctx, { invoiceId }) => findInvoice(ctx.db, invoiceId) },
+  handler: (ctx, input) => viewOf(ctx.db, input),
+},
+```
+
+La ressource est chargée avant `authorize`, une fois par appel. `null` : introuvable, sans appeler `authorize`. La fonction `resource` a accès aux tables de son plugin et aux plugins dont il dépend.
+
+## Ce qui se passe à un appel
+
+<Mermaid
+  chart={`flowchart LR
+  A{Appel par<br/>$as ?} -- non --> Z[Exécuté]
+  A -- oui --> B{Appelant et<br/>access ?}
+  B -- non --> R[Introuvable]
+  B -- oui --> C{authorize<br/>fournie ?}
+  C -- non --> R
+  C -- oui --> D{Elle dit<br/>oui ?}
+  D -- non, ou objet absent --> R
+  D -- oui --> Z`}
+/>
+
+## Les règles
+
+**Refus par défaut.** Sont refusés : une fonction sans `access`, l'absence de `authorize`, toute réponse autre que `true`, un appelant absent. Un nom d'action mal écrit est une erreur de type.
+
+**Une seule réponse au refus** : `AccessError`, code `ACCESS_DENIED`, « introuvable ». Elle ne dit pas si l'objet existe. La raison exacte va dans vos journaux.
+
+**On vérifie à l'entrée, une fois.** Ce qu'une commande appelle ensuite avec `ctx.use` n'est pas revérifié, ni ce que font les écouteurs.
+
+**Ce qui décide de l'accès ne change jamais.** Le destinataire d'une facture, le souscripteur d'un abonnement sont fixés à la création. Les règles d'état (« déjà payée ») restent dans le traitement, dans la transaction.
+
+## Qui a fait quoi
+
+Un événement publié pendant un appel fait par `$as` retient son auteur, avec les attributs CloudEvents `authtype` et `authid` :
+
+```text
+type                          authtype   authid
+billing.invoice.cancelled.v1     user       claire
+```
+
+- L'auteur suit les appels `ctx.use` : c'est la même demande.
+- Un écouteur n'a pas d'auteur : `causationid` remonte à l'événement qui l'a provoqué.
+- `authtype` reprend le `type` de votre référence ; `authid` est un identifiant interne, jamais un e-mail.
+- Un appel de confiance n'a pas d'auteur.
+
+`billing_events` reçoit deux colonnes facultatives, `auth_type` et `auth_id`. L'autorisation n'ajoute aucune table : vos droits restent dans votre application.
+
+## Choix d'architecture
+| Question | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Qui décide | votre application | des rôles ou une règle « propriétaire » dans Billing | être nommé sur une facture ne donne pas toujours le droit de la lire | rien de prévu |
+| Forme | une fonction `authorize` | une politique par action, plus `fallback` | vous la découpez comme vous voulez | des applications qui réécrivent toutes le même découpage |
+| Ressource | chargée d'avance, typée par l'action | `resource<T>()` à la demande | rien à annoncer ni à attendre | TypeScript ne suit pas, ou des lectures inutiles coûteuses |
+| Où l'on vérifie | dans le cœur, à l'entrée | un middleware par route | lui seul connaît l'action et l'entrée validée | rien de prévu |
+| Appels de votre serveur | de confiance, sauf `$as` | toujours vérifiés | une tâche de nuit n'a pas d'utilisateur | des oublis de `$as` constatés |
+| Réponse au refus | toujours « introuvable » | « interdit » quand l'objet existe | on ne peut pas deviner des numéros | un écran qui doit expliquer un refus |
+
+Le typage de `resource` et `input` par action est déduit des règles de chaque plugin, sans rien annoter.
+
+## Limites
+
+- `authorize` répond oui ou non : elle ne trie pas les lignes d'une liste. Filtrez par `input`, ou écrivez votre route avec `billing.*`.
+- La ressource est lue même si votre décision n'en a pas besoin.
+- `recordRefund` doit recevoir une ressource (facture ou encaissement).
+- Un appelant absent est toujours refusé.
+- Un champ que vous ajoutez à une table et que l'appelant peut écrire le reste avec `$as` : déclarez-le `input: false` sinon.
+- Les écrans qui veulent savoir quels boutons afficher devront essayer, ou attendre une question « ai-je le droit ? ».
+
+## Ce que les tests prouvent
+
+- Bruno ne lit pas la facture d'Awa, et ne distingue pas « pas à vous » de « n'existe pas ».
+- Sans `access`, sans `authorize` ou sans appelant : refusé, et rien n'est écrit.
+- `billing.*` et les écouteurs passent sans `authorize`.
+- L'auteur est enregistré avec l'événement, y compris à travers `ctx.use`.
+- Le tout avec Drizzle et Prisma sur PostgreSQL.
+
+## Pas dans cette étape
+
+HTTP, et la façon dont votre middleware transmet l'appelant ; les clés des applications clientes ; la signature des webhooks des prestataires. La [page HTTP](/docs/architecture/http) les décrit : elle passe par `$as`.

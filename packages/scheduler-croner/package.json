@@ -1,0 +1,35 @@
+{
+  "name": "@2nm-studio/better-billing-croner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Better Billing — moteur de tâches planifiées avec croner, pour un serveur qui reste allumé.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "biome check src tests",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "croner": "11.2.0"
+  },
+  "devDependencies": {
+    "@2nm-studio/better-billing": "workspace:*",
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@2nm-studio/better-billing": "workspace:^"
+  }
+}

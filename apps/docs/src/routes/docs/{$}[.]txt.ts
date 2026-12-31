@@ -1,5 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { docsLlms } from '@/lib/source';
+import { createFileRoute } from '@tanstack/react-router'
+import { docsLlms } from '@/lib/source'
 
 export const Route = createFileRoute('/docs/{$}.txt')({
   server: {
@@ -9,4 +9,4 @@ export const Route = createFileRoute('/docs/{$}.txt')({
         new Response(null, { status: 404 }),
     },
   },
-});
+})

@@ -1,0 +1,97 @@
+---
+title: Consommation et frais à l'usage
+description: Qui garde la consommation, et comment elle devient une facture.
+---
+
+<Status title="Implémenté">Le plugin `metering` n'existe pas : les droits tiennent le journal, les abonnements portent les montants dus.</Status>
+
+## Le metering disparaît
+| Ce qu'il devait faire | Qui le fait |
+| --- | --- |
+| Noter chaque consommation, une seule fois | `entitlements` : `consume`, `reserve` / `confirm`, `record` |
+| Additionner et appliquer le prix | `entitlements` : `claimOverage` |
+| Demander le paiement | `subscriptions` : une période `overage` à régler |
+| Dire ce qu'un dépassement coûte | le plan, dans `subscriptions` (`beyond`) |
+
+## `consume` ou `record`
+| | `consume` | `record` |
+| --- | --- | --- |
+| Sens | « puis-je ? si oui, notez-le » | « c'est fait, notez-le » |
+| Vérifie que le client a droit à la feature | oui | oui, pour savoir où l'écrire |
+| Vérifie qu'il reste du quota | oui | non |
+| Peut dépasser | seulement avec `beyond` | toujours |
+| `beyond` obligatoire | non | non |
+| Au-delà sans `beyond` | refusé | noté, pas facturé ; il reste 0 |
+
+## Un seul propriétaire de la consommation
+**Les droits (`entitlements`) gardent le journal de consommation.** Les abonnements reçoivent un montant, sans rien recopier.
+
+| Option | Bon | Moins bon |
+| --- | --- | --- |
+| A. Journal dans les droits (proposé) | une seule vérité ; vérification et écriture ensemble | facturer à l'usage demande les droits |
+| B. Journal dans un plugin de mesure | mesurer sans droits | les droits devraient écrire chez un autre plugin, hors de leur transaction |
+| C. Un seul plugin pour tout | rien à relier | des réglages de facture pour qui n'en veut pas |
+
+B est écartée pour une raison technique : deux plugins n'écrivent pas dans la même transaction. Le quota pourrait être débité sans que la consommation soit notée.
+
+## Trois réglages sur un quota
+| Vous voulez | Réglage | Au-delà |
+| --- | --- | --- |
+| Payer d'avance | `value: 1000` | refusé |
+| Forfait puis dépassement | `value: 1000, beyond: prix` | accepté et facturé |
+| Tout à l'usage | `value: 0, beyond: prix` | tout est facturé |
+
+## Exemple complet : des SMS
+```ts
+// 1. Le plan
+const plan = await billing.subscriptions.createPlan({
+  name: 'Clinique',
+  every: { count: 1, unit: 'month' },
+  price: { amountMinor: 20_000, currency: 'XAF' },
+  visibility: 'public',
+  products: [{ key: 'messaging', includes: {
+    sms: { value: 1000, reset: 'month', beyond: { amountMinor: 25, currency: 'XAF' } },
+  } }],
+});
+
+// 2. Avant d'envoyer
+await billing.entitlements.consume({ customer, product: 'messaging', feature: 'sms', amount: 100, operationKey: 'campagne-7' });
+
+// 3. L'envoi est déjà fait (rapport d'un opérateur) : jamais refusé
+await billing.entitlements.record({ customer, product: 'messaging', feature: 'sms', amount: 3, operationKey: 'rapport-12' });
+
+// 4. À la demande, ou par votre tâche planifiée
+await billing.entitlements.claimOverage({ subscriptionId });
+
+// 5. Ce qui est à régler
+const { overagesDue } = await billing.subscriptions.get({ subscriptionId });
+```
+Au renouvellement et à la résiliation, l'étape 4 se fait toute seule. Un montant de `overagesDue` se paie comme une période (cible `subscription-period`) : il n'ouvre ni ne prolonge aucun droit.
+
+```mermaid
+sequenceDiagram
+  Application->>Droits: claimOverage
+  Droits->>Droits: marque les lignes et publie overage-claimed
+  Droits-->>Abonnements: overage-claimed
+  Abonnements->>Abonnements: période overage à régler
+  Application->>Paiements: paiement de la période
+```
+Chaque ligne n'est réclamée qu'une fois, et une réclamation n'ouvre qu'un montant dû.
+
+## Données
+| Table | À qui | Ce qui est ajouté |
+| --- | --- | --- |
+| `billing_consumptions` | droits | `source`, `over`, `unitMinor`, `currency`, `claimId` |
+| `billing_grant_values` | droits | `beyondMinor`, `beyondCurrency` |
+| `billing_plan_version_features` | abonnements | `beyondMinor` |
+| `billing_periods` | abonnements | `claimId`, et le genre `overage` |
+
+`beyond` n'existe que sur un consommable, dans la devise du plan. Une réservation compte à sa confirmation, pour la quantité confirmée. Un droit accordé à la main n'a pas de prix au-delà.
+
+## Vocabulaire
+| Terme | Dans le code | Sens | Ne veut pas dire |
+| --- | --- | --- | --- |
+| Consommation | `consume`, `record` | une quantité acquise | un paiement |
+| Réservation | `reserve` | une quantité mise de côté | une consommation |
+| Dépassement | `over`, `beyond` | la part au-delà du quota, et son prix | un refus |
+| Réclamation | `claimOverage` | transformer les dépassements en montant dû | un paiement |

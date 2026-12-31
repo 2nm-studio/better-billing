@@ -1,0 +1,258 @@
+---
+title: Documents PDF
+description: Gabarit, fichier conservé, empreintes et téléchargement des factures et des reçus.
+---
+
+<Status type="info">
+  **Codé.** L'usage est dans le [guide](/docs/manual/invoicing). Cette page complète [Factures et devis](/docs/architecture/invoicing). Le rangement des gabarits et leurs thèmes vont changer : [Gabarits et thèmes](/docs/architecture/invoicing-templates), à valider.
+</Status>
+
+## Ce que ça fait
+
+La facture `FAC-000001` de 41 917 XAF est émise. Better Billing fige son contenu, puis produit son **PDF**. Dans six mois, vous téléchargez **le même fichier**, même si le nom de votre société, l'adresse du client ou le gabarit ont changé.
+
+Trois documents au départ : la **facture**, le **reçu** et le **devis**, chacun avec un gabarit par défaut dans chaque moteur. Avoirs et notes de débit suivront le même chemin.
+
+## Vocabulaire
+
+| Terme | Dans le code | Ce que c'est | Ce que ce n'est pas |
+| --- | --- | --- | --- |
+| Document | `document` | la forme remise d'une facture, d'un reçu ou d'un devis | la facture elle-même, qui continue de vivre (payée, annulée) |
+| Contenu figé | `content` | les données du document au moment où il devient définitif | l'état courant |
+| Gabarit | `template` | le fichier qui met le contenu en page : composant JSX ou fichier `.typ` | un calcul : il n'invente aucun montant |
+| Nom de gabarit | `templateName` | le nom du thème, ou du vôtre | une version |
+| Moteur de rendu | `renderer` | ce qui fabrique le fichier | le gabarit |
+| Fichier | `file` | le PDF conservé | une vue recalculée à chaque lecture |
+| Stockage | `storage` | où les PDF sont rangés (dossier, S3…) | la base de données |
+| Exemplaire | `copy` | un PDF produit pour un document | une nouvelle facture |
+| Empreinte du contenu | `contentHash` | SHA-256 du contenu | une signature électronique |
+| Empreinte du fichier | `fileHash` | SHA-256 des octets | une preuve juridique |
+
+## Quand un document devient définitif
+
+| Document | Moment | Figé | Ne figure pas (change ensuite) |
+| --- | --- | --- | --- |
+| Facture | émission (`issue`, `replace`, `convertQuote`) | numéro, dates, émetteur, destinataire, lignes, réductions, taxes, totaux | état, payé, reste dû |
+| Reçu | enregistrement de l'argent | numéro, date, émetteur, destinataire, montant, devise, référence du paiement, facture payée à ce moment | disponible, imputations ultérieures |
+| Devis | émission (`issueQuote`) | numéro, dates, validité, émetteur, destinataire, lignes, totaux | accepté, annulé, expiré |
+
+Un brouillon n'a pas de document. Une facture annulée **garde** son fichier : l'annulation est un état, qu'on lit par l'API. Un règlement sans reçu (`number: null`) n'a pas de document.
+
+## Une version par état de la facture
+
+Une facture payée ne doit plus dire « à payer », et un PDF rangé ne se réécrit pas. Chaque changement d'état produit donc une **nouvelle version** du document, avec son contenu figé, son PDF et ses deux empreintes. Les anciennes restent.
+
+| État | Produite à | Le PDF dit | Bouton et adresse de paiement |
+| --- | --- | --- | --- |
+| `open` | émission | « 41 917 FCFA à payer », échéance | oui, si `paymentUrl` |
+| `paid` | `billing.invoice.settled` | « Facture payée », date | non |
+| `voided` | `billing.invoice.voided`, `.replaced` | « Facture annulée », date | non |
+
+Une facture soldée dès l'émission (acompte) n'a que la version `paid`. Un paiement partiel ne produit pas de version : le reçu le montre. `getDocument` rend la dernière version ; `version: 1` rend l'original. Reçu et devis n'ont qu'une version.
+
+## Comment ça se passe
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant I as invoicing
+  participant DB as Base
+  participant R as Moteur PDF
+  participant S as Stockage
+  App->>I: issue
+  I->>DB: facture + contenu figé + contentHash (même transaction)
+  I-->>App: facture émise
+  Note over I,DB: billing.invoice.issued
+  I->>I: écouteur
+  I->>R: contenu figé
+  R-->>I: PDF
+  I->>S: put(clé, PDF)
+  I->>DB: clé, fileHash, taille, version du gabarit
+  Note over I,DB: billing.document.produced
+  App->>I: getDocument
+  I->>S: get(clé)
+  I-->>App: PDF et empreintes
+```
+
+Le contenu est figé **dans la transaction d'émission** : il ne peut pas diverger de la facture. Le fichier est produit **après**, par un écouteur : un moteur PDF ou un stockage en panne ne bloque pas l'émission. L'écouteur est [retenté](/docs/architecture/delivery), et n'écrit le fichier qu'une fois.
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: contenu figé
+  pending --> ready: fichier produit
+  pending --> pending: échec, nouvel essai
+  ready --> [*]
+```
+
+## Gabarit, moteur PDF et stockage
+
+Une seule chaîne : **contenu figé → gabarit → PDF**. Aucun navigateur, aucun HTML. Le PDF est le format d'échange, le seul fichier rangé et haché.
+
+Un gabarit est donné par son **format et sa valeur**, ou par un **fichier** dont l'extension dit le format :
+
+```ts
+import { folderStorage } from '@2nm-studio/better-billing/invoicing/storage/folder'
+import { reactRenderer } from '@2nm-studio/better-billing-invoicing-templates/react-pdf'
+import { typstRenderer } from '@2nm-studio/better-billing-invoicing-templates/typst'
+import Receipt from './receipt.jsx'
+
+invoicing({
+  renderers: [typstRenderer(), reactRenderer()], // ceux dont vous avez besoin
+  templates: {
+    invoice: { file: './invoice.typ', version: 'clinique-2' },          // .typ : Typst
+    receipt: { format: 'jsx', value: Receipt, version: 'clinique-1' },  // React PDF
+  },
+  storage: folderStorage('./documents'),
+})
+```
+
+| Format | `value` | `file` |
+| --- | --- | --- |
+| `typst` | le texte du gabarit | un `.typ` |
+| `jsx` | le composant importé | un `.js` déjà compilé |
+
+Node ne sait pas ouvrir un `.jsx` ou un `.tsx` à l'exécution : un gabarit JSX s'**importe** dans votre code, et votre outil de build le compile.
+
+| Moteur | Gabarit | À installer | Pour qui |
+| --- | --- | --- | --- |
+| React PDF | composant JSX, avec les balises de React PDF (pas du HTML) | `react` et le moteur, en JavaScript | vous écrivez déjà du React |
+| Typst | fichier `.typ` | un moteur natif d'environ 45 à 50 Mo, pour votre plateforme | vous voulez un vrai langage de mise en page, sans React |
+
+- Chaque paquet fournit un **gabarit par défaut** de facture, de reçu et de devis, remplaçable.
+- Un gabarit reçoit un objet `data` : le contenu figé, les montants **déjà mis en forme** selon la devise (0 décimale pour XAF), et vos `variables`. Il ne calcule rien : ce dont il a besoin, vous le mettez dans `variables`.
+- JSX : `({ data }) => …`. Typst : `#let data = json(bytes(sys.inputs.data))`.
+- Un texte reçu (nom, description) s'affiche tel quel dans les deux moteurs ; il n'est jamais interprété.
+- Sans moteur à vous, le premier de `renderers` dessine avec son gabarit par défaut.
+- **Moteur** : un emplacement, `render(document)` rend les octets du PDF. Vous pouvez brancher le vôtre.
+- **Stockage** : un emplacement, `put(key, bytes)` et `get(key)`. Fourni : un dossier sur le disque. Pour S3 ou autre, vous écrivez les deux fonctions. Un dossier local ne convient pas à plusieurs serveurs ni à un hébergement sans disque.
+- Sans moteur **ou** sans stockage, le contenu et son empreinte sont quand même figés ; aucun PDF n'est produit (`status: 'pending'`).
+- Changer de gabarit ou de moteur ne réécrit **aucun** PDF déjà produit. Changez `version` quand vous changez le gabarit.
+- La clé contient l'empreinte (`invoice/<id>/<fileHash>.pdf`) : un PDF rangé n'est jamais écrasé.
+
+## Logo, couleurs et lien de paiement
+
+```ts
+invoicing({
+  colors: { primary: '#4338CA' }, // secondary, facultative, est tirée de primary
+  paymentUrl: async ({ invoiceId }) => await links.forInvoice(invoiceId), // votre base, par exemple
+  logo: ({ issuer }) => `https://cdn.example.com/logos/${issuer.id}.png`,
+})
+```
+
+| Réglage | Sert à | Sans lui |
+| --- | --- | --- |
+| `logo` | le logo de l'émetteur, en haut à droite (PNG ou JPEG) | rien à cet endroit |
+| `colors.primary` | le bouton « Payer en ligne » ; le texte posé dessus passe en clair ou en foncé tout seul | quasi noir |
+| `colors.secondary` | le fond du bloc du montant | une teinte très claire de `primary` |
+| `paymentUrl` | sur la facture, un bouton « Payer en ligne » et l'adresse écrite en clair, pour l'impression | ni bouton ni adresse |
+
+`logo` accepte une adresse `https`, un fichier déclaré par `staticFile`, une image en `data:…;base64`, les octets d'un fichier que vous lisez (`await readFile('./logo.png')`), ou une fonction qui rend l'un des trois selon l'émetteur. La fonction et le téléchargement ont lieu **à la production du PDF**, pas à l'émission : un logo injoignable ne bloque jamais une facture, la production est retentée. `contentHash` couvre les données de la facture, `fileHash` couvre l'image telle qu'elle est dans le PDF.
+
+`logo`, `colors`, `variables` et `paymentUrl` sont lus **à la production du PDF**, pas figés dans le contenu : le PDF les garde, et les changer ne réécrit aucun PDF déjà produit. Une production retardée ou un nouvel exemplaire prend les valeurs du moment. Un PDF `open` déjà envoyé garde son lien même après le paiement : la page qu'il ouvre doit afficher l'état courant. Cette page est la vôtre ; Better Billing n'en fournit pas ici.
+
+## Empreintes
+
+| Empreinte | Porte sur | Répond à |
+| --- | --- | --- |
+| `contentHash` | le contenu figé, en JSON canonique (clés triées) | est-ce la même information ? |
+| `fileHash` | les octets du PDF | est-ce exactement le fichier remis ? |
+
+Un PDF porte sa date de création. Les deux moteurs permettent de la fixer : Better Billing prend la date d'émission. Essayé sur une même machine : deux productions du même contenu, avec le même gabarit, donnent le **même** `fileHash`. Il peut changer avec la version du moteur, les polices ou la machine : on ne régénère donc **jamais** pour vérifier. `getDocument` relit le PDF rangé, recalcule son empreinte et refuse un écart (`DOCUMENT_ALTERED`).
+
+Le PDF vit hors de la base : il peut être modifié ou écrasé sans qu'elle le sache. Si on remplace 41 917 par 1 917 dans le fichier, `contentHash` ne voit rien, `fileHash` le voit.
+
+Un PDF **perdu** peut être refait avec le même contenu : c'est un nouvel **exemplaire**, avec son empreinte. L'ancienne ligne reste.
+
+`produceDocument({ type, id })` produit ce fichier à la demande : chaque appel ajoute un exemplaire.
+
+Les deux empreintes utilisent Web Crypto : aucune dépendance.
+
+<Callout type="info">
+  Les empreintes sont dans la base : elles détectent un fichier modifié ou abîmé, pas quelqu'un qui réécrit le fichier **et** la base. `billing.document.produced` porte les deux empreintes : gardez-les ailleurs si vous voulez une preuve extérieure.
+</Callout>
+
+## Télécharger
+
+```ts
+const file = await billing.invoicing.getDocument({ type: 'invoice', id: invoiceId })
+// { status: 'ready', fileName: 'FAC-000001.pdf', contentType: 'application/pdf',
+//   base64: '…', contentHash, fileHash, templateName }
+
+return new Response(Buffer.from(file.base64, 'base64'), {
+  headers: { 'content-type': file.contentType },
+})
+```
+
+Tant que le fichier n'est pas produit, `status` vaut `pending`. L'accès suit l'action `invoicing.getDocument`, qui concerne le destinataire.
+
+Une page de paiement affiche le **montant à payer** depuis `get` (il change), et propose le **fichier** depuis `getDocument` (il ne change pas). Le lien public sans compte est un autre sujet, non traité ici.
+
+## Modèle de données
+
+```mermaid
+erDiagram
+  billing_invoices ||--o{ billing_documents : "a une version par état"
+  billing_quotes ||--o| billing_documents : "a"
+  billing_settlements ||--o| billing_documents : "a"
+  billing_documents ||--o| billing_document_files : "donne"
+```
+
+| Table | Colonne | Contenu |
+| --- | --- | --- |
+| `billing_documents` | `documentType`, `documentId`, `version` (uniques ensemble), `state` | `invoice`, `receipt` ou `quote`, et la facture, le règlement ou le devis |
+| | `content`, `contentHash` | contenu figé et son empreinte |
+| `billing_document_files` | `documentRowId`, `copy` (uniques ensemble) | un exemplaire ; le dernier est servi |
+| | `storageKey`, `size`, `fileHash` | où est le PDF et son empreinte, **pas le PDF** |
+| | `templateName`, `producedAt` | avec quoi il a été produit |
+
+## Choix d'architecture
+
+| Sujet | Retenu | Écarté | Pourquoi | Ce qui ferait changer |
+| --- | --- | --- | --- | --- |
+| Format | PDF seul | garder aussi le HTML | le PDF est le format d'échange | un autre format légal (XML de facturation) |
+| Fichier | conservé | recalculé à chaque lecture | un PDF recalculé n'a pas les mêmes octets | — |
+| Lieu | stockage de fichiers | la base de données | la base ne grossit pas, chacun choisit son stockage | — |
+| Production | écouteur après l'émission | dans la transaction d'émission | le rendu est lent et peut échouer | — |
+| Gabarit | JSX ou `.typ`, selon le moteur | HTML | un PDF fidèle au HTML demande un navigateur, ou un moteur encore jeune | un moteur HTML sans navigateur devenu mûr |
+| Moteur PDF | emplacement, React PDF et Typst | navigateur sans écran | léger à faire tourner, rien d'autre à héberger | — |
+| Fichier au téléchargement | requête JSON, base64 | réponse binaire HTTP | les routes du cœur ne répondent qu'en JSON | une route de fichiers dans le cœur |
+
+## Ce que ça vous demande
+
+- Installer le ou les paquets de rendu dont vos gabarits ont besoin. Le paquet principal n'ajoute aucune dépendance.
+- Un **stockage** que vous sauvegardez avec la base : l'un sans l'autre ne sert à rien.
+
+## Ce qui n'est pas dans cette étape
+
+Signature électronique, archivage légal, plusieurs langues, envoi par courriel (voir les notifications), stockage S3 fourni.
+
+## Ordre de construction
+
+1. Contenu figé et `contentHash`.
+2. Emplacements `renderer` et `storage`, stockage en dossier.
+3. Écouteur, `fileHash`, `getDocument`.
+4. Paquet React PDF, puis paquet Typst, chacun avec ses gabarits par défaut.
+
+## Essais faits
+
+Hors du dépôt, avec `@react-pdf/renderer` 4.9.2 et `typst-ts-node-compiler` 0.7.0 : variables passées, gabarit remplacé (fichier, texte, JSX), 200 lignes sur plusieurs pages, texte piégé affiché tel quel, même hash à deux productions. Durées observées : quelques dizaines de millisecondes, environ 300 pour le premier rendu Typst.
+
+## Dans un conteneur
+
+Essayé dans les images `node:26-slim` (Debian) et `node:26-alpine` nues : les deux moteurs tournent **sans aucun paquet système** à installer (ni navigateur, ni polices). Typst apporte son binaire avec son paquet, choisi selon la plateforme. Les trois PDF d'essai avaient les mêmes empreintes que sur macOS (processeurs ARM 64 ; x86 non essayé).
+
+## Liens
+
+- [Documentation de React PDF](https://react-pdf.org/)
+- [Documentation de Typst](https://typst.app/docs/)
+- [typst.ts](https://github.com/Myriad-Dreamin/typst.ts), qui fait tourner Typst depuis Node.js
+
+## Les textes libres suivent le document
+`variables` est un objet fixe, ou une fonction appelée à chaque production avec le type du document, le montant, la devise et les deux références.
+
+| Option | Pour | Contre |
+| --- | --- | --- |
+| Le plugin lit lui-même les moyens de paiement | rien à écrire | il dépendrait de `payments` et choisirait la phrase à votre place |
+| **Une fonction de l'application** (retenu) | votre langue, vos mots, sans dépendance | quelques lignes à écrire |
+
+Le texte est lu à la production, puis figé dans le fichier. On le reverrait si un moyen de paiement devait être montré autrement qu'en texte (logo, code QR par moyen).

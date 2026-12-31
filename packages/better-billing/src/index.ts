@@ -1,3 +1,2 @@
-// Point d'entrée public de Better Billing.
-// Bootstrap : aucun export métier. Les capacités arrivent par slices verticales.
-export {}
+// Ce qu'une application écrit. Aujourd'hui, tout le cœur.
+export * from './core/index.js'

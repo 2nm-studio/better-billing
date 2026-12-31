@@ -1,0 +1,195 @@
+---
+title: Faire payer par un lien
+description: Ouvrir une session, envoyer le lien, laisser payer sans compte et montrer le reçu.
+---
+
+Le plugin `checkout` ouvre une **session de paiement** et donne un lien. La personne qui le reçoit paie sans compte. Il demande `payments`. Avec `invoicing`, la page montre aussi la facture et les reçus.
+
+## Installer
+```ts
+import { checkoutPortal } from '@2nm-studio/better-billing/checkout-portal';
+import { manualProvider } from '@2nm-studio/better-billing/payments/manual';
+
+const billing = createBilling({
+  publicUrl: 'https://clinique.example',
+  database,
+  plugins: [
+    payments({
+      providers: [
+        manualProvider({
+          instructions: () => ({ format: 'text', value: 'Virez sur le compte CM21 …' }),
+        }),
+      ],
+    }),
+    checkoutPortal(),
+  ],
+});
+```
+
+Le lien envoyé au payeur mène à **la page de Billing** : `publicUrl`, l'adresse du plugin, puis le jeton. Vous n'écrivez aucun écran. Pour servir votre propre page, donnez son chemin, et son domaine s'il diffère : `checkoutPortal({ page: '/payer', publicUrl: 'https://pay.clinique.example' })`.
+
+Le jeton d'un lien ouvre **sa** session, et rien d'autre : vous n'écrivez aucune règle. Générez ensuite le schéma : une table s'ajoute, `billing_checkout_sessions`.
+
+## Ce qui se paie
+`invoice` est fourni quand `invoicing` est installé. Vous déclarez les autres types : votre fonction donne le montant.
+
+```ts
+checkoutPortal({
+  payables: {
+    order: {
+      label: { fr: 'Commande' },
+      get: async (id) => {
+        const order = await orders.find(id);
+        return order && { amountMinor: order.total, currency: 'XAF', payer: order.customer };
+      },
+    },
+  },
+});
+```
+Sans `payer`, la session tient lieu de payeur : un visiteur sans compte peut payer.
+
+## Créer un lien
+Il y a deux sortes de session.
+
+```ts
+// Hosted : un lien vers une page déjà faite. Depuis votre serveur.
+const { url } = await billing.checkout.createHostedSession({
+  target: { type: 'invoice', id: invoiceId },
+});
+
+// Headless : un jeton, et votre interface dessine. Aussi depuis le navigateur.
+const { sessionId, token } = await billingClient.checkout.createHeadlessSession({
+  target: { type: 'order', id: orderId },
+});
+const vue = await billingClient.checkout.get({ sessionId }, { token });
+await billingClient.checkout.pay({ sessionId, provider, method, amountMinor, fields }, { token });
+```
+Depuis le navigateur ou avec `billing.$as`, `authorize` décide qui crée : action `checkout.create`, `resource` = `{ type, id, amountMinor, currency, payer }`.
+
+| Champ | Effet | Par défaut |
+| --- | --- | --- |
+| `target` | ce qu'on paie : `{ type, id }`. Ni montant, ni devise, ni payeur | requis |
+| `expiresInDays` | durée de vie de la session | 7 |
+| `partial` | plusieurs paiements ; refusé à l'appelant qui crée une session headless | tout en une fois |
+| `returnUrl` | hosted seulement : lien « Retour » sur la page | aucun |
+
+Le jeton n'est rendu qu'une fois : la base n'en garde que l'empreinte. `billing.checkout.cancelSession({ sessionId })` ferme la session.
+
+Lien perdu ou qui a circulé : `billing.checkout.renewSession({ sessionId })` rend une nouvelle adresse pour la même session, avec ses paiements et ses reçus. L'ancienne cesse de répondre. Une session annulée ou expirée est refusée (`SESSION_CLOSED`). Action demandée à `authorize` : `checkout.renew`.
+
+## Payer en plusieurs fois
+```ts
+// Montant libre, au moins 10 000 à chaque fois.
+partial: { mode: 'free', minimumMinor: 10_000 }
+// Tranches prévues : leur somme doit faire le total.
+partial: { mode: 'installments', amountsMinor: [20_000, 21_917] }
+```
+
+Un reste inférieur au minimum se paie en entier. Chaque paiement réussi a son reçu.
+
+## La page de Billing
+Elle est servie par `billing.$handler`, à côté des fonctions : il suffit de lui transmettre les requêtes. Elle est en React, déjà compilée : vous n'installez rien.
+
+```ts
+app.all('/api/billing/*', (c) => billing.$handler(c.req.raw, { caller: c.get('caller') }));
+```
+Elle n'a besoin d'aucun appelant : le jeton de son adresse désigne la session, et il accompagne chaque appel dans l'en-tête `x-billing-token`. Un lien inconnu affiche « Ce lien de paiement n'est pas valide ».
+
+## Adresses et middleware
+Checkout se déplace comme les autres plugins : `checkoutPortal({ basePath: '/caisse' })` ou `checkoutPortal({ relativePath: '/payer' })`. Après un changement, relancez `better-billing client`, et `better-billing routes` avec TanStack Start ([détails](/docs/manual/addresses)).
+
+Votre middleware de connexion est à vous. Il doit laisser passer sans compte les adresses de checkout et les fichiers publics : le payeur n'a que son lien, et Billing vérifie le jeton.
+
+```ts
+const open = [...billing.$registry.prefixes.checkout, ...billing.$registry.publicPaths];
+// '/api/billing/checkout', '/api/billing/public/logo.9f2a1c0b.svg', …
+```
+
+## Votre propre page
+Donnez son chemin dans `page` : le lien y mène, suivi du jeton. Côté serveur, lisez la session et payez avec `billing.checkout.*`.
+
+```ts
+const found = await billing.checkout.resolve({ token });
+if (!found) return new Response('Lien inconnu', { status: 404 });
+const session = await billing.checkout.get({ sessionId: found.sessionId });
+```
+Pour dessiner dans le navigateur, utilisez une session headless et `billingClient`, comme plus haut.
+
+## Les boutons
+Un bouton par moyen **et** par prestataire. Pour les ordonner, les renommer ou les masquer :
+
+```ts
+checkoutPortal({
+  page: '/payer',
+  options: (offered) => offered.filter(({ provider }) => provider !== 'sgc'),
+});
+```
+
+## Déclarer vos moyens
+Sans rien déclarer, le prestataire manuel offre un bouton « Virement ». Avec `methods`, il offre un bouton par moyen.
+
+```ts
+import { bankTransfer, manualProvider, mobileMoneyTransfer } from '@2nm-studio/better-billing/payments/manual';
+
+manualProvider({
+  methods: [
+    bankTransfer({ bank: 'UBA', account: '…', holder: 'Clinique', country: 'CM', currencies: ['XAF', 'EUR'] }),
+    mobileMoneyTransfer({ operator: 'MTN MoMo', phone: '…', holder: 'Clinique', country: 'CM', currencies: ['XAF'] }),
+  ],
+});
+```
+| Fonction | Catégorie | Identifiant par défaut | Emplacements du gabarit |
+| --- | --- | --- | --- |
+| `bankTransfer` | `bank` | `bank_transfer_uba_cm` | `amount`, `currency`, `bank`, `account`, `holder` |
+| `mobileMoneyTransfer` | `mobile_money` | `mobile_money_mtn_momo_cm` | `amount`, `currency`, `operator`, `phone`, `holder` |
+
+`logo` donne l'adresse d'une image pour le bouton, ou un fichier déclaré par `staticFile` (une image `data:` est refusée) ; sans lui, la page montre l'icône de la catégorie. Le nom et le logo de qui encaisse viennent de la [marque](#la-marque).
+
+`label` renomme le bouton, `method` change son identifiant (obligatoire pour deux comptes de la même banque). `instructions: { format, value }` remplace le texte :
+
+```ts
+instructions: { format: 'markdown', value: 'Virez **{{amount}}** à {{holder}}.' }
+```
+Un emplacement inconnu, un pays hors ISO 3166-1 ou une devise hors ISO 4217 arrêtent le démarrage.
+
+## La facture et les reçus
+La page les télécharge, et propose « Régénérer ». Ils demandent `invoicing` avec un stockage et un moteur de rendu : voir [Envoyer et relancer](/docs/manual/invoicing-delivery).
+
+## Deux comptes chez le même prestataire
+
+Chaque instance a son identifiant, ses clés, son [point de réception](/docs/manual/webhooks) (`notchPayWebhook({ id })`) et sa `badge`, la pastille affichée sur ses boutons.
+
+```ts
+providers: [
+  notchPayProvider({ publicKey: livePublicKey, webhookHashKey: liveHashKey }),
+  notchPayProvider({ id: 'notchpayDemo', badge: 'Démo', publicKey: testPublicKey, webhookHashKey: testHashKey }),
+  manualProvider({ id: 'cfa', badge: 'Zone CFA', currencyPolicy: { mode: 'allow', currencies: ['XAF'] } }),
+]
+```
+
+Le bouton choisi porte l'identifiant de son instance : le paiement, la vérification et le webhook restent chez elle. `currencyPolicy` masque un compte qui ne prend pas la devise ; `options` de `checkoutPortal()` ordonne ou masque selon `provider`.
+
+## La marque
+Déclarez-la avec le plugin [`branding`](./directory-branding), que la page de paiement lit à chaque affichage.
+
+Sans marque, la page n'affiche ni nom ni logo. Pour le logo, voir [la marque](./directory-branding).
+
+```ts
+plugins: [branding({ brand: { name: 'Clinique Akwa', primary: '#4338ca' } }), checkoutPortal({ page: '/payer' })]
+```
+
+Les couleurs sont hexadécimales ; la couleur du texte sur les boutons est calculée.
+
+Sans `primary`, la page reste en noir et blanc, et suit le thème clair ou sombre de l'appareil.
+
+Les textes de la page sont en français pour l'instant.
+
+## Les refus
+| Code | Quand |
+| --- | --- |
+| `SESSION_UNKNOWN` | la session n'existe pas |
+| `SESSION_CLOSED` | payée, expirée, annulée, ou tout le reste déjà en vérification |
+| `AMOUNT_REFUSED` | montant hors de ce que la session permet |
+| `INSTALLMENTS_MISMATCH` | les tranches ne font pas le total |
+| `INVOICE_NOT_PAYABLE` | la facture n'est pas à payer |
+| `DOCUMENT_NOT_IN_SESSION` | ce document n'est pas celui de la session |

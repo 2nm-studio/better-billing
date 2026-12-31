@@ -1,4 +1,5 @@
 {
+  "globalPassThroughEnv": ["UPDATE_PLAYGROUND"],
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "build": {
@@ -6,8 +7,17 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/tests/**"],
       "outputs": ["dist/**", ".output/**", "build/**", ".vercel/output/**"]
     },
+    "generate": {
+      "outputs": [
+        "src/plugins/checkout-portal/page-assets.gen.ts",
+        "tests/prisma/generated/**",
+        "tests/payments-db/*/prisma/generated/**",
+        "tests/notifications-db/*/prisma/generated/**",
+        "tests/workflows-db/*/prisma/generated/**"
+      ]
+    },
     "lint": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "generate"],
       "outputs": []
     },
     "typecheck": {
@@ -16,6 +26,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["MYSQL_URL", "POSTGRES_URL"],
       "outputs": ["allure-results/**"],
       "cache": false
     },
@@ -25,6 +36,11 @@
       "cache": false
     },
     "//#biome:check": {
+      "dependsOn": [
+        "@2nm-studio/better-billing#build",
+        "@2nm-studio/better-billing-digest#build",
+        "@2nm-studio/better-billing#generate"
+      ],
       "cache": true,
       "outputs": []
     },

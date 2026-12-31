@@ -1,0 +1,16 @@
+header.list-filter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0, 35%);padding:14px 24px;gap:12px;align-items:center}
+.list-filter label{position:relative;display:flex;align-items:center;min-width:0}
+.list-filter label svg{position:absolute;pointer-events:none;color:var(--muted);width:17px;height:17px}
+.list-filter label:first-child svg{left:14px}
+.list-filter label:nth-child(2) svg{right:13px}
+.list-filter :is(input,select){appearance:none;width:100%;min-width:0;height:44px;border-radius:8px;border:1px solid var(--border);font:inherit;font-size:13px;background:var(--surface);color:var(--fg)}
+.list-filter input[type=search]{padding:0 12px 0 41px}
+.list-filter input::placeholder{color:var(--muted);opacity:1}
+.list-filter select{cursor:pointer;padding:0 38px 0 14px;font-weight:550}
+.list-filter :is(input,select):hover{border-color:var(--muted)}
+.list-filter :is(input,select):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:720px){header.list-filter{grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}}
+
+.list-filter .journal-range{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}
+.list-filter .journal-range label{gap:8px;flex:1 1 180px}
+.list-filter .journal-range input{padding:0 10px}
